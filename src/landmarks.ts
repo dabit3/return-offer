@@ -12,6 +12,7 @@ import { placeBatch } from './scenery'
 import { lagoon } from './lagoon'
 import { ferryClock, market } from './market'
 import { baths, buildBaths, shoreline } from './baths'
+import { buildSutroDetox, sutroDetox, sutroRail } from './sutro-detox'
 import { buildCliffHouse, cliffHouse, cliffWalk } from './cliff-house'
 import { buildStore, crissyField, wharfWalk } from './warming-hut'
 import { buildFort, fortWalk, type FortPlan } from './fort-point'
@@ -110,13 +111,14 @@ export class Landmarks {
     sourdoughObstacles(collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite,
-      castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, cliffHouse, crissyField,
+      castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
       if (site.fort) fortWalk(site, site.fort, city, collision)
       if (site === baths) root.add(buildBaths(assets, city, collision))
+      if (site === sutroDetox) sutroRail(collision)
       scene.add(root)
       return { site, root, built: false, retry: 0 }
     })
@@ -168,6 +170,7 @@ export class Landmarks {
       const satire = satireSites.find(candidate => candidate === site)
       if (satire) district.animate = buildSatire(group, this.assets, this.city, satire)
       if (site === baths) district.animate = await shoreline(group, this.assets, this.city)
+      if (site === sutroDetox) district.animate = buildSutroDetox(group, this.assets, this.city, this.optionalEncounters.detox)
       if (site === cliffHouse) group.add(buildCliffHouse(this.assets, this.windows))
       if (site === crissyField) district.animate = buildStore(group, this.assets, this.windows)
       if (site.fort) group.add(buildFort(site, this.assets))
