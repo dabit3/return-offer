@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Actor, contact } from './actors'
 import type { Assets } from './assets'
 import type { City } from './city'
-import type { Collision } from './collision'
+import type { Collision, Obstacle } from './collision'
 import type { Site } from './landmarks'
 import { bearing, distance, mix, offset, randomSource, smoothstep, type Point } from './math'
 import { label, ModelBatch, paintedSurface, Scenery, type XYZ } from './scenery'
@@ -17,6 +17,12 @@ export const parkPoint = (along: number, across: number) => offset(southPark, pa
 export const bookStand = { x: 6.9, z: 3.73, height: 0.87 }
 export const bookOffsets = [-0.5, 0, 0.5]
 
+const coffeeCart = { x: 18.66, z: 1.45, width: 0.79, length: 1.71, height: 1 }
+export const coffeeCartObstacle: Obstacle = {
+  ...parkPoint(coffeeCart.x, coffeeCart.z), yaw: parkYaw + Math.PI / 2,
+  radius: coffeeCart.width / 2, halfLength: coffeeCart.length / 2, height: coffeeCart.height,
+}
+
 const popups = [
   {
     x: 2.4, z: -2.9, character: 'kim', pose: 'talk',
@@ -25,7 +31,7 @@ const popups = [
     dialogue: ['We automate joining waitlists.', "Our own waitlist is closed. It’s the only way we can keep up."],
   },
   {
-    x: 17.8, z: 5.65, character: 'joy', pose: 'idle',
+    x: 17.8, z: 2.25, character: 'joy', pose: 'idle',
     title: 'Runway Coffee', goal: 'South Park · Coffee cart', prompt: 'Ask about the cold brew',
     speaker: 'Barista',
     dialogue: ['Cold brew is nine dollars. The ice is an add-on.', 'It’s not a surcharge. It’s our cooling tier.'],
@@ -304,9 +310,10 @@ function parkPopups(garden: T.Group, props: ModelBatch, wood: Scenery, steel: Sc
     steel.box([x, foot + 0.03, z + edge], [0.64, 0.05, 0.18], 0x4a5358)
   }
 
-  const cx = 18.66, cz = 6.75, cy = height(cx, cz)
+  const { x: cx, z: cz, width, length } = coffeeCart
+  const cy = height(cx, cz)
   wood.box([cx, cy + 0.53, cz], [0.64, 0.81, 1.55], 0x537470)
-  wood.box([cx, cy + 0.96, cz], [0.79, 0.08, 1.71], 0xc59860)
+  wood.box([cx, cy + 0.96, cz], [width, 0.08, length], 0xc59860)
   const cart = label(1.48, 0.67, 512, (ctx, w, h) => {
     ctx.fillStyle = '#ece0c7'
     ctx.fillRect(0, 0, w, h)
@@ -354,7 +361,7 @@ export function buildPark(root: T.Group, assets: Assets, city: City, collision: 
   block(bookStand.x, bookStand.z, 2.4, 0.72, 1.12)
   parkPopups(garden, models, wood, steel, height)
   block(3.7, -4.5, 3.36, 0.64, 2.31, parkYaw + Math.PI / 2)
-  block(18.66, 6.75, 1.71, 0.79, 1, parkYaw + Math.PI / 2)
+  collision.objects.add(coffeeCartObstacle)
   const visitors: Actor[] = []
   for (const [x, z, side] of [[-60, -7, 1], [-38, 8, -1], [-9, -7.73, 1], [18, 8.46, -1], [55.7, -7.99, 1], [71, 3.4, -1]]) {
     const y = height(x, z)
