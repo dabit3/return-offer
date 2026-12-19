@@ -16,6 +16,8 @@ import { FerrySourdough } from './ferry-sourdough'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
 import { haightSwagEncounter, teaGardenEncounter } from './park-and-haight'
+import { AlcatrazDock } from './alcatraz-dock'
+import { RedwoodPark } from './redwood-park'
 import { FounderYacht } from './founder-yacht'
 import { LombardTrial } from './lombard-trial'
 import { rails } from './rails'
@@ -104,6 +106,7 @@ export class World {
   readonly optionalEncounters = {
     playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
     teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
+    alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
     mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>

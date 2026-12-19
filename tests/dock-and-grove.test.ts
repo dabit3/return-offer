@@ -1,0 +1,204 @@
+import { readFile } from 'node:fs/promises'
+import { Group, Mesh, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three'
+import { beforeAll, expect, it, vi } from 'vitest'
+import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-dock'
+import type { Assets } from '../src/assets'
+import { City } from '../src/city'
+import { Collision } from '../src/collision'
+import { Landmarks } from '../src/landmarks'
+import { distance, offset } from '../src/math'
+import { buildRedwoodPark, redwoodBirdMix, RedwoodPark, redwoodPark } from '../src/redwood-park'
+import type { World } from '../src/world'
+
+vi.mock('../src/actors', () => ({
+  Actor: class {
+    root = new Group()
+    place() {}
+    pose() {}
+    locomotion() {}
+    animate() {}
+  },
+}))
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  label: () => new Mesh(),
+}))
+
+vi.mock('../src/baths', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/baths')>(),
+  buildBaths: () => new Group(),
+}))
+
+let city: City
+beforeAll(async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(await readFile(new URL('../public' + url, import.meta.url))))
+  try {
+    city = await City.load()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}, 15000)
+
+it('keeps a saved binoculars position valid before landmark geometry streams in', () => {
+  const dock = new AlcatrazDock()
+  const savedCity = new City(city.heights, city.bay)
+  const collision = new Collision(savedCity)
+  const yaw = dock.place.yaw! - 0.15
+  const position = offset(dock.place, yaw, 7.7, -1.1)
+  const floor = 2.12
+  expect(savedCity.ground(position)).toBeLessThan(0.24)
+  new Landmarks(new Scene(), {} as Assets, savedCity, null!, collision, null!, null!, null!, null!,
+    { alcatraz: dock } as World['optionalEncounters'], null!, null!)
+  expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
+})
+
+it('puts the pier pitch and binocular view on a walkable optional dock beside the Bay', () => {
+  const dock = new AlcatrazDock()
+  const collision = new Collision(city)
+  const root = new Group()
+  alcatrazWalk(city, collision, dock)
+  const animate = buildAlcatrazDock(root, {} as Assets, city, dock)
+  const start = dock.place
+  expect(start).toMatchObject({ id: 'alcatraz-dock', type: 'place' })
+  const yaw = start.yaw! - 0.15
+  const pitch = offset(start, yaw, 2.5)
+  expect(dock.interact(pitch)[0]).toMatchObject({ speaker: 'Hardcore Founder', text: expect.stringContaining('Zero distractions') })
+  expect(dock.interact(redwoodPark)).toEqual([])
+  const viewer = offset(start, yaw, 6.9)
+  expect(city.terrainHeight(viewer.x, viewer.z)).toBeLessThan(city.ground(viewer))
+  for (let along = 0; along <= 6.9; along += 0.25) {
+    expect(collision.blocked(offset(start, yaw, along)), 'dock at ' + along).toBe(false)
+  }
+  expect(dock.nearViewer(new Vector3(viewer.x, city.ground(viewer), viewer.z))).toBe(true)
+  expect(dock.nearViewer(new Vector3(viewer.x, -2, viewer.z))).toBe(false)
+  expect(dock.nearViewer(new Vector3(pitch.x, city.ground(pitch), pitch.z))).toBe(false)
+  const camera = new PerspectiveCamera(51.5)
+  dock.aim(camera)
+  expect(camera.fov).toBeLessThan(8)
+  const sightline = camera.getWorldDirection(new Vector3())
+  expect(sightline.z).toBeLessThan(-0.7)
+  for (let meters = 5; meters < 650; meters += 5) {
+    const p = camera.position.clone().addScaledVector(sightline, meters)
+    expect(collision.building(p, 0.2, p.y), 'sightline at ' + meters).toBeUndefined()
+  }
+  expect(dock.reading.caption).toContain('employee turnover')
+  animate(1, viewer)
+})
+
+it('can walk onto the dock from shore at 60 FPS in slow walk mode', () => {
+  const dock = new AlcatrazDock()
+  const shore = new City(city.heights, city.bay)
+  const collision = new Collision(shore)
+  alcatrazWalk(shore, collision, dock)
+  const yaw = dock.place.yaw! - 0.15
+  const start = offset(dock.place, yaw, -0.8)
+  const step = offset({ x: 0, z: 0 }, yaw, 1.46 / 60)
+  let point = start
+  for (let frame = 0; frame < 60; frame++) {
+    point = collision.move(point, step.x, step.z, false, shore.ground(point))
+  }
+  expect(distance(point, offset(start, yaw, 1.46))).toBeLessThan(0.01)
+})
+
+it('can cross the shore laterally in front of the dock without an invisible step', () => {
+  const dock = new AlcatrazDock()
+  const shore = new City(city.heights, city.bay)
+  const collision = new Collision(shore)
+  const yaw = dock.place.yaw! - 0.15
+  const start = offset(dock.place, yaw, -0.45, -3.35)
+  const step = offset({ x: 0, z: 0 }, yaw, 0, 1.46 / 60)
+  const end = offset(start, yaw, 0, 1.46)
+  const walk = () => {
+    let point = start
+    for (let frame = 0; frame < 60; frame++) {
+      point = collision.move(point, step.x, step.z, false, shore.ground(point))
+    }
+    return distance(point, end)
+  }
+  expect(walk()).toBeLessThan(0.01)
+  alcatrazWalk(shore, collision, dock)
+  expect(walk()).toBeLessThan(0.01)
+})
+
+it.each([1.46, 4.32])('keeps the dock walkable in both directions at %s m/s and 60 FPS', pace => {
+  const dock = new AlcatrazDock()
+  const shore = new City(city.heights, city.bay)
+  const collision = new Collision(shore)
+  alcatrazWalk(shore, collision, dock)
+  const root = new Group()
+  buildAlcatrazDock(root, {} as Assets, shore, dock)
+  root.updateMatrixWorld(true)
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
+  const checkSurface = (point: { x: number; z: number }, label: string) => {
+    const floor = shore.ground(point)
+    ray.ray.origin.set(point.x, floor + 0.03, point.z)
+    const rendered = ray.intersectObject(root)[0]?.point.y ?? -Infinity
+    const terrain = shore.terrainHeight(point.x, point.z)
+    expect(floor - Math.max(rendered, terrain), `${label} ${point.x},${point.z}: floor ${floor}, terrain ${terrain}, mesh ${rendered}`).toBeLessThan(0.03)
+  }
+  const yaw = dock.place.yaw! - 0.15
+  for (const across of [-3.35, 3.35]) {
+    const water = offset(dock.place, yaw, 8, across * 2)
+    expect(shore.terrainHeight(water.x, water.z)).toBeLessThan(0.24)
+    expect(collision.blocked(water)).toBe(true)
+  }
+  const paths = {
+    center: [[-2, 0], [7, 0]],
+    leftEdge: [[-2, -2.2], [9.8, -2.2]],
+    rightEdge: [[-2, 2.2], [9.8, 2.2]],
+    leftDiagonal: [[-2.3, -3.4], [1.7, -1.25]],
+    rightDiagonal: [[-2.3, 3.4], [1.7, 1.25]],
+    shoreEdge: [[-1, -3.35], [-1, 3.35]],
+    leftApron: [[-0.4, -4.9], [-0.4, -2.2]],
+    rightApron: [[-0.4, 4.9], [-0.4, 2.2]],
+  }
+  for (const [name, [a, b]] of Object.entries(paths)) {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      let point = offset(dock.place, yaw, from[0], from[1])
+      const end = offset(dock.place, yaw, to[0], to[1])
+      const frames = Math.ceil(distance(point, end) / (pace / 60))
+      const dx = (end.x - point.x) / frames, dz = (end.z - point.z) / frames
+      checkSurface(point, name + ' at start')
+      for (let frame = 0; frame < frames; frame++) {
+        const next = collision.move(point, dx, dz, false, shore.ground(point))
+        expect(distance(next, { x: point.x + dx, z: point.z + dz }), name + ' at frame ' + frame).toBeLessThan(1e-6)
+        checkSurface(next, name + ' at frame ' + frame)
+        point = next
+      }
+    }
+  }
+}, 15000)
+
+it('paces on a clear park path and cycles exactly three VC lines', () => {
+  const park = new RedwoodPark()
+  const collision = new Collision(city)
+  const animate = buildRedwoodPark(new Group(), {} as Assets, city, collision, park)
+  expect(park.place).toMatchObject({ id: 'redwood-park', type: 'place', area: 'Financial District' })
+  expect(collision.blocked(park.place)).toBe(false)
+  expect(park.interact({ x: 0, z: 0 })).toEqual([])
+  const first = park.interact(park.walker)
+  expect(first).toHaveLength(1)
+  expect(first[0]).toMatchObject({ speaker: 'Walking VC', text: expect.stringContaining('Walking 1:1 on Asynchronous Alignment') })
+  expect(park.interact(park.walker)[0].text).toContain('vesting')
+  expect(park.interact(park.walker)[0].text).toContain('offline')
+  expect(park.interact(park.walker)).toEqual(first)
+  const start = park.walker
+  for (let i = 1; i <= 180; i++) {
+    animate(i / 60, park.place)
+    expect(collision.blocked(park.walker)).toBe(false)
+  }
+  expect(distance(start, park.walker)).toBeGreaterThan(2)
+  park.update(first[0])
+  const stopped = park.walker
+  animate(3.1, park.place)
+  expect(park.walker).toEqual(stopped)
+})
+
+it('keeps birdsong local to the grove and quieter indoors', () => {
+  const near = redwoodBirdMix(redwoodPark, false)
+  expect(near).toBeGreaterThan(0)
+  expect(redwoodBirdMix(redwoodPark, true)).toBeLessThan(near)
+  expect(redwoodBirdMix(offset(redwoodPark, 0, 20), false)).toBeLessThan(near)
+  expect(redwoodBirdMix(offset(redwoodPark, 0, 32), false)).toBe(0)
+})

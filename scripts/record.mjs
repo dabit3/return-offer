@@ -114,6 +114,11 @@ await p.addInitScript(
         'return-offer.progress.v1',
         JSON.stringify({ completed: ['localhost'], position: { x: 1306, z: -231.4, yaw: 2.03 } }),
       )
+    if (cut.endsWith('alcatrazredwood'))
+      localStorage.setItem(
+        'return-offer.progress.v1',
+        JSON.stringify({ completed: ['localhost'], position: { x: 4014.98, z: -5411.74, yaw: -0.57 } }),
+      )
     if (cut === 'shortcut')
       localStorage.setItem(
         'return-offer.progress.v1',
@@ -777,8 +782,8 @@ await p.addInitScript(
         document.querySelector('[data-action="' + action + '"]').click()
         while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
       }
-      const site = cut.split('-')[1],
-        destination = cut.split('-')[2]
+      const alcatrazRedwoodTour = cut.endsWith('alcatrazredwood')
+      const [, site, destination] = alcatrazRedwoodTour ? [] : cut.split('-')
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
       const marinaHayesTour = cut === 'marinahayes' || cut === 'checkmarinahayes'
@@ -916,8 +921,10 @@ await p.addInitScript(
       const marinaHayesLines = new Set()
       if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
+      if (alcatrazRedwoodTour) for (const t of [0.45, 2.5, 9.55, 14.75]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       const playaCoitLines = new Set()
+      const dockGroveScenes = new Set()
       const shorelineDialogue = shorelinePair ? [
         [0.7, 'The glove’s for the ball'],
         [5.5, 'Public markets are closed today'],
@@ -975,7 +982,32 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (cut === 'radiodrive') {
+        if (alcatrazRedwoodTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) {
+            press('KeyB')
+            drag(-0.15, -0.19)
+          }
+          if (at(0.15)) down('KeyW')
+          if (at(1.2)) {
+            up('KeyW')
+            down('KeyX')
+          }
+          if (at(1.28)) drag(-0.39, -0.02)
+          if (at(1.48)) press('KeyE')
+          if (at(5.8)) drag(-0.15, -0.06)
+          if (at(6.04)) down('KeyW')
+          if (at(7.7)) up('KeyX')
+          if (at(8.88) || labels.includes('Peer at Alcatraz Island')) up('KeyW')
+          if (at(9.05)) press('KeyE')
+          if (at(11.35)) await atlas('redwood-park')
+          if (at(11.6)) {
+            down('KeyW')
+            down('KeyX')
+          }
+          if (at(13.04)) up('KeyW')
+          if (at(13.2)) press('KeyE')
+        } else if (cut === 'radiodrive') {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.25)) press('KeyF')
           if (at(0.58)) press('KeyT')
@@ -2553,6 +2585,11 @@ await p.addInitScript(
             up('ShiftLeft')
           }
         }
+        if (alcatrazRedwoodTour) {
+          if (state.includes('last ferry is our retention strategy')) dockGroveScenes.add('founder')
+          if (state.includes('Extremely low employee turnover')) dockGroveScenes.add('binoculars')
+          if (state.includes('we can align asynchronously')) dockGroveScenes.add('vc')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2635,6 +2672,8 @@ await p.addInitScript(
         throw Error('Lombard/Yacht capture missed an event: ' + [...lombardYachtEvents].join(', '))
       if (castroSlalomTour && duration >= 28 && (!premiereSeen || !slalomDone || slalomWeave !== slalomCalls.length))
         throw Error('Capture missed the premiere or a slalom checkpoint: ' + JSON.stringify({ premiereSeen, slalomDone, slalomWeave }))
+      if (alcatrazRedwoodTour && duration >= 19 && dockGroveScenes.size !== 3)
+        throw Error('Capture missed a dock/grove encounter: ' + [...dockGroveScenes].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()

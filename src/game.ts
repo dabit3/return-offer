@@ -1,4 +1,5 @@
 import { modelNames } from './actors'
+import type { AlcatrazDock } from './alcatraz-dock'
 import type { Assets } from './assets'
 import type { Assignment, Objective } from './assignment'
 import { Atlas } from './atlas'
@@ -94,7 +95,7 @@ export class Game {
   private gym: BoulderingGym
   private twinPeaks: TwinPeaks
   private obscura: CameraObscura
-  private viewer?: TwinPeaks | CameraObscura | SutroOverlook
+  private viewer?: TwinPeaks | CameraObscura | AlcatrazDock | SutroOverlook
   private coffee = new CoffeeRun()
   private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
@@ -512,7 +513,7 @@ export class Game {
       if (this.viewer) this.leaveViewer()
       else {
         this.viewer = useViewer
-        this.viewer.reset()
+        if ('reset' in this.viewer) this.viewer.reset()
       }
       this.tipTime = 0
       this.sound.play(useViewer === this.obscura ? 'door' : 'turn', .56)
@@ -743,16 +744,18 @@ export class Game {
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
-    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, mccovey, sourdough, detox } = this.world.optionalEncounters
+    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough, detox } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
     castro.update(this.sound.line)
     garden.update(this.sound.line)
     haightSwag.update(this.sound.line)
-    detox.update(this.sound.line)
+    alcatraz.update(this.sound.line)
+    redwood.update(this.sound.line)
     mccovey.update(this.sound.line)
     sourdough.update(this.sound.line)
+    detox.update(this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
@@ -809,7 +812,9 @@ export class Game {
     if (this.driving.active || this.railway.aboard || this.career.state.assignment) return
     if (this.twinPeaks.near(p)) return this.twinPeaks
     if (this.obscura.near(p)) return this.obscura
-    const overlook = this.world.optionalEncounters.detox.overlook
+    const { alcatraz, detox } = this.world.optionalEncounters
+    if (alcatraz.nearViewer(p)) return alcatraz
+    const overlook = detox.overlook
     if (overlook.near(p, this.city)) return overlook
   }
 
@@ -837,6 +842,9 @@ export class Game {
     if (viewer instanceof SutroOverlook) {
       const goal = viewer.place === sutroBridgeOverlook ? 'Golden Gate Bridge · Pacific coast' : 'Sutro Baths · Pacific coast'
       return { title: viewer.place.name, goal, prompt: 'Take in the Cliffside View' }
+    }
+    if (viewer === this.world.optionalEncounters.alcatraz) {
+      return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
     const canStartLombard = !this.driving.active || !this.controls.touch
@@ -922,7 +930,8 @@ export class Game {
       ? this.railway.aboard ?? this.railway.nearby : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
     this.hud.draw({
-      telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading : undefined,
+      telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading
+        : this.viewer === this.world.optionalEncounters.alcatraz ? this.viewer.reading : undefined,
       obscura: this.viewer === this.obscura,
       camera: this.view.camera, person: player, yaw: objective?.tracking?.yaw ?? runner.yawView,
       objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
