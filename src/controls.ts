@@ -178,9 +178,13 @@ export class Controls {
     this.padKeys = next
   }
 
+  get compactTouchLayout() {
+    return innerHeight <= 320 && innerWidth > innerHeight
+  }
+
   touchLayout() {
     const x = innerWidth, y = innerHeight
-    const short = y <= 320 && x > y
+    const short = this.compactTouchLayout
     const stackedView = !short && x <= 492
     const buttons = new Map([
       [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? 52 : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],

@@ -642,8 +642,9 @@ export class Hud {
     if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
     if (data.line) this.subtitle(data.line)
     const touch = this.controls.touch
+    const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
-    const promptY = this.height - (aboveButtons ? 136 / this.scale : data.line ? 167 : 94)
+    const promptY = this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94)
     if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {
@@ -656,7 +657,7 @@ export class Hud {
       this.challenge(data.objective, promptY)
       if (data.objective.prompt) this.prompt(touch ? 'ACT' : 'E', data.objective.prompt, promptY)
     }
-    if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', this.height - 89)
+    if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)
     if (data.tip && !touch && this.width > 900) {
       c.font = '600 16px ' + sans
       const right = this.width - 58 - 32 / this.scale
