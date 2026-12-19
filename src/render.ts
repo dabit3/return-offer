@@ -262,7 +262,7 @@ export class View {
     this.uniforms.detailed.value = scale >= 1
     this.diffuse.setSize(Math.ceil(w / 2), Math.ceil(h / 2))
     this.air.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
-    this.clouds.setSize(Math.ceil(w / 3), Math.ceil(h / 3))
+    this.clouds.setSize(Math.ceil(w / 5), Math.ceil(h / 5))
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.uniforms.pixel.value.set(1 / w, 1 / h)

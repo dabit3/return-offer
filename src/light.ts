@@ -130,7 +130,9 @@ export const marineLayer = screenSpace + `
   }
 
   void main() {
-    vec3 ray = normalize(viewToWorld * viewRay(uvScreen));
+    vec3 direction = viewRay(uvScreen);
+    float rayLength = length(direction);
+    vec3 ray = viewToWorld * (direction / rayLength);
     vec3 a = (fogMin-eye)/ray;
     vec3 b = (fogMax-eye)/ray;
     vec3 lo = min(a,b), hi = max(a,b);
@@ -138,10 +140,19 @@ export const marineLayer = screenSpace + `
     float end = min(min(hi.x,hi.y),hi.z);
     gl_FragColor = vec4(0.);
     if (start >= end) return;
-    float stepSize = (end-start)/36.;
+    // Reject interiors of foreground occluders, leaving a guard band for
+    // depth-tested upsampling at the cables and the shoreline.
+    float nearZ = (start - 48.) / rayLength;
+    vec2 guard = 6. * pixel;
+    if (nearZ > 0. && viewDepth(uvScreen) < nearZ &&
+        viewDepth(uvScreen + guard) < nearZ && viewDepth(uvScreen - guard) < nearZ &&
+        viewDepth(uvScreen + vec2(guard.x,-guard.y)) < nearZ &&
+        viewDepth(uvScreen + vec2(-guard.x,guard.y)) < nearZ) return;
+    int steps = int(clamp(ceil((end-start)/60.), 8., 20.));
+    float stepSize = (end-start)/float(steps);
     float t = start + stepSize*jitter();
     vec4 sum = vec4(0.);
-    for (int i=0; i<36; i++, t+=stepSize) {
+    for (int i=0; i<steps; i++, t+=stepSize) {
       vec3 p = eye + ray*t;
       float rho = density(p);
       if (rho <= 0.) continue;
