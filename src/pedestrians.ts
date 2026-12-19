@@ -385,6 +385,7 @@ export class Pedestrians {
     if (remaining > 13 || remaining < 5.2 || remaining > (w.cornerAttempt ?? Infinity) - 1.15) return
     w.cornerAttempt = remaining
     const start = w.actor.position
+    const roads = this.directions.cornerRoads(start)
     const options = []
     for (const leg of this.directions.exits(w.street, at)) {
       const { street, from } = leg
@@ -395,7 +396,7 @@ export class Pedestrians {
       for (const direction of [-1, 1]) {
         const side = direction * (street.halfWidth + Math.min(street.sidewalk - 0.2, 0.86))
         const goal = roadPose(street, s, side)
-        if (!staysOnSidewalk(start, goal, [w.street, street])) continue
+        if (!staysOnSidewalk(start, goal, roads)) continue
         const span = distance(start, goal), yaw = bearing(start, goal)
         let valid = true, height = start.y
         for (let d = 0.45; d <= span + 0.45; d += 0.45) {
