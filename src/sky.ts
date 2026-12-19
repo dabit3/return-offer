@@ -5,16 +5,18 @@ import { BayReflection } from './reflection'
 import { spindrift, swell, waterSurface } from './surf'
 import { reefSpray, Splashes } from './splash'
 import type { Point } from './math'
+import { coastalAir, panoramaHeading } from './coastal-air'
 
 export const SUN = new T.Vector3(-0.636, 0.293, -0.717).normalize()
+const skyHeading = panoramaHeading(Math.atan2(SUN.z, SUN.x), 0.594)
 
-export const atmosphericSky = `
+export const atmosphericSky = coastalAir + `
 uniform sampler2D skyMap;
 uniform vec3 sun;
 const float PI2 = 6.283185307;
 vec3 sky(vec3 ray) {
-  float azimuth = atan(ray.z, ray.x) - atan(sun.z, sun.x);
-  vec2 uv = vec2(0.594 + azimuth / PI2, 0.5 + asin(clamp(ray.y, -0.99, 0.99)) / 3.14159);
+  float azimuth = atan(ray.z, ray.x) + ${skyHeading};
+  vec2 uv = vec2(0.5 + azimuth / PI2, 0.5 + asin(clamp(ray.y, -0.99, 0.99)) / 3.14159);
   // Keep the mip footprint continuous where atan wraps at the western horizon.
   vec2 dx = dFdx(uv);
   vec2 dy = dFdy(uv);
@@ -23,11 +25,12 @@ vec3 sky(vec3 ray) {
   vec3 src = textureGrad(skyMap, uv, dx, dy).rgb;
   vec3 cloud = 1.30 * src * src / max(1.0 - src * src, vec3(0.035));
   float height = smoothstep(-0.04, 0.32, ray.y);
-  vec3 gradient = mix(vec3(0.97, 1.11, 1.24), vec3(0.11, 0.32, 0.58), height);
   float sunDot = max(dot(ray, sun), 0.0);
+  float forward = aerosolPhase(sunDot);
+  vec3 gradient = mix(horizonLight(forward), vec3(0.11, 0.32, 0.58), height);
   vec3 tint = mix(vec3(0.61, 0.78, 0.91), vec3(1.1, 0.82, 0.57), pow(sunDot, 4.0));
   vec3 clouds = mix(gradient * vec3(0.87,0.85,0.71), cloud * tint, 0.54);
-  vec3 rays = vec3(1., 0.81, 0.54) * (0.54 * pow(sunDot, 9.0) + 2.5 * pow(sunDot, 230.0)
+  vec3 rays = vec3(1., 0.81, 0.54) * (0.42 * forward + 2.5 * pow(sunDot, 230.0)
              + 8.0 * pow(sunDot, 2800.0) + 37.0 * smoothstep(0.99995, 0.999968, sunDot));
   return clouds + rays;
 }
@@ -156,6 +159,7 @@ export function addSky(scene: T.Scene, assets: Assets, city: City) {
   panorama.flipY = true
   panorama.needsUpdate = true
   scene.environment = panorama
+  scene.environmentRotation.y = skyHeading
   scene.environmentIntensity = 0.27
   function update(time: number, p: Point) {
     uniforms.time.value = time

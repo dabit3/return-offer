@@ -5,10 +5,11 @@ import { SUN } from './sky'
 import type { WindowReflection } from './reflection'
 import { clamp } from './math'
 import { screenSpace, indirect, atmosphere, marineLayer } from './light'
+import { coastalAir } from './coastal-air'
 
 // The scene is lit in linear space. Apply contact shading and distance haze before
 // compressing the highlights, so the skyline fades into the same sky as the bay.
-const finish = screenSpace + `
+const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragment + `
   uniform sampler2D bounce;
   uniform sampler2D scatter;
   uniform sampler2D stratus;
@@ -95,11 +96,7 @@ const finish = screenSpace + `
   }
 
   vec3 expose(vec3 x) {
-    x *= 0.94;
-    // Preserve some color in the shadows and roll off sunlit plaster and chrome.
-    x += vec3(0.0018,0.0042,0.0052) * (1.0 - smoothstep(0.0,0.15,luma(x)));
-    x = (x*(2.04*x+0.071)) / (x*(1.95*x+0.78)+0.18);
-    return mix(vec3(luma(x)),x,0.94);
+    return AgXToneMapping(max(vec3(0.),x)*1.12);
   }
 
   void main() {
@@ -119,18 +116,11 @@ const finish = screenSpace + `
     }
     float dist = length(pos);
     float toward = max(dot(ray,sun),0.0);
-    float forward = pow(toward,6.);
-    float horizon = smoothstep(-0.05,0.28,ray.y);
-    vec3 gauze = mix(vec3(0.42,0.56,0.67),vec3(1.23,0.94,0.63), forward);
+    float forward = aerosolPhase(toward);
+    vec3 gauze = horizonLight(forward);
     vec4 air = detailed ? haze(uv) : vec4(0.,0.,0.,0.68);
     if (depthZ < .999 / depthRange.y) {
-      // On the high ridges the line of sight clears the denser air near
-      // sea level. The distant East Bay ridgeline still fades to the sky.
-      float altitude = max(0., eye.y + .36 * ray.y * dist);
-      float density = mix(.00028,.000102,smoothstep(20.,185.,altitude));
-      float fog = 1.0-exp(-density*dist*(1.-0.61*horizon)-max(0.,dist-9600.)*.000152);
-      col = mix(col, gauze, fog);
-      col += vec3(1.05,0.68,0.39)*pow(toward,17.0)*min(0.18,max(0.,dist-120.)*0.00029);
+      col = mix(gauze,col,airTransmission(ray,dist,eye.y));
     }
     float sunPath = air.a * min(dist,108.);
     col += vec3(1.,0.72,0.42) * (sunPath * (0.00013+0.00165*forward) + pow(toward,28.) * 0.022);
@@ -145,7 +135,7 @@ const finish = screenSpace + `
       vec3 mist = mix(shadow,lit,smoothstep(0.31,1.,cloud.r));
       col = mix(col,mix(mist,gauze,0.4*smoothstep(300.,3400.,reach)),veil);
     }
-    col = expose(col) * (1.-0.44*dot(center,center));
+    col = expose(col) * (1.-0.27*dot(center,center));
     col = mix(col, vec3(1.0,0.92,0.79), flash);
     col = max(vec3(0.),col) * fade;
     gl_FragColor = vec4(col,1.);
