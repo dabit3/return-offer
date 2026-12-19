@@ -166,6 +166,8 @@ export function buildCoitParrots(root: T.Group, assets: Assets, city: City, coll
   const timber = '#a07855', stone = '#7b8075', steel = '#4e6659'
   const landing = 0.32, edge = 1.21, rail = landing + 1.09
   const stride = 0.47, drop = 0.12, steps = 7
+  const borderSteps = steps - 2, borderWidth = 0.25, borderGap = 0.025
+  const borderHeight = 0.51, borderSink = 0.13, borderSides = [-1, 1.72]
   const stepEnd = edge + steps * stride
   for (let x = 0; x < 14; x++) {
     const y = landing - 0.053
@@ -180,9 +182,16 @@ export function buildCoitParrots(root: T.Group, assets: Assets, city: City, coll
     const top = landing - (i + 1) * drop
     detail.box([0.36, top - 0.49, z], [2.48, 0.84, stride], stone)
     detail.box([0.36, top - 0.035, z], [2.46, 0.07, stride - 0.01], i % 2 ? '#ad855d' : timber)
-    if (i < steps - 2) for (const x of [-1, 1.72]) {
-      detail.box([x, top - 0.13, z], [0.25, 0.51, stride - 0.025], '#979483')
+    if (i < borderSteps) for (const x of borderSides) {
+      detail.box([x, top - borderSink, z], [borderWidth, borderHeight, stride - borderGap], '#979483')
     }
+  }
+  const borderSpan = borderSteps * stride
+  for (const x of borderSides) {
+    collision.objects.add({
+      ...at(x, edge + borderSpan / 2), yaw, radius: borderWidth / 2,
+      halfLength: (borderSpan - borderGap) / 2, height: borderHeight / 2 - borderSink,
+    })
   }
   const runout = stepEnd + 0.8
   const corners = [at(-3, -1.8), at(3, -1.8), at(-3, runout), at(3, runout)]

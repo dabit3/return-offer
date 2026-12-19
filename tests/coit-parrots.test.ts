@@ -62,6 +62,29 @@ describe('Telegraph Hill parrot overlook', () => {
     expect(city.ground(position) - city.ground(stairBottom)).toBeGreaterThan(0.8)
   })
 
+  it('blocks sidesteps through either stone border but leaves the treads and lower approach open', () => {
+    const encounter = new CoitParrots()
+    const collision = new Collision(city)
+    buildCoitParrots(new Group(), {} as Assets, city, collision, encounter)
+    const yaw = encounter.place.yaw!
+    const stair = (cross: number, along: number) => offset(coitParrots, yaw, -along, cross)
+    const start = stair(0.36, 2.35)
+    expect(collision.blocked(start)).toBe(false)
+
+    for (const side of [-1, 1]) {
+      const borderX = 0.36 + side * 1.36
+      for (const along of [1.45, 2.35, 3.3]) expect(collision.blocked(stair(borderX, along))).toBe(true)
+      expect(collision.blocked(stair(borderX, 4.13))).toBe(false)
+
+      const step = offset({ x: 0, z: 0 }, yaw, 0, side * 0.04)
+      let position = start
+      for (let i = 0; i < 45; i++) position = collision.move(position, step.x, step.z, false)
+      const sidestep = side * ((position.x - start.x) * Math.cos(yaw) + (position.z - start.z) * Math.sin(yaw))
+      expect(sidestep).toBeGreaterThan(0.85)
+      expect(sidestep).toBeLessThan(1.23)
+    }
+  })
+
   it('grades founder aura in three cycling E exchanges and leaves distant visitors alone', () => {
     const encounter = new CoitParrots()
     expect(encounter.near(encounter.place)?.prompt).toBe('Ask for an aura grade')
