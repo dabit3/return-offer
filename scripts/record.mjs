@@ -911,7 +911,15 @@ await p.addInitScript(
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       const playaCoitLines = new Set()
-      const shorelineLines = new Set()
+      const shorelineDialogue = shorelinePair ? [
+        [0.7, 'The glove’s for the ball'],
+        [5.5, 'Public markets are closed today'],
+        [10.4, 'I feed it twice a day'],
+        [16.05, 'We’re staying single-origin'],
+      ].map(([t, line]) => [Math.round(t * fps), line]) : []
+      const missingShorelineLines = new Set(shorelineDialogue
+        .filter(([frame]) => frame < duration * fps)
+        .map(([, line]) => line))
       const parkHaightLines = new Set()
       const lombardYachtEvents = new Set()
       let premiereSeen = false, slalomDone = false, slalomWeave = 0, steerUntil = 0
@@ -1943,7 +1951,7 @@ await p.addInitScript(
           }
         } else if (shorelinePair) {
           const at = (t) => i === Math.round(t * fps)
-          if (at(0.7) || at(5.5) || at(10.4) || at(16.05)) press('KeyE')
+          if (shorelineDialogue.some(([frame]) => frame === i)) press('KeyE')
           if (time < 9.7) drag(-0.24 + 0.25 * Math.max(0, Math.min(1, (time - 2) / 6)), -0.065)
           if (at(9.7)) {
             await atlas('ferry-sourdough')
@@ -2500,9 +2508,8 @@ await p.addInitScript(
           if (state.includes('post-playa existential dread')) playaCoitLines.add('playa')
           if (state.includes('founder aura')) playaCoitLines.add('coit')
         }
-        if (shorelinePair) {
-          if (state.includes('The glove’s for the ball')) shorelineLines.add('cove')
-          if (state.includes('I feed it twice a day')) shorelineLines.add('market')
+        for (const line of missingShorelineLines) {
+          if (state.includes(line)) missingShorelineLines.delete(line)
         }
         if (parkHaightTour) {
           for (const line of ['idle grazing', 'renewable grass', 'The stain is original', 'one deck and no revenue'])
@@ -2593,8 +2600,8 @@ await p.addInitScript(
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
-      if (shorelinePair && shorelineLines.size !== 2)
-        throw Error('Shoreline capture missed a conversation: ' + [...shorelineLines].join(', '))
+      if (missingShorelineLines.size)
+        throw Error('Shoreline capture missed dialogue: ' + [...missingShorelineLines].join(', '))
       if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
       if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)
