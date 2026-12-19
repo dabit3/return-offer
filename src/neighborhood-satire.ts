@@ -8,6 +8,7 @@ import type { Place } from './locations'
 import { bearing, distance, offset, type Point } from './math'
 import { label, ModelBatch, Scenery } from './scenery'
 import type { Line } from './sound'
+import { buildStealthDemo, StealthDemo, stealthDemo } from './stealth-demo'
 
 export const marinaRunClub: Site = { name: 'Marina Run Club', x: 760, z: -5145, range: 150, models: [] }
 export const hayesCafe: Site = { name: 'Hayes Valley Cafe', x: 2251, z: -1818, range: 125, models: [] }
@@ -88,6 +89,7 @@ function makeEncounters(): Encounter[] {
 }
 
 export class NeighborhoodSatire {
+  readonly demo = new StealthDemo()
   private encounters = makeEncounters()
   private revealed = new Set<string>()
 
@@ -172,6 +174,11 @@ export class NeighborhoodSatire {
       board.reveal.visible = this.hasRevealed(stop.id)
       board.ad.visible = !board.reveal.visible
     }
+  }
+
+  buildDemo(site: Site, root: T.Group, assets: Assets, city: City, collision: Collision) {
+    if (site !== stealthDemo) return
+    return buildStealthDemo(root, assets, city, collision, this.demo, attachVest)
   }
 }
 
