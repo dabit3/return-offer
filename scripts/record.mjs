@@ -856,7 +856,7 @@ await p.addInitScript(
       const missionLines = new Set()
       if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
       const marinaHayesLines = new Set()
-      if (marinaHayesTour) for (const t of [1, 3.5, 8.5, 14.5, 17, 22]) shots.push(Math.round(t * fps))
+      if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 26]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       if (satireTour)
         for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
@@ -933,8 +933,8 @@ await p.addInitScript(
         } else if (marinaHayesTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
-          if (at(1.6) || at(15.2)) press('KeyE')
-          if (at(13.5)) await atlas('vibe-coding-cafe')
+          if (at(1.2) || at(15.7)) press('KeyE')
+          if (at(14.5)) await atlas('vibe-coding-cafe')
         } else if (satireTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
@@ -2309,8 +2309,10 @@ await p.addInitScript(
           if (state.includes('second bedroom')) missionLines.add('rent')
         }
         if (marinaHayesTour) {
-          if (state.includes('not on Strava')) marinaHayesLines.add('run-club')
-          if (state.includes('AGI wrapper')) marinaHayesLines.add('vibe-cafe')
+          if (state.includes('not on Strava')) marinaHayesLines.add('run-club-1')
+          if (state.includes('pitch me at the turnaround')) marinaHayesLines.add('run-club-3')
+          if (state.includes('AGI wrapper')) marinaHayesLines.add('vibe-cafe-1')
+          if (state.includes('raising at eighty post')) marinaHayesLines.add('vibe-cafe-3')
         }
         if (satireTour) {
           if (state.includes('about founder resilience')) satireLines.add('thought leader')
@@ -2381,7 +2383,7 @@ await p.addInitScript(
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (missionTour && duration >= 30 && missionLines.size !== 3)
         throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
-      if (marinaHayesTour && duration >= 25 && marinaHayesLines.size !== 2)
+      if (marinaHayesTour && duration >= 28 && marinaHayesLines.size !== 4)
         throw Error('Marina/Hayes capture missed a conversation: ' + [...marinaHayesLines].join(', '))
       if (encoder) {
         await encoder.flush()
