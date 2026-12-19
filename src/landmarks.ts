@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Assets, Prop } from './assets'
+import { runPool, type Assets, type Prop } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
 import { buildPark, parkModels, plantPark, southPark } from './south-park'
@@ -102,7 +102,7 @@ export class Landmarks {
     if (site === crissyField) models.add('warminghut')
     if (site.fort) models.add('fortpoint')
     if (site === southPark) for (const name of parkModels) models.add(name)
-    district.loading = Promise.all(Array.from(models, name => this.assets.loadModel(name))).then(async () => {
+    district.loading = runPool(Array.from(models), 3, name => this.assets.loadModel(name)).then(async () => {
       const group = architecture(this.assets, site)
       if (site.name === 'Lagoon') district.animate = lagoon(group, this.assets, this.city, this.leaves)
       if (site.name === 'Ferry Building') district.animate = ferryClock(group, site)
@@ -113,7 +113,15 @@ export class Landmarks {
       if (site === cliffHouse) group.add(buildCliffHouse(this.assets, this.windows))
       if (site === crissyField) district.animate = buildStore(group, this.assets, this.windows)
       if (site.fort) group.add(buildFort(site, this.assets))
+      if (!district.animate) {
+        group.updateMatrixWorld(true)
+        group.traverse(node => {
+          node.matrixAutoUpdate = false
+          node.matrixWorldAutoUpdate = false
+        })
+      }
       root.add(group)
+      root.matrixWorldAutoUpdate = !!district.animate && root.visible
       district.built = true
     }).catch(error => {
       district.retry = performance.now() + 5000
@@ -133,6 +141,7 @@ export class Landmarks {
       const range = distance(p, site)
       if (!district.built && range < site.range + 160) void this.load(district)
       root.visible = range < site.range
+      root.matrixWorldAutoUpdate = root.visible && !!district.animate
       if (root.visible) district.animate?.(time)
     }
   }

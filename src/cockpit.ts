@@ -222,6 +222,7 @@ export class Cockpit {
         back.quaternion.copy(this.root.quaternion)
         back.rotateY(Math.PI)
         back.rotateX(-0.067)
+        view.updateMatrices()
         gl.shadowMap.autoUpdate = false
         gl.setRenderTarget(this.rear)
         gl.render(scene, back)

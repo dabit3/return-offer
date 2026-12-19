@@ -262,7 +262,14 @@ export class Terrain {
       for (let z = -32768; z < 32768; z += 4096) {
         if (x >= -HALF && z >= -HALF && x < HALF && z < HALF) continue
         const geometry = patch(city, x, z, 4096, 64, true)
-        if (geometry) scene.add(new T.Mesh(geometry, this.distant))
+        if (geometry) {
+          const mesh = new T.Mesh(geometry, this.distant)
+          mesh.matrixAutoUpdate = false
+          mesh.matrixWorldAutoUpdate = false
+          mesh.updateMatrix()
+          mesh.updateMatrixWorld(true)
+          scene.add(mesh)
+        }
       }
     }
     for (let x = -HALF; x < HALF; x += 512) {
@@ -271,6 +278,10 @@ export class Terrain {
         if (!geometry) continue
         const mesh = new T.Mesh(geometry, this.distant)
         mesh.receiveShadow = true
+        mesh.matrixAutoUpdate = false
+        mesh.matrixWorldAutoUpdate = false
+        mesh.updateMatrix()
+        mesh.updateMatrixWorld(true)
         scene.add(mesh)
         this.chunks.push({
           x: x + 256, z: z + 256,

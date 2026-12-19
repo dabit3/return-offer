@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Assets } from './assets'
+import { releaseBitmap, type Assets } from './assets'
 import type { City } from './city'
 import { BayReflection } from './reflection'
 import { spindrift, swell, waterSurface } from './surf'
@@ -147,6 +147,7 @@ export function addSky(scene: T.Scene, assets: Assets, city: City) {
   // for the hemispheric exposure adjustment below.
   ctx.setTransform(1, 0, 0, -1, 0, canvas.height)
   ctx.drawImage(assets.textures.pacific.image as ImageBitmap, 0, 0, canvas.width, canvas.height)
+  releaseBitmap(assets.textures.pacific)
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
   const hdr = new Uint16Array(pixels.length)
   for (let i = 0; i < pixels.length; i++) {

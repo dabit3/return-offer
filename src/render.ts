@@ -7,7 +7,13 @@ import { clamp } from './math'
 import { screenSpace, indirect, atmosphere, marineLayer } from './light'
 import { coastalAir } from './coastal-air'
 
-// The scene is lit in linear space. Apply contact shading and distance haze before
+function updateDynamicMatrices(scene: T.Scene) {
+  for (const child of scene.children) {
+    if (child.visible && child.matrixWorldAutoUpdate) child.updateMatrixWorld()
+  }
+}
+
+  // The scene is lit in linear space. Apply contact shading and distance haze before
 // compressing the highlights, so the skyline fades into the same sky as the bay.
 const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragment + `
   uniform sampler2D bounce;
@@ -198,13 +204,14 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement) {
     this.gl = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', reversedDepthBuffer: true })
+    this.scene.matrixWorldAutoUpdate = false
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
     this.gl.info.autoReset = false
     this.sun.position.copy(SUN)
     this.sun.castShadow = true
     // Two texel-snapped cascades, packed side by side in one depth atlas.
-    const resolution = Math.min(2560, this.gl.capabilities.maxTextureSize / 2)
+    const resolution = Math.min(2048, this.gl.capabilities.maxTextureSize / 2)
     this.sun.shadow.mapSize.set(resolution, resolution)
     this.sun.shadow.camera.far = 148
     this.sun.shadow.normalBias = 0.027
@@ -262,6 +269,7 @@ export class View {
   }
 
   async warmup() {
+    updateDynamicMatrices(this.scene)
     this.gl.setRenderTarget(this.target)
     try {
       await this.gl.compileAsync(this.scene, this.camera)
@@ -309,9 +317,14 @@ export class View {
     return material
   }
 
+  updateMatrices() {
+    updateDynamicMatrices(this.scene)
+  }
+
   render(body?: T.Object3D, output: T.WebGLRenderTarget | null = null) {
     const cam = this.camera
     cam.updateMatrixWorld()
+    this.updateMatrices()
     this.uniforms.viewToWorld.value.setFromMatrix4(cam.matrixWorld)
     const sy = Math.tan(cam.fov * Math.PI / 360)
     this.uniforms.projectionScale.value.set(sy * cam.aspect, sy)

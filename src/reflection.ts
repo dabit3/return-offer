@@ -65,6 +65,11 @@ class PlanarMirror {
 export class BayReflection extends PlanarMirror {
   private last = new T.Vector3(Infinity, Infinity, Infinity)
   private level = -1
+  private lastEye = new T.Vector3(Infinity, Infinity, Infinity)
+  private lastLook = new T.Vector3()
+  private look = new T.Vector3()
+  private lastLevel = -1
+  private age = 0
 
   private shoreline(city: City, eye: T.Vector3) {
     if (eye.distanceToSquared(this.last) < 100) return this.level
@@ -97,10 +102,30 @@ export class BayReflection extends PlanarMirror {
     const frame = gl.getRenderTarget()
     if (!frame || frame.width < 940) return -1
     const level = this.shoreline(city, eye.position)
-    if (level < 0 || eye.position.y < level) return -1
+    if (level < 0 || eye.position.y < level) {
+      this.lastLevel = -1
+      return -1
+    }
+    const dir = eye.getWorldDirection(this.look)
+    const moved = this.lastEye.distanceToSquared(eye.position)
+    const turned = this.lastLook.dot(dir)
+    const limit = moved < 0.004 && turned > 0.9999 ? 6 : 3
+    if (this.lastLevel === level && this.age < limit && moved < 0.12 && turned > 0.999) {
+      this.age++
+      return level
+    }
     water.visible = false
     try {
-      return this.capture(gl, scene, eye, up, level) ? level : -1
+      const ok = this.capture(gl, scene, eye, up, level)
+      if (ok) {
+        this.lastLevel = level
+        this.lastEye.copy(eye.position)
+        this.lastLook.copy(dir)
+        this.age = 1
+        return level
+      }
+      this.lastLevel = -1
+      return -1
     } finally {
       water.visible = true
     }
@@ -212,7 +237,7 @@ export class WindowReflection extends PlanarMirror {
   private distant: T.Group
   private lastEye = new T.Vector3()
   private lastLook = new T.Vector3()
-  private reuse = false
+  private age = 0
 
   constructor(city: City, distant: T.Group) {
     super(640, 360)
@@ -269,7 +294,7 @@ export class WindowReflection extends PlanarMirror {
     }
     if (!best) return false
     if (this.plane.x !== this.normal.x || this.plane.z !== this.normal.z || this.plane.w !== level) {
-      this.reuse = false
+      this.age = 0
       this.plane.set(this.normal.x, 0, this.normal.z, level)
     }
     return true
@@ -279,25 +304,31 @@ export class WindowReflection extends PlanarMirror {
     if (scale < 1 || !this.select(eye)) {
       this.plane.set(0, 0, 0, 0)
       this.image.value = null
+      this.age = 0
       return
     }
-    // On High, reproject for one frame during slow movement. A cut, rapid
-    // turn or a change of street wall always takes a fresh sample.
-    if (scale === 1 && this.reuse && this.lastEye.distanceToSquared(eye.position) < 0.004 &&
-        this.lastLook.dot(this.direction) > 0.9999) {
-      this.reuse = false
+    // On High, reuse the planar reflection briefly during slow movement.
+    // A cut, rapid turn or a change of street wall always takes a fresh sample.
+    const moved = this.lastEye.distanceToSquared(eye.position)
+    const turned = this.lastLook.dot(this.direction)
+    const limit = moved < 0.004 && turned > 0.9999 ? 4 : 2
+    if (scale === 1 && this.age > 0 && this.age < limit && moved < 0.04 && turned > 0.9995) {
+      this.age++
       return
     }
     // Detach the sampler while rendering into that same texture.
     this.image.value = null
     this.distant.visible = false
     try {
-      this.reuse = this.capture(gl, scene, eye, this.normal, this.plane.w)
-      if (this.reuse) {
+      if (this.capture(gl, scene, eye, this.normal, this.plane.w)) {
         this.image.value = this.target.texture
         this.lastEye.copy(eye.position)
         this.lastLook.copy(this.direction)
-      } else this.plane.set(0, 0, 0, 0)
+        this.age = 1
+      } else {
+        this.age = 0
+        this.plane.set(0, 0, 0, 0)
+      }
     } finally {
       this.distant.visible = true
     }

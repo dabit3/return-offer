@@ -49,6 +49,14 @@ function retire(root: T.Group) {
   })
 }
 
+function freeze(root: T.Object3D) {
+  root.updateMatrixWorld(true)
+  root.traverse(node => {
+    node.matrixAutoUpdate = false
+    node.matrixWorldAutoUpdate = false
+  })
+}
+
 export class World {
   private scene: T.Scene
   private city: City
@@ -102,11 +110,17 @@ export class World {
     this.coast = presidio(city, assets, this.leaves)
     this.waterfront = new Waterfront(assets, city, collision, this.leaves)
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows)
-    scene.add(this.distant, this.coast, this.waterfront.root, goldenGate(), sutroTower(), downtown(city), rails(city, assets, collision))
+    const bridge = goldenGate()
+    const tower = sutroTower()
+    const cityCore = downtown(city)
+    const tracks = rails(city, assets, collision)
+    for (const staticGroup of [this.distant, this.coast, bridge, tower, cityCore, tracks]) freeze(staticGroup)
+    scene.add(this.distant, this.coast, this.waterfront.root, bridge, tower, cityCore, tracks)
     // The skyline remains visible across the bay. Swap just the blocks we
     // approach for full-height shadow casters with detailed lobbies.
     for (const [id, towers] of city.towers) {
       const skyline = buildings(city, this.buildings, towers)
+      freeze(skyline)
       this.skyline.set(id, skyline)
       this.distant.add(skyline)
     }
@@ -134,6 +148,7 @@ export class World {
       const local = block.buildings.filter(b => (close || b.height <= 39) && b.code !== 4)
       if (local.length) {
         next.buildings = buildings(this.city, this.buildings, local, close ? this.collision : undefined)
+        freeze(next.buildings)
         const parent = close ? this.scene : this.distant
         parent.add(next.buildings)
       } else next.buildings = undefined
@@ -148,6 +163,7 @@ export class World {
         const beds = treeWells(this.city, block.trees, this.mulch)
         if (beds) next.grove.add(beds)
       }
+      freeze(next.grove)
       const parent = nearTrees ? this.scene : this.distant
       parent.add(next.grove)
     }
@@ -161,6 +177,7 @@ export class World {
         next.roads.add(next.crossings)
         this.crossings.add(next.crossings)
       }
+      freeze(next.roads)
       this.scene.add(next.roads)
     } else if (!streets && next.roads) {
       if (next.crossings) this.crossings.delete(next.crossings)
@@ -169,6 +186,7 @@ export class World {
     }
     if (fixtures && !next.fixtures) {
       next.fixtures = sidewalk(this.city, block.fixtures, this.assets)
+      freeze(next.fixtures)
       this.scene.add(next.fixtures)
     } else if (!fixtures && next.fixtures) {
       retire(next.fixtures)
