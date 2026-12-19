@@ -23,6 +23,7 @@ const viewYaw = bearing(scope, island)
 const deckLength = 10.8
 const deckHalfWidth = 2.85
 const approachLength = 0.5
+const approachSideBlend = 2
 
 export const alcatrazDock: Site = { name: title, ...dock, range: 115, models: [] }
 
@@ -148,8 +149,10 @@ export function alcatrazWalk(city: City, collision: Collision, encounter: Alcatr
         const dx = x - dock.x, dz = z - dock.z
         const along = dx * Math.sin(dockYaw) - dz * Math.cos(dockYaw)
         const across = dx * Math.cos(dockYaw) + dz * Math.sin(dockYaw)
-        if (along < -approachLength || along > deckLength || Math.abs(across) > deckHalfWidth) return 0
-        return (deck - terrain) * Math.min(1, 1 + along / approachLength)
+        const inside = deckHalfWidth - Math.abs(across)
+        if (along < -approachLength || along > deckLength || inside < 0) return 0
+        if (along >= 0) return deck - terrain
+        return (deck - terrain) * Math.min(1 + along / approachLength, inside / approachSideBlend)
       },
     })
   for (const x of [-2.7, 2.7]) {

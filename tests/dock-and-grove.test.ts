@@ -101,6 +101,26 @@ it('can walk onto the dock from shore at 60 FPS in slow walk mode', () => {
   expect(distance(point, offset(start, yaw, 1.46))).toBeLessThan(0.01)
 })
 
+it('can cross the shore laterally in front of the dock without an invisible step', () => {
+  const dock = new AlcatrazDock()
+  const shore = new City(city.heights, city.bay)
+  const collision = new Collision(shore)
+  const yaw = dock.place.yaw! - 0.15
+  const start = offset(dock.place, yaw, -0.45, -3.35)
+  const step = offset({ x: 0, z: 0 }, yaw, 0, 1.46 / 60)
+  const end = offset(start, yaw, 0, 1.46)
+  const walk = () => {
+    let point = start
+    for (let frame = 0; frame < 60; frame++) {
+      point = collision.move(point, step.x, step.z, false, shore.ground(point))
+    }
+    return distance(point, end)
+  }
+  expect(walk()).toBeLessThan(0.01)
+  alcatrazWalk(shore, collision, dock)
+  expect(walk()).toBeLessThan(0.01)
+})
+
 it('paces on a clear park path and cycles exactly three VC lines', () => {
   const park = new RedwoodPark()
   const collision = new Collision(city)
