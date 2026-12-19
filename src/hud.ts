@@ -44,6 +44,7 @@ const mono = '"IBM Plex Mono", monospace'
 const condensed = '"Barlow Condensed", sans-serif'
 const sans = 'Inter, sans-serif'
 const circle = Math.PI * 2
+const tipTop = 39, tipHeight = 43
 
 export class Hud {
   readonly soundButton = document.querySelector<HTMLButtonElement>('#sound')!
@@ -75,6 +76,7 @@ export class Hud {
     this.canvas.height = innerHeight * dpi
     this.scale = clamp(Math.min(innerWidth / 1290, innerHeight / 865), 0.58, 2.4)
     this.canvas.parentElement!.style.setProperty('--hud-scale', String(this.scale))
+    this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + tipHeight) * this.scale + 'px')
     this.width = innerWidth / this.scale
     this.height = innerHeight / this.scale
     this.c.setTransform(dpi * this.scale, 0, 0, dpi * this.scale, 0, 0)
@@ -708,7 +710,7 @@ export class Hud {
       c.font = '600 16px ' + sans
       const right = this.width - 58 - 32 / this.scale
       const width = Math.min(c.measureText(data.tip).width + 40, right - 422)
-      this.box(right - width, 39, width, 43, black, 3)
+      this.box(right - width, tipTop, width, tipHeight, black, 3)
       this.text(data.tip, right - width / 2, 61, '600 16px ' + sans, white, 'center', width - 18)
     }
     if (data.completion || data.failure) {

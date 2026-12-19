@@ -3,7 +3,7 @@ import { Actor } from './actors'
 import type { Assets, Character, Prop } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
-import { label, Scenery } from './scenery'
+import { label, ModelBatch, Scenery } from './scenery'
 import type { XYZ } from './scenery'
 
 const visitors: [Character, number, number, number, string][] = [
@@ -49,13 +49,16 @@ export function wharf(assets: Assets, city: City, collision: Collision) {
   const flags: number[] = []
   const colors: number[] = []
   const time = { value: 0 }
+  const furniture = new ModelBatch()
   const put = (name: Prop, height: number, x: number, z: number, yaw: number, radius: number, length = radius) => {
-    const prop = assets.object(name, height, true)
-    prop.position.set(x, city.height(x, z) - 0.018, z)
-    prop.rotation.y = yaw
+    const y = city.height(x, z) - 0.018
+    if (name === 'lamp' || name === 'bike' || name === 'chalk') {
+      const prop = assets.object(name, height, true)
+      prop.position.set(x, y, z)
+      prop.rotation.y = yaw
+      root.add(prop)
+    } else furniture.add(name, [x, y, z], height, yaw)
     if (radius) collision.objects.add({ x, z, radius, halfLength: length, yaw: -yaw })
-    root.add(prop)
-    return prop
   }
   for (const z of [-5418.9, -5405.5]) {
     for (let x = 3404; x <= 3484; x += 16) {
@@ -124,7 +127,7 @@ export function wharf(assets: Assets, city: City, collision: Collision) {
   sign.rotation.y = -Math.PI / 2
   root.add(sign)
   for (const z of [-5420.76, -5417.04]) poles.cylinder([3478, 4.7, z], 0.086, 4.53, 0x342d25)
-  root.add(poles.build())
+  root.add(poles.build(), furniture.build(assets))
 
   const crowd = visitors.map(([who, x, z, yaw, pose], i) => {
     const actor = new Actor(assets, who)

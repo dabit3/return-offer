@@ -139,9 +139,9 @@ export class Actor {
   yaw = 0
   lift = 0
 
-  constructor(assets: Assets, name: Character) {
+  constructor(assets: Assets, name: Character, clothing?: number) {
     this.name = name
-    this.model = assets.character(name)
+    this.model = assets.character(name, clothing)
     this.handset = assets.models.handset.scene
     this.expression = new Face(this.model, name, assets.textures.concern)
     // Gloved characters have their hands skinned directly to the jacket.
@@ -373,6 +373,22 @@ const lidarCap = new T.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI / 
 lidarCap.scale(1, 0.56, 1)
 const lidarLens = new T.BoxGeometry(0.115, 0.035, 0.028)
 const lidarGlow = new T.MeshStandardMaterial({ color: 0x83ffe2, emissive: 0x3cd3b8, emissiveIntensity: 1.4 })
+const distantFinishes = new WeakMap<T.MeshStandardMaterial, Map<number, T.MeshStandardMaterial>>()
+
+function distantFinish(source: T.MeshStandardMaterial, color: number, tone: T.Color) {
+  let palette = distantFinishes.get(source)
+  if (!palette) {
+    palette = new Map()
+    distantFinishes.set(source, palette)
+  }
+  let material = palette.get(color)
+  if (!material) {
+    material = source.clone()
+    material.color.lerp(tone, 0.22)
+    palette.set(color, material)
+  }
+  return material
+}
 
 export class Vehicle implements Obstacle {
   root = new T.Group()
@@ -393,7 +409,7 @@ export class Vehicle implements Obstacle {
   private registered = false
   private lidar?: T.Group
 
-  constructor(assets: Assets, kind: Car, hero = false) {
+  constructor(assets: Assets, kind: Car, hero = false, color?: number) {
     this.kind = kind
     this.height = { car: 2.2, sedan: 1.56, van: 2.6, coupe: 1.4, wagon: 1.65, hatch: 1.62, pickup: 2, bus: 3.65 }[kind]
     const [len, width] = dimensions[kind]
@@ -415,6 +431,14 @@ export class Vehicle implements Obstacle {
     const paint = shell.material
     shell.material = paint.clone()
     shell.material.onBeforeCompile = paint.onBeforeCompile
+    if (color !== undefined) {
+      const tone = new T.Color(color)
+      shell.material.userData.paintTone = new T.Vector4(tone.r, tone.g, tone.b, 0.72)
+      this.distant.traverse(node => {
+        if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return
+        node.material = distantFinish(node.material, color, tone)
+      })
+    }
     this.lights = shell.material.emissive
     this.brake(false)
     if (hero) this.personalize()

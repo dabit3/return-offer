@@ -1,0 +1,40 @@
+import { describe, expect, it, vi } from 'vitest'
+import { bulletins, TechRadio } from '../src/tech-radio'
+
+function setup() {
+  const audio = { load: vi.fn(async () => {}), playRadio: vi.fn(() => 5), stopRadio: vi.fn() }
+  return { audio, radio: new TechRadio(audio) }
+}
+
+describe('SF Tech Radio', () => {
+  it('can only be tuned in a car and switches off when the driver exits', () => {
+    const { audio, radio } = setup()
+    radio.toggle(false)
+    expect(audio.load).not.toHaveBeenCalled()
+    radio.toggle(true)
+    expect(audio.load).toHaveBeenCalledWith(bulletins.map(b => b.audio))
+    radio.update(0.1, true, false)
+    expect(audio.playRadio).toHaveBeenCalledWith(bulletins[0].audio)
+    radio.update(0.1, false, false)
+    expect(radio.enabled).toBe(false)
+    expect(audio.stopRadio).toHaveBeenCalledOnce()
+  })
+
+  it('cycles through the bulletins, pauses for story audio, and supports manual mute', () => {
+    const { audio, radio } = setup()
+    radio.toggle(true)
+    for (const bulletin of bulletins) {
+      expect(radio.bulletin).toBe(bulletin)
+      radio.update(6, true, false)
+    }
+    expect(radio.bulletin).toBe(bulletins[0])
+    radio.update(0.1, true, false)
+    radio.update(30, true, true)
+    expect(radio.bulletin).toBe(bulletins[0])
+    expect(audio.playRadio).toHaveBeenCalledTimes(bulletins.length + 1)
+    radio.update(0.1, true, false)
+    expect(audio.playRadio).toHaveBeenLastCalledWith(bulletins[0].audio)
+    radio.toggle(true)
+    expect(radio.enabled).toBe(false)
+  })
+})

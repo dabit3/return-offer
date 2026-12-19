@@ -127,6 +127,15 @@ await p.addInitScript(
           position: { x: 3055.24, z: -483.92, yaw: 2.79 },
         }),
       )
+    if (cut === 'radiodrive')
+      localStorage.setItem(
+        'return-offer.progress.v1',
+        JSON.stringify({
+          completed: ['localhost'],
+          discovered: [],
+          position: { x: 3531, z: -4491, yaw: -1.731 },
+        }),
+      )
     if (cut.includes('autofinish')) {
       const [x, z, yaw] = {
         mission: [2715.34, 10.96, 3.066],
@@ -810,6 +819,7 @@ await p.addInitScript(
       let lastButtonState, controls
       const travel = document.getElementById('fast-travel'),
         sound = document.getElementById('sound'),
+        radio = document.getElementById('tech-radio'),
         fund = document.getElementById('fundraise')
       const startWall = performance.now()
       const shots = [
@@ -902,7 +912,21 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (streetTour) {
+        if (cut === 'radiodrive') {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0.25)) press('KeyF')
+          if (at(0.58)) press('KeyT')
+          if (at(0.75)) down('KeyW')
+          if (at(3.65)) up('KeyW')
+          if (at(2.7) && radio.querySelector('button').getAttribute('aria-pressed') !== 'true')
+            throw Error('SF Tech Radio did not tune in')
+          if (at(11.8)) down('Space')
+          if (at(12.9)) {
+            up('Space')
+            press('KeyF')
+          }
+          if (at(13.75) && !radio.hidden) throw Error('SF Tech Radio stayed visible after exiting the car')
+        } else if (streetTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) down('KeyX')
           if (at(0.12)) down('KeyW')
@@ -2334,7 +2358,8 @@ await p.addInitScript(
             ' ' +
             travel?.textContent +
             ' ' +
-            fund?.hidden
+            fund?.hidden +
+            (radio?.hidden ? '' : ' ' + radio.querySelector('.radio-bulletin').textContent)
           if (!parkTour && state !== lastButtonState) {
             controls = new Image()
             controls.src = 'data:image/png;base64,' + (await window.buttons())

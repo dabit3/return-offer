@@ -38,6 +38,29 @@ it('bounds concurrent tasks while processing every item in runPool', async () =>
   expect(seen.sort((a, b) => a - b)).toEqual(items)
 })
 
+it('keeps streetwear shader variants separate from the original outfit', () => {
+  vi.stubGlobal('Image', class {})
+  try {
+    const assets = new Assets()
+    const scene = new T.Group()
+    const original = new T.MeshStandardMaterial()
+    original.name = 'Material_0'
+    const mesh = new T.SkinnedMesh(new T.BufferGeometry(), original)
+    mesh.bind(new T.Skeleton())
+    scene.add(mesh)
+    assets.models.casey = { scene, animations: [] }
+    const material = (color?: number) =>
+      (assets.character('casey', color).children[0] as typeof mesh).material
+    const teal = material(0x65a9ae), gold = material(0xc69e57)
+    expect(material()).toBe(original)
+    expect(teal.customProgramCacheKey()).not.toBe(original.customProgramCacheKey())
+    expect(teal.customProgramCacheKey()).toBe(gold.customProgramCacheKey())
+    expect(teal.userData.clothingTone).not.toEqual(gold.userData.clothingTone)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it.each([false, true])('keeps a reusable atlas source for compact = %s', async compact => {
   const decode = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('Image', class {

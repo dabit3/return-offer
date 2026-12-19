@@ -42,6 +42,7 @@ export class Sound {
   private loading = new Map<string, Promise<void>>()
   private loops = new Map<string, Channel>()
   private voice?: Channel
+  private radio?: Channel
   private music: Music = 'chase'
   private nextStep = 0
   private queue: Line[] = []
@@ -219,8 +220,20 @@ export class Sound {
     this.queue.push(...lines)
   }
 
+  playRadio(name: string) {
+    if (this.context?.state !== 'running') return
+    this.radio = this.play(name, 0.78)
+    return this.radio?.source.buffer?.duration
+  }
+
+  stopRadio() {
+    this.radio?.source.stop()
+    this.radio = undefined
+  }
+
   clear() {
     this.queue.length = 0
+    this.stopRadio()
     this.voice?.source.stop()
     this.voice = undefined
     this.line = undefined
@@ -282,7 +295,7 @@ export class Sound {
     const market = Math.hypot(point.x - 4956, point.z + 3928)
     const pier = Math.hypot(point.x - 3447, point.z + 5447)
     this.loop('cafe', 0.16 * clamp(1 - Math.min(pier, market) / 95, 0, 1))
-    for (const track of tracks) this.loop(track, this.music === track ? this.line ? 0.23 : 0.42 : 0)
+    for (const track of tracks) this.loop(track, this.music === track ? this.line ? 0.23 : this.radio ? 0.095 : 0.42 : 0)
   }
 
   step(sound: 'gravel' | 'rubber' | 'sand' | 'splash', speed: number) {

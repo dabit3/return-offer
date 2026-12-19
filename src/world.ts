@@ -3,6 +3,7 @@ import type { Assets } from './assets'
 import type { City, Block } from './city'
 import type { Collision } from './collision'
 import { Waterfront } from './waterfront'
+import { NorthBeach } from './north-beach'
 import { Landmarks } from './landmarks'
 import { MissionDistrict } from './mission-district'
 import { NeighborhoodSatire } from './neighborhood-satire'
@@ -83,6 +84,7 @@ export class World {
   private crossings = new Set<Crossings>()
   private coast: T.Group
   private waterfront: Waterfront
+  private northBeach: NorthBeach
   private landmarks: Landmarks
   readonly missionDistrict: MissionDistrict
   readonly neighborhoodSatire: NeighborhoodSatire
@@ -114,6 +116,7 @@ export class World {
     this.curb = curbMaterial(assets)
     this.coast = presidio(city, assets, this.leaves)
     this.waterfront = new Waterfront(assets, city, collision, this.leaves)
+    this.northBeach = new NorthBeach(city)
     this.missionDistrict = new MissionDistrict(city)
     this.neighborhoodSatire = new NeighborhoodSatire()
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows, this.missionDistrict, this.neighborhoodSatire)
@@ -121,8 +124,8 @@ export class World {
     const tower = sutroTower()
     const cityCore = downtown(city, dusk)
     const tracks = rails(city, assets, collision)
-    for (const staticGroup of [this.distant, this.coast, bridge, tower, cityCore, tracks]) freeze(staticGroup)
-    scene.add(this.distant, this.coast, this.waterfront.root, bridge, tower, cityCore, tracks)
+    for (const staticGroup of [this.distant, this.coast, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood]) freeze(staticGroup)
+    scene.add(this.distant, this.coast, this.waterfront.root, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood)
     // The skyline remains visible across the bay. Swap just the blocks we
     // approach for full-height shadow casters with detailed lobbies.
     for (const [id, towers] of city.towers) {
@@ -240,6 +243,7 @@ export class World {
     this.sky.update(time, p)
     this.terrain.tracks.update(p, time)
     this.waterfront.update(p, time)
+    this.northBeach.update(p)
     this.landmarks.update(p, time)
     const start = performance.now()
     this.terrain.update(p)

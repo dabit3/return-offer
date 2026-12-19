@@ -46,6 +46,7 @@ export interface Trip extends Driver {
 const vehicles: Car[] = ['sedan', 'car', 'wagon', 'hatch', 'sedan', 'van', 'coupe', 'pickup', 'wagon', 'hatch', 'car', 'bus']
 const motorists = ['nik', 'kim', 'lou', 'carmen', 'asha', 'joy', 'otto', 'isaac'] as const
 const rentals: Car[] = ['hatch', 'wagon', 'pickup', 'coupe', 'sedan', 'car', 'van', 'hatch', 'sedan', 'wagon']
+const finishes = [0xc14336, 0x47998b, 0xe6bb71, 0x719bcb, 0x879c65]
 
 function driveLane({ street, sign }: Lane, s: number) {
   const edge = street.oneWay ? 0 : sign * lane(street.halfWidth)
@@ -140,17 +141,18 @@ export class Traffic {
     this.sound = sound
     this.directions = directions
     this.spaces = city.sites.flatMap(site => (site.parking ?? []).map(([x, z, yaw]) => ({ x, z, yaw })))
-    const make = (kind: Car) => {
-      const car = new Vehicle(assets, kind)
+    const make = (kind: Car, slot: number) => {
+      const color = kind === 'car' || kind === 'bus' || slot % 3 === 0 ? undefined : finishes[slot % finishes.length]
+      const car = new Vehicle(assets, kind, false, color)
       car.root.visible = false
       scene.add(car.root)
       return car
     }
-    for (let i = 0; i < 32; i++) this.parked.push(make(rentals[i % rentals.length]))
+    for (let i = 0; i < 32; i++) this.parked.push(make(rentals[i % rentals.length], i))
     for (let i = 0; i < 21; i++) {
       const kind = vehicles[i % vehicles.length]
       this.moving.push({
-        car: make(kind), street: city.streets.get('19507000')!,
+        car: make(kind, i + this.parked.length), street: city.streets.get('19507000')!,
         motorist: kind === 'car' ? undefined : new Motorist(assets, motorists[i % motorists.length]),
         scan: kind === 'car' ? { hold: 0, seen: false, yielding: false } : undefined,
         sign: 1, s: 0, cruise: 0, wait: 0, passed: false, cleared: false,
