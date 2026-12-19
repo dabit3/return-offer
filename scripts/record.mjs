@@ -754,6 +754,7 @@ await p.addInitScript(
       }
       const site = cut.split('-')[1],
         destination = cut.split('-')[2]
+      const parkTour = cut.endsWith('southpark')
       let arcX = 0,
         arcY = 0
       const drag = (x, y) => {
@@ -784,6 +785,7 @@ await p.addInitScript(
         document.querySelector('[data-action="close"]').click()
       }
       if (site && site !== 'start') await atlas(site)
+      if (parkTour) await atlas('south-park')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
       let log = ''
@@ -827,6 +829,7 @@ await p.addInitScript(
         ])
           shots.push(Math.round(t * fps))
       let blankFrames = 0
+      const parkLines = new Set()
       if (cut.includes('hatch')) for (let t = 17.25; t < 23; t += 0.25) shots.push(Math.round(t * fps))
       if (site === 'thermal') for (let t = 7; t < duration; t += 0.255) shots.push(Math.round(t * fps))
       let inCar = 0,
@@ -868,7 +871,26 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (cut.includes('fortwalk')) {
+        if (parkTour) {
+          const at = (t) => i === Math.round(t * fps)
+          const ease = (a, b) => {
+            const t = Math.min(1, Math.max(0, (time - a) / (b - a)))
+            return t * t * (3 - 2 * t)
+          }
+          if (at(0)) {
+            press('KeyB')
+            down('KeyX')
+            down('KeyW')
+          }
+          if (at(1.16)) {
+            up('KeyX')
+            up('KeyW')
+          }
+          if (at(2.7) || at(17.2)) press('KeyE')
+          drag(0.535 * ease(9.7, 10.9) - 0.24 * ease(15.42, 16.65), -0.13 * ease(15.42, 16.65))
+          if (at(11)) down('KeyW')
+          if (at(15.35)) up('KeyW')
+        } else if (cut.includes('fortwalk')) {
           const at = (t) => i === Math.round(t * fps)
           const ease = (a, b) => {
             const t = Math.min(1, Math.max(0, (time - a) / (b - a)))
@@ -2159,6 +2181,10 @@ await p.addInitScript(
             (action === 3 && time - taken < 1.61))
         if (!handoff && blankFrames > 0.28 * fps + 2) throw Error('Game paused at ' + time)
         const state = labels.filter((s) => !/^\d+ m$/.test(s) && !/^\d+:\d+\.\d$/.test(s)).join(' ')
+        if (parkTour) {
+          if (state.includes('the only way we can keep up')) parkLines.add('founder')
+          if (state.includes('our cooling tier')) parkLines.add('barista')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2176,13 +2202,13 @@ await p.addInitScript(
             travel?.textContent +
             ' ' +
             fund?.hidden
-          if (state !== lastButtonState) {
+          if (!parkTour && state !== lastButtonState) {
             controls = new Image()
             controls.src = 'data:image/png;base64,' + (await window.buttons())
             await controls.decode()
             lastButtonState = state
           }
-          if (!cut.includes('cinema')) c.drawImage(controls, 0, 0)
+          if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
         if (draft && i % fps === 0)
           await window.storeData(
@@ -2215,6 +2241,8 @@ await p.addInitScript(
           await new Promise((r) => setTimeout(r, 0))
         }
       }
+      if (parkTour && duration >= 24 && parkLines.size !== 2)
+        throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()

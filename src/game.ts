@@ -41,6 +41,7 @@ import { Release } from './release'
 import { Residence } from './residence'
 import { Startup } from './startup'
 import type { Sound } from './sound'
+import { parkDialogue, parkEncounter } from './south-park'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
 import { World } from './world'
@@ -409,6 +410,10 @@ export class Game {
         return void this.travel(this.railway.stop, true)
       } else if (controls.pressed('Space') && this.railway.aboard) this.railway.ring()
       else if (controls.pressed('KeyF') && this.railway.aboard) this.railway.changeSeat()
+      else if (controls.pressed('KeyE') && !this.railway.aboard && !this.sound.speaking) {
+        const encounter = parkEncounter(runner.position)
+        if (encounter) this.sound.say(...parkDialogue(encounter))
+      }
       runner.look(dt, controls)
       if (!this.railway.aboard) runner.move(dt, controls)
     }
@@ -555,6 +560,12 @@ export class Game {
     }
     const stop = this.railway.stop
     if (stop && !this.driving.active) return { title: stop.name, goal: stop.area, prompt: 'Wait for next car' }
+    if (!this.driving.active && !this.railway.aboard) {
+      const encounter = parkEncounter(this.runner.position)
+      if (encounter) return {
+        title: encounter.title, goal: encounter.goal, prompt: this.sound.speaking ? undefined : encounter.prompt,
+      }
+    }
     const place = this.target
     if (place) return {
       title: place.name, goal: this.driving.active && distance(this.runner.position, place) < 20

@@ -35,6 +35,9 @@ npm run record -- ultracinemafortwalk_gate 60 1920 10.5 3000
 npm run record -- opening 60 1920 60 3000
 npm run record -- thumb 60 1920 60 3000
 
+# Visit South Park and try both pop-up conversations.
+npm run record -- southpark 60 1920 24 3000
+
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
 ```
