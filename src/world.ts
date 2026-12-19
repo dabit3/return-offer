@@ -14,6 +14,8 @@ import { PlayaArtCar } from './playa-art-car'
 import { CoitParrots } from './coit-parrots'
 import { AlcatrazDock } from './alcatraz-dock'
 import { RedwoodPark } from './redwood-park'
+import { FounderYacht } from './founder-yacht'
+import { LombardTrial } from './lombard-trial'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
@@ -96,8 +98,9 @@ export class World {
   readonly missionDistrict: MissionDistrict
   readonly neighborhoodSatire: NeighborhoodSatire
   readonly palaceLongevity = new PalaceLongevity()
+  readonly lombardTrial = new LombardTrial()
   readonly optionalEncounters = {
-    playa: new PlayaArtCar(), coit: new CoitParrots(), castro: new CastroPremiere(),
+    playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
     alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
@@ -135,7 +138,7 @@ export class World {
     this.neighborhoodSatire = new NeighborhoodSatire()
     this.slalomCourse = slalomCourse(city)
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
-      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.slalomCourse)
+      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial, this.slalomCourse)
     const bridge = goldenGate()
     const tower = sutroTower()
     const cityCore = downtown(city, dusk)

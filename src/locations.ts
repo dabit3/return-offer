@@ -4,6 +4,7 @@ import { bearing, offset } from './math'
 import { roadPose } from './city'
 import { coffeePickup, coffeeYaw } from './coffee-run'
 import { deckDropId, deckDropTitle, deckPickup, deckYaw } from './deck-drop'
+import { lombardStart, lombardStartYaw, lombardTrialId, lombardTrialTitle } from './lombard-trial'
 import { satireApproach, satireSites } from './tech-satire'
 import { surfFounderStop } from './surf-founder'
 
@@ -97,6 +98,10 @@ export function neighborhoods(city: City): Place[] {
   }, {
     id: deckDropId, name: deckDropTitle, area: 'Russian Hill', type: 'gig',
     keywords: 'hyde lombard delivery usb pitch deck race repeatable', ...deckPickup, yaw: deckYaw, pitch: -0.12,
+  }, {
+    id: lombardTrialId, name: lombardTrialTitle, area: 'Russian Hill', type: 'gig',
+    keywords: 'lombard crooked street hairpin time trial driving race hydrangea leaderboard repeatable',
+    ...lombardStart, yaw: lombardStartYaw, pitch: -0.14,
   })
   places.push({
     id: 'twin', name: 'Twin Peaks', type: 'place', area: 'Christmas Tree Point',
@@ -139,7 +144,7 @@ export function atStop(line: RailLine, [s, stop]: [number, string]): Place {
 }
 
 export function arrival(goal: Place, city: City) {
-  if (goal.type === 'place' || goal.type === 'pin' || goal.id === deckDropId) return goal
+  if (goal.type === 'place' || goal.type === 'pin' || goal.id === deckDropId || goal.id === lombardTrialId) return goal
   const road = city.closestStreet(goal, undefined, 110)
   if (road) {
     const p = roadPose(road.street, road.s + (road.s > 18 ? -15 : 15))
