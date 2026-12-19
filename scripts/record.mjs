@@ -757,6 +757,7 @@ await p.addInitScript(
       const site = cut.split('-')[1],
         destination = cut.split('-')[2]
       const parkTour = cut.endsWith('southpark')
+      const missionTour = cut === 'missiondistrict'
       let arcX = 0,
         arcY = 0
       const drag = (x, y) => {
@@ -788,6 +789,7 @@ await p.addInitScript(
       }
       if (site && site !== 'start') await atlas(site)
       if (parkTour) await atlas('south-park')
+      if (missionTour) await atlas('series-picnic')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
       let log = ''
@@ -832,6 +834,8 @@ await p.addInitScript(
           shots.push(Math.round(t * fps))
       let blankFrames = 0
       const parkLines = new Set()
+      const missionLines = new Set()
+      if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
       if (cut.includes('hatch')) for (let t = 17.25; t < 23; t += 0.25) shots.push(Math.round(t * fps))
       if (site === 'thermal') for (let t = 7; t < duration; t += 0.255) shots.push(Math.round(t * fps))
       let inCar = 0,
@@ -873,7 +877,13 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (parkTour) {
+        if (missionTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) press('KeyB')
+          if (at(10)) await atlas('human-yoga')
+          if (at(20)) await atlas('rent-service')
+          if (at(2) || at(12) || at(22)) press('KeyE')
+        } else if (parkTour) {
           const at = (t) => i === Math.round(t * fps)
           const ease = (a, b) => {
             const t = Math.min(1, Math.max(0, (time - a) / (b - a)))
@@ -2202,6 +2212,11 @@ await p.addInitScript(
           if (state.includes('the only way we can keep up')) parkLines.add('founder')
           if (state.includes('our cooling tier')) parkLines.add('barista')
         }
+        if (missionTour) {
+          if (state.includes('fold the blanket')) missionLines.add('picnic')
+          if (state.includes('still breathe in')) missionLines.add('yoga')
+          if (state.includes('second bedroom')) missionLines.add('rent')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2261,6 +2276,8 @@ await p.addInitScript(
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
+      if (missionTour && duration >= 30 && missionLines.size !== 3)
+        throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()

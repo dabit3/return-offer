@@ -3,6 +3,7 @@ import { runPool, type Assets, type Prop } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
 import { buildPark, parkModels, plantPark, southPark } from './south-park'
+import { doloresPark, missionModels, valenciaStreet, type MissionDistrict } from './mission-district'
 import type { Point } from './math'
 import { distance } from './math'
 import { placeBatch } from './scenery'
@@ -65,17 +66,19 @@ export class Landmarks {
   private leaves: T.Material
   private collision: Collision
   private windows: WindowReflection
+  private missionDistrict: MissionDistrict
 
-  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision, windows: WindowReflection) {
+  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision, windows: WindowReflection, missionDistrict: MissionDistrict) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
     this.collision = collision
     this.windows = windows
+    this.missionDistrict = missionDistrict
     plantPark(city)
     cliffWalk(city, collision)
     wharfWalk(city, collision)
-    this.districts = [...city.sites, southPark, baths, cliffHouse, crissyField].map(site => {
+    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, baths, cliffHouse, crissyField].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -102,6 +105,7 @@ export class Landmarks {
     if (site === crissyField) models.add('warminghut')
     if (site.fort) models.add('fortpoint')
     if (site === southPark) for (const name of parkModels) models.add(name)
+    if (site === doloresPark || site === valenciaStreet) for (const name of missionModels) models.add(name)
     district.loading = runPool(Array.from(models), 3, name => this.assets.loadModel(name)).then(async () => {
       const group = architecture(this.assets, site)
       if (site.name === 'Lagoon') district.animate = lagoon(group, this.assets, this.city, this.leaves)
@@ -109,6 +113,7 @@ export class Landmarks {
       if (site.name === 'Painted Ladies') group.add(paintedLadies(site, this.assets, this.windows))
       if (site.name === 'Farmers Market') district.animate = market(group, site, this.assets, this.city)
       if (site === southPark) district.animate = buildPark(group, this.assets, this.city, this.collision)
+      if (site === doloresPark || site === valenciaStreet) district.animate = this.missionDistrict.build(site, group, this.assets, this.city, this.collision)
       if (site === baths) district.animate = await shoreline(group, this.assets, this.city)
       if (site === cliffHouse) group.add(buildCliffHouse(this.assets, this.windows))
       if (site === crissyField) district.animate = buildStore(group, this.assets, this.windows)
