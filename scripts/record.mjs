@@ -118,6 +118,15 @@ await p.addInitScript(
           position: { x: -1894, z: -5395, yaw: 1.2 },
         }),
       )
+    if (cut.endsWith('streetlife'))
+      localStorage.setItem(
+        'return-offer.progress.v1',
+        JSON.stringify({
+          completed: ['localhost'],
+          discovered: [],
+          position: { x: 3055.24, z: -483.92, yaw: 2.79 },
+        }),
+      )
     if (cut.includes('autofinish')) {
       const [x, z, yaw] = {
         mission: [2715.34, 10.96, 3.066],
@@ -758,6 +767,7 @@ await p.addInitScript(
         destination = cut.split('-')[2]
       const parkTour = cut.endsWith('southpark')
       const satireTour = cut === 'waterfrontsatire'
+      const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
         arcY = 0
       const drag = (x, y) => {
@@ -802,6 +812,9 @@ await p.addInitScript(
         0, 2.7, 3.45, 4.35, 5.7, 7.2, 9.8, 11.5, 12.9, 14.7, 16.9, 18.5, 20.5, 22.5, 23.5, 25.5, 27.3, 30,
         32.8, 35, 37, 40, 41.5, 43, 44.25, 46.85, 48, 50.6, 52, 56.8, 60, 63, 65, 68, 71, 75,
       ].map((t) => Math.round(t * fps))
+      if (streetTour)
+        for (const t of [1.55, 3.2, 3.72, 4.05, 5.1, 5.45, 6.15, 6.5, 7, 11.72, 12.1, 12.45, 13.35])
+          shots.push(Math.round(t * fps))
       if (site === 'burrito')
         for (const t of [
           1.2, 6.6, 8.7, 10.1, 11.2, 13.9, 17.4, 19.4, 21.6, 23.1, 24.4, 25.7, 26.4, 27.15, 27.75, 28.6,
@@ -879,7 +892,29 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (satireTour) {
+        if (streetTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) down('KeyX')
+          if (at(0.12)) down('KeyW')
+          if (at(2.3)) up('KeyW')
+          if (at(2.85)) drag(-0.62, 0)
+          if (at(6.7)) drag(-0.32, 0)
+          if (at(8.2)) press('KeyF')
+          if (at(9)) down('KeyW')
+          if (at(9.6)) down('KeyD')
+          if (at(10.04)) up('KeyD')
+          if (at(10.43)) down('KeyA')
+          if (at(10.76)) up('KeyA')
+          if (at(11.5) || at(12.25)) press('KeyH')
+          if (at(12.4)) {
+            up('KeyW')
+            down('Space')
+          }
+          if (at(14.3)) up('Space')
+          if (at(16.1)) press('KeyF')
+          if (at(18.1)) down('KeyW')
+          if (at(22.2)) up('KeyW')
+        } else if (satireTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
           if (at(1.4) || at(22)) press('KeyE')

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Actor, contact } from './actors'
+import type { Assets } from './assets'
 import type { Crew } from './assignment'
 import type { Street } from './city'
 import type { Obstacle } from './collision'
@@ -23,38 +24,55 @@ function pedal(rider: Actor, side: 'Left' | 'Right') {
   }
 }
 
+export interface RiderVisual {
+  root: T.Group
+  animate(dt: number, meters: number): void
+}
+
+export function bicycle(assets: Assets, ambient = false): RiderVisual {
+  const root = new T.Group()
+  const bike = assets.object('bike', 1.11, true)
+  bike.rotation.y = Math.PI
+  const rider = new Actor(assets, 'nik')
+  rider.shadow.visible = !ambient
+  rider.sit(assets)
+  rider.position.set(0.026, 0.416, 0.269)
+  rider.root.rotation.x = -0.13
+  let angle = 0
+  const limbs = (['Left', 'Right'] as const).map((side, i) => {
+    const hand = gripBar(rider.model, side, new T.Vector3(i ? 0.25 : -0.25, 1.077, -0.267))
+    const foot = pedal(rider, side)
+    return () => {
+      hand(root)
+      foot(root, angle)
+    }
+  })
+  rider.leftGrip = limbs[0]
+  rider.rightGrip = limbs[1]
+  root.add(bike, rider.root, contact(0.84, 2.41, 0.63))
+  return { root, animate(dt, meters) {
+    angle = meters * 1.13
+    rider.animate(dt)
+  } }
+}
+
 // A southbound commuter in the curbside bike lane passes the passenger door.
 export class Cyclist implements Obstacle {
-  readonly root = new T.Group()
+  readonly root: T.Group
   readonly radius = 0.36
   readonly halfLength = 0.92
   readonly height = 1.84
   private crew: Crew
   private street: Street
-  private rider: Actor
+  private rider: RiderVisual
   private meters = 0
   private door = 0
 
   constructor(crew: Crew) {
     this.crew = crew
     this.street = crew.city.streets.get(orbitCycleway.street)!
-    const bike = crew.assets.object('bike', 1.11, true)
-    bike.rotation.y = Math.PI
-    const rider = this.rider = new Actor(crew.assets, 'nik')
-    rider.sit(crew.assets)
-    rider.position.set(0.026, 0.416, 0.269)
-    rider.root.rotation.x = -0.13
-    const limbs = (['Left', 'Right'] as const).map((side, i) => {
-      const hand = gripBar(rider.model, side, new T.Vector3(i ? 0.25 : -0.25, 1.077, -0.267))
-      const foot = pedal(rider, side)
-      return () => {
-        hand(this.root)
-        foot(this.root, this.meters * 1.13)
-      }
-    })
-    rider.leftGrip = limbs[0]
-    rider.rightGrip = limbs[1]
-    this.root.add(bike, rider.root, contact(0.84, 2.41, 0.63))
+    this.rider = bicycle(crew.assets)
+    this.root = this.rider.root
     this.root.visible = false
   }
 
@@ -84,7 +102,7 @@ export class Cyclist implements Obstacle {
     const rear = city.ground(offset(p, p.yaw, -0.55))
     this.root.position.set(p.x, (front + rear) / 2, p.z)
     this.root.rotation.set(Math.atan2(front - rear, 1.1), -p.yaw, 0, 'YXZ')
-    this.rider.animate(dt)
+    this.rider.animate(dt, this.meters)
   }
 
   clear() {

@@ -3,6 +3,7 @@ import { CoffeeRun } from '../src/coffee-run'
 import { Guidance, type Directions } from '../src/directions'
 import type { Place } from '../src/locations'
 import { parkPoint } from '../src/south-park'
+import { StreetBanter } from '../src/street-banter'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
@@ -22,6 +23,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     view: {}, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
     twinPeaks: { near: () => false }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
+    streetBanter: new StreetBanter(),
   })
 
   game.display(1 / 30, false)
