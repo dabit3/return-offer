@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import type { PerspectiveCamera } from 'three'
 import { clamp } from './math'
 import { gradePhotoPixels } from './photo-grade'
+import type { Obstacle } from './collision'
 import type { Controls } from './controls'
 import type { View } from './render'
 
@@ -59,7 +60,10 @@ export class PhotoCamera {
     this.distance = clamp(this.distance * Math.exp(delta * .12), .8, 28)
   }
 
-  aim(camera: PerspectiveCamera, ground: (p: Vector3) => number, blocked?: (p: Vector3, height: number) => boolean) {
+  aim(
+    camera: PerspectiveCamera, ground: (p: Vector3) => number,
+    blocked?: (p: Vector3, height: number, subject?: Obstacle) => boolean, subject?: Obstacle,
+  ) {
     const radial = this.distance * Math.cos(this.pitch)
     const eye = this.eye.set(
       this.target.x + Math.sin(this.yaw) * radial,
@@ -72,7 +76,7 @@ export class PhotoCamera {
       const steps = Math.ceil(this.target.distanceTo(eye) / .24)
       for (let i = 1; i <= steps; i++) {
         const point = camera.position.lerpVectors(this.target, eye, i / steps)
-        if (blocked(point, point.y - ground(point))) {
+        if (blocked(point, point.y - ground(point), subject)) {
           camera.position.lerpVectors(this.target, eye, (i - 1) / steps)
           break
         }
@@ -96,12 +100,13 @@ export class PhotoMode {
   private preset = 0
   private caption = 0
   private restoreCamera?: PerspectiveCamera
+  private subject?: Obstacle
   private drag?: { id: number, x: number, y: number }
   private pendingSave = false
 
   constructor(
     private view: View, private ground: (p: Vector3) => number,
-    private blocked: (p: Vector3, height: number) => boolean, exit: () => void,
+    private blocked: (p: Vector3, height: number, subject?: Obstacle) => boolean, exit: () => void,
   ) {
     this.lens.addEventListener('pointerdown', e => {
       if (this.drag) return
@@ -141,9 +146,10 @@ export class PhotoMode {
 
   get active() { return !this.panel.hidden }
 
-  open(subject: Vector3, heading: number, vehicle: boolean) {
+  open(subject: Vector3, heading: number, vehicle?: Obstacle) {
     this.restoreCamera = this.view.camera.clone()
-    this.camera.reset(subject, heading, vehicle)
+    this.subject = vehicle
+    this.camera.reset(subject, heading, !!vehicle)
     this.panel.hidden = false
     document.querySelector('main')!.classList.add('photographing')
     this.status.textContent = ''
@@ -158,6 +164,7 @@ export class PhotoMode {
     this.view.camera.aspect = resizedAspect
     this.view.camera.updateProjectionMatrix()
     this.restoreCamera = undefined
+    this.subject = undefined
     this.drag = undefined
     this.pendingSave = false
     this.panel.hidden = true
@@ -225,7 +232,7 @@ export class PhotoMode {
     if (controls.pressed('Minus')) this.camera.zoom(1)
     const world = this.view.gl.domElement
     if (world.width !== this.captionCanvas.width || world.height !== this.captionCanvas.height) this.paintCaption()
-    this.camera.aim(this.view.camera, this.ground, this.blocked)
+    this.camera.aim(this.view.camera, this.ground, this.blocked, this.subject)
     const { speed, focus, flash } = this.view.uniforms
     const saved = [speed.value, focus.value, flash.value]
     speed.value = focus.value = flash.value = 0

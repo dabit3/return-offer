@@ -157,7 +157,7 @@ export class Game {
     this.hud = new Hud(canvas, assets, city, controls)
     this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
     this.photo = new PhotoMode(view, p => city.ground(p),
-      (p, height) => !!this.collision.cameraBlocked(p, height), () => this.closePhoto())
+      (p, height, subject) => !!this.collision.cameraBlocked(p, height, subject), () => this.closePhoto())
     this.fundraise.onclick = () => this.pause('career')
     this.hud.soundButton.addEventListener('click', () => {
       sound.switchPlayback()
@@ -264,7 +264,7 @@ export class Game {
     this.controls.reset()
     this.sound.pause(true)
     const car = this.driving.active ?? this.active?.ride
-    this.photo.open(car ? car.root.position : this.runner.position, car?.yaw ?? this.runner.yawView, !!car)
+    this.photo.open(car ? car.root.position : this.runner.position, car?.yaw ?? this.runner.yawView, car)
   }
 
   private closePhoto() {
