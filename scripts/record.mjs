@@ -887,9 +887,11 @@ await p.addInitScript(
             up('KeyW')
           }
           if (at(2.7) || at(17.2)) press('KeyE')
-          drag(0.535 * ease(9.7, 10.9) - 0.24 * ease(15.42, 16.65), -0.13 * ease(15.42, 16.65))
-          if (at(11)) down('KeyW')
-          if (at(15.35)) up('KeyW')
+          if (at(10)) down('KeyD')
+          if (at(10.9)) up('KeyD')
+          drag(0.345 * ease(10.95, 11.35) - 0.04 * ease(15.55, 16.65), -0.13 * ease(15.55, 16.65))
+          if (at(11.4)) down('KeyW')
+          if (at(15.45)) up('KeyW')
         } else if (cut.includes('fortwalk')) {
           const at = (t) => i === Math.round(t * fps)
           const ease = (a, b) => {
