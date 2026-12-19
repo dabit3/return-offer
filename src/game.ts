@@ -142,7 +142,7 @@ export class Game {
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
-      ...neighborhoods(city), ...this.world.missionDistrict.places,
+      ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -391,6 +391,12 @@ export class Game {
     if (local) return { ...local, interact: () => {
       this.sound.play('bell', 0.42)
       this.sound.say(...mission.interact(local))
+    } }
+    const neighborhood = this.world.neighborhoodSatire
+    const scene = neighborhood.near(point)
+    if (scene) return { ...scene, interact: () => {
+      this.sound.play('bell', 0.42)
+      this.sound.say(...neighborhood.interact(scene))
     } }
     const park = parkEncounter(point)
     if (park) return { ...park, interact: () => this.sound.say(...parkDialogue(park)) }

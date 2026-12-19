@@ -767,6 +767,7 @@ await p.addInitScript(
         destination = cut.split('-')[2]
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
+      const marinaHayesTour = cut === 'marinahayes' || cut === 'checkmarinahayes'
       const satireTour = cut === 'waterfrontsatire'
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
@@ -801,6 +802,7 @@ await p.addInitScript(
       if (site && site !== 'start') await atlas(site)
       if (parkTour) await atlas('south-park')
       if (missionTour) await atlas('series-picnic')
+      if (marinaHayesTour) await atlas('founder-run-club')
       if (satireTour) await atlas('founder-content')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
@@ -853,6 +855,8 @@ await p.addInitScript(
       const parkLines = new Set()
       const missionLines = new Set()
       if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
+      const marinaHayesLines = new Set()
+      if (marinaHayesTour) for (const t of [1, 3.5, 8.5, 14.5, 17, 22]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       if (satireTour)
         for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
@@ -926,6 +930,11 @@ await p.addInitScript(
           if (at(10)) await atlas('human-yoga')
           if (at(20)) await atlas('rent-service')
           if (at(2) || at(12) || at(22)) press('KeyE')
+        } else if (marinaHayesTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) press('KeyB')
+          if (at(1.6) || at(15.2)) press('KeyE')
+          if (at(13.5)) await atlas('vibe-coding-cafe')
         } else if (satireTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
@@ -2299,6 +2308,10 @@ await p.addInitScript(
           if (state.includes('still breathe in')) missionLines.add('yoga')
           if (state.includes('second bedroom')) missionLines.add('rent')
         }
+        if (marinaHayesTour) {
+          if (state.includes('not on Strava')) marinaHayesLines.add('run-club')
+          if (state.includes('AGI wrapper')) marinaHayesLines.add('vibe-cafe')
+        }
         if (satireTour) {
           if (state.includes('about founder resilience')) satireLines.add('thought leader')
           if (state.includes('second two percent')) satireLines.add('fractional CTO')
@@ -2368,6 +2381,8 @@ await p.addInitScript(
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (missionTour && duration >= 30 && missionLines.size !== 3)
         throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
+      if (marinaHayesTour && duration >= 25 && marinaHayesLines.size !== 2)
+        throw Error('Marina/Hayes capture missed a conversation: ' + [...marinaHayesLines].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()
