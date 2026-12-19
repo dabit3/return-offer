@@ -220,7 +220,7 @@ export class PhotoMode {
     if (x || y) this.camera.orbit(x * dt * 240, y * dt * 240)
     const dx = Number(controls.down('KeyD')) - Number(controls.down('KeyA'))
     const dy = Number(controls.down('KeyS')) - Number(controls.down('KeyW'))
-    if (dx || dy) this.camera.pan(dx * dt * -330, dy * dt * -330)
+    if (dx || dy) this.camera.pan(dx * dt * 330, dy * dt * -330)
     if (controls.pressed('Equal')) this.camera.zoom(-1)
     if (controls.pressed('Minus')) this.camera.zoom(1)
     const world = this.view.gl.domElement
