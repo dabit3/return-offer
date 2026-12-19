@@ -1,5 +1,7 @@
 // Playwright installs this function in the page. Each mission gets its own
 // input state, shared between frames by the recording or campaign driver.
+export const actTwo = ['firsthire', 'publicbeta', 'boardbudget', 'incidentreview']
+
 export function installMissionInput() {
   window.playMissionFrame = async ({
     site,
@@ -17,7 +19,44 @@ export function installMissionInput() {
     verified,
     taken,
   }) => {
-    if (site === 'podcast') {
+    const founderChoices = {
+      firsthire: [['Shortlist candidate', 'KeyD'], ['Send offer', 'KeyA']],
+      publicbeta: [['SEND NOW'], ['SEND NOW'], ['SEND NOW']],
+      boardbudget: [['Fund Reliability', 'KeyD'], ['Fund Support', 'KeyD'], ['Fund Growth']],
+      incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
+    }
+    if (site in founderChoices) {
+      if (action === 0) {
+        if (!taken) {
+          down('KeyW')
+          taken = 1
+        }
+        if (labels.includes('Use workstation')) {
+          up('KeyW')
+          press('KeyE')
+          action = 1
+          taken = 0
+        }
+      } else {
+        const choices = cut === 'miss' && site === 'publicbeta'
+          ? [['HOLD'], ['HOLD'], ['HOLD']] : founderChoices[site]
+        const choice = choices[action - 1]
+        if (choice && labels.includes(choice[0])) {
+          if (!verified) verified = time
+          const delay = site === 'publicbeta' ? 0 : 0.75
+          if (time - verified >= delay) {
+            if (choice[1] && !taken) {
+              press(choice[1])
+              taken = 1
+            } else {
+              press('KeyE')
+              action++
+              taken = verified = 0
+            }
+          }
+        }
+      }
+    } else if (site === 'podcast') {
       const at = (t) => i === Math.round(t * fps)
       if (at(0.54)) {
         down('KeyW')

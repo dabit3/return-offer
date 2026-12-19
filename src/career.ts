@@ -182,6 +182,7 @@ export class Career {
     history.className = 'history'
     const next = this.next
     const unlocked = this.available
+    let mission = 0
     for (const job of this.jobs) {
       const button = document.createElement('button')
       const label = document.createElement('span')
@@ -189,7 +190,8 @@ export class Career {
       button.disabled = !unlocked.includes(job)
       const summary = document.createElement('div')
       const sub = document.createElement('small')
-      summary.textContent = job.name + '  /  ' + job.area
+      const prefix = job.type === 'story' ? ++mission + '  /  ' : ''
+      summary.textContent = prefix + job.name + '  /  ' + job.area
       sub.textContent = job.brief
       summary.appendChild(sub)
       button.appendChild(summary)

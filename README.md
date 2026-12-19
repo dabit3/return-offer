@@ -1,6 +1,17 @@
 # Return Offer
 
-Play as Miles, a software engineering intern in San Francisco. Follow the nine story missions through the founder pitch, or open the map to explore the city.
+Play as Miles, a software engineering intern in San Francisco. Follow 13 story missions from the first interview through the startup’s first public launch, or open the map to explore the city.
+
+**Act I (1–9)** ends at The Lead Investor. **Act II (10–13)** starts after the raise:
+
+| Mission | What you do |
+| --- | --- |
+| 10 · Headcount of One | Meet Kim at Ferry Plaza, review work samples and make your first hire. |
+| 11 · Controlled Launch | Roll out three batches of beta invites in South Park without overloading the queue. |
+| 12 · The Board Has Notes | Allocate a six-credit operating budget with Mei at the Palace of Fine Arts. |
+| 13 · Everything Is Fine | Respond to the beta’s first outage with Priya at the Warming Hut. |
+
+An existing Act I save continues at Mission 10; side gigs remain optional.
 
 ## Build and run
 
@@ -55,6 +66,13 @@ npm run record -- streetlife 60 1920 25 3000
 # Visit the Castro premiere and race the Valencia slalom.
 npm run record -- castroslalom 30 1280 30 3000
 
+# Record a one-minute Act II reel, or play and record each mission individually.
+npm run record -- actii 30 1280 60 3000
+npm run record -- mission-firsthire 30 1280 15 3000
+npm run record -- mission-publicbeta 30 1280 15 3000
+npm run record -- mission-boardbudget 30 1280 15 3000
+npm run record -- mission-incidentreview 30 1280 15 3000
+
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
 ```
@@ -73,7 +91,7 @@ The editor writes `shots/gate-short.mp4` and decodes the result to catch errors.
 
 ## Run gameplay tests
 
-Keep the production server running for these tests. The first two commands test map travel and model loading in mobile and desktop browser layouts. The campaign test plays through all nine missions, retries the pitch and opens the fundraising receipt in a second browser context.
+Keep the production server running for these tests. The first two commands test map travel and model loading in mobile and desktop browser layouts. The campaign test plays through all 13 story missions, retries the pitch and launch, opens the fundraising receipt in a second browser context, and checks that an Act I save resumes at Mission 10.
 
 ```sh
 npm run test:smoke

@@ -5,6 +5,7 @@ import type { Assignment, Objective } from './assignment'
 import { Atlas } from './atlas'
 import type { MenuAction, Page } from './atlas'
 import { Attendance } from './attendance'
+import { BoardBudget } from './board-budget'
 import { CameraObscura } from './camera-obscura'
 import { Career } from './career'
 import type { Job } from './career'
@@ -22,11 +23,13 @@ import { Dinner } from './dinner'
 import { Angel } from './angel'
 import { Directions, Guidance } from './directions'
 import { Driving } from './driving'
+import { FirstHire } from './first-hire'
 import { dollars } from './fundraising'
 import { BoulderingGym } from './gym'
 import { Routine } from './routine'
 import { Hud } from './hud'
 import { Incident } from './incident'
+import { IncidentReview } from './incident-review'
 import { Labeling } from './labeling'
 import { Marina } from './marina'
 import { Interview } from './interview'
@@ -42,6 +45,7 @@ import { Pitch } from './pitch'
 import { playaArtCar } from './playa-art-car'
 import { teaGarden } from './park-and-haight'
 import { Podcast } from './podcast'
+import { PublicBeta } from './public-beta'
 import { Railway } from './railway'
 import type { View } from './render'
 import { Runner } from './runner'
@@ -162,6 +166,7 @@ export class Game {
     this.assignments = [
       new Interview(crew), new Incident(crew), new Labeling(crew, this.marina), new RoadTest(crew),
       new Release(crew), new Startup(crew), new Podcast(crew, this.house), new Pitch(crew, this.marina),
+      new FirstHire(crew), new PublicBeta(crew), new BoardBudget(crew), new IncidentReview(crew),
       new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
@@ -198,10 +203,10 @@ export class Game {
 
   async prepare() {
     const saved = this.career.state.position
-    if (saved) {
+    if (saved || this.career.done(this.firstJob)) {
       const resume = this.career.available.find(job => job.id === this.career.state.assignment)
       this.roam()
-      this.runner.travel(this.collision.safePoint(saved, .32, saved.y), saved.yaw, saved.y)
+      if (saved) this.runner.travel(this.collision.safePoint(saved, .32, saved.y), saved.yaw, saved.y)
       this.target = resume ?? this.career.next
       if (resume) this.career.state.assignment = resume.id
       if (!resume) this.notify('Welcome back   ·   M  map    J  career', 4)

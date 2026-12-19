@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { Crew } from '../src/assignment'
+import { BoardBudget } from '../src/board-budget'
 import { distance } from '../src/math'
 import { PalaceLongevity, palaceLongevity } from '../src/palace-longevity'
+
+vi.mock('../src/founder-station', () => ({
+  FounderStation: class {
+    constructor(_crew: Crew, readonly job: BoardBudget['job']) {}
+  },
+}))
 
 describe('Palace of Fine Arts longevity protocol', () => {
   it('is a walk-up atlas place visible from the Palace overlook, not a mission', () => {
@@ -16,6 +24,13 @@ describe('Palace of Fine Arts longevity protocol', () => {
     })
     expect(protocol.near({ x: 141, z: -4767 })).toBeUndefined()
     expect(protocol.interact({ x: 141, z: -4767 })).toEqual([])
+  })
+
+  it('keeps the Cold Plunge prompt out of the board mission’s start area', () => {
+    const protocol = new PalaceLongevity()
+    const { job } = new BoardBudget({} as Crew)
+    expect(protocol.near(protocol.place)?.prompt).toBe('Join longevity protocol')
+    expect(distance(job, protocol.place)).toBeGreaterThanOrEqual(5 + 3)
   })
 
   it('cycles three distinct founder exchanges with matching scoreboard slides', () => {

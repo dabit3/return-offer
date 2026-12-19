@@ -1,5 +1,5 @@
 import { openBrowser, useCompactAssets } from './browser.mjs'
-import { installMissionInput } from './mission-input.mjs'
+import { actTwo, installMissionInput } from './mission-input.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const [name = 'campaign', port = '3000', width = '896', fpsArg = '15'] = process.argv.slice(2)
@@ -9,7 +9,7 @@ const b = await openBrowser()
 const ctx = await b.newContext({ viewport: { width: +width, height: Math.round((width * 9) / 16) } })
 const p = await ctx.newPage()
 await useCompactAssets(p, port)
-const list = [
+const actOne = [
   'localhost',
   'whiteboard',
   'thermal',
@@ -20,6 +20,7 @@ const list = [
   'podcast',
   'pitch',
 ]
+const list = [...actOne, ...actTwo]
 let errors = 0
 p.on('response', (r) => {
   if (!r.ok() && r.status() != 304) {
@@ -113,6 +114,8 @@ try {
         done=time
         console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
         if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
+        if(site==='pitch'&&cut==='ok'&&!document.getElementById('fast-travel').textContent.includes('Fast travel to Headcount of One'))
+          throw Error('Completing the pitch did not offer travel to Mission 10')
      }
      if(done>=0 && time>done+5.4)return labels.join(' ')
    }
@@ -122,6 +125,7 @@ try {
   await p.goto('http://localhost:' + port + '/')
   await load()
   await tick(3)
+  let beforeActTwo
   for (const [i, site] of list.entries()) {
     if (i) await press('Enter')
     console.log('starting', site, await tick(1))
@@ -139,9 +143,15 @@ try {
       assert.equal((await get()).round, undefined)
       await press('e')
     }
+    if (site === 'publicbeta') {
+      assert.match(await run(site, 'miss'), /Retry mission/)
+      assert.deepEqual((await get()).completed, list.slice(0, i))
+      await press('e')
+    }
     const next = await run(site, site === 'alignment' ? 'safe' : 'ok')
     console.log('next', next)
     assert.deepEqual((await get()).completed, list.slice(0, i + 1))
+    if (site === 'pitch') beforeActTwo = await get()
   }
   let saved = await get()
   console.log('funded', saved)
@@ -168,9 +178,12 @@ try {
   assert.ok(link.endsWith(firstReceipt))
   assert.match(profile, /80%/)
   await shot('funded')
-  await press('Escape')
-  assert.match(await tick(3), /Replay The Lead Investor/)
-  await press('e')
+  const replayPitch = p.locator('.history button').filter({ hasText: 'The Lead Investor' })
+  assert.match(await replayPitch.innerText(), /Replay/)
+  await replayPitch.click()
+  assert.equal(await p.locator('#stops [data-id="pitch"].selected').count(), 1)
+  await p.locator('[data-action="travel"]').click()
+  await tick(3)
   await run('pitch', 'small')
   saved = await get()
   assert.equal(saved.round, 0)
@@ -222,6 +235,22 @@ try {
   } finally {
     await guest.close()
   }
+  await p.evaluate((saved) => {
+    saved.completed.push('routine', 'dinner', 'exit', 'theft')
+    saved.outfit = 'saltlake'
+    saved.angel = 2000
+    localStorage.setItem('return-offer.progress.v1', JSON.stringify(saved))
+  }, beforeActTwo)
+  await p.reload()
+  await load()
+  await tick(3)
+  await press('j')
+  await p.locator('.history button.next').waitFor()
+  assert.match(await p.locator('.history button.next').innerText(), /10\s*\/\s*Headcount of One/)
+  await press('Escape')
+  await press('Enter')
+  assert.match(await tick(3), /HEADCOUNT OF ONE/)
+  console.log('Act I save resumed at Mission 10 with past gigs intact')
   console.log('browser errors', errors)
   assert.equal(errors, 0)
 } finally {
