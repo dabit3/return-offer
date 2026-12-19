@@ -15,7 +15,7 @@ export class BoardBudget extends FounderStation {
   constructor(crew: Crew) {
     super(crew, {
       id: 'boardbudget', name: 'The Board Has Notes', area: 'Palace of Fine Arts', type: 'story',
-      x: 255.8, z: -4782, yaw: -1.44, payout: 0, result: 'Operating budget approved',
+      x: 260, z: -4774, yaw: -1.44, payout: 0, result: 'Operating budget approved',
       brief: 'Take Mei through the first board budget at the Palace of Fine Arts.',
     }, 'mei', 'equity', '#f3ca85', 'BOARD BUDGET')
   }
