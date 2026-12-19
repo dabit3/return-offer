@@ -43,6 +43,7 @@ import { Residence } from './residence'
 import { Startup } from './startup'
 import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
+import { satireDialogue, satireEncounter } from './tech-satire'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
 import { World } from './world'
@@ -424,6 +425,10 @@ export class Game {
         } else {
           const encounter = parkEncounter(runner.position)
           if (encounter) this.sound.say(...parkDialogue(encounter))
+          else if (this.coffee.seconds === undefined) {
+            const satire = satireEncounter(runner.position)
+            if (satire) this.sound.say(...satireDialogue(satire))
+          }
         }
       }
       runner.look(dt, controls)
@@ -580,7 +585,7 @@ export class Game {
     if (coffee) return coffee
     const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
-      const encounter = parkEncounter(this.runner.position)
+      const encounter = parkEncounter(this.runner.position) ?? satireEncounter(this.runner.position)
       if (encounter) return {
         title: encounter.title, goal: encounter.goal, prompt: this.sound.speaking ? undefined : encounter.prompt,
         destination: place,
