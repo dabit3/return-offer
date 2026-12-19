@@ -33,6 +33,7 @@ interface Walker {
   cornerAttempt?: number
   destination?: number
   blocked?: number
+  retreat?: { goal: number, resume: number }
   corner?: { street: Street, side: number, s: number, sign: number, origin: Point, goal: Point, blocked: number, returning?: boolean }
 }
 
@@ -147,6 +148,7 @@ export class Pedestrians {
     walker.corner = undefined
     walker.destination = undefined
     walker.blocked = undefined
+    walker.retreat = undefined
     walker.time = 6 + this.seed() * 24
     walker.clock = walker.elapsed = 0
     const p = roadPose(street, s, side)
@@ -464,31 +466,84 @@ export class Pedestrians {
     w.destination = undefined
   }
 
-  private turnBack(w: Walker, player: Point) {
+  private turnBack(w: Walker, player: Point, allowShort = false) {
     const { street, s, sign, side } = w
-    const reach = Math.min(10, (street.length - 10) / 2)
-    const end = s - sign * reach
-    if (reach <= 0 || end < 5 || end > street.length - 5) return
+    const fullReach = Math.min(10, (street.length - 10) / 2)
+    const reach = Math.min(fullReach, sign > 0 ? s - 5 : street.length - 5 - s)
+    if (reach <= 0 || (!allowShort && reach < fullReach)) return
     let height = w.actor.position.y
+    let clear = 0
     const steps = Math.ceil(reach / 0.5)
     for (let i = 1; i <= steps; i++) {
-      const goal = roadPose(street, s - sign * reach * i / steps, side)
+      const d = reach * (i / steps)
+      const goal = roadPose(street, s - sign * d, side)
       const y = this.city.ground(goal)
-      if (Math.abs(y - height) > 0.4 || this.onCourse(goal) || this.collision.blocked(goal, 0.32)) return
-      if (i <= 4 && (distance(player, goal) < 0.87 || this.pedestrianAt(w, goal))) return
+      if (Math.abs(y - height) > 0.4 || this.onCourse(goal) || this.collision.blocked(goal, 0.32)) break
+      if (d <= 2 && (distance(player, goal) < 0.87 || this.pedestrianAt(w, goal))) break
       height = y
+      clear = d
+    }
+    if (clear < fullReach) {
+      if (!allowShort || clear < 1.5) return
+      w.retreat = { goal: s - sign * Math.min(2, clear / 2), resume: s }
+      w.sign *= -1
+      w.blocked = undefined
+      return
     }
     w.sign *= -1
     w.cornerAttempt = undefined
-    w.destination = end
+    w.destination = s - sign * fullReach
     w.blocked = undefined
-    w.time = Math.max(w.time, reach / w.pace + 0.25)
+    w.time = Math.max(w.time, fullReach / w.pace + 0.25)
+  }
+
+  private blockedStep(w: Walker, player: Point, goal: Point, ahead: Point, climb: number) {
+    return distance(player, goal) < 0.87 || this.onCourse(ahead) || this.pedestrianAt(w, goal) ||
+      this.collision.blocked(ahead, 0.32) || Math.abs(climb) > 0.4
+  }
+
+  private moveWalker(w: Walker, dt: number, s: number, goal: ReturnType<typeof roadPose>, y: number) {
+    const { actor } = w
+    const speed = distance(actor.position, goal) / Math.max(0.001, dt)
+    w.s = s
+    actor.yaw = turn(actor.yaw, goal.yaw + (w.sign < 0 ? Math.PI : 0), 7, dt)
+    actor.position.set(goal.x, y, goal.z)
+    actor.locomotion(speed)
+  }
+
+  private holdRetreat(w: Walker, dt: number, player: Point) {
+    const { street, side, sign, actor, retreat } = w
+    if (!retreat) return false
+    const s = sign > 0 ? Math.min(retreat.goal, w.s + 1.7 * dt) : Math.max(retreat.goal, w.s - 1.7 * dt)
+    if (s !== w.s) {
+      const goal = roadPose(street, s, side)
+      const ahead = roadPose(street, s + sign * 0.48, side)
+      const y = this.city.ground(goal)
+      if (!this.blockedStep(w, player, goal, ahead, y - actor.position.y)) {
+        this.moveWalker(w, dt, s, goal, y)
+        return true
+      }
+    }
+
+    const next = retreat.resume - sign * w.pace * dt
+    const resume = roadPose(street, next, side)
+    const ahead = roadPose(street, next - sign * 0.48, side)
+    const rise = this.city.ground(resume) - this.city.ground(roadPose(street, retreat.resume, side))
+    if (next >= 5 && next <= street.length - 5 && !this.blockedStep(w, player, resume, ahead, rise)) {
+      w.retreat = undefined
+      w.sign *= -1
+      w.time = Math.max(w.time, 4)
+      return false
+    }
+    actor.pose('idle')
+    return true
   }
 
   private walk(w: Walker, dt: number, clock: number, p: Point, span: number, dance: boolean, car?: Vehicle) {
     const { actor, street } = w
     w.pause -= dt
     w.time -= dt
+    if (w.blocked !== undefined) w.blocked += dt
     if (w.passing) {
       w.passing.remaining -= dt
       if (w.passing.remaining <= 0) w.passing = undefined
@@ -497,6 +552,7 @@ export class Pedestrians {
     if (w.crossing) return this.cross(w, dt, clock)
     if (w.corner) return void this.followCorner(w, dt, p)
     if (!car && !dance && span < 3.4 && this.giveWay(w, p, dt)) return
+    if (this.holdRetreat(w, dt, p)) return
     const watch = (dance && span < 11) || (span < 1.65 && w.pause > 0)
     if (watch) {
       actor.yaw = turn(actor.yaw, bearing(actor.position, p), 4.7, dt)
@@ -527,24 +583,18 @@ export class Pedestrians {
     if (person && this.giveWay(w, person, dt, p)) return
     const y = this.city.ground(p2)
     const atEnd = s < 5 || s > street.length - 5
-    if (atEnd || distance(p, p2) < 0.87 ||
-      this.onCourse(ahead) || this.pedestrianAt(w, p2) ||
-      this.collision.blocked(ahead, 0.32) || Math.abs(y - actor.position.y) > 0.4) {
+    if (atEnd || this.blockedStep(w, p, p2, ahead, y - actor.position.y)) {
       w.waiting = 'idle'
       actor.pose('idle')
-      w.blocked = (w.blocked ?? 0) + dt
+      w.blocked ??= 0
       if (atEnd || w.blocked >= 2.5) {
-        this.turnBack(w, p)
+        this.turnBack(w, p, w.blocked >= 6)
         w.pause = 0.62
       }
       return
     }
     w.blocked = undefined
-    const speed = distance(actor.position, p2) / Math.max(0.001, dt)
-    w.s = s
-    actor.yaw = turn(actor.yaw, p2.yaw + (w.sign < 0 ? Math.PI : 0), 7, dt)
-    actor.position.set(p2.x, y, p2.z)
-    actor.locomotion(speed)
+    this.moveWalker(w, dt, s, p2, y)
   }
 
   update(player: Point, dt: number, clock: number, dancing: boolean, car?: Vehicle, assignment?: Assignment) {

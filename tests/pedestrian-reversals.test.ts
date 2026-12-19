@@ -62,18 +62,27 @@ it.each([
     ...roadPose(street, obstacleAt, side), radius: 0.35, halfLength: 0.35,
   }
   let reversals = 0
+  let furthest = walker.s
+  let settledAt = walker.s
+  let drift = 0
   if (obstacle) collision.objects.add(obstacle)
   try {
     for (let tick = 0; tick < 145 * 30; tick++) {
       const prev = walker.street, sign = walker.sign
       pedestrians.update(player, 1 / 30, tick / 30, false)
       if (walker.street === prev && sign !== walker.sign) reversals++
+      furthest = Math.max(furthest, walker.s)
+      if (tick === 30 * 30) settledAt = walker.s
+      if (tick > 30 * 30) drift = Math.max(drift, Math.abs(walker.s - settledAt))
     }
   } finally {
     if (obstacle) collision.objects.delete(obstacle)
   }
 
   expect(reversals).toBeLessThanOrEqual(2)
+  expect(reversals).toBe(1)
+  expect(furthest - walker.s).toBeGreaterThan(1)
+  expect(drift).toBeCloseTo(0, 4)
   expect(walker.s).toBeGreaterThan(s + 2)
   if (obstacle) {
     const blockedAt = walker.s
