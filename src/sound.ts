@@ -1,4 +1,4 @@
-import { clamp } from './math'
+import { bearing, clamp, randomSource } from './math'
 import { fetchAsset } from './city'
 import type { Point } from './math'
 import visemes from './visemes.json'
@@ -24,6 +24,15 @@ export interface Line {
 interface Channel {
   source: AudioBufferSourceNode
   gain: GainNode
+  panner: StereoPannerNode
+}
+
+const loopSamples: Record<string, string> = { coastalWind: 'wind', trafficEngine: 'engine', roadTires: 'tire' }
+const foghorns: Point[] = [{ x: -2100, z: -6020 }, { x: 3600, z: -5840 }, { x: -6150, z: -1850 }]
+
+export function coastalMix(point: Point) {
+  const waterfront = 1 - Math.hypot(point.x - 5000, point.z + 3910) / 310
+  return clamp(Math.max((-point.z - 4610) / 540, (-point.x - 4800) / 470, waterfront * 0.78), 0, 1)
 }
 
 export class Sound {
@@ -41,6 +50,7 @@ export class Sound {
   private lineStart = 0
   private voiceStart = 0
   private playing = false
+  private foghornIn = 6.5
   muted = false
   line?: Line
 
@@ -54,9 +64,37 @@ export class Sound {
       limiter.ratio.value = 10
       limiter.knee.value = 6
       this.master.connect(limiter).connect(this.context.destination)
+      this.makeStreetSounds(this.context)
     } catch {
       // Subtitles and the mission clock can still run without a sound device.
     }
+  }
+
+  private makeStreetSounds(context: AudioContext) {
+    const rate = 22050
+    const horn = context.createBuffer(1, rate * 4, rate)
+    const bell = horn.getChannelData(0)
+    for (let i = 0; i < bell.length; i++) {
+      const t = i / rate
+      const envelope = Math.min(t * 1.7, 1) * Math.exp(-Math.max(0, t - 1.45) * 1.9) * Math.min(1, (4 - t) * 4)
+      const phase = Math.PI * 2 * (87 * t + 0.45 * Math.sin(t * 1.8))
+      bell[i] = envelope * (0.59 * Math.sin(phase) + 0.29 * Math.sin(phase * 2) + 0.12 * Math.sin(phase * 3))
+    }
+    this.buffers.set('foghorn', horn)
+
+    const tire = context.createBuffer(1, rate * 2, rate)
+    const texture = tire.getChannelData(0)
+    const random = randomSource(243)
+    let low = 0
+    let road = 0
+    for (let i = 0; i < texture.length; i++) {
+      const t = i / rate
+      const white = random() * 2 - 1
+      low += (white - low) * 0.026
+      road += (white - road) * 0.22
+      texture[i] = (road - low) * 0.76 * Math.min(1, t * 50, (2 - t) * 50)
+    }
+    this.buffers.set('tire', tire)
   }
 
   async load(files: string[]) {
@@ -141,19 +179,20 @@ export class Sound {
     volume.gain.value = gain
     source.connect(volume).connect(panner).connect(this.master)
     source.start()
-    return { source, gain: volume }
+    return { source, gain: volume, panner }
   }
 
-  loop(name: string, volume: number, speed = 1) {
+  loop(name: string, volume: number, speed = 1, pan = 0) {
     if (!this.playing || !this.context) return
     let channel = this.loops.get(name)
     if (!channel && volume > 0.003) {
-      channel = this.play(name, 0, speed, true)
+      channel = this.play(loopSamples[name] ?? name, 0, speed, true, pan)
       if (channel) this.loops.set(name, channel)
     }
     if (channel) {
       channel.gain.gain.setTargetAtTime(volume, this.context.currentTime, 0.19)
       channel.source.playbackRate.setTargetAtTime(speed, this.context.currentTime, 0.1)
+      channel.panner.pan.setTargetAtTime(clamp(pan, -1, 1), this.context.currentTime, 0.16)
     }
   }
 
@@ -185,7 +224,7 @@ export class Sound {
     return mouthTracks[this.line.audio]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
   }
 
-  update(dt: number, point: Point, indoors = false) {
+  update(dt: number, point: Point, indoors = false, yaw = 0) {
     this.clock += dt
     this.remaining -= dt
     if (this.remaining <= 0) {
@@ -198,9 +237,21 @@ export class Sound {
         this.remaining = Math.max(line.duration, this.buffers.get(line.audio)?.duration ?? 0) + 0.14
       }
     }
-    const coast = clamp(Math.max((-point.z - 4610) / 540, (-point.x - 4800) / 470), 0, 1)
+    const coast = coastalMix(point)
     const park = clamp((-point.x + 520) / 1400, 0, 1)
     this.loop('surf', coast * (indoors ? .036 : .125))
+    const gust = 0.78 + 0.14 * Math.sin(this.clock * 0.37) + 0.08 * Math.sin(this.clock * 0.91)
+    this.loop('coastalWind', coast * gust * (indoors ? 0.018 : 0.20), 0.66 + 0.12 * gust)
+    if (coast > 0.37 && this.playing) {
+      this.foghornIn -= dt
+      if (this.foghornIn <= 0) {
+        const range = (horn: Point) => Math.hypot(point.x - horn.x, point.z - horn.z)
+        const horn = foghorns.reduce((a, b) => range(a) < range(b) ? a : b)
+        const far = 1 - 0.65 * clamp(range(horn) / 3100, 0, 1)
+        this.play('foghorn', coast * far * (indoors ? 0.045 : 0.22), 0.99, false, Math.sin(bearing(point, horn) - yaw) * 0.58)
+        this.foghornIn = 31 + 7 * Math.sin(this.clock * 0.27)
+      }
+    }
     this.loop('park', park * (0.114 - .092 * coast))
     this.loop('city', (1 - park) * 0.17)
     this.loop('seals', 0.18 * clamp(1 - Math.hypot(point.x - 3480, point.z + 5500) / 295, 0, 1))

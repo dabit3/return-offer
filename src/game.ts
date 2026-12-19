@@ -9,6 +9,7 @@ import { Career } from './career'
 import type { Job } from './career'
 import { ChairRace } from './chair-race'
 import { Checkout } from './checkout'
+import { CoffeeRun } from './coffee-run'
 import type { City } from './city'
 import { Collision } from './collision'
 import type { Controls } from './controls'
@@ -73,6 +74,7 @@ export class Game {
   private twinPeaks: TwinPeaks
   private obscura: CameraObscura
   private viewer?: TwinPeaks | CameraObscura
+  private coffee = new CoffeeRun()
   private active?: Assignment
   private award?: string
   private inOpening = true
@@ -219,7 +221,7 @@ export class Game {
     this.started = true
     if (action === 'restart') return void this.restart()
     if (action === 'travel') return void this.travel(place)
-    this.roam()
+    this.roam(action !== 'route')
     if (action === 'route') {
       this.target = place
       this.sound.play('turn')
@@ -228,8 +230,9 @@ export class Game {
     this.career.checkpoint(this.runner.position, this.runner.yawView)
   }
 
-  private roam() {
+  private roam(cancelCoffee = true) {
     if (this.viewer) this.leaveViewer()
+    if (cancelCoffee) this.coffee.cancel()
     this.fundraise.hidden = true
     if (this.inOpening) {
       this.inOpening = false
@@ -372,6 +375,7 @@ export class Game {
 
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
+    if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
     const useViewer = controls.pressed('KeyE') && (this.viewer || this.nearViewer)
     if (useViewer) {
       if (this.viewer) this.leaveViewer()
@@ -411,8 +415,16 @@ export class Game {
       } else if (controls.pressed('Space') && this.railway.aboard) this.railway.ring()
       else if (controls.pressed('KeyF') && this.railway.aboard) this.railway.changeSeat()
       else if (controls.pressed('KeyE') && !this.railway.aboard && !this.sound.speaking) {
-        const encounter = parkEncounter(runner.position)
-        if (encounter) this.sound.say(...parkDialogue(encounter))
+        const coffee = this.coffee.interact(runner.position)
+        if (coffee === 'pickup') {
+          this.notify('Shift  /  Sprint to Ferry Plaza', 4)
+          this.sound.play('take', 0.54)
+        } else if (coffee) {
+          this.sound.play('bell', 0.58)
+        } else {
+          const encounter = parkEncounter(runner.position)
+          if (encounter) this.sound.say(...parkDialogue(encounter))
+        }
       }
       runner.look(dt, controls)
       if (!this.railway.aboard) runner.move(dt, controls)
@@ -445,7 +457,8 @@ export class Game {
     if (!this.driving.active && !this.active?.ride && !this.railway.aboard) {
       this.pedestrians.reserveCrosswalk(runner, this.time)
     }
-    this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active, this.pedestrians.inRoad)
+    this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
+      this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, !!this.viewer)
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
   }
@@ -490,7 +503,7 @@ export class Game {
     if (this.busy) return
     this.view.uniforms.flash.value = this.active?.objective?.flash ?? 0
     // Resolve the speaker before posing the cast and choosing the camera.
-    this.sound.update(dt, runner.position, this.viewer === this.obscura)
+    this.sound.update(dt, runner.position, !!this.viewer, runner.yawView)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
@@ -563,6 +576,8 @@ export class Game {
     }
     const stop = this.railway.stop
     if (stop && !this.driving.active) return { title: stop.name, goal: stop.area, prompt: 'Wait for next car' }
+    const coffee = this.coffee.objective(this.runner.position, !this.driving.active && !this.railway.aboard)
+    if (coffee) return coffee
     const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
       const encounter = parkEncounter(this.runner.position)
@@ -619,6 +634,7 @@ export class Game {
       return line.electric ? street.name === 'The Embarcadero' : street.reserved
     }, 155)
     const car = driving.active
+    const coffee = this.coffee.result
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
     this.hud.draw({
       telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading : undefined,
@@ -629,8 +645,9 @@ export class Game {
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
-      completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal : this.award,
-      failure: this.active?.status === 'failed' ? this.active.failure : undefined,
+      completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal
+        : this.award ?? (coffee && !coffee.failed ? coffee.text : undefined),
+      failure: this.active?.status === 'failed' ? this.active.failure : coffee?.failed ? coffee.text : undefined,
       tip: this.hint, sound: this.sound.state,
     })
   }

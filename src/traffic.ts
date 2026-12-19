@@ -12,7 +12,7 @@ import type { Point } from './math'
 import type { Sound } from './sound'
 import { orbitCycleway, roadPose } from './streets'
 import { Railcar } from './railcar'
-import { lane, pathGap } from './vehicle-motion'
+import { lane, lidarDistance, pathGap, robotaxiYieldSpeed, updateLidarYield, type LidarYield } from './vehicle-motion'
 
 interface Lane {
   street: Street
@@ -33,6 +33,8 @@ interface Driver extends Lane {
   cleared: boolean
   next?: Lane
   passed: boolean
+  scan?: LidarYield
+  nextHorn?: number
 }
 
 export interface Trip extends Driver {
@@ -150,6 +152,7 @@ export class Traffic {
       this.moving.push({
         car: make(kind), street: city.streets.get('19507000')!,
         motorist: kind === 'car' ? undefined : new Motorist(assets, motorists[i % motorists.length]),
+        scan: kind === 'car' ? { hold: 0, seen: false, yielding: false } : undefined,
         sign: 1, s: 0, cruise: 0, wait: 0, passed: false, cleared: false,
       })
     }
@@ -273,6 +276,8 @@ export class Traffic {
     driver.passed = false
     driver.cleared = false
     driver.wait = 0
+    driver.nextHorn = 0
+    if (driver.scan) Object.assign(driver.scan, { hold: 0, seen: false, yielding: false })
     driver.cruise = (street.grade <= 4 ? 10.3 : 7) + 3.6 * this.seed()
     car.speed = driver.cruise * 0.74
     car.place(this.city, pose, pose.yaw)
@@ -430,6 +435,36 @@ export class Traffic {
     this.dropoff = undefined
   }
 
+  private cautiousSpeed(d: Driver, player: Point, speed: number, dt: number) {
+    const scan = d.scan!
+    const car = d.car
+    let early = speed
+    for (const person of [player, ...this.crossing.map(walker => walker.position)]) {
+      early = robotaxiYieldSpeed(lidarDistance(car, person, car.radius + 1.8), car.halfLength, early)
+    }
+    for (const other of this.collision.objects) {
+      if (!(other instanceof Vehicle) || other === car || Math.cos(other.yaw - car.yaw) < -0.65) continue
+      early = robotaxiYieldSpeed(lidarDistance(car, other, car.radius + other.radius + 0.3),
+        car.halfLength + other.halfLength, early)
+    }
+    return updateLidarYield(scan, early, speed, car.speed, dt)
+  }
+
+  private trafficHorn(d: Driver, player: Point, yaw: number, time: number, active?: Vehicle, honked = false) {
+    const car = d.car
+    const span = distance(player, car)
+    if (span > 34 || time < (d.nextHorn ?? 0)) return
+    const behindTaxi = car.speed < 2 && this.moving.some(taxi =>
+      taxi.scan?.yielding && taxi.car !== car && taxi.car.root.visible && taxi.car.speed < 1.3
+      && Math.cos(taxi.car.yaw - car.yaw) > 0.6 && lidarDistance(car, taxi.car, 2.1) < 15)
+    const replying = !!d.scan && honked && active && lidarDistance(active, car, 3.4) < 22
+    if (!behindTaxi && !replying && !(d.scan?.yielding && car.speed < 1 && d.scan.hold < 1.45)) return
+    d.nextHorn = time + (d.scan ? 5.8 : 7.2)
+    const pan = Math.sin(bearing(player, car) - yaw) * 0.84
+    const volume = (1 - span / 38) * 0.47
+    this.sound.play('horn', volume, d.scan ? 1.62 : 0.91, false, pan)
+  }
+
   private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip) {
     const car = d.car
     const left = (end(d) - d.s) * d.sign
@@ -448,7 +483,8 @@ export class Traffic {
       target = mix(d.next ? 4.4 : 0, target, clamp((left - 7) / 16, 0, 1))
     }
     const limit = this.approachSpeed(d, left, time, target)
-    const safe = this.yieldAtJunction(d, left, this.avoid(d, player, limit), time)
+    const cautious = d.scan && player && !opening ? this.cautiousSpeed(d, player, limit, dt) : limit
+    const safe = this.yieldAtJunction(d, left, this.avoid(d, player, cautious), time)
     car.brake(car.speed > safe + 0.4 || safe < 0.8)
     car.speed = approach(car.speed, safe, (safe < car.speed ? 10.8 : 2.6) * dt)
     const step = car.speed * dt
@@ -480,7 +516,8 @@ export class Traffic {
     d.wait = car.speed < 0.05 ? d.wait + dt : 0
   }
 
-  update(player: Point, yaw: number, dt: number, time: number, opening: boolean, active?: Vehicle, crossing: readonly Crossing[] = []) {
+  update(player: Point, yaw: number, dt: number, time: number, opening: boolean, active?: Vehicle,
+    crossing: readonly Crossing[] = [], honked = false, indoors = false) {
     this.crossing = crossing
     const initial = !Number.isFinite(this.last.x)
     if (distance(player, this.last) > 48) {
@@ -499,6 +536,8 @@ export class Traffic {
       if (span > 176) this.hide(car)
       else car.detail(span < 44)
     }
+    let audible: Vehicle | undefined
+    let nearest = 37
     for (const d of this.moving) {
       const car = d.car
       if (!car.root.visible) continue
@@ -509,6 +548,12 @@ export class Traffic {
       }
       car.detail(span < 48)
       if (dt > 0) this.drive(d, player, dt, time, opening)
+      if (d.scan && span < 48) car.scan(dt, d.scan.yielding)
+      if (!opening) this.trafficHorn(d, player, yaw, time, active, honked)
+      if (span < nearest && car.speed > 0.6) {
+        nearest = span
+        audible = car
+      }
       d.motorist?.update(span < 34 ? car : undefined, dt)
       if (!d.passed && span < 8 && car.speed > 4 && this.pass < 0) {
         this.pass = 1.7
@@ -517,5 +562,10 @@ export class Traffic {
         this.sound.play('passby', 0.23, 0.78 + car.speed * 0.024, false, pan * 0.78)
       }
     }
+    const distanceGain = (1 - nearest / 37) ** 1.6 * (indoors ? 0.22 : 1)
+    const pan = audible ? Math.sin(bearing(player, audible) - yaw) * 0.8 : 0
+    const speed = audible?.speed ?? 0
+    this.sound.loop('trafficEngine', distanceGain * (audible?.kind === 'car' ? 0.045 : 0.13), 0.65 + speed * 0.052, pan)
+    this.sound.loop('tire', distanceGain * Math.min(0.24, speed * 0.018), 0.68 + speed * 0.045, pan)
   }
 }

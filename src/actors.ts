@@ -369,6 +369,10 @@ const plates: Record<Car, string> = {
 }
 
 const graphite = new T.MeshStandardMaterial({ color: 0x292b2b, roughness: 0.54 })
+const lidarCap = new T.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2)
+lidarCap.scale(1, 0.56, 1)
+const lidarLens = new T.BoxGeometry(0.115, 0.035, 0.028)
+const lidarGlow = new T.MeshStandardMaterial({ color: 0x83ffe2, emissive: 0x3cd3b8, emissiveIntensity: 1.4 })
 
 export class Vehicle implements Obstacle {
   root = new T.Group()
@@ -387,6 +391,7 @@ export class Vehicle implements Obstacle {
   private details = new T.Group()
   steering = 0
   private registered = false
+  private lidar?: T.Group
 
   constructor(assets: Assets, kind: Car, hero = false) {
     this.kind = kind
@@ -432,6 +437,19 @@ export class Vehicle implements Obstacle {
     this.distant.visible = !near
     this.details.visible = near
     this.suspension.shadow.visible = near
+  }
+
+  scan(dt: number, yielding: boolean) {
+    if (!this.lidar) {
+      this.lidar = new T.Group()
+      this.lidar.position.set(0, 1.91, 0.175)
+      const cap = new T.Mesh(lidarCap, graphite)
+      const lens = new T.Mesh(lidarLens, lidarGlow)
+      lens.position.set(0, 0.026, -0.15)
+      this.lidar.add(cap, lens)
+      this.body.add(this.lidar)
+    }
+    this.lidar.rotation.y += dt * (yielding ? 4 : 7)
   }
 
   roll(travel: number, steering = 0) {
