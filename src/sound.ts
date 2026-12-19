@@ -1,4 +1,4 @@
-import { bearing, clamp, randomSource } from './math'
+import { bearing, clamp, distance, randomSource, smoothstep } from './math'
 import { fetchAsset } from './city'
 import type { Point } from './math'
 import visemes from './visemes.json'
@@ -35,6 +35,10 @@ export function coastalMix(point: Point) {
   return clamp(Math.max((-point.z - 4610) / 540, (-point.x - 4800) / 470, waterfront * 0.78), 0, 1)
 }
 
+export function playaThumpMix(point: Point, source: Point, indoors = false) {
+  return (indoors ? 0.023 : 0.14) * (1 - smoothstep(3, 30, distance(point, source)))
+}
+
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
@@ -54,6 +58,7 @@ export class Sound {
   private activated = false
   private pauses = new Set<'menu' | 'webgl'>()
   private foghornIn = 6.5
+  private playaSilentSince?: number
   muted = false
   line?: Line
 
@@ -98,6 +103,46 @@ export class Sound {
       texture[i] = (road - low) * 0.76 * Math.min(1, t * 50, (2 - t) * 50)
     }
     this.buffers.set('tire', tire)
+  }
+
+  private playaThump(point: Point, source: Point | undefined, indoors: boolean, yaw: number) {
+    const context = this.context
+    if (!this.playing || this.pauses.size || context?.state !== 'running') return
+    const volume = source && !this.muted ? playaThumpMix(point, source, indoors) : 0
+    const now = context.currentTime
+    const channel = this.loops.get('playaThump')
+    if (volume <= 0.003) {
+      if (!channel) return
+      if (this.playaSilentSince === undefined) {
+        this.playaSilentSince = now
+        this.loop('playaThump', 0)
+      } else if (now - this.playaSilentSince >= 0.9) {
+        channel.source.stop()
+        this.loops.delete('playaThump')
+        this.playaSilentSince = undefined
+      }
+      return
+    }
+    this.playaSilentSince = undefined
+    if (!this.buffers.has('playaThump')) {
+      const rate = 12000
+      const beat = 0.5
+      const buffer = context.createBuffer(1, rate * 2, rate)
+      const samples = buffer.getChannelData(0)
+      const cutoff = 1 - Math.exp(-2 * Math.PI * 145 / rate)
+      let filtered = 0
+      for (let i = 0; i < samples.length; i++) {
+        const t = (i / rate) % beat
+        const phase = 2 * Math.PI * (49 * t + 2.8 * (1 - Math.exp(-t * 23)))
+        const envelope = Math.min(1, t * 180) * Math.exp(-t * 14) * (1 - smoothstep(0.32, 0.46, t))
+        const accent = Math.floor(i / (beat * rate)) % 2 ? 0.71 : 0.91
+        const pulse = accent * envelope * (0.79 * Math.sin(phase) + 0.21 * Math.sin(phase * 2))
+        filtered += cutoff * (pulse - filtered)
+        samples[i] = filtered
+      }
+      this.buffers.set('playaThump', buffer)
+    }
+    this.loop('playaThump', volume, 1, source ? Math.sin(bearing(point, source) - yaw) * 0.54 : 0)
   }
 
   async load(files: string[]) {
@@ -256,7 +301,7 @@ export class Sound {
     return mouthTracks[this.line.audio]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
   }
 
-  update(dt: number, point: Point, indoors = false, yaw = 0) {
+  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point) {
     // Subtitles can advance while muted audio is still suspended.
     if (this.muted && this.context?.state !== 'running') {
       this.voice?.source.stop()
@@ -295,6 +340,7 @@ export class Sound {
     const market = Math.hypot(point.x - 4956, point.z + 3928)
     const pier = Math.hypot(point.x - 3447, point.z + 5447)
     this.loop('cafe', 0.16 * clamp(1 - Math.min(pier, market) / 95, 0, 1))
+    this.playaThump(point, playaSource, indoors, yaw)
     for (const track of tracks) this.loop(track, this.music === track ? this.line ? 0.23 : this.radio ? 0.095 : 0.42 : 0)
   }
 
