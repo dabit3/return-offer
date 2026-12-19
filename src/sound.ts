@@ -322,7 +322,7 @@ export class Sound {
     return mouthTracks[this.line.audio]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
   }
 
-  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point) {
+  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0) {
     // Subtitles can advance while muted audio is still suspended.
     if (this.muted && this.context?.state !== 'running') {
       this.voice?.source.stop()
@@ -345,13 +345,14 @@ export class Sound {
     this.loop('surf', coast * (indoors ? .036 : .125))
     const gust = 0.78 + 0.14 * Math.sin(this.clock * 0.37) + 0.08 * Math.sin(this.clock * 0.91)
     this.loop('coastalWind', coast * gust * (indoors ? 0.018 : 0.20), 0.66 + 0.12 * gust)
-    if (coast > 0.37 && this.playing) {
+    const hornMix = Math.max(coast, fog * .57)
+    if (hornMix > 0.37 && this.playing && !this.muted && !this.pauses.size) {
       this.foghornIn -= dt
       if (this.foghornIn <= 0) {
         const range = (horn: Point) => Math.hypot(point.x - horn.x, point.z - horn.z)
         const horn = foghorns.reduce((a, b) => range(a) < range(b) ? a : b)
         const far = 1 - 0.65 * clamp(range(horn) / 3100, 0, 1)
-        this.play('foghorn', coast * far * (indoors ? 0.045 : 0.22), 0.99, false, Math.sin(bearing(point, horn) - yaw) * 0.58)
+        this.play('foghorn', hornMix * far * (indoors ? 0.045 : 0.22), 0.99, false, Math.sin(bearing(point, horn) - yaw) * 0.58)
         this.foghornIn = 31 + 7 * Math.sin(this.clock * 0.27)
       }
     }

@@ -49,6 +49,7 @@ import { Startup } from './startup'
 import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
 import { satireDialogue, satireEncounter } from './tech-satire'
+import { surfFounderEncounter, surfFounderLines } from './surf-founder'
 import { overhearDistance, reactionDistance, StreetBanter } from './street-banter'
 import { StreetRiders } from './street-riders'
 import { Traffic } from './traffic'
@@ -228,7 +229,7 @@ export class Game {
       player: runner.position, yaw: runner.yawView, driving: !!this.driving.active,
       activities: career.available, locked: this.locked,
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
-      quality: presets[this.quality][0], muted: sound.muted, dusk: this.view.duskEnabled,
+      quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
       career: career.profile(place => this.atlas.locate(place)),
     })
   }
@@ -236,14 +237,15 @@ export class Game {
   private menuAction(action: MenuAction, place: Place) {
     const { atlas, sound } = this
     if (action === 'photo') return this.openPhoto()
-    if (action === 'sound' || action === 'quality' || action === 'lighting') {
+    if (action === 'sound' || action === 'quality' || action === 'lighting' || action === 'weather') {
       if (action === 'sound') sound.toggle()
       else if (action === 'lighting') this.view.setDusk(!this.view.duskEnabled)
+      else if (action === 'weather') this.view.weather.cycle()
       else {
         this.quality = (this.quality + 1) % presets.length
         this.view.resize(presets[this.quality][1])
       }
-      atlas.setOptions(presets[this.quality][0], sound.muted, this.view.duskEnabled)
+      atlas.setOptions(presets[this.quality][0], sound.muted, this.view.weather.mood)
       return
     }
     atlas.close()
@@ -269,6 +271,7 @@ export class Game {
     if (this.atlas.visible) this.atlas.close()
     this.controls.reset()
     this.sound.pause(true)
+    this.view.updateDusk(10)
     const assignment = this.active
     const train = this.railway.aboard
     const vehicle = this.driving.active ?? assignment?.ride ?? train
@@ -467,6 +470,8 @@ export class Game {
     if (this.coffee.seconds === undefined) {
       const satire = satireEncounter(point)
       if (satire) return { ...satire, interact: () => this.sound.say(...satireDialogue(satire)) }
+      const surf = surfFounderEncounter(point, this.city)
+      if (surf) return { ...surf, interact: () => this.sound.say(...surfFounderLines) }
     }
     const { playa, coit, yacht } = this.world.optionalEncounters
     const yachtApproach = yacht.near(point)
@@ -661,7 +666,8 @@ export class Game {
     const { controls, opening, runner, driving } = this
     this.time += dt
     this.tipTime -= dt
-    if (controls.pressed('KeyL')) this.view.setDusk(!this.view.duskEnabled)
+    if (controls.pressed('KeyV')) this.view.weather.cycle()
+    else if (controls.pressed('KeyL')) this.view.setDusk(!this.view.duskEnabled)
     this.view.updateDusk(dt)
     if (controls.pressed('Enter', 'NumpadEnter') && this.fastTravelTarget) {
       this.started = true
@@ -705,7 +711,8 @@ export class Game {
     this.displayRadio(radioAvailable, radioInterrupted)
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
-    this.sound.update(dt, runner.position, !!this.viewer, runner.yawView, roaming ? playaArtCar : undefined)
+    this.sound.update(dt, runner.position, !!this.viewer, runner.yawView,
+      roaming ? playaArtCar : undefined, this.view.weather.fog.value)
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
@@ -877,7 +884,7 @@ export class Game {
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line, streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
-      dusk: this.view.duskEnabled,
+      mood: this.view.weather.mood,
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
         : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',
       completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal

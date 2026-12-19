@@ -31,7 +31,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     deckDrop: new DeckDrop(),
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
     city: { closestStreet: () => undefined }, career: { available: [], state: {} },
-    view: {}, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
+    view: { weather: { mood: 'golden-hour' } }, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),

@@ -6,6 +6,7 @@ import { coffeePickup, coffeeYaw } from './coffee-run'
 import { deckDropId, deckDropTitle, deckPickup, deckYaw } from './deck-drop'
 import { lombardStart, lombardStartYaw, lombardTrialId, lombardTrialTitle } from './lombard-trial'
 import { satireApproach, satireSites } from './tech-satire'
+import { surfFounderStop } from './surf-founder'
 
 export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
 
@@ -115,6 +116,7 @@ export function neighborhoods(city: City): Place[] {
   for (const [id, name, area, x, z, tx, tz, pitch] of overlooks) {
     places.push({ id, name, type: 'place', area, x, z, yaw: bearing({ x, z }, { x: tx, z: tz }), pitch })
   }
+  places.push(surfFounderStop)
   for (const site of satireSites) {
     const p = satireApproach(site)
     const focus = site.encounter ? offset(site, site.yaw, 0, 1.16) : site

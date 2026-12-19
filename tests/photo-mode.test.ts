@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { cyclePhotoOption, PhotoCamera, photoPresets } from '../src/photo-mode'
+import { Weather } from '../src/weather'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
@@ -14,11 +15,37 @@ it('passes the boarded railcar as the photo subject and collision exclusion', as
   const train = { root: { position: new Vector3(2, 3, 4) }, yaw: .7 }
   const game = Object.assign(Object.create(Game.prototype), {
     controls: { reset: vi.fn() },
-    atlas: {}, view: {}, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
+    atlas: {}, view: { updateDusk: vi.fn() }, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })
   game.openPhoto()
   expect(open).toHaveBeenCalledWith(train.root.position, train.yaw + .55, train, undefined)
+})
+
+it.each([
+  ['golden-hour', 'karl-fog', 0, 1],
+  ['karl-fog', 'neon-dusk', 1, 0],
+  ['neon-dusk', 'golden-hour', 0, 0],
+] as const)('applies the pause-menu change from %s to %s before opening Photo Mode', async (from, to, dusk, fog) => {
+  const { Game } = await import('../src/game')
+  const weather = new Weather()
+  weather.set(from)
+  weather.update(10)
+  const open = vi.fn(() => {
+    expect(weather.dusk.value).toBe(dusk)
+    expect(weather.fog.value).toBe(fog)
+  })
+  const game = Object.assign(Object.create(Game.prototype), {
+    quality: 1, controls: { reset: vi.fn() },
+    atlas: { visible: true, setOptions: vi.fn(), close: vi.fn() },
+    view: { weather, updateDusk: (dt: number) => weather.update(dt) },
+    sound: { pause: vi.fn() }, driving: {}, railway: {},
+    photo: { open }, runner: { position: new Vector3(), yawView: 0 },
+  })
+  game.menuAction('weather', undefined)
+  expect(weather.mood).toBe(to)
+  game.menuAction('photo', undefined)
+  expect(open).toHaveBeenCalledOnce()
 })
 
 it('uses the indoor studio angle only while the podcast guest is seated', async () => {
