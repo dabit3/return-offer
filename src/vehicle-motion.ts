@@ -1,0 +1,46 @@
+import { touches, type Obstacle } from './collision'
+import { approach, clamp, offset, type Point } from './math'
+
+export interface Handling {
+  acceleration: number
+  limit: number
+  steering: number
+}
+
+export function throttle(speed: number, input: number, emergency: boolean, road: boolean, grade: number, stats: Handling, dt: number) {
+  if (emergency) return approach(speed, 0, (road ? 18 : 11) * dt)
+  if (input * speed < -0.01) return approach(speed, 0, (road ? 14.7 : 9.2) * dt)
+  const limit = input < 0 ? 9.3 : road ? stats.limit : 13
+  const force = input * stats.acceleration * (road ? 1 : 0.6)
+  const drag = 0.013 * speed + Math.sign(speed) * (road ? 0.36 : 1.5)
+  const slope = clamp(grade, -0.48, 0.48) * 6.1
+  if (Math.abs(input) < 0.04) return approach(speed, 0, dt * Math.max(0.35, 1.55 + (slope + drag) * Math.sign(speed)))
+  const target = limit * input
+  if (Math.abs(speed) > Math.abs(target)) return approach(speed, target, dt * (road ? 1.8 : 5))
+  const falloff = 1 - 0.84 * (speed / limit) ** 2
+  const change = Math.max(0.35, Math.sign(input) * (force * falloff - drag - slope)) * dt
+  return approach(speed, target, change)
+}
+
+export function cornering(speed: number, wheelbase: number, steer: number, acceleration: number, paved: boolean) {
+  const requested = speed / wheelbase * Math.tan(steer)
+  const lateralGrip = paved ? 13.8 : 7.5
+  const load = clamp(-acceleration / 38, -0.22, 0.23)
+  const combined = 1 - 0.35 * clamp(Math.abs(acceleration) / (paved ? 18 : 11), 0, 1) ** 2
+  const limit = lateralGrip * (1 + load) * combined / Math.max(1, Math.abs(speed))
+  const yawRate = clamp(requested, -Math.min(limit, 1.96), Math.min(limit, 1.96))
+  return { yawRate, grip: (paved ? 12 : 7) * (1 - 0.55 * clamp((Math.abs(requested) - limit) / 1.5, 0, 1)) }
+}
+
+export function lane(width: number) {
+  return clamp(width * 0.46, 1.35, 2.23)
+}
+
+export function pathGap(path: readonly (Point & { yaw: number, ahead: number })[], car: Pick<Obstacle, 'radius' | 'halfLength'>, obstacle: Obstacle) {
+  const axle = car.halfLength - car.radius
+  for (const pose of path) {
+    if (touches(offset(pose, pose.yaw, axle), obstacle, car.radius + 0.12) ||
+      touches(pose, obstacle, car.radius + 0.12)) return pose.ahead
+  }
+  return Infinity
+}

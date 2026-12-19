@@ -1,4 +1,4 @@
-import { openBrowser } from './browser.mjs'
+import { openBrowser, useCompactAssets } from './browser.mjs'
 import { installMissionInput } from './mission-input.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -8,6 +8,7 @@ await mkdir(out, { recursive: true })
 const b = await openBrowser()
 const ctx = await b.newContext({ viewport: { width: +width, height: Math.round((width * 9) / 16) } })
 const p = await ctx.newPage()
+await useCompactAssets(p, port)
 const list = [
   'localhost',
   'whiteboard',
@@ -34,6 +35,7 @@ p.on('pageerror', (e) => {
   console.log('ERROR', e.message, e.stack)
   errors++
 })
+p.on('crash', () => console.error('Chrome renderer crashed; try COMPACT_ASSETS=1 on a low-memory runner.'))
 const get = () => p.evaluate(() => JSON.parse(localStorage.getItem('return-offer.progress.v1')))
 const shot = async (key) => p.screenshot({ path: out + '/' + key + '.jpg', type: 'jpeg', quality: 94 })
 const load = async () =>

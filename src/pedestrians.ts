@@ -1,4 +1,4 @@
-import type * as T from 'three'
+import * as T from 'three'
 import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import { crowd } from './assets'
@@ -6,6 +6,7 @@ import type { Assets, Character } from './assets'
 import { crossingSeconds, Street, stripeCenter, walkPriority } from './city'
 import type { City } from './city'
 import { touches, type Collision, type Obstacle } from './collision'
+import { staysOnSidewalk, type Directions } from './directions'
 import type { Assignment } from './assignment'
 import type { Runner } from './runner'
 import type { Point } from './math'
@@ -29,6 +30,11 @@ interface Walker {
   dodging: boolean
   passing?: { direction: number, remaining: number }
   crossing?: Crossing & { to: number, landing: Point, speed: number, waiting: number }
+  cornerAttempt?: number
+  destination?: number
+  blocked?: number
+  retreat?: { goal: number, resume: number, clearTo: number, retry: number }
+  corner?: { street: Street, side: number, s: number, sign: number, origin: Point, goal: Point, blocked: number, returning?: boolean }
 }
 
 const idles: Partial<Record<Character, string>> = {
@@ -47,13 +53,20 @@ const promenade: [Character, number, number, number, string?][] = [
   ['blake', 165, 5.72, 1.24],
 ]
 
+function waterfront(street: Street) {
+  return street.id === '19507000' || street.name === 'Marine Dr' || street.name === 'The Embarcadero'
+}
+
+const escapeDelay = 9
+
 export class Pedestrians {
   readonly inRoad: Crossing[] = []
   readonly reserved = new Set<Character>()
   private walkers: Walker[] = []
   private city: City
+  private directions: Directions
   private collision: Collision
-  private traffic: Traffic
+  private traffic: Pick<Traffic, 'crossingBusy'>
   private seed = randomSource(6517)
   private last: Point = { x: Infinity, z: Infinity }
   private streets: Street[] = []
@@ -62,9 +75,14 @@ export class Pedestrians {
   private closed?: Street
   private driveway?: Obstacle
   private wait = 0
+  private nextRecycle = 0
+  private frustum = new T.Frustum()
+  private projection = new T.Matrix4()
+  private walkerBounds = new T.Sphere(new T.Vector3(), 2.5)
 
-  constructor(scene: T.Scene, assets: Assets, city: City, collision: Collision, traffic: Traffic) {
+  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, traffic: Pick<Traffic, 'crossingBusy'>) {
     this.city = city
+    this.directions = directions
     this.collision = collision
     this.traffic = traffic
     this.market = marketCrowd(city)
@@ -90,6 +108,7 @@ export class Pedestrians {
     this.collision.crowd.length = 0
     this.last = { x: Infinity, z: Infinity }
     this.wait = 0
+    this.nextRecycle = 0
   }
 
   // A driver about to turn needs to see Miles on the far side of the
@@ -125,13 +144,18 @@ export class Pedestrians {
     walker.street = street
     walker.s = s
     walker.side = side
-    walker.pace = Math.abs(speed)
+    walker.pace = Math.abs(speed) || 1.05 + this.seed() * 0.34
     walker.sign = speed < 0 ? -1 : 1
     walker.waiting = idle
     walker.dodging = false
     walker.passing = undefined
     walker.crossing = undefined
-    walker.pause = speed === 0 ? Infinity : 0
+    walker.pause = speed === 0 ? 9 + this.seed() * 12 : 0
+    walker.cornerAttempt = undefined
+    walker.corner = undefined
+    walker.destination = undefined
+    walker.blocked = undefined
+    walker.retreat = undefined
     walker.time = 6 + this.seed() * 24
     walker.clock = walker.elapsed = 0
     const p = roadPose(street, s, side)
@@ -144,8 +168,8 @@ export class Pedestrians {
     walker.actor.animate(0.02)
   }
 
-  private spawn(walker: Walker, i: number, p: Point, initial: boolean) {
-    if (distance(this.market.center, p) < 145) {
+  private spawn(walker: Walker, i: number, p: Point, initial: boolean, accept?: (p: Point) => boolean) {
+    if (!accept && distance(this.market.center, p) < 145) {
       if (walker.actor.name === 'juno') return
       const stand = this.market.shoppers.get(walker.actor.name)
       if (stand && distance(stand, p) < 106 && (initial || distance(stand, p) > 43)) {
@@ -174,11 +198,36 @@ export class Pedestrians {
     const q = roadPose(road, s, side)
     const span = distance(p, q)
     if (span < (initial ? 5 : 43) || span > 108 || this.onCourse(q)) return
+    if (accept && !accept(q)) return
     if (this.walkers.some(w => w.actor.name === walker.actor.name && w.actor.root.visible && distance(w.actor.position, q) < 38)) return
     if (this.collision.blocked(q, 0.35) || this.walkers.some(w => w.actor.root.visible && distance(w.actor.position, q) < 2.8)) return
     const runner = walker.actor.name === 'max' || walker.actor.name === 'kyle'
     const speed = runner ? 3.27 + this.seed() : 1.06 + this.seed() * 0.63
     this.start(walker, road, s, side, this.seed() > 0.49 ? speed : -speed)
+    return true
+  }
+
+  recycleBlocked(player: Point, clock: number, camera: T.PerspectiveCamera) {
+    if (clock < this.nextRecycle) return
+    this.nextRecycle = clock + 0.55
+    const boxed = this.walkers.filter(w => w.actor.root.visible && (w.blocked ?? 0) >= escapeDelay &&
+      !w.corner && !w.crossing && !w.dodging && !this.reserved.has(w.actor.name))
+    if (!boxed.length) return
+    camera.updateMatrixWorld()
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this.frustum.setFromProjectionMatrix(this.projection, camera.coordinateSystem, camera.reversedDepth)
+    const offscreen = (p: Point, y = this.city.ground(p)) => {
+      this.walkerBounds.center.set(p.x, y + 1, p.z)
+      return !this.frustum.intersectsSphere(this.walkerBounds)
+    }
+    for (const w of boxed) {
+      const at = w.actor.position
+      if (distance(player, at) < 3 || !offscreen(at, at.y) || this.escapeCorner(w)) continue
+      const i = this.walkers.indexOf(w)
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (this.spawn(w, i, player, false, p => distance(at, p) >= 10 && offscreen(p))) break
+      }
+    }
   }
 
   // A walker already on the stripes has priority all the way to the
@@ -298,6 +347,7 @@ export class Pedestrians {
     w.actor.position.set(start.x, this.city.ground(start), start.z)
     w.s = at
     w.crossing = { light, position: w.actor.position, to, landing: end, speed: 0, waiting: 0 }
+    w.blocked = undefined
     return true
   }
 
@@ -360,21 +410,215 @@ export class Pedestrians {
     if (step >= Math.abs(across)) {
       w.crossing = undefined
       w.sign *= -1
+      w.cornerAttempt = undefined
       w.time = Math.max(w.time, 4)
     }
+  }
+
+  private chooseCorner(w: Walker, direction = w.sign, retry = false) {
+    if (this.city.streets.get(w.street.id) !== w.street) return
+    const at = direction > 0 ? w.street.length : 0
+    const remaining = Math.abs(at - w.s)
+    if (remaining > 13 || remaining < 5.2 || (!retry && remaining > (w.cornerAttempt ?? Infinity) - 1.15)) return
+    if (!retry) w.cornerAttempt = remaining
+    const start = w.actor.position
+    const roads = this.directions.cornerRoads(start)
+    const options = []
+    for (const leg of this.directions.exits(w.street, at)) {
+      const { street, from } = leg
+      if (street === w.street || street === this.closed || street.reserved || street.length < 23 ||
+        street.grade === 1 || street.grade === 6 || street.sidewalk <= 0.62) continue
+      const sign = from === 0 ? 1 : -1
+      const s = from + sign * clamp(w.street.halfWidth + 2, 6, street.length * 0.38)
+      for (const direction of [-1, 1]) {
+        const side = direction * (street.halfWidth + Math.min(street.sidewalk - 0.2, 0.86))
+        const goal = roadPose(street, s, side)
+        if (!staysOnSidewalk(start, goal, roads)) continue
+        const span = distance(start, goal), yaw = bearing(start, goal)
+        let valid = true, height = start.y
+        for (let d = 0.45; d <= span + 0.45; d += 0.45) {
+          const p = offset(start, yaw, Math.min(d, span))
+          const ground = this.city.ground(p)
+          if (Math.abs(ground - height) > 0.3 || this.onCourse(p) || this.collision.blocked(p, 0.32)) {
+            valid = false
+            break
+          }
+          height = ground
+        }
+        if (valid) options.push({ street, side, s, sign, origin: { x: start.x, z: start.z }, goal, blocked: 0 })
+      }
+    }
+    if (options.length) w.corner = options[Math.floor(this.seed() * options.length)]
+  }
+
+  private escapeCorner(w: Walker) {
+    this.chooseCorner(w, w.sign, true)
+    if (!w.corner) this.chooseCorner(w, -w.sign, true)
+    if (!w.corner) return false
+    w.retreat = undefined
+    w.blocked = undefined
+    return true
+  }
+
+  private followCorner(w: Walker, dt: number, player: Point) {
+    const corner = w.corner
+    if (!corner) return false
+    const actor = w.actor, span = distance(actor.position, corner.goal)
+    const pace = Math.min(w.pace, 1.7), step = Math.min(span, pace * dt)
+    const yaw = bearing(actor.position, corner.goal)
+    const p = offset(actor.position, yaw, step)
+    if (this.onCourse(p) || this.collision.blocked(p, 0.32) || this.pedestrianAt(w, p)) {
+      corner.blocked += dt
+      if (corner.blocked > 1.8 && !corner.returning) {
+        corner.returning = true
+        corner.goal = corner.origin
+      }
+      actor.pose('idle')
+      return true
+    }
+    corner.blocked = 0
+    actor.position.set(p.x, this.city.ground(p), p.z)
+    actor.yaw = turn(actor.yaw, yaw, 7, dt)
+    actor.locomotion(pace)
+    if (step >= span) {
+      w.corner = undefined
+      if (corner.returning) {
+        this.turnBack(w, player)
+        return true
+      }
+      w.cornerAttempt = undefined
+      w.blocked = undefined
+      w.street = corner.street
+      w.s = corner.s
+      w.side = corner.side
+      w.sign = corner.sign
+      const span = corner.sign > 0 ? corner.street.length - corner.s : corner.s
+      w.destination = w.s + w.sign * Math.min(span * 0.55, 15 + 15 * this.seed())
+    }
+    return true
+  }
+
+  private linger(w: Walker) {
+    const { actor, street } = w
+    const market = distance(actor.position, this.market.center) < 36
+    w.pause = 2.2 + this.seed() * 4.6
+    w.time = 11 + this.seed() * 18
+    w.waiting = market ? 'text' : waterfront(street) ? 'idle' : idles[actor.name] ?? 'idle'
+    w.destination = undefined
+  }
+
+  private clearSidewalk(w: Walker, player: Point, sign: number, reach: number) {
+    const { street, s, side } = w
+    let height = w.actor.position.y
+    let clear = 0
+    const steps = Math.ceil(reach / 0.5)
+    for (let i = 1; i <= steps; i++) {
+      const d = reach * (i / steps)
+      const goal = roadPose(street, s + sign * d, side)
+      const y = this.city.ground(goal)
+      if (Math.abs(y - height) > 0.4 || this.onCourse(goal) || this.collision.blocked(goal, 0.32)) break
+      if (d <= 2 && (distance(player, goal) < 0.87 || this.pedestrianAt(w, goal))) break
+      height = y
+      clear = d
+    }
+    return clear
+  }
+
+  private turnBack(w: Walker, player: Point, allowShort = false) {
+    const { street, s, sign } = w
+    const fullReach = Math.min(10, (street.length - 10) / 2)
+    const reach = Math.min(fullReach, sign > 0 ? s - 5 : street.length - 5 - s)
+    if (reach <= 0 || (!allowShort && reach < fullReach)) return
+    const clear = this.clearSidewalk(w, player, -sign, reach)
+    if (clear < fullReach) {
+      if (!allowShort || clear < 1.5) return
+      w.retreat = { goal: s - sign * Math.min(2, clear / 2), resume: s, clearTo: s - sign * clear, retry: 0 }
+      w.sign *= -1
+      w.blocked = undefined
+      return
+    }
+    w.sign *= -1
+    w.cornerAttempt = undefined
+    w.destination = s - sign * fullReach
+    w.blocked = undefined
+    w.time = Math.max(w.time, fullReach / w.pace + 0.25)
+  }
+
+  private blockedStep(w: Walker, player: Point, goal: Point, ahead: Point, climb: number) {
+    return distance(player, goal) < 0.87 || this.onCourse(ahead) || this.pedestrianAt(w, goal) ||
+      this.collision.blocked(ahead, 0.32) || Math.abs(climb) > 0.4
+  }
+
+  private moveWalker(w: Walker, dt: number, s: number, goal: ReturnType<typeof roadPose>, y: number) {
+    const { actor } = w
+    const speed = distance(actor.position, goal) / Math.max(0.001, dt)
+    w.s = s
+    actor.yaw = turn(actor.yaw, goal.yaw + (w.sign < 0 ? Math.PI : 0), 7, dt)
+    actor.position.set(goal.x, y, goal.z)
+    actor.locomotion(speed)
+  }
+
+  private holdRetreat(w: Walker, dt: number, player: Point) {
+    const { street, side, sign, actor, retreat } = w
+    if (!retreat) return false
+    const s = sign > 0 ? Math.min(retreat.goal, w.s + 1.7 * dt) : Math.max(retreat.goal, w.s - 1.7 * dt)
+    if (s !== w.s) {
+      const goal = roadPose(street, s, side)
+      const ahead = roadPose(street, s + sign * 0.48, side)
+      const y = this.city.ground(goal)
+      if (!this.blockedStep(w, player, goal, ahead, y - actor.position.y)) {
+        w.blocked = undefined
+        this.moveWalker(w, dt, s, goal, y)
+        return true
+      }
+    }
+
+    const next = retreat.resume - sign * w.pace * dt
+    const resume = roadPose(street, next, side)
+    const ahead = roadPose(street, next - sign * 0.48, side)
+    const rise = this.city.ground(resume) - this.city.ground(roadPose(street, retreat.resume, side))
+    if (next >= 5 && next <= street.length - 5 && !this.blockedStep(w, player, resume, ahead, rise)) {
+      w.retreat = undefined
+      w.blocked = undefined
+      w.sign *= -1
+      w.time = Math.max(w.time, 4)
+      return false
+    }
+    w.blocked ??= 0
+    retreat.retry -= dt
+    if (retreat.retry <= 0) {
+      retreat.retry = 0.62
+      const reach = Math.min(10, sign > 0 ? street.length - 5 - w.s : w.s - 5)
+      const clear = this.clearSidewalk(w, player, sign, reach)
+      // Don't release the hold into the same short gap; require new clearance beyond the old limit.
+      if (clear > (retreat.clearTo - w.s) * sign + 0.75) {
+        w.retreat = undefined
+        w.blocked = undefined
+        w.cornerAttempt = undefined
+        w.destination = undefined
+        w.time = Math.max(w.time, 4)
+        return false
+      }
+      if (w.blocked >= escapeDelay && this.escapeCorner(w)) return this.followCorner(w, dt, player)
+    }
+    actor.pose('idle')
+    return true
   }
 
   private walk(w: Walker, dt: number, clock: number, p: Point, span: number, dance: boolean, car?: Vehicle) {
     const { actor, street } = w
     w.pause -= dt
     w.time -= dt
+    if (w.blocked !== undefined) w.blocked += dt
     if (w.passing) {
       w.passing.remaining -= dt
       if (w.passing.remaining <= 0) w.passing = undefined
     }
-    if ((w.dodging || car && span < 48) && this.dodge(w, dt, car)) return
+    if (!w.corner && (w.dodging || car && span < 48) && this.dodge(w, dt, car)) return
     if (w.crossing) return this.cross(w, dt, clock)
+    if (w.corner) return void this.followCorner(w, dt, p)
     if (!car && !dance && span < 3.4 && this.giveWay(w, p, dt)) return
+    if (this.holdRetreat(w, dt, p)) return
     const watch = (dance && span < 11) || (span < 1.65 && w.pause > 0)
     if (watch) {
       actor.yaw = turn(actor.yaw, bearing(actor.position, p), 4.7, dt)
@@ -385,38 +629,40 @@ export class Pedestrians {
     }
     if (w.pause > 0) {
       if (w.pace > 0 && w.waiting === 'idle') {
-        const yaw = roadPose(street, w.s).yaw + (w.sign < 0 ? Math.PI : 0)
+        const yaw = roadPose(street, w.s).yaw + (waterfront(street) ? Math.sign(w.side) * Math.PI / 2 : w.sign < 0 ? Math.PI : 0)
         actor.yaw = turn(actor.yaw, yaw, 6.5, dt)
       }
       actor.pose(w.waiting)
       return
     }
-    if (w.time < 0 && w.pace < 2) {
-      w.pause = 2.2 + this.seed() * 4.6
-      w.time = 11 + this.seed() * 18
-      w.waiting = idles[actor.name] ?? 'idle'
+    if ((w.blocked === undefined && w.time < 0 && w.pace < 2) ||
+      (w.destination !== undefined && (w.s - w.destination) * w.sign >= 0)) {
+      this.linger(w)
       return
     }
     const s = w.s + w.sign * w.pace * dt
     if (this.approachCrosswalk(w, s)) return
+    this.chooseCorner(w)
+    if (w.corner) return void this.followCorner(w, dt, p)
     const p2 = roadPose(street, s, w.side)
     const ahead = roadPose(street, s + w.sign * 0.48, w.side)
     const person = this.pedestrianAt(w, ahead)
     if (person && this.giveWay(w, person, dt, p)) return
     const y = this.city.ground(p2)
-    if (s < 5 || s > street.length - 5 || distance(p, p2) < 0.87 ||
-      this.onCourse(ahead) || this.pedestrianAt(w, p2) ||
-      this.collision.blocked(ahead, 0.32) || Math.abs(y - actor.position.y) > 0.4) {
-      w.pause = 0.62
-      w.sign *= -1
+    const atEnd = s < 5 || s > street.length - 5
+    if (atEnd || this.blockedStep(w, p, p2, ahead, y - actor.position.y)) {
       w.waiting = 'idle'
+      actor.pose('idle')
+      w.blocked ??= 0
+      if (atEnd || w.blocked >= 2.5) {
+        if (w.blocked >= escapeDelay && this.escapeCorner(w)) return void this.followCorner(w, dt, p)
+        this.turnBack(w, p, w.blocked >= 6)
+        w.pause = 0.62
+      }
       return
     }
-    const speed = distance(actor.position, p2) / Math.max(0.001, dt)
-    w.s = s
-    actor.yaw = turn(actor.yaw, p2.yaw + (w.sign < 0 ? Math.PI : 0), 7, dt)
-    actor.position.set(p2.x, y, p2.z)
-    actor.locomotion(speed)
+    w.blocked = undefined
+    this.moveWalker(w, dt, s, p2, y)
   }
 
   update(player: Point, dt: number, clock: number, dancing: boolean, car?: Vehicle, assignment?: Assignment) {

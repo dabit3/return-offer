@@ -1,4 +1,4 @@
-import { openBrowser } from './browser.mjs'
+import { openBrowser, useCompactAssets } from './browser.mjs'
 import { installMissionInput } from './mission-input.mjs'
 import { execFileSync } from 'node:child_process'
 import { finished } from 'node:stream/promises'
@@ -43,6 +43,8 @@ const b = await openBrowser()
 const phone = cut.includes('thumb')
 const ctx = await b.newContext(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : undefined)
 const p = await ctx.newPage()
+await useCompactAssets(p, port)
+p.on('crash', () => console.error('Chrome renderer crashed; try COMPACT_ASSETS=1 on a low-memory runner.'))
 if (phone) {
   const screen = await ctx.newCDPSession(p)
   await p.exposeFunction('thumb', async (gesture) => {

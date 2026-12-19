@@ -17,6 +17,8 @@ npm start
 
 Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for your career, F to drive and B to change the camera.
 
+While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint, and Start for the map.
+
 For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and the production build generate smaller mobile assets from the committed models and textures. The first run takes longer.
 
 The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.
@@ -43,6 +45,8 @@ npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
 ```
 
 The arguments are scene, frames per second, width in pixels, duration in seconds and server port. The recorder advances the simulation one frame at a time. Each full capture writes `shots/<scene>/gameplay.mp4` with stereo game audio. It also saves stills, `video.h264` and `audio.f32`. A new capture of the same scene replaces those outputs.
+
+If Chrome runs out of memory loading desktop assets, prefix the recorder or campaign command with `COMPACT_ASSETS=1`. It uses the existing mobile art and models without switching the viewport or input mode.
 
 For a 1080p60 edit, install Python 3 and FFprobe. Use seconds for the start and end of each segment.
 

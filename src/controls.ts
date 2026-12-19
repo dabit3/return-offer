@@ -2,6 +2,15 @@ import { clamp } from './math'
 
 type Finger = { id: number, x: number, y: number, dx: number, dy: number }
 
+const padButtons = [[0, 'KeyE'], [1, 'KeyB'], [2, 'Space'], [3, 'KeyF'], [4, 'KeyH'], [5, 'ShiftLeft'], [9, 'KeyM']] as const
+
+export function stickInput(x: number, y: number, deadZone: number) {
+  const length = Math.hypot(x, y)
+  if (length <= deadZone) return [0, 0] as const
+  const scale = clamp((length - deadZone) / (1 - deadZone), 0, 1) / length
+  return [x * scale, y * scale] as const
+}
+
 export class Controls {
   held = new Set<string>()
   private presses = new Set<string>()
@@ -24,6 +33,12 @@ export class Controls {
   private pinch?: Finger
   private buttons = new Map<number, string>()
   private touchKeys = new Set<string>()
+  private padHeld = new Set<string>()
+  private padPaused = false
+  private padForward = 0
+  private padSide = 0
+  private gamepadAllowed = true
+  gamepadMenu = false
   private drag = false
   onAction?: (code?: string) => void
   onBlur?: () => void
@@ -129,14 +144,58 @@ export class Controls {
     canvas.addEventListener('pointercancel', end)
   }
 
+  pollGamepad(dt: number, paused = false) {
+    const held = this.padHeld
+    this.padHeld = new Set()
+    this.padPaused = paused
+    this.padForward = this.padSide = 0
+    this.gamepadMenu = false
+    let pad: Gamepad | null | undefined
+    if (this.gamepadAllowed) {
+      try {
+        const pads = navigator.getGamepads?.()
+        pad = pads && Array.from(pads).find(pad => pad?.connected && pad.mapping === 'standard')
+      } catch (error) {
+        if (!(error instanceof DOMException) || error.name !== 'SecurityError') throw error
+        this.gamepadAllowed = false
+      }
+    }
+    if (!pad) return
+    if (!paused) {
+      const [side, forward] = stickInput(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), 0.16)
+      const trigger = (index: number) => clamp(((pad.buttons[index]?.value ?? 0) - 0.05) / 0.95, 0, 1)
+      const accelerator = trigger(7), brake = trigger(6)
+      this.padForward = this.driving && (accelerator || brake) ? accelerator - brake : forward
+      this.padSide = side
+      const [lookX, lookY] = stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2)
+      this.lookX += lookX * dt * 2.2
+      this.lookY += lookY * dt * 1.8
+    }
+    for (const [index, code] of padButtons) {
+      if (!pad.buttons[index]?.pressed) continue
+      const fresh = !held.has(code)
+      this.padHeld.add(code)
+      if (fresh && code === 'KeyM') this.gamepadMenu = true
+      if (paused || !fresh) continue
+      this.presses.add(code)
+      this.onAction?.(code)
+    }
+  }
+
+  get compactTouchLayout() {
+    return innerHeight <= 320 && innerWidth > innerHeight
+  }
+
   touchLayout() {
     const x = innerWidth, y = innerHeight
+    const short = this.compactTouchLayout
+    const stackedView = !short && x <= 492
     const buttons = new Map([
-      [this.driving ? 'KeyH' : 'KeyE', { x: x - 61, y: y - 73, radius: 37, text: this.driving ? 'HORN' : 'ACT' }],
-      ['Space', { x: x - 139, y: y - 117, radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'BELL' : 'JUMP' }],
-      ['KeyF', { x: x - 59, y: y - 164, radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
+      [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? 52 : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
+      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'BELL' : 'JUMP' }],
+      ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
       ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
-      ['KeyB', { x: x - (x <= 492 ? 103 : 149), y: x <= 492 ? 89 : 39, radius: 22, text: 'VIEW' }],
+      ['KeyB', { x: x - (stackedView ? 103 : 149), y: stackedView ? 89 : 39, radius: 22, text: 'VIEW' }],
     ])
     if (this.dialogue) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
@@ -153,7 +212,7 @@ export class Controls {
   }
 
   down(...codes: string[]) {
-    return codes.some(code => this.held.has(code) || this.touchKeys.has(code))
+    return codes.some(code => this.held.has(code) || this.touchKeys.has(code) || (!this.padPaused && this.padHeld.has(code)))
   }
 
   pressed(...codes: string[]) {
@@ -161,15 +220,25 @@ export class Controls {
   }
 
   get forward() {
-    return clamp(Number(this.down('KeyW', 'ArrowUp')) - Number(this.down('KeyS', 'ArrowDown')) - (this.stick?.dy ?? 0), -1, 1)
+    const keys = Number(this.down('KeyW', 'ArrowUp')) - Number(this.down('KeyS', 'ArrowDown'))
+    return keys || (this.stick ? -stickInput(this.stick.dx, this.stick.dy, 0.13)[1] : this.padForward)
   }
 
   get side() {
-    return clamp(Number(this.down('KeyD')) - Number(this.down('KeyA')) + (this.stick?.dx ?? 0), -1, 1)
+    const keys = Number(this.down('KeyD')) - Number(this.down('KeyA'))
+    return keys || this.analogSide
+  }
+
+  private get analogSide() {
+    return this.stick ? stickInput(this.stick.dx, this.stick.dy, 0.13)[0] : this.padSide
+  }
+
+  get steering() {
+    return Number(this.down('KeyD', 'ArrowRight')) - Number(this.down('KeyA', 'ArrowLeft')) || this.analogSide
   }
 
   get turn() {
-    return Number(this.down('ArrowRight')) - Number(this.down('ArrowLeft'))
+    return this.driving ? 0 : Number(this.down('ArrowRight')) - Number(this.down('ArrowLeft'))
   }
 
   get sprint() {

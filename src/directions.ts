@@ -1,6 +1,6 @@
-import type { City, Street } from './city'
+import { BLOCK, type City, type Street } from './city'
 import type { Point } from './math'
-import { angleDelta, bearing, clamp, distance, mix, segmentT } from './math'
+import { angleDelta, bearing, clamp, distance, mix, offset, segmentT } from './math'
 
 export function drivable(street: Street) {
   return street.grade !== 7 && street.halfWidth >= 2.65 && !street.name.endsWith(' Tunl')
@@ -12,6 +12,20 @@ export function localStreet(street: Street) {
 
 function walkable(street: Street) {
   return street.grade !== 1 && street.grade !== 6 && !street.name.endsWith(' Tunl')
+}
+
+const cornerReach = 24
+
+export function staysOnSidewalk(start: Point, end: Point, roads: readonly Street[]) {
+  const span = distance(start, end)
+  if (span > cornerReach) return false
+  const yaw = bearing(start, end)
+  const steps = Math.max(1, Math.ceil(span / 0.44))
+  for (let i = 0; i <= steps; i++) {
+    const p = offset(start, yaw, span * i / steps)
+    if (roads.some(road => road.closest(p).distance < road.halfWidth + 0.22)) return false
+  }
+  return true
 }
 
 export type Leg = { street: Street, from: number, to: number }
@@ -109,6 +123,12 @@ export class Directions {
 
   exits(street: Street, at: number) {
     return this.end(street, at).exits
+  }
+
+  cornerRoads(start: Point) {
+    const roads = new Set(this.city.nearby(start, cornerReach + BLOCK / 3 + 14).flatMap(block => block.streets))
+    return Array.from(roads).filter(road => road.grade !== 7 && !road.name.endsWith(' Tunl') &&
+      road.closest(start).distance <= cornerReach + road.halfWidth + 0.22)
   }
 
   find(origin: Point, destination: Point, drive: boolean): Leg[] {

@@ -7,6 +7,10 @@ export function clamp(x: number, min: number, max: number) {
   return Math.max(min, Math.min(max, x))
 }
 
+export function approach(value: number, target: number, amount: number) {
+  return value + clamp(target - value, -amount, amount)
+}
+
 export function mix(a: number, b: number, t: number) {
   return a + (b - a) * t
 }

@@ -103,6 +103,9 @@ canvas {
 @media (max-width: 492px) {
   #sound:not([hidden]) { top: 67px; right: 20px; }
 }
+@media (max-height: 320px) and (orientation: landscape) {
+  #sound:not([hidden]) { top: 17px; right: 72px; }
+}
 #transit:not([hidden]) {
   position: absolute;
   inset: 0;

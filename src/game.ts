@@ -117,7 +117,7 @@ export class Game {
     this.traffic = new Traffic(scene, assets, city, directions, this.collision, sound)
     this.railway = new Railway(assets, city, this.collision, sound, this.runner)
     scene.add(this.railway.root)
-    this.pedestrians = new Pedestrians(scene, assets, city, this.collision, this.traffic)
+    this.pedestrians = new Pedestrians(scene, assets, city, directions, this.collision, this.traffic)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
     const groundContacts = this.world.terrain.lawn.contacts
     for (const toe of this.runner.toes) groundContacts.set(toe, 0.155)
@@ -483,6 +483,7 @@ export class Game {
         if (tip) this.notify(tip, 3.8)
       }
     }
+    controls.driving = !!driving.active
     if (this.inOpening) this.updateOpening(dt)
     else if (this.active) this.updateAssignment(dt, this.active)
     else this.updateRoam(dt)
@@ -511,6 +512,8 @@ export class Game {
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)
+    // The cockpit can also see pedestrians in its rear-view mirror.
+    if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
     if (this.viewer === this.obscura) this.obscura.render(this.view)
     else if (eyes && car) driving.cockpit.render(this.view, car, this.time)
     else if (eyes) this.view.render(this.railway.aboard ? this.railway.passenger : runner.model)
@@ -635,7 +638,9 @@ export class Game {
   frame = (now: number) => {
     const dt = Math.min(0.084, Math.max(0, (now - (this.last || now)) / 1000))
     this.last = now
-    if (!this.busy && !this.atlas.visible) {
+    this.controls.pollGamepad(dt, this.busy || this.atlas.visible)
+    if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
+    else if (!this.busy && !this.atlas.visible) {
       if (this.controls.pressed('Escape', 'KeyM', 'KeyP', 'KeyJ')) {
         this.pause(this.controls.pressed('KeyJ') ? 'career' : 'map')
       } else this.simulate(dt)
