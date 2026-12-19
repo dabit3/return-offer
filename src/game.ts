@@ -33,6 +33,7 @@ import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
 import { Opening } from './opening'
 import { Pedestrians } from './pedestrians'
+import { PhotoMode } from './photo-mode'
 import { Pitch } from './pitch'
 import { playaArtCar } from './playa-art-car'
 import { Podcast } from './podcast'
@@ -78,6 +79,7 @@ export class Game {
   private driving: Driving
   private hud: Hud
   private atlas: Atlas
+  private photo: PhotoMode
   private route: Guidance
   private career: Career
   private firstJob: Job
@@ -158,6 +160,8 @@ export class Game {
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
     this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
+    this.photo = new PhotoMode(view, p => city.ground(p),
+      (p, height, subject) => !!this.collision.cameraBlocked(p, height, subject), () => this.closePhoto())
     this.fundraise.onclick = () => this.pause('career')
     this.hud.soundButton.addEventListener('click', () => {
       sound.switchPlayback()
@@ -176,7 +180,7 @@ export class Game {
       this.started = true
       void this.travel(target)
     })
-    controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible) this.pause('map') }
+    controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active) this.pause('map') }
   }
 
   async prepare() {
@@ -229,6 +233,7 @@ export class Game {
 
   private menuAction(action: MenuAction, place: Place) {
     const { atlas, sound } = this
+    if (action === 'photo') return this.openPhoto()
     if (action === 'sound' || action === 'quality' || action === 'lighting') {
       if (action === 'sound') sound.toggle()
       else if (action === 'lighting') this.view.setDusk(!this.view.duskEnabled)
@@ -255,6 +260,26 @@ export class Game {
       this.notify('GPS   /   ' + place.name)
     } else this.notify('Free roam   ·   F  car    M  map    J  career', 5)
     this.career.checkpoint(this.runner.position, this.runner.yawView)
+  }
+
+  private openPhoto() {
+    if (this.busy || this.view.contextLost) return
+    if (this.atlas.visible) this.atlas.close()
+    this.controls.reset()
+    this.sound.pause(true)
+    const assignment = this.active
+    const train = this.railway.aboard
+    const vehicle = this.driving.active ?? assignment?.ride ?? train
+    const heading = vehicle ? vehicle.yaw + (vehicle === train ? .55 : 0) : this.runner.yawView
+    this.photo.open(vehicle ? vehicle.root.position : this.runner.position, heading, vehicle,
+      assignment && (camera => assignment.photoFrame(camera)))
+  }
+
+  private closePhoto() {
+    this.photo.close()
+    this.controls.reset()
+    this.last = 0
+    this.sound.pause(false)
   }
 
   private roam(cancelHustles = true) {
@@ -409,6 +434,8 @@ export class Game {
 
   private get nearEncounter() {
     const point = this.runner.position
+    const headshots = this.twinPeaks.headshots(point, this.sound)
+    if (headshots) return headshots
     const mission = this.world.missionDistrict
     const local = mission.near(point)
     if (local) return { ...local, interact: () => {
@@ -640,6 +667,7 @@ export class Game {
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
     this.sound.update(dt, runner.position, !!this.viewer, runner.yawView, roaming ? playaArtCar : undefined)
+    this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
     const { playa, coit } = this.world.optionalEncounters
@@ -718,7 +746,7 @@ export class Game {
       return { title: 'Cliff House', goal: 'Giant Camera', prompt: 'Enter camera obscura' }
     }
     if (viewer === this.twinPeaks) {
-      return { title: 'Twin Peaks', goal: 'Christmas Tree Point', prompt: 'Look through telescope' }
+      return { title: 'Twin Peaks', goal: 'Christmas Tree Point · Skyline overlook', prompt: 'Look through binoculars' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
     const deck = this.deckDrop.objective(this.runner.position, onFoot)
@@ -820,10 +848,14 @@ export class Game {
   frame = (now: number) => {
     const dt = Math.min(0.084, Math.max(0, (now - (this.last || now)) / 1000))
     this.last = now
-    this.controls.pollGamepad(dt, this.busy || this.atlas.visible)
-    if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
+    this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active)
+    if (this.photo.active) {
+      if (this.controls.pressed('Escape', 'KeyP') || this.controls.gamepadMenu) this.closePhoto()
+      else if (!this.view.contextLost) this.photo.frame(this.controls, dt)
+    } else if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
-      if (this.controls.pressed('Escape', 'KeyM', 'KeyP', 'KeyJ')) {
+      if (this.controls.pressed('KeyP')) this.openPhoto()
+      else if (this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
         this.pause(this.controls.pressed('KeyJ') ? 'career' : 'map')
       } else this.simulate(dt)
     }

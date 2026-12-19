@@ -132,9 +132,9 @@ export class Collision {
     return false
   }
 
-  cameraBlocked(p: Point, height: number) {
+  cameraBlocked(p: Point, height: number, ignore?: Obstacle) {
     for (const body of this.objects) {
-      if (body.height !== undefined && height < body.height + 0.15 && touches(p, body, 0.2)) return true
+      if (body !== ignore && body.height !== undefined && height < body.height + 0.15 && touches(p, body, 0.2)) return true
     }
     return this.building(p, 0.23, height) || this.scenery(p, 0.18, height - 0.08)
   }

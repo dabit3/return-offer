@@ -1,0 +1,159 @@
+import { PerspectiveCamera, Vector3 } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import { cyclePhotoOption, PhotoCamera, photoPresets } from '../src/photo-mode'
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  contactTexture: () => null,
+}))
+vi.mock('../src/world', () => ({ World: vi.fn() }))
+
+it('passes the boarded railcar as the photo subject and collision exclusion', async () => {
+  const { Game } = await import('../src/game')
+  const open = vi.fn()
+  const train = { root: { position: new Vector3(2, 3, 4) }, yaw: .7 }
+  const game = Object.assign(Object.create(Game.prototype), {
+    controls: { reset: vi.fn() },
+    atlas: {}, view: {}, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
+    photo: { open }, runner: { position: new Vector3(), yawView: 0 },
+  })
+  game.openPhoto()
+  expect(open).toHaveBeenCalledWith(train.root.position, train.yaw + .55, train, undefined)
+})
+
+it('uses the indoor studio angle only while the podcast guest is seated', async () => {
+  const { Podcast } = await import('../src/podcast')
+  const podcast = Object.assign(Object.create(Podcast.prototype), {
+    status: 'running', phase: 'approach',
+    house: { point: (x: number, z: number) => ({ x, z }), floor: 0, seat: () => ({ x: -1.13, z: -7.68 }) },
+  })
+  const camera = new PerspectiveCamera()
+  expect(podcast.photoFrame(camera)).toBe(false)
+  podcast.phase = 'product'
+  expect(podcast.photoFrame(camera)).toBe(true)
+  expect(camera.position.z).toBeGreaterThan(-7.68)
+  const orbit = new PhotoCamera()
+  orbit.useFrame(camera)
+  expect(orbit.target.distanceTo(new Vector3(-1.13, 1.18, -7.68))).toBeCloseTo(0)
+})
+
+it('uses the existing climbing shot only during the active climb', async () => {
+  const { Routine } = await import('../src/routine')
+  const { Climb } = await import('../src/climbing')
+  const routine = Object.assign(Object.create(Routine.prototype), {
+    status: 'running', phase: 'wall',
+    climb: Object.assign(Object.create(Climb.prototype), {
+      gym: { point: (x: number, z: number) => ({ x, z }), floor: 0 },
+      crew: { runner: { lift: 2 } },
+    }),
+  })
+  const camera = new PerspectiveCamera()
+  expect(routine.photoFrame(camera)).toBe(false)
+  routine.phase = 'climb'
+  expect(routine.photoFrame(camera)).toBe(true)
+  const orbit = new PhotoCamera()
+  orbit.useFrame(camera)
+  expect(orbit.target.y).toBeCloseTo(3.03)
+  expect(camera.position.z - orbit.target.z).toBeGreaterThan(4)
+})
+
+describe('photo mode camera', () => {
+  it('orbits the frozen subject and never alters its position', () => {
+    const subject = new Vector3(10, 12, 13)
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera()
+    orbit.reset(subject, 0, false)
+    orbit.aim(camera, () => 0)
+    const from = camera.position.clone()
+    orbit.orbit(190, 40)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(from)).toBeGreaterThan(3)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5)
+    expect(orbit.target.toArray()).toEqual([10, 13.3, 13])
+    expect(subject.toArray()).toEqual([10, 12, 13])
+  })
+
+  it('pans the pivot, clamps zoom, and stays above terrain', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera()
+    orbit.reset(new Vector3(), 0, true)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(8)
+    orbit.pan(100, 0)
+    expect(orbit.target.x).not.toBe(0)
+    orbit.zoom(-1000)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(.8)
+    orbit.aim(camera, () => 4)
+    expect(camera.position.y).toBeCloseTo(4.27)
+    orbit.zoom(1000)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(28)
+  })
+
+  it('cycles all four named looks in both directions', () => {
+    expect(photoPresets.map(([name]) => name)).toEqual(['Golden Hour', 'Karl Fog', 'Dusk Neon', '35mm Film'])
+    expect(cyclePhotoOption(3, 1, photoPresets.length)).toBe(0)
+    expect(cyclePhotoOption(0, -1, photoPresets.length)).toBe(3)
+  })
+
+  it('chooses a clear opening angle when the default eye is behind a wall', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera()
+    orbit.reset(new Vector3(), 0, false)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.z).toBeGreaterThan(4)
+    orbit.frameSubject(p => p.z >= 1.8)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.z).toBeLessThan(1.8)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5)
+  })
+
+  it('keeps a positive radius after panning into geometry and zooming', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera()
+    orbit.reset(new Vector3(), 0, false)
+    orbit.frameSubject(p => p.x >= 1 && p.x <= 2)
+    orbit.pan(180, 0)
+    orbit.aim(camera, () => 0)
+    expect(orbit.target.x).toBeCloseTo(1.53)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5)
+    orbit.pan(-100, 0)
+    orbit.orbit(-50, 0)
+    orbit.zoom(-1)
+    orbit.aim(camera, () => 0)
+    expect(orbit.target.x).toBeLessThan(1)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5 * Math.exp(-.12))
+  })
+
+  it('can zoom inside a train without collapsing the camera', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera()
+    orbit.reset(new Vector3(), .55, true, 11.8)
+    orbit.frameSubject(() => false)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(11.8)
+    orbit.zoom(-100)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(.8)
+  })
+
+  it('starts on the mission frame and can pan even within a wall collision margin', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera(43)
+    const focus = new Vector3(2, 3, 4)
+    camera.position.set(1, 2, 0)
+    const eye = camera.position.clone()
+    camera.lookAt(focus)
+    camera.focus = eye.distanceTo(focus)
+    orbit.useFrame(camera)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(eye)).toBeCloseTo(0)
+    expect(orbit.target.distanceTo(focus)).toBeCloseTo(0)
+    expect(camera.fov).toBe(43)
+    orbit.pan(120, 0)
+    orbit.aim(camera, () => 0)
+    expect(orbit.target.distanceTo(focus)).toBeGreaterThan(.8)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(camera.focus)
+  })
+})

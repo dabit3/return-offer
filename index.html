@@ -37,6 +37,7 @@
           <button data-page="career">Career</button>
           <button data-page="help">Controls</button>
         </nav>
+        <button data-action="photo" aria-keyshortcuts="P"><kbd>P</kbd> Photo Mode</button>
         <button data-action="close" aria-label="Resume"><kbd>Esc</kbd> Resume</button>
       </header>
       <div id="map">
@@ -102,6 +103,7 @@
               <dt>Golden hour / dusk</dt><dd>L</dd>
               <dt>Turn / recenter</dt><dd>← → / C</dd>
               <dt>Pause / map</dt><dd>Esc / M</dd>
+              <dt>Photo Mode</dt><dd>P</dd>
               <dt>Career</dt><dd>J</dd>
               <dt>Fast travel to mission</dt><dd>Enter</dd>
               <dt>Restart mission</dt><dd>R</dd>
@@ -119,6 +121,31 @@
       </article>
     </section>
     <section id="transit" hidden aria-live="polite"></section>
+    <section id="photo-mode" aria-label="Photo Mode" hidden>
+      <div class="photo-lens" tabindex="0" aria-label="Camera: drag to orbit, Shift-drag to pan, scroll to zoom"></div>
+      <canvas aria-hidden="true"></canvas>
+      <header class="photo-header">
+        <div><small>RETURN OFFER &nbsp; / &nbsp; SF FIELD NOTES</small><h2>Photo Mode</h2></div>
+        <button data-photo="exit" aria-keyshortcuts="P Escape">Exit <kbd>P</kbd></button>
+      </header>
+      <footer class="photo-tools">
+        <div class="photo-options">
+          <div class="photo-switch">
+            <button data-photo="previous" aria-label="Previous preset" aria-keyshortcuts="[">‹</button>
+            <output class="photo-preset" aria-live="polite"></output>
+            <button data-photo="next" aria-label="Next preset" aria-keyshortcuts="]">›</button>
+          </div>
+          <button data-photo="caption" aria-keyshortcuts="C"></button>
+          <div class="photo-switch">
+            <button data-photo="far" aria-label="Zoom out">−</button>
+            <button data-photo="near" aria-label="Zoom in">+</button>
+          </div>
+          <button data-photo="save" aria-keyshortcuts="Enter">Save PNG</button>
+        </div>
+        <div class="photo-help">Drag / arrows: orbit &nbsp; · &nbsp; Shift-drag / WASD: pan &nbsp; · &nbsp; Scroll / + −: zoom</div>
+        <span class="photo-status" role="status"></span>
+      </footer>
+    </section>
     <section id="intro" aria-live="polite">
       <div id="logo">
         <h1>RETURN<br><em>OFFER</em></h1>

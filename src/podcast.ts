@@ -226,4 +226,11 @@ export class Podcast extends Assignment {
     const focus = this.house.point(side * 0.874, seatZ)
     return frameShot(cam, eye, floor + 1.309 + 0.019 * sway, focus, floor + 1.193, portrait ? 44 : 28)
   }
+
+  override photoFrame(camera: T.PerspectiveCamera) {
+    if (this.status !== 'running' || this.phase === 'approach') return false
+    const { house } = this
+    return frameShot(camera, house.point(.15, seatZ + 2.65), house.floor + 1.47,
+      house.seat(-1), house.floor + 1.18, camera.aspect < 1 ? 60 : 44)
+  }
 }
