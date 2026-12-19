@@ -4,6 +4,7 @@ import type { City } from './city'
 import type { Collision } from './collision'
 import { buildPark, parkModels, plantPark, southPark } from './south-park'
 import { doloresPark, missionModels, valenciaStreet, type MissionDistrict } from './mission-district'
+import { hayesCafe, marinaRunClub, neighborhoodSatireModels, type NeighborhoodSatire } from './neighborhood-satire'
 import { buildSatire, satireSites } from './tech-satire'
 import type { Point } from './math'
 import { distance } from './math'
@@ -68,18 +69,20 @@ export class Landmarks {
   private collision: Collision
   private windows: WindowReflection
   private missionDistrict: MissionDistrict
+  private neighborhoodSatire: NeighborhoodSatire
 
-  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision, windows: WindowReflection, missionDistrict: MissionDistrict) {
+  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision, windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
     this.collision = collision
     this.windows = windows
     this.missionDistrict = missionDistrict
+    this.neighborhoodSatire = neighborhoodSatire
     plantPark(city)
     cliffWalk(city, collision)
     wharfWalk(city, collision)
-    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, baths, cliffHouse, crissyField, ...satireSites].map(site => {
+    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, baths, cliffHouse, crissyField, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -107,6 +110,7 @@ export class Landmarks {
     if (site.fort) models.add('fortpoint')
     if (site === southPark) for (const name of parkModels) models.add(name)
     if (site === doloresPark || site === valenciaStreet) for (const name of missionModels) models.add(name)
+    if (site === marinaRunClub || site === hayesCafe) for (const name of neighborhoodSatireModels) models.add(name)
     district.loading = runPool(Array.from(models), 3, name => this.assets.loadModel(name)).then(async () => {
       const group = architecture(this.assets, site)
       if (site.name === 'Lagoon') district.animate = lagoon(group, this.assets, this.city, this.leaves)
@@ -115,6 +119,7 @@ export class Landmarks {
       if (site.name === 'Farmers Market') district.animate = market(group, site, this.assets, this.city)
       if (site === southPark) district.animate = buildPark(group, this.assets, this.city, this.collision)
       if (site === doloresPark || site === valenciaStreet) district.animate = this.missionDistrict.build(site, group, this.assets, this.city, this.collision)
+      if (site === marinaRunClub || site === hayesCafe) district.animate = this.neighborhoodSatire.build(site, group, this.assets, this.city, this.collision)
       const satire = satireSites.find(candidate => candidate === site)
       if (satire) district.animate = buildSatire(group, this.assets, this.city, satire)
       if (site === baths) district.animate = await shoreline(group, this.assets, this.city)
