@@ -36,7 +36,7 @@ export interface StreetCar extends Point {
   halfLength: number
 }
 
-export function reactionDistance(car: StreetCar, target: Point, honked: boolean, radius = 0) {
+export function reactionDistance(car: StreetCar, target: Point, honked: boolean, radius = 0, clearance = 1.6) {
   const dx = target.x - car.x, dz = target.z - car.z
   const sin = Math.sin(car.yaw), cos = Math.cos(car.yaw)
   const along = dx * sin - dz * cos
@@ -45,7 +45,7 @@ export function reactionDistance(car: StreetCar, target: Point, honked: boolean,
   if (honked && span < 12 && along > -1 && side < 4 + Math.max(0, along) * 0.44) return span
   const ahead = along * Math.sign(car.speed)
   return Math.abs(car.speed) >= 6 && ahead > -car.halfLength - radius &&
-    ahead < car.halfLength + radius + 2.4 && side < car.radius + radius + 1.6 ? span : Infinity
+    ahead < car.halfLength + radius + 2.4 && side < car.radius + radius + clearance ? span : Infinity
 }
 
 export function overhearDistance(player: Point, yaw: number, target: Point) {

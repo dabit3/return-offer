@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { overhearDistance, reactionDistance, StreetBanter } from '../src/street-banter'
-import { curbside } from '../src/vehicle-motion'
+import { curbside, lane } from '../src/vehicle-motion'
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  contactTexture: () => null,
+}))
+vi.mock('../src/world', () => ({ World: vi.fn() }))
 
 const at = { x: 0, y: 0, z: 0 }
 const car = { ...at, yaw: 0, speed: 10, radius: 0.95, halfLength: 2.2 }
@@ -21,6 +27,36 @@ describe('street banter', () => {
     expect(reactionDistance({ ...car, speed: 1 }, nearby, false)).toBe(Infinity)
     expect(reactionDistance({ ...car, speed: 0 }, { x: 3, z: -7 }, true)).toBeCloseTo(7.62)
     expect(reactionDistance(car, { x: 0, z: -14 }, true)).toBe(Infinity)
+  })
+
+  it('does not warn on ordinary oncoming traffic, but reacts to encroachment or honking', async () => {
+    const { Game } = await import('../src/game')
+    const side = lane(3.25)
+    const active = { ...car, x: side, root: { position: { ...at, x: side } } }
+    const opposite = { x: -side, y: 0, z: -4 }
+    const driver = { car: { radius: 0.98, yaw: Math.PI, root: { position: opposite } } }
+    const warningHorn = vi.fn()
+    const makeGame = (honked: boolean) => {
+      const streetBanter = new StreetBanter()
+      const game: InstanceType<typeof Game> = Object.assign(Object.create(Game.prototype), {
+        time: 5, streetBanter, runner: { yawView: 0 }, driving: { active, honked },
+        streetRiders: { nearest: () => undefined }, pedestrians: { nearbySpeaker: () => undefined },
+        traffic: {
+          nearbyDriver: (weight: (other: typeof driver.car) => number) =>
+            Number.isFinite(weight(driver.car)) ? driver : undefined,
+          warningHorn,
+        },
+      })
+      game['updateStreetBanter'](false)
+      return streetBanter
+    }
+
+    expect(makeGame(false).line).toBeUndefined()
+    expect(warningHorn).not.toHaveBeenCalled()
+    expect(makeGame(true).line?.kind).toBe('driver')
+    opposite.x += 0.9
+    expect(makeGame(false).line?.kind).toBe('driver')
+    expect(warningHorn).toHaveBeenCalledTimes(2)
   })
 
   it('interrupts chatter for one reaction, clears for dialogue, and observes both cooldowns', () => {

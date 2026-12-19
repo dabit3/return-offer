@@ -502,14 +502,15 @@ export class Game {
       return
     }
     if (!streetBanter.ready(time, true) || (!driving.honked && Math.abs(car.speed) < 6)) return
-    const score = (at: typeof car.root.position, radius = 0) =>
-      Math.abs(at.y - car.root.position.y) < 2 ? reactionDistance(car, at, driving.honked, radius) : Infinity
+    const score = (at: typeof car.root.position, radius = 0, clearance?: number) =>
+      Math.abs(at.y - car.root.position.y) < 2 ? reactionDistance(car, at, driving.honked, radius, clearance) : Infinity
+    const driverScore = (other: typeof car) => score(other.root.position, other.radius, 0.35)
     const walker = pedestrians.nearbySpeaker(at => score(at))
     const rider = streetRiders.nearest(at => score(at, 0.32))
-    const driver = traffic.nearbyDriver(other => score(other.root.position, other.radius))
+    const driver = traffic.nearbyDriver(driverScore)
     const onFoot = walker ? score(walker.actor.position) : Infinity
     const onWheels = rider ? score(rider.root.position, 0.32) : Infinity
-    const atWheel = driver ? score(driver.car.root.position, driver.car.radius) : Infinity
+    const atWheel = driver ? driverScore(driver.car) : Infinity
     if (walker && onFoot <= Math.min(onWheels, atWheel)) {
       streetBanter.show(time, 'pedestrian', walker.actor.position, true)
       walker.flinch = { at: car, until: time + 0.65 }
