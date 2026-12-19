@@ -67,4 +67,22 @@ describe('photo mode camera', () => {
     expect(camera.position.z).toBeLessThan(1.8)
     expect(camera.position.z).toBeGreaterThan(1.5)
   })
+
+  it('stops a pan at a wall and can still pan away, orbit, and zoom', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera()
+    const wall = (p: Vector3) => p.x >= 1 && p.x <= 2
+    orbit.reset(new Vector3(), 0, false)
+    orbit.pan(400, 0)
+    orbit.aim(camera, () => 0, wall)
+    expect(orbit.target.x).toBeGreaterThan(.7)
+    expect(orbit.target.x).toBeLessThan(1)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5)
+    orbit.pan(-100, 0)
+    orbit.orbit(-50, 0)
+    orbit.zoom(-1)
+    orbit.aim(camera, () => 0, wall)
+    expect(orbit.target.x).toBeLessThan(.15)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5 * Math.exp(-.12))
+  })
 })

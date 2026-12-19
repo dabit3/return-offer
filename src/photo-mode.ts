@@ -28,6 +28,8 @@ export class PhotoCamera {
   readonly target = new Vector3()
   private origin = new Vector3()
   private eye = new Vector3()
+  private panStart = new Vector3()
+  private panned = false
   private yaw = 0
   private pitch = .24
   private distance = 6
@@ -36,6 +38,7 @@ export class PhotoCamera {
     this.origin.copy(subject)
     this.origin.y += vehicle ? 1.05 : 1.3
     this.target.copy(this.origin)
+    this.panned = false
     this.yaw = heading + Math.PI
     this.pitch = .24
     this.distance = vehicle ? 8 : 5
@@ -47,6 +50,8 @@ export class PhotoCamera {
   }
 
   pan(dx: number, dy: number) {
+    if (!this.panned) this.panStart.copy(this.target)
+    this.panned = true
     const scale = this.distance * .0017
     this.target.x -= dx * Math.cos(this.yaw) * scale
     this.target.z -= dx * Math.sin(this.yaw) * scale
@@ -64,6 +69,17 @@ export class PhotoCamera {
     camera: PerspectiveCamera, ground: (p: Vector3) => number,
     blocked?: (p: Vector3, height: number, subject?: Obstacle) => boolean, subject?: Obstacle,
   ) {
+    if (this.panned && blocked) {
+      const steps = Math.ceil(this.panStart.distanceTo(this.target) / .24)
+      for (let i = 1; i <= steps; i++) {
+        const point = this.eye.lerpVectors(this.panStart, this.target, i / steps)
+        if (blocked(point, point.y - ground(point), subject)) {
+          this.target.lerp(this.panStart, 1 - (i - 1) / steps)
+          break
+        }
+      }
+    }
+    this.panned = false
     const radial = this.distance * Math.cos(this.pitch)
     const eye = this.eye.set(
       this.target.x + Math.sin(this.yaw) * radial,
