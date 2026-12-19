@@ -810,7 +810,8 @@ export class Game {
       return { title: 'Twin Peaks', goal: 'Christmas Tree Point · Skyline overlook', prompt: 'Look through binoculars' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
-    const lombard = !this.railway.aboard ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active) : undefined
+    const canStartLombard = !this.driving.active || !this.controls.touch
+    const lombard = !this.railway.aboard ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard) : undefined
     if (lombard && (lombard.prompt || lombard.seconds !== undefined)) return lombard
     const deck = this.deckDrop.objective(this.runner.position, onFoot)
     if (deck?.prompt) return deck
