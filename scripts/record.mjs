@@ -785,6 +785,7 @@ await p.addInitScript(
       const lanternDemoTour = cut === 'lanterndemo'
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
+      const shorelinePair = cut === 'shorelinepair'
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
@@ -834,6 +835,10 @@ await p.addInitScript(
       if (playaCoitTour) {
         await atlas('playa-art-car')
         press('KeyL')
+      }
+      if (shorelinePair) {
+        await atlas('mccovey-cove')
+        press('KeyB')
       }
       if (lombardYachtTour) await atlas('lombard-trial')
       if (castroSlalomTour) {
@@ -906,6 +911,15 @@ await p.addInitScript(
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       const playaCoitLines = new Set()
+      const shorelineDialogue = shorelinePair ? [
+        [0.7, 'The glove’s for the ball'],
+        [5.5, 'Public markets are closed today'],
+        [10.4, 'I feed it twice a day'],
+        [16.05, 'We’re staying single-origin'],
+      ].map(([t, line]) => [Math.round(t * fps), line]) : []
+      const missingShorelineLines = new Set(shorelineDialogue
+        .filter(([frame]) => frame < duration * fps)
+        .map(([, line]) => line))
       const parkHaightLines = new Set()
       const lombardYachtEvents = new Set()
       let premiereSeen = false, slalomDone = false, slalomWeave = 0, steerUntil = 0
@@ -1935,6 +1949,15 @@ await p.addInitScript(
             }
             slalomWeave++
           }
+        } else if (shorelinePair) {
+          const at = (t) => i === Math.round(t * fps)
+          if (shorelineDialogue.some(([frame]) => frame === i)) press('KeyE')
+          if (time < 9.7) drag(-0.24 + 0.25 * Math.max(0, Math.min(1, (time - 2) / 6)), -0.065)
+          if (at(9.7)) {
+            await atlas('ferry-sourdough')
+            arcX = arcY = 0
+          }
+          if (time > 10.8) drag(0.06 * Math.min(1, (time - 10.8) / 4), -0.035)
         } else if (playaCoitTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.3)) press('KeyB')
@@ -2485,6 +2508,9 @@ await p.addInitScript(
           if (state.includes('post-playa existential dread')) playaCoitLines.add('playa')
           if (state.includes('founder aura')) playaCoitLines.add('coit')
         }
+        for (const line of missingShorelineLines) {
+          if (state.includes(line)) missingShorelineLines.delete(line)
+        }
         if (parkHaightTour) {
           for (const line of ['idle grazing', 'renewable grass', 'The stain is original', 'one deck and no revenue'])
             if (state.includes(line)) parkHaightLines.add(line)
@@ -2574,6 +2600,8 @@ await p.addInitScript(
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
+      if (missingShorelineLines.size)
+        console.warn('Shoreline capture missed dialogue: ' + [...missingShorelineLines].join(', '))
       if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
       if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)
