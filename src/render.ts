@@ -136,8 +136,8 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
       float reach = cloud.g * 16000.;
       float width = max(42.,cloud.b * 8000.);
       float veil = cloud.a * smoothstep(reach-width,reach+width,dist);
-      vec3 shadow = vec3(0.29,0.365,0.47) + vec3(0.23,0.135,0.09)*forward;
-      vec3 lit = vec3(0.89,0.91,0.96) + vec3(1.65,0.92,0.43)*forward;
+      vec3 shadow = vec3(0.25,0.33,0.43) + vec3(0.23,0.135,0.09)*forward;
+      vec3 lit = vec3(0.85,0.9,0.98) + vec3(1.58,0.92,0.46)*forward;
       vec3 mist = mix(shadow,lit,smoothstep(0.31,1.,cloud.r));
       col = mix(col,mix(mist,gauze,0.4*smoothstep(300.,3400.,reach)),veil);
     }
@@ -165,7 +165,7 @@ export class View {
   private readonly air: T.WebGLRenderTarget
   private readonly clouds: T.WebGLRenderTarget
   private readonly marine: FullScreenQuad
-  private readonly channel = new T.Box3(new T.Vector3(-5740, 4, -8400), new T.Vector3(-900, 198, -4880))
+  private readonly channel = new T.Box3(new T.Vector3(-5740, 0, -8500), new T.Vector3(-490, 217, -5450))
   private readonly frustum = new T.Frustum()
   private readonly projection = new T.Matrix4()
   private readonly lighting: FullScreenQuad

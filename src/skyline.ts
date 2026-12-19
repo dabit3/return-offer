@@ -38,7 +38,8 @@ class CurtainWall {
 
 function panels(glass: boolean) {
   const random = randomSource(445)
-  const material = paintedSurface(1024, 1024, ctx => {
+  const material = paintedSurface(512, 512, ctx => {
+    ctx.scale(.5, .5)
     ctx.fillStyle = glass ? '#91a8b2' : '#e0dace'
     ctx.fillRect(0, 0, 1024, 1024)
     for (let i = 0; i < 16; i++) {
@@ -84,18 +85,19 @@ function salesforce() {
     wall.band(ring(base), ring(base + 4.64), panes, i, 1)
     bands.band(ring(base - .16, .39), ring(base + .23, .39), panes, i, 1)
   }
-  // Perforated silver screen around the roof plant and crown.
-  for (let i = 0; i < 40; i++) {
-    const y = 293 + i * .825
-    bands.band(ring(y, .32), ring(y + .5, .32), 80, 0, 1)
+  // The silver screen rounds inward at the roof instead of ending in a flat cut.
+  const crown = (y: number, offset = 0) => ring(y, offset - 3.9 * T.MathUtils.smoothstep(y, 308, 326))
+  for (let i = 0; i < 22; i++) {
+    const y = 293 + i * 1.5
+    bands.band(crown(y, .34), crown(y + .68, .34), 80, 0, 1)
+    wall.band(crown(y, -.29), crown(y + 1.5, -.29), 80, i, .32)
   }
-  wall.band(ring(293, -.5), ring(325, -.5), 80, 0, 7)
-  bands.band(ring(325, .32), ring(325, -2.5), 80, 0, 1)
+  bands.band(crown(325.75, .34), crown(326, -1.6), 80, 0, 1)
   for (const [x, , z] of columns) {
     frame.tube([x, -2, z], [x, 10, z], podium.post, edge)
     frame.cylinder([x, 9.49, z], .45, .3, 0x858f92)
   }
-  frame.cylinder([0, 324.5, 0], 17.3, 1.6, 0x899aa4)
+  frame.cylinder([0, 325.2, 0], 13.6, 1.4, 0x899aa4)
   const tower = frame.build()
   tower.add(wall.build(panels(true)), bands.build(new T.MeshStandardMaterial({ color: edge, metalness: .27 })))
   return tower
@@ -103,6 +105,7 @@ function salesforce() {
 
 function transamerica() {
   const wall = new CurtainWall()
+  const crown = new CurtainWall()
   const edge = new Scenery()
   const quartz = 0xe1dacc
   const point = (side: number, x: number, y: number, z: number): XYZ => {
@@ -126,18 +129,20 @@ function transamerica() {
       wall.band(row(y, half(y)), row(y + 3.85, half(y + 3.85)), Math.round(half(y) * .96), floor, 1)
     }
     edge.beam(point(side, 24.6, 14, 24.6), point(side, 5.4, 195, 5.4), 1.15, quartz)
-    for (let i = -9; i <= 9; i++) {
-      edge.beam(point(side, i * .586, 194.8, 5.3), point(side, i * .029, 259, .26), .49, quartz)
+    crown.band(row(194.78, 5.46), row(259, .27), 1, 0, 1)
+    for (let i = -4; i <= 4; i++) {
+      edge.beam(point(side, i * 1.23, 194.8, 5.51), point(side, i * .059, 259, .29), .21, quartz)
     }
   }
   for (const sign of [-1, 1]) {
-    edge.box([14.24 * sign, 135, 0], [5.5, 92, 7.7], quartz)
-    edge.box([16.63 * sign, 137, 0], [1.2, 83, 3.6], 0xbcb8af)
+    edge.box([13.52 * sign, 137, 0], [6.5, 108, 7.9], quartz)
+    edge.box([16.78 * sign, 137, 0], [1.03, 101, 3.65], 0xbcb8af)
+    edge.box([13.52 * sign, 191.3, 0], [6.75, .6, 8.15], quartz)
   }
   edge.box([0, pyramid.soffit + .725, 0], [49.5, 1.45, 49.5], quartz)
   edge.cylinder([0, 259.5, 0], .5, 1.8, 0xb7bac0)
   const tower = edge.build()
-  tower.add(wall.build(panels(false)))
+  tower.add(wall.build(panels(false)), crown.build(new T.MeshStandardMaterial({ color: 0xcfc7b8, roughness: .67 })))
   return tower
 }
 

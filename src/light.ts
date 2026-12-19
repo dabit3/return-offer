@@ -106,25 +106,27 @@ export const marineLayer = screenSpace + `
   uniform float time;
   uniform mat3 viewToWorld;
   uniform vec3 eye;
-  uniform vec3 sun;
   uniform vec3 fogMin;
   uniform vec3 fogMax;
 
   float density(vec3 p) {
-    vec2 wind = vec2(7.1,0.94) * time;
+    vec2 wind = vec2(6.2,1.24) * time;
     vec2 q = p.xz - wind;
-    vec3 broad = textureLod(weather,q/2300.,1.).rgb - 0.5;
-    vec3 curl = textureLod(weather,(q + broad.rg*110. + vec2(p.y,-p.y)*0.62)/612.,1.).rgb - 0.5;
-    float crest = 83. + broad.r*154. + curl.g*82.;
-    float base = 41. + broad.g*96. + curl.r*49.;
-    float shore = abs(p.z + 6650. - 150.*sin(p.x*0.0032) + broad.b*800.);
-    float channel = 1.-smoothstep(225.,1040.,shore);
-    float tongue = 1.-smoothstep(-2840.,-1680.,p.x + broad.g*1140. + curl.r*320.);
-    float sheet = channel * tongue * smoothstep(-5730.,-4350.,p.x);
-    float edge = min(crest-p.y, p.y-base) - (1.-sheet)*57.;
-    if (edge < -28. || sheet <= 0.) return 0.;
-    vec2 wisp = textureLod(weather,(q + wind*0.085 + curl.gb*37. + p.y*vec2(1.,-1.5))/145.,0.).rg;
-    return sheet * smoothstep(-27.,21.,edge + (wisp.r-.5)*41.) * (0.62 + 0.7*wisp.g);
+    vec3 broad = textureLod(weather,q/vec2(2700.,1630.),1.).rgb - 0.5;
+    float headlands = 1.-smoothstep(270.,810.,abs(p.z + 7350. + broad.b*520.));
+    float inlet = 1.-smoothstep(110.,520.,abs(p.z + 6320. - (p.x+2600.)*.105 + broad.r*345.));
+    float bank = headlands * (1.-smoothstep(-3030.,-1860.,p.x + broad.g*850.));
+    float stream = inlet * (1.-smoothstep(-2300.,-1050.,p.x + broad.r*1120.));
+    float sheet = max(bank, stream*.69) * smoothstep(-5740.,-4780.,p.x);
+    if (sheet <= .001) return 0.;
+    vec3 curl = textureLod(weather,(q + broad.rg*130. + vec2(p.y,-p.y)*0.72)/612.,1.).rgb - 0.5;
+    float ridge = smoothstep(.02,.7,bank);
+    float crest = mix(54.,139.,ridge) + broad.r*83. + curl.g*65.;
+    float base = mix(17.,48.,ridge) + broad.g*29. + curl.r*34.;
+    float edge = min(crest-p.y, p.y-base) - (1.-sheet)*36.;
+    if (edge < -44.) return 0.;
+    vec2 wisp = textureLod(weather,(q + wind*0.16 + curl.gb*48. + p.y*vec2(1.,-1.5))/vec2(193.,109.),0.).rg;
+    return sheet * smoothstep(-25.,17.,edge + (wisp.r-.5)*35.) * (0.51 + 0.83*wisp.g);
   }
 
   void main() {
@@ -136,16 +138,15 @@ export const marineLayer = screenSpace + `
     float end = min(min(hi.x,hi.y),hi.z);
     gl_FragColor = vec4(0.);
     if (start >= end) return;
-    float stepSize = (end-start)/48.;
+    float stepSize = (end-start)/36.;
     float t = start + stepSize*jitter();
     vec4 sum = vec4(0.);
-    for (int i=0; i<48; i++, t+=stepSize) {
+    for (int i=0; i<36; i++, t+=stepSize) {
       vec3 p = eye + ray*t;
       float rho = density(p);
       if (rho <= 0.) continue;
       float weight = (1.-sum.a) * (1.-exp(-0.0049*stepSize*rho));
-      float shade = density(p + sun*77.);
-      float light = clamp(0.45 + 0.005*p.y - 0.28*shade,0.28,1.);
+      float light = clamp(0.47 + 0.0038*p.y - 0.25*rho,0.26,1.);
       // Accumulate distance moments in kilometres relative to the entry
       // plane. Thin suspension cables need full-resolution depth testing.
       float d = (t-start)*0.001;

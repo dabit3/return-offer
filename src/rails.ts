@@ -126,12 +126,15 @@ function masts(city: City, track: Street) {
     const y = city.ground(p)
     props.cylinder([p.x, y + 3.66, p.z], 0.101, 7.4, 0x3b4545)
     props.cylinder([p.x, y + 0.74, p.z], 0.158, 1.52, 0x333c3b)
-    props.box([p.x, y + 6.09, p.z], [4.46, 0.093, 0.104], 0x3e4344, -p.yaw)
+    const contact = roadPose(track, s)
+    const wireY = city.ground(contact) + 5.83
+    props.box([p.x, wireY + .26, p.z], [4.46, .093, .104], 0x3e4344, -p.yaw)
     for (const sign of [-1, 1]) {
       const arm = offset(p, p.yaw, 0, 1.9 * sign)
-      wires.segment([arm.x, y + 6.1, arm.z], [p.x, y + 7.18, p.z])
-      props.cylinder([arm.x, y + 5.97, arm.z], 0.067, 0.26, 0x31332f)
+      wires.segment([arm.x, wireY + .28, arm.z], [p.x, y + 7.18, p.z])
+      props.cylinder([arm.x, wireY + .13, arm.z], .067, .26, 0x31332f)
     }
+    props.box([contact.x, wireY + .018, contact.z], [.105, .055, .16], 0x776751, -p.yaw)
     if (s > 900 && s < 1370) {
       const ad = signs[i % signs.length].clone()
       const sign = offset(p, p.yaw, 0.59)
@@ -248,7 +251,7 @@ export function rails(city: City, assets: Assets, collision: Collision) {
     for (let start = 0; start < track.length; start += 198) {
       tracks.add(railBed(city, line, start, Math.min(track.length, start + 198), steel))
     }
-    if (track.supports.length) tracks.add(masts(city, track))
+    if (line.electric && track.supports.length) tracks.add(masts(city, track))
   }
   return tracks
 }
