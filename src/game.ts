@@ -737,7 +737,7 @@ export class Game {
     this.last = now
     this.controls.pollGamepad(dt, this.busy || this.atlas.visible)
     if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
-    else if (!this.busy && !this.atlas.visible) {
+    else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('Escape', 'KeyM', 'KeyP', 'KeyJ')) {
         this.pause(this.controls.pressed('KeyJ') ? 'career' : 'map')
       } else this.simulate(dt)

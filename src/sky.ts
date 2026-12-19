@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { releaseBitmap, type Assets } from './assets'
+import type { Assets } from './assets'
 import type { City } from './city'
 import { BayReflection } from './reflection'
 import { bayShore, spindrift, swell, waterSurface } from './surf'
@@ -160,11 +160,7 @@ export function addSky(scene: T.Scene, assets: Assets, city: City, dusk: { value
   canvas.width = 512
   canvas.height = 256
   const ctx = canvas.getContext('2d')!
-  // The source bitmap is already oriented for WebGL. Restore sky-up canvas rows
-  // for the hemispheric exposure adjustment below.
-  ctx.setTransform(1, 0, 0, -1, 0, canvas.height)
-  ctx.drawImage(assets.textures.pacific.image as ImageBitmap, 0, 0, canvas.width, canvas.height)
-  releaseBitmap(assets.textures.pacific)
+  ctx.drawImage(assets.textures.pacific.image, 0, 0, canvas.width, canvas.height)
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
   const hdr = new Uint16Array(pixels.length)
   for (let i = 0; i < pixels.length; i++) {

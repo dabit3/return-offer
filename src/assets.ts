@@ -6,7 +6,12 @@ import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { fetchAsset } from './city'
 import { materialScan, relief } from './patina'
 
-const formats = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+const formats = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser => {
+  // Keep browser-managed image sources so Three can lazily upload them again
+  // after context restoration without pinning decoded ImageBitmaps in RAM.
+  parser.textureLoader = new T.TextureLoader(parser.options.manager).setCrossOrigin(parser.options.crossOrigin)
+  return { name: 'RestorableTextures' }
+})
 
 // The body scans share a normalised bind pose (-1 at the soles, 1 at
 // the crown). Project the weave before skinning so folds carry the fibres
@@ -100,7 +105,7 @@ export async function texture(path: string, repeat = false, srgb = false, anisot
   })
   const tex = new T.Texture(image)
   tex.needsUpdate = true
-  tex.addEventListener('dispose', () => image.close())
+  tex.addEventListener('dispose', () => releaseBitmap(tex))
   if (srgb) tex.colorSpace = T.SRGBColorSpace
   if (repeat) tex.wrapS = tex.wrapT = T.RepeatWrapping
   tex.anisotropy = anisotropy
@@ -172,30 +177,23 @@ export async function runPool<Item>(
   }))
 }
 
-function collectMaterialTextures(material: T.Material, out: Set<T.Texture>) {
-  const record = material as unknown as Record<string, unknown>
-  for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']) {
-    const tex = record[key]
-    if (tex instanceof T.Texture) out.add(tex)
-  }
-}
-
-function uploadAndRelease(textures: Iterable<T.Texture>, upload: (map: T.Texture) => void) {
-  const bitmaps = new Set<ImageBitmap>()
-  for (const tex of textures) {
-    upload(tex)
-    const image = tex.image
-    if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) bitmaps.add(image)
-  }
-  for (const bitmap of bitmaps) bitmap.close()
+async function imageTexture(path: string, repeat = false, srgb = false, anisotropy = 1) {
+  const image = new Image()
+  image.src = import.meta.env.BASE_URL + path
+  await image.decode()
+  const tex = new T.Texture(image)
+  tex.needsUpdate = true
+  if (srgb) tex.colorSpace = T.SRGBColorSpace
+  if (repeat) tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.anisotropy = anisotropy
+  return tex
 }
 
 export class Assets {
   static readonly total = models.length + art.length
-  textures = {} as Record<Art, T.Texture>
+  textures = {} as Record<Art, T.Texture<HTMLImageElement>>
   models = {} as Record<Asset, Pick<GLTF, 'scene' | 'animations'>>
   private loading = new Map<Asset, Promise<void>>()
-  private upload?: (map: T.Texture) => void
   region!: T.Texture
   peninsula!: T.Texture
   map = new Image()
@@ -207,7 +205,7 @@ export class Assets {
   }
 
   artTexture(name: Art | 'saltmarsh', repeat: boolean, srgb: boolean, anisotropy: number) {
-    return texture(this.prefix + 'art/' + name + '.webp', repeat, srgb, anisotropy)
+    return imageTexture(this.prefix + 'art/' + name + '.webp', repeat, srgb, anisotropy)
   }
 
   loadModel(name: Asset) {
@@ -215,7 +213,6 @@ export class Assets {
     const pending = this.loading.get(name)
     if (pending) return pending
     const request = formats.loadAsync(import.meta.env.BASE_URL + this.prefix + 'models/' + name + '.glb').then(model => {
-      const textures = new Set<T.Texture>()
       model.scene.updateMatrixWorld(true)
       model.scene.traverse(node => {
         if (!(node instanceof T.Mesh)) return
@@ -229,28 +226,19 @@ export class Assets {
             .applyMatrix4(node.matrixWorld.clone().invert())
         }
         if (Array.isArray(node.material)) {
-          for (const mat of node.material) {
-            if ('map' in mat && mat.map) mat.map.anisotropy = 4
-            collectMaterialTextures(mat, textures)
-          }
-        } else {
-          if (node.material.map) node.material.map.anisotropy = 4
-          collectMaterialTextures(node.material, textures)
-        }
+          for (const mat of node.material) if ('map' in mat && mat.map) mat.map.anisotropy = 4
+        } else if (node.material.map) node.material.map.anisotropy = 4
       })
-      if (this.upload && textures.size) uploadAndRelease(textures, this.upload)
       this.models[name] = { scene: model.scene, animations: model.animations }
     }).finally(() => this.loading.delete(name))
     this.loading.set(name, request)
     return request
   }
 
-  async load(onProgress: () => void, upload: (map: T.Texture) => void) {
-    this.upload = upload
+  async load(onProgress: () => void) {
     this.map.src = import.meta.env.BASE_URL + this.prefix + 'city/map.png'
     this.devinLogo.src = import.meta.env.BASE_URL + 'art/devin.svg'
-    // Bound concurrent image and GLB decoding so peak startup RAM stays low,
-    // and close decoded ImageBitmaps immediately after uploading to WebGL.
+    // Bound concurrent decoding and leave GPU uploads to the scenes that use the textures.
     const artTasks: (() => Promise<void>)[] = [
       ...art.map(name => async () => {
         const srgb = !['noise', 'grit', 'pacific', 'swell', 'vinyl', 'relief', 'foam', 'pits', 'reef',
@@ -258,21 +246,14 @@ export class Assets {
         const repeat = !['grove', 'blocks', 'strands', 'foundations', 'branches', 'mulch', 'planeleaf',
           'curbstone', 'interiors', 'concern', 'offices', 'foyers', 'shops', 'patina', 'apartments',
           'groundgrain', 'utilities', 'textiles', 'tread', 'reef'].includes(name)
-        const tex = await this.artTexture(name, repeat, srgb, srgb ? 8 : 2)
-        upload(tex)
-        if (name !== 'pacific') releaseBitmap(tex)
-        this.textures[name] = tex
+        this.textures[name] = await this.artTexture(name, repeat, srgb, srgb ? 8 : 2)
         onProgress()
       }),
       async () => {
-        this.region = await texture('city/region.png')
-        upload(this.region)
-        releaseBitmap(this.region)
+        this.region = await imageTexture('city/region.png')
       },
       async () => {
-        this.peninsula = await texture(this.prefix + 'city/peninsula.webp', false, true, 4)
-        upload(this.peninsula)
-        releaseBitmap(this.peninsula)
+        this.peninsula = await imageTexture(this.prefix + 'city/peninsula.webp', false, true, 4)
       },
     ]
     const modelTasks: (() => Promise<void>)[] = models.map(name => async () => {

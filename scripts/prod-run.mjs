@@ -21,7 +21,7 @@ const page = await ctx.newPage()
 const cdp = await ctx.newCDPSession(page)
 const bad = []
 page.on('console', (m) => {
-  if (m.type() === 'error' || m.text().includes('GL_INVALID') || m.text().includes('Could not load'))
+  if (m.type() === 'error' || /GL_INVALID|source data has been detached|Could not load/.test(m.text()))
     bad.push(m.text())
 })
 page.on('pageerror', (e) => bad.push(e.message))
@@ -67,6 +67,22 @@ try {
   await page.goto('http://localhost:' + port + '/')
   await page.locator('#intro').waitFor({ state: 'detached', timeout: 90000 })
   await frame('intro')
+  if (!mobile) {
+    await page.locator('#world').evaluate(canvas => {
+      const gl = canvas.getContext('webgl2')
+      const extension = gl.getExtension('WEBGL_lose_context')
+      if (!extension) throw Error('WEBGL_lose_context is unavailable')
+      canvas.addEventListener('webglcontextlost', () => setTimeout(() => extension.restoreContext(), 250), { once: true })
+      canvas.addEventListener('webglcontextrestored', () => {
+        canvas.dataset.contextRestored = 'true'
+      }, { once: true })
+      extension.loseContext()
+    })
+    await page.locator('#world[data-context-restored="true"]').waitFor({ timeout: 30000 })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await frame('context-restored')
+    console.log('Desktop WebGL context restored')
+  }
   await snapshot()
   let i = 0
   for (const id of ids.split(',')) {
