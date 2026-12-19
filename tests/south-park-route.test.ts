@@ -4,9 +4,11 @@ import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
 import { Guidance, type Directions } from '../src/directions'
+import { FerrySourdough } from '../src/ferry-sourdough'
 import { FounderYacht, founderSpot, ipoBellSpot } from '../src/founder-yacht'
 import type { Place } from '../src/locations'
 import { LombardTrial } from '../src/lombard-trial'
+import { McCoveyCove } from '../src/mccovey-cove'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { PalaceLongevity } from '../src/palace-longevity'
 import { PlayaArtCar } from '../src/playa-art-car'
@@ -22,8 +24,10 @@ vi.mock('../src/scenery', async importOriginal => ({
 }))
 vi.mock('../src/world', () => ({ World: vi.fn() }))
 
-const optionalEncounters = () => ({ playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(),
-  castro: new CastroPremiere(), detox: new SutroDetox() })
+const optionalEncounters = () => ({
+  playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
+  mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(),
+})
 const slalom = () => new ScooterSlalom({ x: 2514, z: 105, yaw: 3 }, [{ x: 2514, z: 145, callout: '' }])
 
 it('keeps map guidance visible while showing a nearby pop-up prompt', async () => {
@@ -126,6 +130,8 @@ it.each([
   ['playa', 'Hear the playa pitch', 'Onewheel Founder'],
   ['coit', 'Ask for an aura grade', 'Angel Investor'],
   ['castro', 'Ask about the film', 'Prompt Auteur'],
+  ['mccovey', 'Talk to the kayaker', 'Splash Hit Founder'],
+  ['sourdough', 'Talk to the baker', 'Artisanal Baker'],
 ] as const)('dispatches %s through E in free roam without taking precedence over a story job', async (key, prompt, speaker) => {
   const { Game } = await import('../src/game')
   const encounters = optionalEncounters()
@@ -147,7 +153,9 @@ it.each([
 
   expect(game.objective.prompt).toBe(prompt)
   game.updateRoam(1 / 30)
-  if (key === 'castro') {
+  if (key === 'mccovey' || key === 'sourdough') {
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker }))
+  } else if (key === 'castro') {
     expect(say).toHaveBeenCalledWith(
       expect.objectContaining({ speaker, text: expect.stringContaining('stock options') }),
       expect.objectContaining({ speaker }),

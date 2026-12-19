@@ -11,6 +11,8 @@ import { slalomCourse } from './scooter-slalom'
 import { NeighborhoodSatire } from './neighborhood-satire'
 import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
+import { McCoveyCove } from './mccovey-cove'
+import { FerrySourdough } from './ferry-sourdough'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
 import { haightSwagEncounter, teaGardenEncounter } from './park-and-haight'
@@ -101,7 +103,8 @@ export class World {
   readonly lombardTrial = new LombardTrial()
   readonly optionalEncounters = {
     playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
-    teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(), detox: new SutroDetox(),
+    teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
+    mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
