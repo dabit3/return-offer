@@ -2,6 +2,10 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import { describe, expect, it, vi } from 'vitest'
 import { cyclePhotoOption, PhotoCamera, photoPresets } from '../src/photo-mode'
 
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  contactTexture: () => null,
+}))
 vi.mock('../src/world', () => ({ World: vi.fn() }))
 
 it('passes the boarded railcar as the photo subject and collision exclusion', async () => {
@@ -9,7 +13,7 @@ it('passes the boarded railcar as the photo subject and collision exclusion', as
   const open = vi.fn()
   const train = { root: { position: new Vector3(2, 3, 4) }, yaw: .7 }
   const game = Object.assign(Object.create(Game.prototype), {
-    controls: { pollGamepad: vi.fn(), pressed: (key: string) => key === 'KeyP', reset: vi.fn(), endFrame: vi.fn() },
+    controls: { reset: vi.fn() },
     atlas: {}, view: {}, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })
