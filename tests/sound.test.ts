@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { Sound } from '../src/sound'
 
-it('keeps audio suspended until both the menu and WebGL pauses end', () => {
+function mockAudio() {
   const resume = vi.fn().mockResolvedValue(undefined)
   const suspend = vi.fn().mockResolvedValue(undefined)
   vi.stubGlobal('AudioContext', class {
@@ -14,6 +14,11 @@ it('keeps audio suspended until both the menu and WebGL pauses end', () => {
     }
     createBuffer(_: number, length: number) { return { getChannelData: () => new Float32Array(length) } }
   })
+  return { resume, suspend }
+}
+
+it('keeps audio suspended until both the menu and WebGL pauses end', () => {
+  const { resume, suspend } = mockAudio()
   try {
     const sound = new Sound()
     sound.pause(true, 'webgl')
@@ -29,6 +34,27 @@ it('keeps audio suspended until both the menu and WebGL pauses end', () => {
     expect(suspend).toHaveBeenCalledTimes(1)
     expect(resume).toHaveBeenCalledTimes(1)
     sound.pause(false)
+    expect(resume).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('honors mute during context loss and only resumes when unmuted', () => {
+  const { resume, suspend } = mockAudio()
+  try {
+    const sound = new Sound()
+    sound.switchPlayback()
+    expect(sound.state).toBe('on')
+    sound.pause(true, 'webgl')
+    expect(suspend).toHaveBeenCalledOnce()
+    sound.switchPlayback()
+    expect(sound.state).toBe('muted')
+    sound.pause(false, 'webgl')
+    sound.start()
+    expect(resume).toHaveBeenCalledOnce()
+    sound.switchPlayback()
+    expect(sound.state).toBe('on')
     expect(resume).toHaveBeenCalledTimes(2)
   } finally {
     vi.unstubAllGlobals()

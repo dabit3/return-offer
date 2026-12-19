@@ -132,19 +132,23 @@ export class Sound {
   get state() {
     if (!this.context || !this.master || !this.buffers.size) return 'unavailable'
     if (this.muted) return 'muted'
-    return this.playing && this.context.state === 'running' ? 'on' : 'ready'
+    return this.playing ? 'on' : 'ready'
   }
 
   start() {
     if (!this.context) return
     this.playing = true
-    if (!this.pauses.size && this.context.state !== 'running') void this.context.resume().catch(() => {})
+    if (this.context.state !== 'running') this.resume()
+  }
+
+  private resume() {
+    if (this.playing && !this.muted && !this.pauses.size) void this.context?.resume().catch(() => {})
   }
 
   switchPlayback() {
-    if (this.muted || this.state === 'on') this.toggle()
+    if (this.muted || this.playing) this.toggle()
     if (!this.muted) {
-      this.start()
+      if (!this.playing) this.start()
       this.play('bell', 0.5)
     }
   }
@@ -155,12 +159,14 @@ export class Sound {
     else this.pauses.delete(reason)
     const paused = this.pauses.size > 0
     if (paused === wasPaused || !this.playing || !this.context) return
-    void (paused ? this.context.suspend() : this.context.resume()).catch(() => {})
+    if (paused) void this.context.suspend().catch(() => {})
+    else this.resume()
   }
 
   toggle() {
     this.muted = !this.muted
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.74
+    if (!this.muted && this.context?.state !== 'running') this.resume()
     return this.muted
   }
 
@@ -172,7 +178,7 @@ export class Sound {
   play(name: string, gain = 0.6, rate = 1, loop = false, pan = 0): Channel | undefined {
     const buffer = this.buffers.get(name)
     const ctx = this.context
-    if (!buffer || !this.master || !ctx || !this.playing) return
+    if (!buffer || !this.master || !ctx || !this.playing || (this.muted && ctx.state !== 'running')) return
     const source = ctx.createBufferSource()
     const volume = ctx.createGain()
     const panner = ctx.createStereoPanner()
@@ -229,6 +235,11 @@ export class Sound {
   }
 
   update(dt: number, point: Point, indoors = false, yaw = 0) {
+    // Subtitles can advance while muted audio is still suspended.
+    if (this.muted && this.context?.state !== 'running') {
+      this.voice?.source.stop()
+      this.voice = undefined
+    }
     this.clock += dt
     this.remaining -= dt
     if (this.remaining <= 0) {
