@@ -18,6 +18,7 @@ import { buildFort, fortWalk, type FortPlan } from './fort-point'
 import { frontSteps, paintedLadies } from './steiner'
 import { chinatown } from './chinatown'
 import { stealthDemo } from './stealth-demo'
+import { buildPalaceLongevity, palaceLongevity, type PalaceLongevity } from './palace-longevity'
 import type { WindowReflection } from './reflection'
 
 // Full extents measured along the asset's local axes. Y is the base of the
@@ -72,8 +73,9 @@ export class Landmarks {
   private windows: WindowReflection
   private missionDistrict: MissionDistrict
   private neighborhoodSatire: NeighborhoodSatire
+  private palaceLongevity: PalaceLongevity
 
-  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision, windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire) {
+  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision, windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire, protocol: PalaceLongevity) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
@@ -81,10 +83,11 @@ export class Landmarks {
     this.windows = windows
     this.missionDistrict = missionDistrict
     this.neighborhoodSatire = neighborhoodSatire
+    this.palaceLongevity = protocol
     plantPark(city)
     cliffWalk(city, collision)
     wharfWalk(city, collision)
-    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo, baths, cliffHouse, crissyField, ...satireSites].map(site => {
+    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo, palaceLongevity, baths, cliffHouse, crissyField, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -124,6 +127,7 @@ export class Landmarks {
       if (site === doloresPark || site === valenciaStreet) district.animate = this.missionDistrict.build(site, group, this.assets, this.city, this.collision)
       if (site === marinaRunClub || site === hayesCafe) district.animate = this.neighborhoodSatire.build(site, group, this.assets, this.city, this.collision)
       if (site === stealthDemo) district.animate = this.neighborhoodSatire.buildDemo(site, group, this.assets, this.city, this.collision)
+      if (site === palaceLongevity) district.animate = buildPalaceLongevity(group, this.assets, this.city, this.collision, this.palaceLongevity)
       const satire = satireSites.find(candidate => candidate === site)
       if (satire) district.animate = buildSatire(group, this.assets, this.city, satire)
       if (site === baths) district.animate = await shoreline(group, this.assets, this.city)
