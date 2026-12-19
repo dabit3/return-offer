@@ -120,3 +120,36 @@ it.each([
     expect(walker.s).toBeGreaterThan(blockedAt + 5)
   }
 })
+
+it('continues in the retreat direction when that obstruction clears first', () => {
+  const street = city.streets.get('15112000')!
+  const side = 6.3
+  const start = roadPose(street, 10.3, side)
+  const player = { x: start.x, z: start.z + 24 }
+  const pedestrians = new Pedestrians(new Scene(), {} as Assets, city, new Directions(city),
+    collision, { crossingBusy: () => false })
+  const [walker] = pedestrians['walkers']
+  pedestrians['wait'] = Infinity
+  pedestrians['start'](walker, street, 10.3, side, 3.9)
+
+  const ahead = { ...roadPose(street, 11.8, side), radius: 0.35, halfLength: 0.35 }
+  const behind = { ...roadPose(street, 7.2, side), radius: 0.35, halfLength: 0.35 }
+  const tick = (from: number, to: number) => {
+    for (let n = from * 30; n < to * 30; n++) pedestrians.update(player, 1 / 30, n / 30, false)
+  }
+  collision.objects.add(ahead)
+  collision.objects.add(behind)
+  try {
+    tick(0, 30)
+    expect(walker.retreat).toBeDefined()
+    expect(walker.sign).toBe(-1)
+    expect(walker.s).toBeGreaterThan(7.2)
+    collision.objects.delete(behind)
+    tick(30, 34)
+    expect(walker.s).toBeLessThan(7.2)
+    expect(walker.sign).toBe(-1)
+  } finally {
+    collision.objects.delete(ahead)
+    collision.objects.delete(behind)
+  }
+})

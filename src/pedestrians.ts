@@ -33,7 +33,7 @@ interface Walker {
   cornerAttempt?: number
   destination?: number
   blocked?: number
-  retreat?: { goal: number, resume: number }
+  retreat?: { goal: number, resume: number, clearTo: number, retry: number }
   corner?: { street: Street, side: number, s: number, sign: number, origin: Point, goal: Point, blocked: number, returning?: boolean }
 }
 
@@ -466,26 +466,32 @@ export class Pedestrians {
     w.destination = undefined
   }
 
-  private turnBack(w: Walker, player: Point, allowShort = false) {
-    const { street, s, sign, side } = w
-    const fullReach = Math.min(10, (street.length - 10) / 2)
-    const reach = Math.min(fullReach, sign > 0 ? s - 5 : street.length - 5 - s)
-    if (reach <= 0 || (!allowShort && reach < fullReach)) return
+  private clearSidewalk(w: Walker, player: Point, sign: number, reach: number) {
+    const { street, s, side } = w
     let height = w.actor.position.y
     let clear = 0
     const steps = Math.ceil(reach / 0.5)
     for (let i = 1; i <= steps; i++) {
       const d = reach * (i / steps)
-      const goal = roadPose(street, s - sign * d, side)
+      const goal = roadPose(street, s + sign * d, side)
       const y = this.city.ground(goal)
       if (Math.abs(y - height) > 0.4 || this.onCourse(goal) || this.collision.blocked(goal, 0.32)) break
       if (d <= 2 && (distance(player, goal) < 0.87 || this.pedestrianAt(w, goal))) break
       height = y
       clear = d
     }
+    return clear
+  }
+
+  private turnBack(w: Walker, player: Point, allowShort = false) {
+    const { street, s, sign } = w
+    const fullReach = Math.min(10, (street.length - 10) / 2)
+    const reach = Math.min(fullReach, sign > 0 ? s - 5 : street.length - 5 - s)
+    if (reach <= 0 || (!allowShort && reach < fullReach)) return
+    const clear = this.clearSidewalk(w, player, -sign, reach)
     if (clear < fullReach) {
       if (!allowShort || clear < 1.5) return
-      w.retreat = { goal: s - sign * Math.min(2, clear / 2), resume: s }
+      w.retreat = { goal: s - sign * Math.min(2, clear / 2), resume: s, clearTo: s - sign * clear, retry: 0 }
       w.sign *= -1
       w.blocked = undefined
       return
@@ -534,6 +540,20 @@ export class Pedestrians {
       w.sign *= -1
       w.time = Math.max(w.time, 4)
       return false
+    }
+    retreat.retry -= dt
+    if (retreat.retry <= 0) {
+      retreat.retry = 0.62
+      const reach = Math.min(10, sign > 0 ? street.length - 5 - w.s : w.s - 5)
+      const clear = this.clearSidewalk(w, player, sign, reach)
+      // Don't release the hold into the same short gap; require new clearance beyond the old limit.
+      if (clear > (retreat.clearTo - w.s) * sign + 0.75) {
+        w.retreat = undefined
+        w.cornerAttempt = undefined
+        w.destination = undefined
+        w.time = Math.max(w.time, 4)
+        return false
+      }
     }
     actor.pose('idle')
     return true
