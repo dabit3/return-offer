@@ -34,7 +34,7 @@ describe('street banter', () => {
     const side = lane(3.25)
     const active = { ...car, x: side, root: { position: { ...at, x: side } } }
     const opposite = { x: -side, y: 0, z: -4 }
-    const driver = { car: { radius: 0.98, yaw: Math.PI, root: { position: opposite } } }
+    const driver = { car: { radius: 0.98, halfLength: 5.22 / 2, yaw: Math.PI, root: { position: opposite } } }
     const warningHorn = vi.fn()
     const makeGame = (honked: boolean) => {
       const streetBanter = new StreetBanter()
@@ -57,6 +57,13 @@ describe('street banter', () => {
     opposite.x += 0.9
     expect(makeGame(false).line?.kind).toBe('driver')
     expect(warningHorn).toHaveBeenCalledTimes(2)
+
+    opposite.x = side - 4.2
+    driver.car.yaw = Math.PI / 2
+    expect(makeGame(false).line).toBeUndefined()
+    opposite.x = side - 3.4
+    expect(makeGame(false).line?.kind).toBe('driver')
+    expect(warningHorn).toHaveBeenCalledTimes(3)
   })
 
   it('interrupts chatter for one reaction, clears for dialogue, and observes both cooldowns', () => {

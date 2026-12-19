@@ -502,9 +502,14 @@ export class Game {
       return
     }
     if (!streetBanter.ready(time, true) || (!driving.honked && Math.abs(car.speed) < 6)) return
-    const score = (at: typeof car.root.position, radius = 0, clearance?: number) =>
-      Math.abs(at.y - car.root.position.y) < 2 ? reactionDistance(car, at, driving.honked, radius, clearance) : Infinity
-    const driverScore = (other: typeof car) => score(other.root.position, other.radius, 0.35)
+    const score = (at: typeof car.root.position, across = 0, clearance?: number, length?: number) =>
+      Math.abs(at.y - car.root.position.y) < 2 ? reactionDistance(car, at, driving.honked, across, clearance, length) : Infinity
+    const driverScore = (other: typeof car) => {
+      const angle = other.yaw - car.yaw
+      const sin = Math.abs(Math.sin(angle)), cos = Math.abs(Math.cos(angle))
+      return score(other.root.position, other.radius * cos + other.halfLength * sin, 0.35,
+        other.halfLength * cos + other.radius * sin)
+    }
     const walker = pedestrians.nearbySpeaker(at => score(at))
     const rider = streetRiders.nearest(at => score(at, 0.32))
     const driver = traffic.nearbyDriver(driverScore)
