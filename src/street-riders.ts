@@ -206,7 +206,7 @@ export class StreetRiders {
         const ahead = roadPose(road!, s + sign * (0.7 + rider.speed * 0.29), riderSide(road!, sign))
         rider.blocked = +(distance(ahead, player) < 0.92 || this.collision.blocked(ahead, 0.38))
       }
-      if (left < 0.24 && span > 17 || rider.blocked && span > 38) {
+      if (left < 0.24 || rider.blocked && span > 38) {
         rider.root.visible = false
         continue
       }
