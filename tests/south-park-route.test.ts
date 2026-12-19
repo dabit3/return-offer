@@ -5,10 +5,12 @@ import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
 import { Guidance, type Directions } from '../src/directions'
+import { FerrySourdough } from '../src/ferry-sourdough'
 import { FounderYacht, founderSpot, ipoBellSpot } from '../src/founder-yacht'
 import type { Place } from '../src/locations'
 import { LombardTrial } from '../src/lombard-trial'
 import { offset } from '../src/math'
+import { McCoveyCove } from '../src/mccovey-cove'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { PalaceLongevity } from '../src/palace-longevity'
 import { PlayaArtCar } from '../src/playa-art-car'
@@ -27,6 +29,7 @@ vi.mock('../src/world', () => ({ World: vi.fn() }))
 const optionalEncounters = () => ({
   playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
   alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
+  mccovey: new McCoveyCove(), sourdough: new FerrySourdough(),
 })
 const slalom = () => new ScooterSlalom({ x: 2514, z: 105, yaw: 3 }, [{ x: 2514, z: 145, callout: '' }])
 
@@ -132,6 +135,8 @@ it.each([
   ['castro', 'Ask about the film', 'Prompt Auteur'],
   ['alcatraz', 'Hear the office relocation pitch', 'Hardcore Founder'],
   ['redwood', 'Join the walking 1:1', 'Walking VC'],
+  ['mccovey', 'Talk to the kayaker', 'Splash Hit Founder'],
+  ['sourdough', 'Talk to the baker', 'Artisanal Baker'],
 ] as const)('dispatches %s through E in free roam without taking precedence over a story job', async (key, prompt, speaker) => {
   const { Game } = await import('../src/game')
   const encounters = optionalEncounters()
@@ -155,7 +160,9 @@ it.each([
 
   expect(game.objective.prompt).toBe(prompt)
   game.updateRoam(1 / 30)
-  if (key === 'castro') {
+  if (key === 'mccovey' || key === 'sourdough') {
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker }))
+  } else if (key === 'castro') {
     expect(say).toHaveBeenCalledWith(
       expect.objectContaining({ speaker, text: expect.stringContaining('stock options') }),
       expect.objectContaining({ speaker }),

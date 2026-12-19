@@ -44,6 +44,10 @@ export function teaGardenMix(point: Point, source: Point | undefined, indoors: b
   return source && !indoors ? 1 - smoothstep(6, 33, distance(point, source)) : 0
 }
 
+export function bayLapMix(point: Point, source: Point | undefined, indoors: boolean) {
+  return source && !indoors ? 0.16 * (1 - smoothstep(6, 28, distance(point, source))) : 0
+}
+
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
@@ -184,6 +188,31 @@ export class Sound {
       this.buffers.set('playaThump', buffer)
     }
     this.loop('playaThump', volume, 1, source ? Math.sin(bearing(point, source) - yaw) * 0.54 : 0)
+  }
+
+  private bayLap(point: Point, source: Point | undefined, indoors: boolean, yaw: number) {
+    const context = this.context
+    if (!this.playing || this.pauses.size || context?.state !== 'running') return
+    const volume = this.muted ? 0 : bayLapMix(point, source, indoors)
+    if (volume > 0.003 && !this.buffers.has('bayLap')) {
+      const rate = 16000
+      const buffer = context.createBuffer(1, rate * 6, rate)
+      const samples = buffer.getChannelData(0)
+      const random = randomSource(391)
+      let water = 0, swell = 0
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / rate
+        const wash = (beat: number, length: number) =>
+          smoothstep(beat, beat + 0.18, t) * (1 - smoothstep(beat + 0.18, beat + length, t))
+        const lap = wash(0.16, 1.32) + 0.76 * wash(2.13, 1.58) + 0.88 * wash(4.03, 1.74)
+        const noise = 2 * random() - 1
+        water += (noise - water) * 0.28
+        swell += (noise - swell) * 0.045
+        samples[i] = lap * (0.69 * water + 0.82 * swell)
+      }
+      this.buffers.set('bayLap', buffer)
+    }
+    this.loop('bayLap', volume, 1, source ? Math.sin(bearing(point, source) - yaw) * 0.6 : 0)
   }
 
   private songbird(dt: number, mix: number) {
@@ -366,7 +395,7 @@ export class Sound {
     return mouthTracks[this.line.audio]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
   }
 
-  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point) {
+  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point, baySource?: Point) {
     // Subtitles can advance while muted audio is still suspended.
     if (this.muted && this.context?.state !== 'running') {
       this.voice?.source.stop()
@@ -417,6 +446,7 @@ export class Sound {
     const pier = Math.hypot(point.x - 3447, point.z + 5447)
     this.loop('cafe', 0.16 * clamp(1 - Math.min(pier, market) / 95, 0, 1))
     this.playaThump(point, playaSource, indoors, yaw)
+    this.bayLap(point, baySource, indoors, yaw)
     for (const track of tracks) this.loop(track, this.music === track ? this.line ? 0.23 : this.radio ? 0.095 : 0.42 : 0)
   }
 

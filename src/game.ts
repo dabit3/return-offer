@@ -34,6 +34,7 @@ import { arrival, neighborhoods } from './locations'
 import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
+import { splashKayak } from './mccovey-cove'
 import { Opening } from './opening'
 import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
@@ -734,11 +735,12 @@ export class Game {
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
     this.sound.update(dt, runner.position, !!this.viewer, runner.yawView,
-      roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined)
+      roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined,
+      roaming && !driving.active && !this.railway.aboard ? splashKayak : undefined)
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
-    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood } = this.world.optionalEncounters
+    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
@@ -747,6 +749,8 @@ export class Game {
     haightSwag.update(this.sound.line)
     alcatraz.update(this.sound.line)
     redwood.update(this.sound.line)
+    mccovey.update(this.sound.line)
+    sourdough.update(this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active

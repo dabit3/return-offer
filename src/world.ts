@@ -11,6 +11,8 @@ import { slalomCourse } from './scooter-slalom'
 import { NeighborhoodSatire } from './neighborhood-satire'
 import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
+import { McCoveyCove } from './mccovey-cove'
+import { FerrySourdough } from './ferry-sourdough'
 import { CoitParrots } from './coit-parrots'
 import { haightSwagEncounter, teaGardenEncounter } from './park-and-haight'
 import { AlcatrazDock } from './alcatraz-dock'
@@ -104,6 +106,7 @@ export class World {
     playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
     teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
     alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
+    mccovey: new McCoveyCove(), sourdough: new FerrySourdough(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
