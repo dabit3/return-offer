@@ -23,6 +23,8 @@ While driving, use WASD or the arrow keys to steer and accelerate, Space to brak
 
 Press T or tap **SF Tech Radio** while driving to tune in or switch off. Leaving the car switches the station off automatically.
 
+In free roam, search the map for **AI Indie Film Premiere** to meet the Prompt Auteur outside the Castro Theatre. At **E-Scooter Slalom** on Valencia Street, press E to start, then sprint through the green markers in order. You have 20 seconds; your three fastest finishes are saved in this browser.
+
 For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and the production build generate smaller mobile assets from the committed models and textures. The first run takes longer.
 
 The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.
@@ -49,6 +51,9 @@ npm run record -- duskride-california 60 1920 15 3000
 
 # Walk on Folsom Street and take a car out near the bike lane.
 npm run record -- streetlife 60 1920 25 3000
+
+# Visit the Castro premiere and race the Valencia slalom.
+npm run record -- castroslalom 30 1280 30 3000
 
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000

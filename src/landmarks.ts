@@ -22,6 +22,9 @@ import { buildPalaceLongevity, palaceLongevity, type PalaceLongevity } from './p
 import { buildSurfFounder, surfFounder } from './surf-founder'
 import { buildPlayaArtCar, playaArtCar, type PlayaArtCar } from './playa-art-car'
 import { buildCoitParrots, coitParrots, type CoitParrots } from './coit-parrots'
+import { buildCastroTheatre, castroTheatre, type CastroPremiere } from './castro-theatre'
+import { buildSlalomStreet, slalomStreet } from './slalom-street'
+import type { slalomCourse } from './scooter-slalom'
 import type { WindowReflection } from './reflection'
 
 // Full extents measured along the asset's local axes. Y is the base of the
@@ -80,7 +83,8 @@ export class Landmarks {
 
   constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision,
     windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire,
-    protocol: PalaceLongevity, private optionalEncounters: { playa: PlayaArtCar, coit: CoitParrots }) {
+    protocol: PalaceLongevity, private optionalEncounters: { playa: PlayaArtCar, coit: CoitParrots, castro: CastroPremiere },
+    private scooterCourse: ReturnType<typeof slalomCourse>) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
@@ -93,7 +97,8 @@ export class Landmarks {
     cliffWalk(city, collision)
     wharfWalk(city, collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
-      palaceLongevity, surfFounder, playaArtCar, coitParrots, baths, cliffHouse, crissyField, ...satireSites].map(site => {
+      palaceLongevity, surfFounder, playaArtCar, coitParrots, castroTheatre, slalomStreet,
+      baths, cliffHouse, crissyField, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -137,6 +142,8 @@ export class Landmarks {
       if (site === surfFounder) district.animate = buildSurfFounder(group, this.assets, this.city, this.collision)
       if (site === playaArtCar) district.animate = buildPlayaArtCar(group, this.assets, this.city, this.collision, this.optionalEncounters.playa)
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
+      if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.optionalEncounters.castro)
+      if (site === slalomStreet) district.animate = buildSlalomStreet(group, this.assets, this.city, this.collision, this.scooterCourse)
       const satire = satireSites.find(candidate => candidate === site)
       if (satire) district.animate = buildSatire(group, this.assets, this.city, satire)
       if (site === baths) district.animate = await shoreline(group, this.assets, this.city)
