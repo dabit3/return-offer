@@ -129,6 +129,11 @@ export class Railcar implements Obstacle {
     this.requestedStation = enable ? this.station : undefined
   }
 
+  clang(sound: Sound, gain: number, pan: number, pitch = 1) {
+    if (this.cabin instanceof Cablecar) this.cabin.ring()
+    sound.play('bell', gain, pitch * (this.line.electric ? 1.16 : .88), false, pan)
+  }
+
   get currentStop() {
     if (this.dwell <= 0) return
     const previous = this.line.stops[this.station - 1]
@@ -206,13 +211,17 @@ export class Railcar implements Obstacle {
   update(city: City, collision: Collision, sound: Sound, player: Point, onboard: boolean, dt: number, time: number) {
     const span = distance(this, player)
     this.cabin.root.visible = span < 43
-    if (this.cabin.root.visible) this.cabin.update(dt, onboard ? sound : undefined, this.currentStop ?? this.nextStop, this.requested)
+    if (this.cabin.root.visible) {
+      const voice = onboard ? sound : undefined
+      if (this.cabin instanceof Cablecar) this.cabin.update(dt, voice, this.speed, this.s)
+      else this.cabin.update(dt, voice, this.currentStop ?? this.nextStop, this.requested)
+    }
     if (dt <= 0 || this.finished) return
     const pan = Math.sin(bearing(player, this) - this.yaw)
     const gain = clamp(1 - span / 49, 0, 1)
     if (this.dwell > 0) {
       this.dwell = Math.max(this.dwell - dt, 0)
-      if (this.dwell === 0 && gain > 0) sound.play('bell', gain * 0.39, 1.14, false, pan)
+      if (this.dwell === 0 && gain > 0) this.clang(sound, gain * .39, pan, 1.1)
     }
     const clearance = this.clearance(collision, onboard ? undefined : player)
     const gap = Math.min(clearance, this.stopDistance(time))
@@ -239,7 +248,7 @@ export class Railcar implements Obstacle {
     }
     if (!this.sounded && span < 23 && this.speed > 1.4) {
       this.sounded = true
-      sound.play('bell', 0.25, this.line.electric ? 1.19 : 0.97, false, pan)
+      this.clang(sound, gain * .36, pan)
     }
   }
 }

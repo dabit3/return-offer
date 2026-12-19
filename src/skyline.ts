@@ -36,7 +36,7 @@ class CurtainWall {
   }
 }
 
-function panels(glass: boolean) {
+function panels(glass: boolean, dusk: { value: number }) {
   const random = randomSource(445)
   const material = paintedSurface(512, 512, ctx => {
     ctx.scale(.5, .5)
@@ -69,10 +69,30 @@ function panels(glass: boolean) {
   material.map!.repeat.set(1 / 16, 1 / 8)
   material.metalness = glass ? .46 : .06
   material.roughness = glass ? .17 : .56
+  material.onBeforeCompile = shader => {
+    shader.uniforms.dusk = dusk
+    shader.fragmentShader = 'uniform float dusk;\n' + shader.fragmentShader
+      .replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        if (dusk > .001) {
+          vec2 panel = vMapUv * vec2(16.,8.);
+          vec2 id = floor(panel);
+          vec2 cell = fract(panel);
+          float circuit = fract(52.9829189 * fract(dot(id,vec2(.06711,.00584))));
+          float occupied = smoothstep(.34,.8,circuit + .19*dusk);
+          vec2 footprint = fwidth(panel);
+          vec2 edge = min(cell-vec2(.092,.16),vec2(${glass ? '.954,.938' : '.716,.727'})-cell);
+          vec2 rim = smoothstep(-footprint,footprint,edge);
+          float mask = mix(occupied * rim.x * rim.y,.23,smoothstep(.16,1.1,max(footprint.x,footprint.y)));
+          totalEmissiveRadiance += vec3(1.,.63,.29) * (2.15 * dusk * mask);
+        }
+      `)
+  }
+  material.customProgramCacheKey = () => glass ? 'twilight-glass' : 'twilight-quartz'
   return material
 }
 
-function salesforce() {
+function salesforce(dusk: { value: number }) {
   const wall = new CurtainWall()
   const bands = new CurtainWall()
   const frame = new Scenery()
@@ -99,11 +119,11 @@ function salesforce() {
   }
   frame.cylinder([0, 325.2, 0], 13.6, 1.4, 0x899aa4)
   const tower = frame.build()
-  tower.add(wall.build(panels(true)), bands.build(new T.MeshStandardMaterial({ color: edge, metalness: .27 })))
+  tower.add(wall.build(panels(true, dusk)), bands.build(new T.MeshStandardMaterial({ color: edge, metalness: .27 })))
   return tower
 }
 
-function transamerica() {
+function transamerica(dusk: { value: number }) {
   const wall = new CurtainWall()
   const crown = new CurtainWall()
   const edge = new Scenery()
@@ -142,16 +162,16 @@ function transamerica() {
   edge.box([0, pyramid.soffit + .725, 0], [49.5, 1.45, 49.5], quartz)
   edge.cylinder([0, 259.5, 0], .5, 1.8, 0xb7bac0)
   const tower = edge.build()
-  tower.add(wall.build(panels(false)), crown.build(new T.MeshStandardMaterial({ color: 0xcfc7b8, roughness: .67 })))
+  tower.add(wall.build(panels(false, dusk)), crown.build(new T.MeshStandardMaterial({ color: 0xcfc7b8, roughness: .67 })))
   return tower
 }
 
-export function downtown(city: City) {
+export function downtown(city: City, dusk: { value: number }) {
   const group = new T.Group()
   for (const block of city.towers.values()) {
     for (const b of block) {
       if (b.code !== 2 && b.code !== 3) continue
-      const tower = b.code === 2 ? salesforce() : transamerica()
+      const tower = b.code === 2 ? salesforce(dusk) : transamerica(dusk)
       const { x, z, yaw } = towerPose(b)
       tower.position.set(x, city.ground(b), z)
       tower.rotation.y = yaw
