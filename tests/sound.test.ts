@@ -77,3 +77,27 @@ it('honors mute during context loss and only resumes when unmuted', () => {
     vi.unstubAllGlobals()
   }
 })
+
+it('swells a periodic foghorn inland during Karl, but not in clear air or while muted', () => {
+  mockAudio()
+  try {
+    const sound = new Sound()
+    const play = vi.spyOn(sound, 'play').mockReturnValue(undefined)
+    const horns = () => play.mock.calls.filter(([name]) => name === 'foghorn')
+    const inland = { x: 0, z: 0 }
+    sound.start()
+    sound.update(10, inland)
+    sound.toggle()
+    sound.update(10, inland, false, 0, 1)
+    expect(horns()).toHaveLength(0)
+    sound.toggle()
+    sound.update(7, inland, false, 0, 1)
+    sound.update(2, inland, false, 0, 1)
+    expect(horns()).toHaveLength(1)
+    expect(horns()[0][1]).toBeGreaterThan(0)
+    sound.update(40, inland, false, 0, 1)
+    expect(horns()).toHaveLength(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

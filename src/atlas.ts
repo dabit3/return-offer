@@ -5,10 +5,11 @@ import type { Point } from './math'
 import type { Place } from './locations'
 import { atStop, metric } from './locations'
 import { Directions, Route } from './directions'
+import { moodNames, type Mood } from './weather'
 
 export type Page = 'map' | 'career' | 'help'
 
-export type MenuAction = 'close' | 'travel' | 'route' | 'restart' | 'roam' | 'quality' | 'sound' | 'lighting' | 'photo'
+export type MenuAction = 'close' | 'travel' | 'route' | 'restart' | 'roam' | 'quality' | 'sound' | 'lighting' | 'weather' | 'photo'
 
 export interface SessionMap {
   player: Point
@@ -20,7 +21,7 @@ export interface SessionMap {
   career: HTMLElement
   quality: string
   muted: boolean
-  dusk: boolean
+  mood: Mood
 }
 
 const districts: [string, number, number, number][] = [
@@ -168,6 +169,7 @@ export class Atlas {
         else this.show('career')
       }
       if (e.code === 'KeyL') this.selectAction('lighting')
+      if (e.code === 'KeyV') this.selectAction('weather')
       if (this.page !== 'map' || !this.visible) return
       if (e.code === 'Enter') this.selectAction('travel')
       if (e.code === 'KeyG') this.selectAction('route')
@@ -196,7 +198,7 @@ export class Atlas {
     this.buildList()
     element('#career').replaceChildren(options.career)
     element('#career').scrollTop = 0
-    this.setOptions(options.quality, options.muted, options.dusk)
+    this.setOptions(options.quality, options.muted, options.mood)
     for (const name of ['route', 'travel', 'roam']) {
       element<HTMLButtonElement>('[data-action="' + name + '"]').disabled = options.locked
     }
@@ -208,12 +210,10 @@ export class Atlas {
     this.resize()
   }
 
-  setOptions(quality: string, muted: boolean, dusk: boolean) {
+  setOptions(quality: string, muted: boolean, mood: Mood) {
     element('[data-action="sound"]').textContent = muted ? 'Sound off' : 'Sound on'
     element('[data-action="quality"]').textContent = 'Graphics · ' + quality
-    const lighting = element('[data-action="lighting"]')
-    lighting.setAttribute('aria-pressed', String(dusk))
-    lighting.textContent = dusk ? 'Lighting · Dusk' : 'Lighting · Golden hour'
+    element('[data-action="weather"]').textContent = 'Weather · ' + moodNames[mood]
   }
 
   close() {
