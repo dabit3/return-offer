@@ -757,6 +757,7 @@ await p.addInitScript(
       const site = cut.split('-')[1],
         destination = cut.split('-')[2]
       const parkTour = cut.endsWith('southpark')
+      const satireTour = cut === 'waterfrontsatire'
       let arcX = 0,
         arcY = 0
       const drag = (x, y) => {
@@ -788,6 +789,7 @@ await p.addInitScript(
       }
       if (site && site !== 'start') await atlas(site)
       if (parkTour) await atlas('south-park')
+      if (satireTour) await atlas('founder-content')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
       let log = ''
@@ -832,6 +834,10 @@ await p.addInitScript(
           shots.push(Math.round(t * fps))
       let blankFrames = 0
       const parkLines = new Set()
+      const satireLines = new Set()
+      if (satireTour)
+        for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
+          shots.push(Math.round(t * fps))
       if (cut.includes('hatch')) for (let t = 17.25; t < 23; t += 0.25) shots.push(Math.round(t * fps))
       if (site === 'thermal') for (let t = 7; t < duration; t += 0.255) shots.push(Math.round(t * fps))
       let inCar = 0,
@@ -873,7 +879,23 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (parkTour) {
+        if (satireTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) press('KeyB')
+          if (at(1.4) || at(22)) press('KeyE')
+          if (at(11)) await atlas('stealth-mode')
+          if (at(12)) {
+            drag(0.33, -0.15)
+            down('KeyX')
+            down('KeyW')
+          }
+          if (at(12.75)) {
+            up('KeyX')
+            up('KeyW')
+          }
+          if (at(15)) drag(0, 0)
+          if (at(20)) await atlas('fractional-cto')
+        } else if (parkTour) {
           const at = (t) => i === Math.round(t * fps)
           const ease = (a, b) => {
             const t = Math.min(1, Math.max(0, (time - a) / (b - a)))
@@ -2202,6 +2224,10 @@ await p.addInitScript(
           if (state.includes('the only way we can keep up')) parkLines.add('founder')
           if (state.includes('our cooling tier')) parkLines.add('barista')
         }
+        if (satireTour) {
+          if (state.includes('about founder resilience')) satireLines.add('thought leader')
+          if (state.includes('second two percent')) satireLines.add('fractional CTO')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2260,6 +2286,8 @@ await p.addInitScript(
       }
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
+      if (satireTour && duration >= 31 && satireLines.size !== 2)
+        throw Error('Waterfront capture missed a conversation: ' + [...satireLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (encoder) {
         await encoder.flush()
