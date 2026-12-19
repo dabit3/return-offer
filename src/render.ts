@@ -317,10 +317,14 @@ export class View {
     return material
   }
 
+  updateMatrices() {
+    updateDynamicMatrices(this.scene)
+  }
+
   render(body?: T.Object3D, output: T.WebGLRenderTarget | null = null) {
     const cam = this.camera
     cam.updateMatrixWorld()
-    updateDynamicMatrices(this.scene)
+    this.updateMatrices()
     this.uniforms.viewToWorld.value.setFromMatrix4(cam.matrixWorld)
     const sy = Math.tan(cam.fov * Math.PI / 360)
     this.uniforms.projectionScale.value.set(sy * cam.aspect, sy)
