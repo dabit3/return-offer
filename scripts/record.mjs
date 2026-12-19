@@ -117,7 +117,7 @@ await p.addInitScript(
     if (cut.endsWith('alcatrazredwood'))
       localStorage.setItem(
         'return-offer.progress.v1',
-        JSON.stringify({ completed: ['localhost'], position: { x: 4012.8, z: -5414.2, yaw: -0.72 } }),
+        JSON.stringify({ completed: ['localhost'], position: { x: 4014.98, z: -5411.74, yaw: -0.57 } }),
       )
     if (cut === 'shortcut')
       localStorage.setItem(
@@ -782,8 +782,8 @@ await p.addInitScript(
         document.querySelector('[data-action="' + action + '"]').click()
         while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
       }
-      const site = cut.split('-')[1],
-        destination = cut.split('-')[2]
+      const alcatrazRedwoodTour = cut.endsWith('alcatrazredwood')
+      const [, site, destination] = alcatrazRedwoodTour ? [] : cut.split('-')
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
       const marinaHayesTour = cut === 'marinahayes' || cut === 'checkmarinahayes'
@@ -792,7 +792,6 @@ await p.addInitScript(
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
-      const alcatrazRedwoodTour = cut.endsWith('alcatrazredwood')
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
@@ -841,7 +840,6 @@ await p.addInitScript(
         await atlas('playa-art-car')
         press('KeyL')
       }
-      if (alcatrazRedwoodTour) await atlas('alcatraz-dock')
       if (lombardYachtTour) await atlas('lombard-trial')
       if (castroSlalomTour) {
         press('KeyM')
@@ -911,7 +909,7 @@ await p.addInitScript(
       const marinaHayesLines = new Set()
       if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
-      if (alcatrazRedwoodTour) for (const t of [2.5, 9.55, 14.75]) shots.push(Math.round(t * fps))
+      if (alcatrazRedwoodTour) for (const t of [0.45, 2.5, 9.55, 14.75]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       const playaCoitLines = new Set()
       const dockGroveScenes = new Set()
@@ -967,13 +965,15 @@ await p.addInitScript(
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) {
             press('KeyB')
-            drag(-0.15, -0.06)
-            down('KeyW')
+            drag(-0.15, -0.19)
+          }
+          if (at(0.15)) down('KeyW')
+          if (at(1.2)) {
+            up('KeyW')
             down('KeyX')
           }
-          if (at(0.73)) up('KeyW')
-          if (at(0.9)) drag(-0.39, -0.02)
-          if (at(1.15)) press('KeyE')
+          if (at(1.28)) drag(-0.39, -0.02)
+          if (at(1.48)) press('KeyE')
           if (at(5.8)) drag(-0.15, -0.06)
           if (at(6.04)) down('KeyW')
           if (at(7.7)) up('KeyX')
