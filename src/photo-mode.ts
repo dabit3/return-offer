@@ -28,20 +28,53 @@ export class PhotoCamera {
   readonly target = new Vector3()
   private origin = new Vector3()
   private eye = new Vector3()
-  private panStart = new Vector3()
-  private panned = false
   private yaw = 0
   private pitch = .24
   private distance = 6
+  private fov = 51.5
 
-  reset(subject: Vector3, heading: number, vehicle: boolean) {
+  reset(subject: Vector3, heading: number, vehicle: boolean, distance = vehicle ? 8 : 5) {
     this.origin.copy(subject)
     this.origin.y += vehicle ? 1.05 : 1.3
     this.target.copy(this.origin)
-    this.panned = false
     this.yaw = heading + Math.PI
     this.pitch = .24
-    this.distance = vehicle ? 8 : 5
+    this.distance = distance
+    this.fov = 51.5
+  }
+
+  useFrame(camera: PerspectiveCamera) {
+    camera.getWorldDirection(this.target).multiplyScalar(camera.focus).add(camera.position)
+    this.origin.copy(this.target)
+    const offset = this.eye.copy(camera.position).sub(this.target)
+    this.distance = offset.length()
+    this.yaw = Math.atan2(offset.x, -offset.z)
+    this.pitch = Math.asin(offset.y / this.distance)
+    this.fov = camera.fov
+  }
+
+  frameSubject(blocked: (p: Vector3) => boolean) {
+    const heading = this.yaw
+    const best = this.distance
+    for (const turn of [0, .25, -.25, .5, -.5, .75, -.75, 1]) {
+      const yaw = heading + turn * Math.PI
+      const steps = Math.ceil(best / .24)
+      const dx = Math.sin(yaw) * Math.cos(this.pitch)
+      const dz = -Math.cos(yaw) * Math.cos(this.pitch)
+      let clear = 0
+      for (let i = 1; i <= steps; i++) {
+        const d = best * i / steps
+        this.eye.set(this.target.x + dx * d, this.target.y + Math.sin(this.pitch) * d, this.target.z + dz * d)
+        if (blocked(this.eye)) break
+        clear = d
+      }
+      if (!turn || clear > this.distance) {
+        this.yaw = yaw
+        this.distance = clear
+        if (clear === best) break
+      }
+    }
+    this.distance = this.distance >= .8 ? this.distance : best
   }
 
   orbit(dx: number, dy: number) {
@@ -50,8 +83,6 @@ export class PhotoCamera {
   }
 
   pan(dx: number, dy: number) {
-    if (!this.panned) this.panStart.copy(this.target)
-    this.panned = true
     const scale = this.distance * .0017
     this.target.x -= dx * Math.cos(this.yaw) * scale
     this.target.z -= dx * Math.sin(this.yaw) * scale
@@ -65,21 +96,7 @@ export class PhotoCamera {
     this.distance = clamp(this.distance * Math.exp(delta * .12), .8, 28)
   }
 
-  aim(
-    camera: PerspectiveCamera, ground: (p: Vector3) => number,
-    blocked?: (p: Vector3, height: number, subject?: Obstacle) => boolean, subject?: Obstacle,
-  ) {
-    if (this.panned && blocked) {
-      const steps = Math.ceil(this.panStart.distanceTo(this.target) / .24)
-      for (let i = 1; i <= steps; i++) {
-        const point = this.eye.lerpVectors(this.panStart, this.target, i / steps)
-        if (blocked(point, point.y - ground(point), subject)) {
-          this.target.lerp(this.panStart, 1 - (i - 1) / steps)
-          break
-        }
-      }
-    }
-    this.panned = false
+  aim(camera: PerspectiveCamera, ground: (p: Vector3) => number) {
     const radial = this.distance * Math.cos(this.pitch)
     const eye = this.eye.set(
       this.target.x + Math.sin(this.yaw) * radial,
@@ -88,18 +105,8 @@ export class PhotoCamera {
     )
     eye.y = Math.max(eye.y, ground(eye) + .27)
     camera.position.copy(eye)
-    if (blocked) {
-      const steps = Math.ceil(this.target.distanceTo(eye) / .24)
-      for (let i = 1; i <= steps; i++) {
-        const point = camera.position.lerpVectors(this.target, eye, i / steps)
-        if (blocked(point, point.y - ground(point), subject)) {
-          camera.position.lerpVectors(this.target, eye, (i - 1) / steps)
-          break
-        }
-      }
-    }
     camera.lookAt(this.target)
-    camera.fov = 51.5
+    camera.fov = this.fov
     camera.updateProjectionMatrix()
   }
 }
@@ -116,7 +123,6 @@ export class PhotoMode {
   private preset = 0
   private caption = 0
   private restoreCamera?: PerspectiveCamera
-  private subject?: Obstacle
   private drag?: { id: number, x: number, y: number }
   private pendingSave = false
 
@@ -162,10 +168,13 @@ export class PhotoMode {
 
   get active() { return !this.panel.hidden }
 
-  open(subject: Vector3, heading: number, vehicle?: Obstacle) {
+  open(subject: Vector3, heading: number, vehicle?: Obstacle, frame?: (camera: PerspectiveCamera) => boolean) {
     this.restoreCamera = this.view.camera.clone()
-    this.subject = vehicle
-    this.camera.reset(subject, heading, !!vehicle)
+    if (frame?.(this.view.camera)) this.camera.useFrame(this.view.camera)
+    else {
+      this.camera.reset(subject, heading, !!vehicle, vehicle && Math.max(8, vehicle.halfLength + 5))
+      this.camera.frameSubject(p => this.blocked(p, p.y - this.ground(p), vehicle))
+    }
     this.panel.hidden = false
     document.querySelector('main')!.classList.add('photographing')
     this.status.textContent = ''
@@ -180,7 +189,6 @@ export class PhotoMode {
     this.view.camera.aspect = resizedAspect
     this.view.camera.updateProjectionMatrix()
     this.restoreCamera = undefined
-    this.subject = undefined
     this.drag = undefined
     this.pendingSave = false
     this.panel.hidden = true
@@ -248,7 +256,7 @@ export class PhotoMode {
     if (controls.pressed('Minus')) this.camera.zoom(1)
     const world = this.view.gl.domElement
     if (world.width !== this.captionCanvas.width || world.height !== this.captionCanvas.height) this.paintCaption()
-    this.camera.aim(this.view.camera, this.ground, this.blocked, this.subject)
+    this.camera.aim(this.view.camera, this.ground)
     const { speed, focus, flash } = this.view.uniforms
     const saved = [speed.value, focus.value, flash.value]
     speed.value = focus.value = flash.value = 0

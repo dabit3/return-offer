@@ -263,8 +263,12 @@ export class Game {
     if (this.atlas.visible) this.atlas.close()
     this.controls.reset()
     this.sound.pause(true)
-    const vehicle = this.driving.active ?? this.active?.ride ?? this.railway.aboard
-    this.photo.open(vehicle ? vehicle.root.position : this.runner.position, vehicle?.yaw ?? this.runner.yawView, vehicle)
+    const assignment = this.active
+    const train = this.railway.aboard
+    const vehicle = this.driving.active ?? assignment?.ride ?? train
+    const heading = vehicle ? vehicle.yaw + (vehicle === train ? .55 : 0) : this.runner.yawView
+    this.photo.open(vehicle ? vehicle.root.position : this.runner.position, heading, vehicle,
+      assignment && (camera => assignment.photoFrame(camera)))
   }
 
   private closePhoto() {

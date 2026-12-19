@@ -259,6 +259,10 @@ export abstract class Assignment {
   camera(_cam: T.PerspectiveCamera) {
     return false
   }
+
+  photoFrame(_cam: T.PerspectiveCamera) {
+    return false
+  }
 }
 
 export function frameShot(camera: T.PerspectiveCamera, eye: Point, y: number, focus: Point, targetY: number, fov: number) {

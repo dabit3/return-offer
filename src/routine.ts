@@ -403,6 +403,10 @@ export class Routine extends Assignment {
     super.leave()
   }
 
+  override photoFrame(camera: T.PerspectiveCamera) {
+    return this.status === 'running' && this.phase === 'climb' && this.climb.camera(camera)
+  }
+
   override camera(camera: T.PerspectiveCamera) {
     if (this.status !== 'running') return false
     const { sound, runner } = this.crew

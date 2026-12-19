@@ -18,7 +18,43 @@ it('passes the boarded railcar as the photo subject and collision exclusion', as
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })
   game.openPhoto()
-  expect(open).toHaveBeenCalledWith(train.root.position, train.yaw, train)
+  expect(open).toHaveBeenCalledWith(train.root.position, train.yaw + .55, train, undefined)
+})
+
+it('uses the indoor studio angle only while the podcast guest is seated', async () => {
+  const { Podcast } = await import('../src/podcast')
+  const podcast = Object.assign(Object.create(Podcast.prototype), {
+    status: 'running', phase: 'approach',
+    house: { point: (x: number, z: number) => ({ x, z }), floor: 0, seat: () => ({ x: -1.13, z: -7.68 }) },
+  })
+  const camera = new PerspectiveCamera()
+  expect(podcast.photoFrame(camera)).toBe(false)
+  podcast.phase = 'product'
+  expect(podcast.photoFrame(camera)).toBe(true)
+  expect(camera.position.z).toBeGreaterThan(-7.68)
+  const orbit = new PhotoCamera()
+  orbit.useFrame(camera)
+  expect(orbit.target.distanceTo(new Vector3(-1.13, 1.18, -7.68))).toBeCloseTo(0)
+})
+
+it('uses the existing climbing shot only during the active climb', async () => {
+  const { Routine } = await import('../src/routine')
+  const { Climb } = await import('../src/climbing')
+  const routine = Object.assign(Object.create(Routine.prototype), {
+    status: 'running', phase: 'wall',
+    climb: Object.assign(Object.create(Climb.prototype), {
+      gym: { point: (x: number, z: number) => ({ x, z }), floor: 0 },
+      crew: { runner: { lift: 2 } },
+    }),
+  })
+  const camera = new PerspectiveCamera()
+  expect(routine.photoFrame(camera)).toBe(false)
+  routine.phase = 'climb'
+  expect(routine.photoFrame(camera)).toBe(true)
+  const orbit = new PhotoCamera()
+  orbit.useFrame(camera)
+  expect(orbit.target.y).toBeCloseTo(3.03)
+  expect(camera.position.z - orbit.target.z).toBeGreaterThan(4)
 })
 
 describe('photo mode camera', () => {
@@ -61,32 +97,63 @@ describe('photo mode camera', () => {
     expect(cyclePhotoOption(0, -1, photoPresets.length)).toBe(3)
   })
 
-  it('stays on the subject side of an indoor wall even when the requested camera would clear it', () => {
+  it('chooses a clear opening angle when the default eye is behind a wall', () => {
     const orbit = new PhotoCamera()
     const camera = new PerspectiveCamera()
     orbit.reset(new Vector3(), 0, false)
     orbit.aim(camera, () => 0)
     expect(camera.position.z).toBeGreaterThan(4)
-    orbit.aim(camera, () => 0, p => p.z >= 1.8 && p.z <= 2.2)
+    orbit.frameSubject(p => p.z >= 1.8)
+    orbit.aim(camera, () => 0)
     expect(camera.position.z).toBeLessThan(1.8)
-    expect(camera.position.z).toBeGreaterThan(1.5)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5)
   })
 
-  it('stops a pan at a wall and can still pan away, orbit, and zoom', () => {
+  it('keeps a positive radius after panning into geometry and zooming', () => {
     const orbit = new PhotoCamera()
     const camera = new PerspectiveCamera()
-    const wall = (p: Vector3) => p.x >= 1 && p.x <= 2
     orbit.reset(new Vector3(), 0, false)
-    orbit.pan(400, 0)
-    orbit.aim(camera, () => 0, wall)
-    expect(orbit.target.x).toBeGreaterThan(.7)
-    expect(orbit.target.x).toBeLessThan(1)
+    orbit.frameSubject(p => p.x >= 1 && p.x <= 2)
+    orbit.pan(180, 0)
+    orbit.aim(camera, () => 0)
+    expect(orbit.target.x).toBeCloseTo(1.53)
     expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5)
     orbit.pan(-100, 0)
     orbit.orbit(-50, 0)
     orbit.zoom(-1)
-    orbit.aim(camera, () => 0, wall)
-    expect(orbit.target.x).toBeLessThan(.15)
+    orbit.aim(camera, () => 0)
+    expect(orbit.target.x).toBeLessThan(1)
     expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(5 * Math.exp(-.12))
+  })
+
+  it('can zoom inside a train without collapsing the camera', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera()
+    orbit.reset(new Vector3(), .55, true, 11.8)
+    orbit.frameSubject(() => false)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(11.8)
+    orbit.zoom(-100)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(.8)
+  })
+
+  it('starts on the mission frame and can pan even within a wall collision margin', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera(43)
+    const focus = new Vector3(2, 3, 4)
+    camera.position.set(1, 2, 0)
+    const eye = camera.position.clone()
+    camera.lookAt(focus)
+    camera.focus = eye.distanceTo(focus)
+    orbit.useFrame(camera)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.distanceTo(eye)).toBeCloseTo(0)
+    expect(orbit.target.distanceTo(focus)).toBeCloseTo(0)
+    expect(camera.fov).toBe(43)
+    orbit.pan(120, 0)
+    orbit.aim(camera, () => 0)
+    expect(orbit.target.distanceTo(focus)).toBeGreaterThan(.8)
+    expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(camera.focus)
   })
 })
