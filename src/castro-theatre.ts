@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Actor } from './actors'
 import type { Assets } from './assets'
 import type { City } from './city'
+import type { Collision } from './collision'
 import type { Site } from './landmarks'
 import type { Place } from './locations'
 import { bearing, distance, offset, type Point } from './math'
@@ -45,7 +46,7 @@ export class CastroPremiere {
   }
 }
 
-export function buildCastroTheatre(root: T.Group, assets: Assets, city: City, premiere: CastroPremiere) {
+export function buildCastroTheatre(root: T.Group, assets: Assets, city: City, collision: Collision, premiere: CastroPremiere) {
   const stage = new T.Group()
   const ground = city.ground(center)
   stage.position.set(center.x, ground, center.z)
@@ -53,7 +54,8 @@ export function buildCastroTheatre(root: T.Group, assets: Assets, city: City, pr
   const stone = new Scenery(), glow = new Scenery()
   const plaster = '#e1bb94', trim = '#efd4a4', jade = '#255656', brass = '#b38747', dark = '#273037'
   const box = (p: XYZ, size: XYZ, color: string) => stone.box(p, size, color)
-  box([0, 4.8, -0.34], [13.1, 9.6, 0.95], plaster)
+  const facadeWidth = 13.1
+  box([0, 4.8, -0.34], [facadeWidth, 9.6, 0.95], plaster)
   box([0, 9.9, -0.29], [9.2, 0.65, 0.97], trim)
   box([0, 10.39, -0.3], [6.8, 0.42, 0.9], plaster)
   box([0, 10.73, -0.29], [4.6, 0.31, 0.84], trim)
@@ -155,6 +157,7 @@ export function buildCastroTheatre(root: T.Group, assets: Assets, city: City, pr
   const knit = collar.build(undefined, false)
   knit.scale.setScalar(1 / neck.getWorldScale(new T.Vector3()).y)
   neck.add(knit)
+  collision.objects.add({ ...at(0, 0.2), yaw: yaw + Math.PI / 2, radius: 0.24, halfLength: facadeWidth / 2, height: 2.8 })
   root.add(stage, host.root)
   let last = 0
   return (time: number, point: Point) => {

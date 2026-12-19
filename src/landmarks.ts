@@ -142,7 +142,7 @@ export class Landmarks {
       if (site === surfFounder) district.animate = buildSurfFounder(group, this.assets, this.city, this.collision)
       if (site === playaArtCar) district.animate = buildPlayaArtCar(group, this.assets, this.city, this.collision, this.optionalEncounters.playa)
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
-      if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.optionalEncounters.castro)
+      if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.collision, this.optionalEncounters.castro)
       if (site === slalomStreet) district.animate = buildSlalomStreet(group, this.assets, this.city, this.collision, this.scooterCourse)
       const satire = satireSites.find(candidate => candidate === site)
       if (satire) district.animate = buildSatire(group, this.assets, this.city, satire)
