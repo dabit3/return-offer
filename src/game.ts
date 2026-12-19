@@ -15,6 +15,7 @@ import type { City } from './city'
 import { Collision } from './collision'
 import type { Controls } from './controls'
 import { DeckDrop, deckDropId } from './deck-drop'
+import { lombardTrialId } from './lombard-trial'
 import { Delivery } from './delivery'
 import { Dinner } from './dinner'
 import { Angel } from './angel'
@@ -297,6 +298,7 @@ export class Game {
     if (cancelHustles) {
       this.coffee.cancel()
       this.deckDrop.cancel()
+      this.world.lombardTrial.cancel()
       this.slalom.cancel()
     }
     this.fundraise.hidden = true
@@ -478,7 +480,15 @@ export class Game {
       const surf = surfFounderEncounter(point, this.city)
       if (surf) return { ...surf, interact: () => this.sound.say(...surfFounderLines) }
     }
-    for (const encounter of Object.values(this.world.optionalEncounters)) {
+    const { yacht, ...dialogueEncounters } = this.world.optionalEncounters
+    const yachtApproach = yacht.near(point)
+    if (yachtApproach) return { ...yachtApproach, interact: () => {
+      const outcome = yacht.interact(point)
+      if (!outcome) return
+      this.sound.play(outcome.kind === 'bell' ? 'ipoBell' : 'bell', outcome.kind === 'bell' ? 0.65 : 0.42)
+      this.sound.say(...outcome.lines)
+    } }
+    for (const encounter of Object.values(dialogueEncounters)) {
       const approach = encounter.near(point)
       if (approach) return { ...approach, interact: () => {
         this.sound.play('bell', 0.42)
@@ -491,6 +501,7 @@ export class Game {
     const { runner, controls, driving, career } = this
     if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
     if (this.deckDrop.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
+    if (this.world.lombardTrial.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
     const useViewer = controls.pressed('KeyE') && (this.viewer || this.nearViewer)
     if (useViewer) {
       if (this.viewer) this.leaveViewer()
@@ -513,7 +524,24 @@ export class Game {
     if (controls.forward || controls.side) this.started = true
     if (driving.active) {
       driving.update(dt, controls)
-      if (driving.active && this.deckDrop.deliver(driving.active)) this.sound.play('bell', 0.58)
+      if (driving.active) {
+        if (this.deckDrop.deliver(driving.active)) this.sound.play('bell', 0.58)
+        if (controls.pressed('KeyE') && this.world.lombardTrial.interact(driving.active) === 'start') {
+          this.coffee.cancel()
+          this.deckDrop.cancel()
+          this.slalom.cancel()
+          if (this.target?.id === lombardTrialId) this.target = undefined
+          this.notify('SF Tech Radio  /  ' + this.world.lombardTrial.startCallout, 5)
+          this.sound.play('take', 0.54)
+        }
+        const step = this.world.lombardTrial.advance(driving.active)
+        if (step?.kind === 'checkpoint') {
+          this.notify('SF Tech Radio  /  ' + step.callout, 3.8)
+          this.sound.play('bell', 0.48, 1 + step.index * 0.08)
+        } else if (step?.kind === 'finish') {
+          this.sound.play('ipoBell', 0.62)
+        }
+      }
     } else {
       const job = this.nearJob()
       if (job && controls.pressed('KeyE', 'Enter')) {
@@ -521,8 +549,17 @@ export class Game {
         return void this.travel(job)
       }
       const interact = controls.pressed('KeyE')
-      const deck = interact && !this.railway.aboard ? this.deckDrop.interact(runner.position) : undefined
-      if (deck === 'pickup') {
+      const lombard = interact && !this.railway.aboard ? this.world.lombardTrial.interact(runner.position) : undefined
+      const deck = !lombard && interact && !this.railway.aboard ? this.deckDrop.interact(runner.position) : undefined
+      if (lombard === 'start') {
+        this.coffee.cancel()
+        this.deckDrop.cancel()
+        this.slalom.cancel()
+        if (this.target?.id === lombardTrialId) this.target = undefined
+        this.notify('SF Tech Radio  /  ' + this.world.lombardTrial.startCallout, 5)
+        this.sound.play('take', 0.54)
+      } else if (deck === 'pickup') {
+        this.world.lombardTrial.cancel()
         if (this.target?.id === deckDropId) this.target = undefined
         this.notify('SF Tech Radio  /  ' + this.deckDrop.pickupCallout, 5)
         this.sound.play('take', 0.54)
@@ -543,18 +580,28 @@ export class Game {
       else if (interact && !this.railway.aboard && !this.sound.speaking) {
         const coffee = this.coffee.interact(runner.position)
         if (coffee === 'pickup') {
+          this.world.lombardTrial.cancel()
           this.notify('Shift  /  Sprint to Ferry Plaza', 4)
           this.sound.play('take', 0.54)
         } else if (coffee) {
           this.sound.play('bell', 0.58)
-        } else if (this.coffee.seconds === undefined && this.deckDrop.seconds === undefined && this.slalom.start(runner.position)) {
+        } else if (this.coffee.seconds === undefined && this.deckDrop.seconds === undefined && this.world.lombardTrial.seconds === undefined && this.slalom.start(runner.position)) {
           this.sound.play('take', 0.54)
         } else {
           this.nearEncounter?.interact()
         }
       }
       runner.look(dt, controls)
-      if (!this.railway.aboard) runner.move(dt, controls)
+      if (!this.railway.aboard) {
+        runner.move(dt, controls)
+        const step = this.world.lombardTrial.advance(runner.position)
+        if (step?.kind === 'checkpoint') {
+          this.notify('SF Tech Radio  /  ' + step.callout, 3.8)
+          this.sound.play('bell', 0.48, 1 + step.index * 0.08)
+        } else if (step?.kind === 'finish') {
+          this.sound.play('ipoBell', 0.62)
+        }
+      }
     }
     const slalom = this.slalom.tick(dt, !driving.active && !this.railway.aboard ? runner.position : undefined)
     if (slalom === 'gate' || slalom === 'finished') this.sound.play('bell', 0.46, slalom === 'finished' ? 1.25 : 1)
@@ -690,7 +737,13 @@ export class Game {
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
-    for (const encounter of Object.values(this.world.optionalEncounters)) encounter.update(this.sound.line)
+    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag } = this.world.optionalEncounters
+    playa.update(this.sound.line)
+    coit.update(this.sound.line)
+    yacht.update(dt, this.sound.line)
+    castro.update(this.sound.line)
+    garden.update(this.sound.line)
+    haightSwag.update(this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
@@ -767,6 +820,9 @@ export class Game {
       return { title: 'Twin Peaks', goal: 'Christmas Tree Point · Skyline overlook', prompt: 'Look through binoculars' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
+    const canStartLombard = !this.driving.active || !this.controls.touch
+    const lombard = !this.railway.aboard ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard) : undefined
+    if (lombard && (lombard.prompt || lombard.seconds !== undefined)) return lombard
     const deck = this.deckDrop.objective(this.runner.position, onFoot)
     if (deck?.prompt) return deck
     const train = this.railway.aboard ?? this.railway.nearby
@@ -842,7 +898,7 @@ export class Game {
       return line.electric ? street.name === 'The Embarcadero' : street.reserved
     }, 155)
     const car = driving.active
-    const sideHustle = this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
+    const sideHustle = this.world.lombardTrial.result ?? this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)

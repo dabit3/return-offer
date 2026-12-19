@@ -785,6 +785,7 @@ await p.addInitScript(
       const lanternDemoTour = cut === 'lanterndemo'
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
+      const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
       const streetTour = cut.endsWith('streetlife')
@@ -834,6 +835,7 @@ await p.addInitScript(
         await atlas('playa-art-car')
         press('KeyL')
       }
+      if (lombardYachtTour) await atlas('lombard-trial')
       if (castroSlalomTour) {
         press('KeyM')
         runframe()
@@ -856,6 +858,8 @@ await p.addInitScript(
       ].map((t) => Math.round(t * fps))
       if (playaCoitTour)
         for (const t of [1.2, 3.2, 7, 11, 13.2, 17.1]) shots.push(Math.round(t * fps))
+      if (lombardYachtTour)
+        for (const t of [0.5, 2.6, 5.2, 8.0, 10.6, 14.5, 16.5]) shots.push(Math.round(t * fps))
       if (castroSlalomTour) for (const t of [3, 6, 19, 21.7, 23.2, 26.8, 28.5]) shots.push(Math.round(t * fps))
       if (parkHaightTour) for (const t of [2.5, 6.5, 11.5, 15.5]) shots.push(Math.round(t * fps))
       if (cut.includes('duskride'))
@@ -903,6 +907,7 @@ await p.addInitScript(
       const satireLines = new Set()
       const playaCoitLines = new Set()
       const parkHaightLines = new Set()
+      const lombardYachtEvents = new Set()
       let premiereSeen = false, slalomDone = false, slalomWeave = 0, steerUntil = 0
       const slalomCalls = ['PARKED IN PRODUCTION', 'MATCHA QUEUE BYPASSED', 'YOU DODGED THE PIVOT', 'SURGE PRICING EVADED']
       if (satireTour)
@@ -1871,6 +1876,28 @@ await p.addInitScript(
           }
           if (time < 9) drag(-0.09 + 0.18 * Math.min(1, time / 8), -0.02)
           if (at(1.3) || at(5.1) || at(10.1) || at(14)) press('KeyE')
+        } else if (lombardYachtTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0.3)) press('KeyF')
+          if (at(0.9)) press('KeyE')
+          if (time >= 1.1 && time < 8.4) {
+            down('KeyW')
+            if ((time > 2.0 && time < 2.9) || (time > 5.0 && time < 6.0)) down('KeyD')
+            else if ((time > 3.5 && time < 4.5) || (time > 6.6 && time < 7.5)) down('KeyA')
+          }
+          if (at(8.7)) press('KeyF')
+          if (at(9.3)) {
+            await atlas('founder-yacht')
+            arcX = arcY = 0
+          }
+          if (time >= 9.6 && time < 10.48) down('KeyW')
+          if (at(10.65)) press('KeyE')
+          if (time >= 14.0 && time < 14.55) {
+            down('KeyS')
+            down('KeyA')
+          }
+          if (at(15.0)) press('KeyE')
+          if (time > 15.2) drag(0.08 * Math.min(1, (time - 15.2) / 1.8), 0.03)
         } else if (castroSlalomTour) {
           const at = (t) => i === Math.round(t * fps)
           if (time < 4.15) drag(-0.12 * Math.min(1, time / 3), 0.42)
@@ -2462,6 +2489,11 @@ await p.addInitScript(
           for (const line of ['idle grazing', 'renewable grass', 'The stain is original', 'one deck and no revenue'])
             if (state.includes(line)) parkHaightLines.add(line)
         }
+        if (lombardYachtTour) {
+          if (state.includes('Lombard Hairpin Time Trial') || state.includes('Hairpin')) lombardYachtEvents.add('lombard')
+          if (state.includes('Secondary Liquidity as a Lifestyle')) lombardYachtEvents.add('founder')
+          if (state.includes('S/V Lockup Expired')) lombardYachtEvents.add('bell')
+        }
         if (castroSlalomTour) {
           if (state.includes('stock options to vest')) premiereSeen = true
           if (!slalomDone && state.includes('Best times')) {
@@ -2544,6 +2576,8 @@ await p.addInitScript(
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
       if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
+      if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)
+        throw Error('Lombard/Yacht capture missed an event: ' + [...lombardYachtEvents].join(', '))
       if (castroSlalomTour && duration >= 28 && (!premiereSeen || !slalomDone || slalomWeave !== slalomCalls.length))
         throw Error('Capture missed the premiere or a slalom checkpoint: ' + JSON.stringify({ premiereSeen, slalomDone, slalomWeave }))
       if (encoder) {
