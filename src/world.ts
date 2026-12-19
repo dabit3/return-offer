@@ -6,6 +6,8 @@ import { Waterfront } from './waterfront'
 import { NorthBeach } from './north-beach'
 import { Landmarks } from './landmarks'
 import { MissionDistrict } from './mission-district'
+import { CastroPremiere } from './castro-theatre'
+import { slalomCourse } from './scooter-slalom'
 import { NeighborhoodSatire } from './neighborhood-satire'
 import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
@@ -95,7 +97,8 @@ export class World {
   readonly neighborhoodSatire: NeighborhoodSatire
   readonly palaceLongevity = new PalaceLongevity()
   readonly lombardTrial = new LombardTrial()
-  readonly optionalEncounters = { playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht() }
+  readonly optionalEncounters = { playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere() }
+  readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
 
   constructor(view: View, city: City, assets: Assets, collision: Collision) {
@@ -128,8 +131,9 @@ export class World {
     this.northBeach = new NorthBeach(city)
     this.missionDistrict = new MissionDistrict(city)
     this.neighborhoodSatire = new NeighborhoodSatire()
+    this.slalomCourse = slalomCourse(city)
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
-      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial)
+      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial, this.slalomCourse)
     const bridge = goldenGate()
     const tower = sutroTower()
     const cityCore = downtown(city, dusk)

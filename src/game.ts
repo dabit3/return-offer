@@ -10,6 +10,7 @@ import type { Job } from './career'
 import { ChairRace } from './chair-race'
 import { Checkout } from './checkout'
 import { CoffeeRun } from './coffee-run'
+import { ScooterSlalom } from './scooter-slalom'
 import type { City } from './city'
 import { Collision } from './collision'
 import type { Controls } from './controls'
@@ -92,6 +93,7 @@ export class Game {
   private obscura: CameraObscura
   private viewer?: TwinPeaks | CameraObscura
   private coffee = new CoffeeRun()
+  private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
   private active?: Assignment
   private award?: string
@@ -120,6 +122,10 @@ export class Game {
     const directions = new Directions(city)
     this.collision = new Collision(city)
     this.world = new World(view, city, assets, this.collision)
+    this.slalom = new ScooterSlalom(this.world.slalomCourse.start, this.world.slalomCourse.gates, {
+      getItem: key => localStorage.getItem(key),
+      setItem: (key, value) => localStorage.setItem(key, value),
+    })
     this.twinPeaks = new TwinPeaks(city, assets, this.collision)
     this.obscura = new CameraObscura(assets)
     scene.add(this.twinPeaks.root)
@@ -158,7 +164,7 @@ export class Game {
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
       this.world.palaceLongevity.place, this.world.optionalEncounters.playa.place, this.world.optionalEncounters.coit.place,
-      this.world.optionalEncounters.yacht.place,
+      this.world.optionalEncounters.yacht.place, this.world.optionalEncounters.castro.place, this.slalom.place,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -293,6 +299,7 @@ export class Game {
       this.coffee.cancel()
       this.deckDrop.cancel()
       this.world.lombardTrial.cancel()
+      this.slalom.cancel()
     }
     this.fundraise.hidden = true
     if (this.inOpening) {
@@ -473,7 +480,7 @@ export class Game {
       const surf = surfFounderEncounter(point, this.city)
       if (surf) return { ...surf, interact: () => this.sound.say(...surfFounderLines) }
     }
-    const { playa, coit, yacht } = this.world.optionalEncounters
+    const { playa, coit, yacht, castro } = this.world.optionalEncounters
     const yachtApproach = yacht.near(point)
     if (yachtApproach) return { ...yachtApproach, interact: () => {
       const outcome = yacht.interact(point)
@@ -481,12 +488,13 @@ export class Game {
       this.sound.play(outcome.kind === 'bell' ? 'ipoBell' : 'bell', outcome.kind === 'bell' ? 0.65 : 0.42)
       this.sound.say(...outcome.lines)
     } }
-    const playaApproach = playa.near(point)
-    const optional = playaApproach ?? coit.near(point)
-    if (optional) return { ...optional, interact: () => {
-      this.sound.play('bell', 0.42)
-      this.sound.say(...(playaApproach ? playa : coit).interact(point))
-    } }
+    for (const encounter of [playa, coit, castro]) {
+      const approach = encounter.near(point)
+      if (approach) return { ...approach, interact: () => {
+        this.sound.play('bell', 0.42)
+        this.sound.say(...encounter.interact(point))
+      } }
+    }
   }
 
   private updateRoam(dt: number) {
@@ -569,6 +577,8 @@ export class Game {
           this.sound.play('take', 0.54)
         } else if (coffee) {
           this.sound.play('bell', 0.58)
+        } else if (this.coffee.seconds === undefined && this.deckDrop.seconds === undefined && this.slalom.start(runner.position)) {
+          this.sound.play('take', 0.54)
         } else {
           this.nearEncounter?.interact()
         }
@@ -585,6 +595,9 @@ export class Game {
         }
       }
     }
+    const slalom = this.slalom.tick(dt, !driving.active && !this.railway.aboard ? runner.position : undefined)
+    if (slalom === 'gate' || slalom === 'finished') this.sound.play('bell', 0.46, slalom === 'finished' ? 1.25 : 1)
+    if (slalom === 'failed') this.sound.play('fail', 0.42)
     if (this.target && (this.target.type === 'place' || this.target.type === 'pin')
       && distance(this.target, runner.position) < (driving.active ? 17 : 6)) {
       this.notify(this.target.name)
@@ -716,10 +729,11 @@ export class Game {
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
-    const { playa, coit, yacht } = this.world.optionalEncounters
+    const { playa, coit, yacht, castro } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
+    castro.update(this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
@@ -815,6 +829,8 @@ export class Game {
     const coffee = this.coffee.objective(this.runner.position, onFoot)
     if (coffee) return coffee
     if (deck) return deck
+    const slalom = this.slalom.objective(this.runner.position, onFoot, this.sound.speaking)
+    if (slalom) return slalom
     const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
       const encounter = this.nearEncounter
@@ -871,7 +887,7 @@ export class Game {
       return line.electric ? street.name === 'The Embarcadero' : street.reserved
     }, 155)
     const car = driving.active
-    const sideHustle = this.world.lombardTrial.result ?? this.deckDrop.result ?? this.coffee.result
+    const sideHustle = this.world.lombardTrial.result ?? this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)

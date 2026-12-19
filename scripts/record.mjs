@@ -109,6 +109,11 @@ await p.addInitScript(
         'return-offer.progress.v1',
         JSON.stringify({ completed, discovered: [], company: 'SyncHole' }),
       )
+    if (cut === 'castroslalom' || cut === 'checkcastroslalom')
+      localStorage.setItem(
+        'return-offer.progress.v1',
+        JSON.stringify({ completed: ['localhost'], position: { x: 1306, z: -231.4, yaw: 2.03 } }),
+      )
     if (cut === 'shortcut')
       localStorage.setItem(
         'return-offer.progress.v1',
@@ -781,6 +786,7 @@ await p.addInitScript(
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
+      const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
         arcY = 0
@@ -825,6 +831,12 @@ await p.addInitScript(
         press('KeyL')
       }
       if (lombardYachtTour) await atlas('lombard-trial')
+      if (castroSlalomTour) {
+        press('KeyM')
+        runframe()
+        document.querySelector('[data-action="roam"]').click()
+        press('KeyL')
+      }
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
       let log = ''
@@ -843,6 +855,7 @@ await p.addInitScript(
         for (const t of [1.2, 3.2, 7, 11, 13.2, 17.1]) shots.push(Math.round(t * fps))
       if (lombardYachtTour)
         for (const t of [0.5, 2.6, 5.2, 8.0, 10.6, 14.5, 16.5]) shots.push(Math.round(t * fps))
+      if (castroSlalomTour) for (const t of [3, 6, 19, 21.7, 23.2, 26.8, 28.5]) shots.push(Math.round(t * fps))
       if (cut.includes('duskride'))
         for (const t of [3.55, 6.1, 9.1, 10.85, 12.2, 14.2]) shots.push(Math.round(t * fps))
       if (streetTour)
@@ -888,6 +901,8 @@ await p.addInitScript(
       const satireLines = new Set()
       const playaCoitLines = new Set()
       const lombardYachtEvents = new Set()
+      let premiereSeen = false, slalomDone = false, slalomWeave = 0, steerUntil = 0
+      const slalomCalls = ['PARKED IN PRODUCTION', 'MATCHA QUEUE BYPASSED', 'YOU DODGED THE PIVOT', 'SURGE PRICING EVADED']
       if (satireTour)
         for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
           shots.push(Math.round(t * fps))
@@ -1868,6 +1883,43 @@ await p.addInitScript(
           }
           if (at(15.0)) press('KeyE')
           if (time > 15.2) drag(0.08 * Math.min(1, (time - 15.2) / 1.8), 0.03)
+        } else if (castroSlalomTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (time < 4.15) drag(-0.12 * Math.min(1, time / 3), 0.42)
+          if (at(4.2)) {
+            await atlas('castro-premiere')
+            arcX = arcY = 0
+            drag(0, -0.18)
+            press('KeyB')
+          }
+          if (at(4.8)) press('KeyE')
+          if (at(18.8)) {
+            await atlas('scooter-slalom')
+            arcX = arcY = 0
+            press('KeyB')
+            press('KeyL')
+          }
+          if (at(20.1)) {
+            press('KeyE')
+            down('KeyW')
+            down('ShiftLeft')
+          }
+          if (at(20.23)) {
+            down('KeyD')
+            steerUntil = time + 0.33
+          }
+          if (steerUntil && time >= steerUntil - 0.5 / fps) {
+            up('KeyA')
+            up('KeyD')
+            steerUntil = 0
+          }
+          if (slalomWeave < slalomCalls.length && labels.includes(slalomCalls[slalomWeave])) {
+            if (slalomWeave < 3) {
+              down(slalomWeave === 1 ? 'KeyD' : 'KeyA')
+              steerUntil = time + (slalomWeave === 2 ? 0.27 : 0.46)
+            }
+            slalomWeave++
+          }
         } else if (playaCoitTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.3)) press('KeyB')
@@ -2423,6 +2475,14 @@ await p.addInitScript(
           if (state.includes('Secondary Liquidity as a Lifestyle')) lombardYachtEvents.add('founder')
           if (state.includes('S/V Lockup Expired')) lombardYachtEvents.add('bell')
         }
+        if (castroSlalomTour) {
+          if (state.includes('stock options to vest')) premiereSeen = true
+          if (!slalomDone && state.includes('Best times')) {
+            slalomDone = true
+            up('KeyW')
+            up('ShiftLeft')
+          }
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2497,6 +2557,8 @@ await p.addInitScript(
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
       if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)
         throw Error('Lombard/Yacht capture missed an event: ' + [...lombardYachtEvents].join(', '))
+      if (castroSlalomTour && duration >= 28 && (!premiereSeen || !slalomDone || slalomWeave !== slalomCalls.length))
+        throw Error('Capture missed the premiere or a slalom checkpoint: ' + JSON.stringify({ premiereSeen, slalomDone, slalomWeave }))
       if (encoder) {
         await encoder.flush()
         encoder.close()
