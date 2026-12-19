@@ -12,6 +12,7 @@ import { NeighborhoodSatire } from './neighborhood-satire'
 import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
 import { CoitParrots } from './coit-parrots'
+import { haightSwagEncounter, teaGardenEncounter } from './park-and-haight'
 import { AlcatrazDock } from './alcatraz-dock'
 import { RedwoodPark } from './redwood-park'
 import { FounderYacht } from './founder-yacht'
@@ -101,6 +102,7 @@ export class World {
   readonly lombardTrial = new LombardTrial()
   readonly optionalEncounters = {
     playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
+    teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
     alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>

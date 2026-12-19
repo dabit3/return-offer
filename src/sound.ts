@@ -40,6 +40,10 @@ export function playaThumpMix(point: Point, source: Point, indoors = false) {
   return (indoors ? 0.023 : 0.14) * (1 - smoothstep(3, 30, distance(point, source)))
 }
 
+export function teaGardenMix(point: Point, source: Point | undefined, indoors: boolean) {
+  return source && !indoors ? 1 - smoothstep(6, 33, distance(point, source)) : 0
+}
+
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
@@ -61,6 +65,7 @@ export class Sound {
   private foghornIn = 6.5
   private birdsIn = 0.4
   private playaSilentSince?: number
+  private songbirdIn = 0.6
   muted = false
   line?: Line
 
@@ -179,6 +184,30 @@ export class Sound {
       this.buffers.set('playaThump', buffer)
     }
     this.loop('playaThump', volume, 1, source ? Math.sin(bearing(point, source) - yaw) * 0.54 : 0)
+  }
+
+  private songbird(dt: number, mix: number) {
+    const context = this.context
+    if (mix < 0.08 || !this.playing || this.muted || this.pauses.size || context?.state !== 'running') return
+    this.songbirdIn -= dt
+    if (this.songbirdIn > 0) return
+    if (!this.buffers.has('songbird')) {
+      const rate = 12000
+      const buffer = context.createBuffer(1, rate * 0.64, rate)
+      const samples = buffer.getChannelData(0)
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / rate
+        const note = Math.floor(t / 0.22)
+        const u = t - note * 0.22
+        if (u > 0.135) continue
+        const phase = 2 * Math.PI * ((2250 + note * 235) * u + 38 * Math.sin(u * 14))
+        const envelope = Math.sin(Math.PI * u / 0.135) ** 2
+        samples[i] = (Math.sin(phase) + 0.19 * Math.sin(phase * 1.51)) * envelope * (1 - note * 0.23)
+      }
+      this.buffers.set('songbird', buffer)
+    }
+    this.play('songbird', mix * 0.034, 0.96 + 0.08 * Math.sin(this.clock), false, -0.22)
+    this.songbirdIn = 5.8 + 1.1 * Math.sin(this.clock * 0.51)
   }
 
   async load(files: string[]) {
@@ -337,7 +366,7 @@ export class Sound {
     return mouthTracks[this.line.audio]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
   }
 
-  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0) {
+  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point) {
     // Subtitles can advance while muted audio is still suspended.
     if (this.muted && this.context?.state !== 'running') {
       this.voice?.source.stop()
@@ -359,7 +388,9 @@ export class Sound {
     const park = clamp((-point.x + 520) / 1400, 0, 1)
     this.loop('surf', coast * (indoors ? .036 : .125))
     const gust = 0.78 + 0.14 * Math.sin(this.clock * 0.37) + 0.08 * Math.sin(this.clock * 0.91)
-    this.loop('coastalWind', coast * gust * (indoors ? 0.018 : 0.20), 0.66 + 0.12 * gust)
+    const garden = teaGardenMix(point, gardenSource, indoors)
+    this.loop('coastalWind', Math.max(coast * (indoors ? 0.018 : 0.20), garden * 0.052) * gust, 0.66 + 0.12 * gust)
+    if (garden) this.songbird(dt, garden)
     const hornMix = Math.max(coast, fog * .57)
     if (hornMix > 0.37 && this.playing && !this.muted && !this.pauses.size) {
       this.foghornIn -= dt
