@@ -33,8 +33,8 @@ export class Controls {
   private pinch?: Finger
   private buttons = new Map<number, string>()
   private touchKeys = new Set<string>()
-  private padKeys = new Set<string>()
   private padHeld = new Set<string>()
+  private padPaused = false
   private padForward = 0
   private padSide = 0
   private gamepadAllowed = true
@@ -146,9 +146,8 @@ export class Controls {
 
   pollGamepad(dt: number, paused = false) {
     const held = this.padHeld
-    const keys = this.padKeys
     this.padHeld = new Set()
-    this.padKeys = new Set()
+    this.padPaused = paused
     this.padForward = this.padSide = 0
     this.gamepadMenu = false
     let pad: Gamepad | null | undefined
@@ -177,9 +176,7 @@ export class Controls {
       const fresh = !held.has(code)
       this.padHeld.add(code)
       if (fresh && code === 'KeyM') this.gamepadMenu = true
-      if (paused || (!fresh && !keys.has(code))) continue
-      this.padKeys.add(code)
-      if (!fresh) continue
+      if (paused || !fresh) continue
       this.presses.add(code)
       this.onAction?.(code)
     }
@@ -215,7 +212,7 @@ export class Controls {
   }
 
   down(...codes: string[]) {
-    return codes.some(code => this.held.has(code) || this.touchKeys.has(code) || this.padKeys.has(code))
+    return codes.some(code => this.held.has(code) || this.touchKeys.has(code) || (!this.padPaused && this.padHeld.has(code)))
   }
 
   pressed(...codes: string[]) {

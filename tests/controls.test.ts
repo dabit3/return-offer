@@ -76,13 +76,37 @@ it('allows the gamepad menu edge while paused without firing or buffering gamepl
   controls.pollGamepad(0.016)
   expect(controls.gamepadMenu).toBe(false)
   expect(controls.pressed('KeyM', 'KeyE')).toBe(false)
-  expect(controls.down('KeyE')).toBe(false)
+  expect(controls.down('KeyE')).toBe(true)
   buttons[0].pressed = false
   controls.pollGamepad(0.016)
   buttons[0].pressed = true
   controls.pollGamepad(0.016)
   expect(controls.pressed('KeyE')).toBe(true)
   expect(onAction).toHaveBeenCalledExactlyOnceWith('KeyE')
+})
+
+it('restores a held gamepad brake after the map closes without replaying its press', () => {
+  const controls = input()
+  controls.driving = true
+  const buttons = Array.from({ length: 10 }, () => ({ value: 0, pressed: false }))
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
+  const onAction = controls.onAction = vi.fn()
+  buttons[2].pressed = true
+  controls.pollGamepad(0.016)
+  expect(controls.down('Space')).toBe(true)
+  expect(controls.pressed('Space')).toBe(true)
+  controls.reset()
+  controls.pollGamepad(0.016, true)
+  expect(controls.down('Space')).toBe(false)
+  buttons[9].pressed = true
+  controls.pollGamepad(0.016, true)
+  expect(controls.gamepadMenu).toBe(true)
+  controls.reset()
+  controls.pollGamepad(0.016)
+  expect(controls.down('Space')).toBe(true)
+  expect(controls.pressed('Space')).toBe(false)
+  expect(controls.gamepadMenu).toBe(false)
+  expect(onAction).toHaveBeenCalledExactlyOnceWith('Space')
 })
 
 it.each([[320, 180], [384, 216], [480, 288], [768, 432], [390, 844]])('keeps touch targets separate at %ix%i', (width, height) => {
