@@ -36,6 +36,7 @@ export class Controls {
   private padKeys = new Set<string>()
   private padForward = 0
   private padSide = 0
+  private gamepadAllowed = true
   gamepadMenu = false
   private drag = false
   onAction?: (code?: string) => void
@@ -143,11 +144,19 @@ export class Controls {
   }
 
   pollGamepad(dt: number) {
-    const pads = navigator.getGamepads?.() ?? []
-    const pad = Array.from(pads).find(pad => pad?.connected && pad.mapping === 'standard')
     const next = new Set<string>()
     this.padForward = this.padSide = 0
     this.gamepadMenu = false
+    let pad: Gamepad | null | undefined
+    if (this.gamepadAllowed) {
+      try {
+        const pads = navigator.getGamepads?.()
+        pad = pads && Array.from(pads).find(pad => pad?.connected && pad.mapping === 'standard')
+      } catch (error) {
+        if (!(error instanceof DOMException) || error.name !== 'SecurityError') throw error
+        this.gamepadAllowed = false
+      }
+    }
     if (pad) {
       const [side, forward] = stickInput(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), 0.16)
       const trigger = (index: number) => clamp(((pad.buttons[index]?.value ?? 0) - 0.05) / 0.95, 0, 1)

@@ -47,3 +47,12 @@ it('reads standard triggers and button edges, and clears disconnected input', ()
   expect(controls.forward).toBe(0)
   expect(controls.down('Space')).toBe(false)
 })
+
+it('keeps keyboard steering usable in an embed that disallows gamepads', () => {
+  const controls = input()
+  vi.stubGlobal('navigator', { getGamepads: () => { throw new DOMException('Disallowed', 'SecurityError') } })
+  controls.driving = true
+  controls.held.add('ArrowLeft')
+  controls.pollGamepad(0.016)
+  expect(controls.steering).toBe(-1)
+})
