@@ -2,10 +2,11 @@ import { expect, it, vi } from 'vitest'
 import { Sound } from '../src/sound'
 
 function mockAudio() {
-  const resume = vi.fn().mockResolvedValue(undefined)
-  const suspend = vi.fn().mockResolvedValue(undefined)
+  let state = 'suspended'
+  const resume = vi.fn(async () => { state = 'running' })
+  const suspend = vi.fn(async () => { state = 'suspended' })
   vi.stubGlobal('AudioContext', class {
-    state = 'suspended'
+    get state() { return state }
     resume = resume
     suspend = suspend
     createGain() { return { gain: { value: 0 }, connect: (node: unknown) => node } }
@@ -35,6 +36,22 @@ it('keeps audio suspended until both the menu and WebGL pauses end', () => {
     expect(resume).toHaveBeenCalledTimes(1)
     sound.pause(false)
     expect(resume).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('enables audio on the first user gesture when a gamepad start was blocked by autoplay', () => {
+  const { resume } = mockAudio()
+  resume.mockImplementationOnce(() => new Promise(() => {}))
+  try {
+    const sound = new Sound()
+    sound.start()
+    expect(sound.state).toBe('ready')
+    sound.switchPlayback()
+    expect(resume).toHaveBeenCalledTimes(2)
+    expect(sound.muted).toBe(false)
+    expect(sound.state).toBe('on')
   } finally {
     vi.unstubAllGlobals()
   }

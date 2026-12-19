@@ -50,6 +50,7 @@ export class Sound {
   private lineStart = 0
   private voiceStart = 0
   private playing = false
+  private activated = false
   private pauses = new Set<'menu' | 'webgl'>()
   private foghornIn = 6.5
   muted = false
@@ -132,25 +133,31 @@ export class Sound {
   get state() {
     if (!this.context || !this.master || !this.buffers.size) return 'unavailable'
     if (this.muted) return 'muted'
-    return this.playing ? 'on' : 'ready'
+    return this.playing && (this.activated || this.context.state === 'running') ? 'on' : 'ready'
   }
 
   start() {
     if (!this.context) return
     this.playing = true
-    if (this.context.state !== 'running') this.resume()
+    if (this.context.state === 'running') this.activated = true
+    else this.resume()
   }
 
   private resume() {
-    if (this.playing && !this.muted && !this.pauses.size) void this.context?.resume().catch(() => {})
+    if (this.playing && !this.muted && !this.pauses.size) {
+      void this.context?.resume().then(() => { this.activated = true }).catch(() => {})
+    }
   }
 
   switchPlayback() {
-    if (this.muted || this.playing) this.toggle()
-    if (!this.muted) {
+    if (this.muted) {
+      this.toggle()
       if (!this.playing) this.start()
-      this.play('bell', 0.5)
-    }
+    } else if (this.state === 'on') {
+      this.toggle()
+      return
+    } else this.start()
+    this.play('bell', 0.5)
   }
 
   pause(value: boolean, reason: 'menu' | 'webgl' = 'menu') {
@@ -159,14 +166,16 @@ export class Sound {
     else this.pauses.delete(reason)
     const paused = this.pauses.size > 0
     if (paused === wasPaused || !this.playing || !this.context) return
-    if (paused) void this.context.suspend().catch(() => {})
-    else this.resume()
+    if (paused) {
+      this.activated ||= this.context.state === 'running'
+      void this.context.suspend().catch(() => {})
+    } else this.resume()
   }
 
   toggle() {
     this.muted = !this.muted
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.74
-    if (!this.muted && this.context?.state !== 'running') this.resume()
+    if (!this.muted) this.resume()
     return this.muted
   }
 
