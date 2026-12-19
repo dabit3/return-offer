@@ -1,4 +1,5 @@
 import { modelNames } from './actors'
+import type { AlcatrazDock } from './alcatraz-dock'
 import type { Assets } from './assets'
 import type { Assignment, Objective } from './assignment'
 import { Atlas } from './atlas'
@@ -36,6 +37,7 @@ import { arrival, neighborhoods } from './locations'
 import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
+import { splashKayak } from './mccovey-cove'
 import { Opening } from './opening'
 import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
@@ -96,7 +98,7 @@ export class Game {
   private gym: BoulderingGym
   private twinPeaks: TwinPeaks
   private obscura: CameraObscura
-  private viewer?: TwinPeaks | CameraObscura
+  private viewer?: TwinPeaks | CameraObscura | AlcatrazDock
   private coffee = new CoffeeRun()
   private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
@@ -512,7 +514,7 @@ export class Game {
       if (this.viewer) this.leaveViewer()
       else {
         this.viewer = useViewer
-        this.viewer.reset()
+        if ('reset' in this.viewer) this.viewer.reset()
       }
       this.tipTime = 0
       this.sound.play(useViewer === this.obscura ? 'door' : 'turn', .56)
@@ -738,17 +740,22 @@ export class Game {
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
     this.sound.update(dt, runner.position, !!this.viewer, runner.yawView,
-      roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined)
+      roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined,
+      roaming && !driving.active && !this.railway.aboard ? splashKayak : undefined)
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
-    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag } = this.world.optionalEncounters
+    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
     castro.update(this.sound.line)
     garden.update(this.sound.line)
     haightSwag.update(this.sound.line)
+    alcatraz.update(this.sound.line)
+    redwood.update(this.sound.line)
+    mccovey.update(this.sound.line)
+    sourdough.update(this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
@@ -804,6 +811,7 @@ export class Game {
     if (this.driving.active || this.railway.aboard || this.career.state.assignment) return
     if (this.twinPeaks.near(p)) return this.twinPeaks
     if (this.obscura.near(p)) return this.obscura
+    if (this.world.optionalEncounters.alcatraz.nearViewer(p)) return this.world.optionalEncounters.alcatraz
   }
 
   private get objective(): Objective | undefined {
@@ -823,6 +831,9 @@ export class Game {
     }
     if (viewer === this.twinPeaks) {
       return { title: 'Twin Peaks', goal: 'Christmas Tree Point · Skyline overlook', prompt: 'Look through binoculars' }
+    }
+    if (viewer === this.world.optionalEncounters.alcatraz) {
+      return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
     const canStartLombard = !this.driving.active || !this.controls.touch
@@ -908,7 +919,8 @@ export class Game {
       ? this.railway.aboard ?? this.railway.nearby : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
     this.hud.draw({
-      telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading : undefined,
+      telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading
+        : this.viewer === this.world.optionalEncounters.alcatraz ? this.viewer.reading : undefined,
       obscura: this.viewer === this.obscura,
       camera: this.view.camera, person: player, yaw: objective?.tracking?.yaw ?? runner.yawView,
       objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,

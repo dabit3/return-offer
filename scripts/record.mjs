@@ -115,6 +115,11 @@ await p.addInitScript(
         'return-offer.progress.v1',
         JSON.stringify({ completed: ['localhost'], position: { x: 1306, z: -231.4, yaw: 2.03 } }),
       )
+    if (cut.endsWith('alcatrazredwood'))
+      localStorage.setItem(
+        'return-offer.progress.v1',
+        JSON.stringify({ completed: ['localhost'], position: { x: 4014.98, z: -5411.74, yaw: -0.57 } }),
+      )
     if (cut === 'shortcut')
       localStorage.setItem(
         'return-offer.progress.v1',
@@ -778,9 +783,10 @@ await p.addInitScript(
         document.querySelector('[data-action="' + action + '"]').click()
         while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
       }
+      const alcatrazRedwoodTour = cut.endsWith('alcatrazredwood')
       const reel = cut === 'actii'
-      let site = reel ? actTwo[0] : cut.split('-')[1]
-      const destination = cut.split('-')[2]
+      const [, requestedSite, destination] = alcatrazRedwoodTour ? [] : cut.split('-')
+      let site = reel ? actTwo[0] : requestedSite
       const reelScreens = new Set()
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
@@ -788,6 +794,7 @@ await p.addInitScript(
       const lanternDemoTour = cut === 'lanterndemo'
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
+      const shorelinePair = cut === 'shorelinepair'
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
@@ -837,6 +844,10 @@ await p.addInitScript(
       if (playaCoitTour) {
         await atlas('playa-art-car')
         press('KeyL')
+      }
+      if (shorelinePair) {
+        await atlas('mccovey-cove')
+        press('KeyB')
       }
       if (lombardYachtTour) await atlas('lombard-trial')
       if (castroSlalomTour) {
@@ -907,8 +918,19 @@ await p.addInitScript(
       const marinaHayesLines = new Set()
       if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
+      if (alcatrazRedwoodTour) for (const t of [0.45, 2.5, 9.55, 14.75]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       const playaCoitLines = new Set()
+      const dockGroveScenes = new Set()
+      const shorelineDialogue = shorelinePair ? [
+        [0.7, 'The glove’s for the ball'],
+        [5.5, 'Public markets are closed today'],
+        [10.4, 'I feed it twice a day'],
+        [16.05, 'We’re staying single-origin'],
+      ].map(([t, line]) => [Math.round(t * fps), line]) : []
+      const missingShorelineLines = new Set(shorelineDialogue
+        .filter(([frame]) => frame < duration * fps)
+        .map(([, line]) => line))
       const parkHaightLines = new Set()
       const lombardYachtEvents = new Set()
       let premiereSeen = false, slalomDone = false, slalomWeave = 0, steerUntil = 0
@@ -966,7 +988,32 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (cut === 'radiodrive') {
+        if (alcatrazRedwoodTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) {
+            press('KeyB')
+            drag(-0.15, -0.19)
+          }
+          if (at(0.15)) down('KeyW')
+          if (at(1.2)) {
+            up('KeyW')
+            down('KeyX')
+          }
+          if (at(1.28)) drag(-0.39, -0.02)
+          if (at(1.48)) press('KeyE')
+          if (at(5.8)) drag(-0.15, -0.06)
+          if (at(6.04)) down('KeyW')
+          if (at(7.7)) up('KeyX')
+          if (at(8.88) || labels.includes('Peer at Alcatraz Island')) up('KeyW')
+          if (at(9.05)) press('KeyE')
+          if (at(11.35)) await atlas('redwood-park')
+          if (at(11.6)) {
+            down('KeyW')
+            down('KeyX')
+          }
+          if (at(13.04)) up('KeyW')
+          if (at(13.2)) press('KeyE')
+        } else if (cut === 'radiodrive') {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.25)) press('KeyF')
           if (at(0.58)) press('KeyT')
@@ -1947,6 +1994,15 @@ await p.addInitScript(
             }
             slalomWeave++
           }
+        } else if (shorelinePair) {
+          const at = (t) => i === Math.round(t * fps)
+          if (shorelineDialogue.some(([frame]) => frame === i)) press('KeyE')
+          if (time < 9.7) drag(-0.24 + 0.25 * Math.max(0, Math.min(1, (time - 2) / 6)), -0.065)
+          if (at(9.7)) {
+            await atlas('ferry-sourdough')
+            arcX = arcY = 0
+          }
+          if (time > 10.8) drag(0.06 * Math.min(1, (time - 10.8) / 4), -0.035)
         } else if (playaCoitTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.3)) press('KeyB')
@@ -2497,6 +2553,9 @@ await p.addInitScript(
           if (state.includes('post-playa existential dread')) playaCoitLines.add('playa')
           if (state.includes('founder aura')) playaCoitLines.add('coit')
         }
+        for (const line of missingShorelineLines) {
+          if (state.includes(line)) missingShorelineLines.delete(line)
+        }
         if (parkHaightTour) {
           for (const line of ['idle grazing', 'renewable grass', 'The stain is original', 'one deck and no revenue'])
             if (state.includes(line)) parkHaightLines.add(line)
@@ -2513,6 +2572,11 @@ await p.addInitScript(
             up('KeyW')
             up('ShiftLeft')
           }
+        }
+        if (alcatrazRedwoodTour) {
+          if (state.includes('last ferry is our retention strategy')) dockGroveScenes.add('founder')
+          if (state.includes('Extremely low employee turnover')) dockGroveScenes.add('binoculars')
+          if (state.includes('we can align asynchronously')) dockGroveScenes.add('vc')
         }
         if (state !== log) {
           console.log(time.toFixed(2), state)
@@ -2596,12 +2660,16 @@ await p.addInitScript(
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
+      if (missingShorelineLines.size)
+        console.warn('Shoreline capture missed dialogue: ' + [...missingShorelineLines].join(', '))
       if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
       if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)
         throw Error('Lombard/Yacht capture missed an event: ' + [...lombardYachtEvents].join(', '))
       if (castroSlalomTour && duration >= 28 && (!premiereSeen || !slalomDone || slalomWeave !== slalomCalls.length))
         throw Error('Capture missed the premiere or a slalom checkpoint: ' + JSON.stringify({ premiereSeen, slalomDone, slalomWeave }))
+      if (alcatrazRedwoodTour && duration >= 19 && dockGroveScenes.size !== 3)
+        throw Error('Capture missed a dock/grove encounter: ' + [...dockGroveScenes].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()

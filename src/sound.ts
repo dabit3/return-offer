@@ -1,5 +1,6 @@
 import { bearing, clamp, distance, randomSource, smoothstep } from './math'
 import { fetchAsset } from './city'
+import { redwoodBirdMix, redwoodPark } from './redwood-park'
 import type { Point } from './math'
 import visemes from './visemes.json'
 
@@ -43,6 +44,10 @@ export function teaGardenMix(point: Point, source: Point | undefined, indoors: b
   return source && !indoors ? 1 - smoothstep(6, 33, distance(point, source)) : 0
 }
 
+export function bayLapMix(point: Point, source: Point | undefined, indoors: boolean) {
+  return source && !indoors ? 0.16 * (1 - smoothstep(6, 28, distance(point, source))) : 0
+}
+
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
@@ -62,6 +67,7 @@ export class Sound {
   private activated = false
   private pauses = new Set<'menu' | 'webgl'>()
   private foghornIn = 6.5
+  private birdsIn = 0.4
   private playaSilentSince?: number
   private songbirdIn = 0.6
   muted = false
@@ -108,6 +114,19 @@ export class Sound {
       texture[i] = (road - low) * 0.76 * Math.min(1, t * 50, (2 - t) * 50)
     }
     this.buffers.set('tire', tire)
+
+    const chirps = context.createBuffer(1, rate, rate)
+    const samples = chirps.getChannelData(0)
+    for (const [start, length, pitch] of [[0, 0.13, 2290], [0.21, 0.17, 2600], [0.47, 0.19, 2000]]) {
+      const count = Math.round(length * rate)
+      for (let i = 0; i < count; i++) {
+        const t = i / rate
+        const envelope = Math.sin(Math.PI * i / count) ** 2
+        const phase = 2 * Math.PI * (pitch * t + 68 * Math.sin(t * 13))
+        samples[Math.round(start * rate) + i] = 0.7 * envelope * (0.91 * Math.sin(phase) + 0.09 * Math.sin(phase * 2))
+      }
+    }
+    this.buffers.set('redwoodBirds', chirps)
 
     // Synthesized gleaming brass IPO / ship's bell with metallic overtones.
     const ipo = context.createBuffer(1, Math.round(rate * 2.6), rate)
@@ -169,6 +188,31 @@ export class Sound {
       this.buffers.set('playaThump', buffer)
     }
     this.loop('playaThump', volume, 1, source ? Math.sin(bearing(point, source) - yaw) * 0.54 : 0)
+  }
+
+  private bayLap(point: Point, source: Point | undefined, indoors: boolean, yaw: number) {
+    const context = this.context
+    if (!this.playing || this.pauses.size || context?.state !== 'running') return
+    const volume = this.muted ? 0 : bayLapMix(point, source, indoors)
+    if (volume > 0.003 && !this.buffers.has('bayLap')) {
+      const rate = 16000
+      const buffer = context.createBuffer(1, rate * 6, rate)
+      const samples = buffer.getChannelData(0)
+      const random = randomSource(391)
+      let water = 0, swell = 0
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / rate
+        const wash = (beat: number, length: number) =>
+          smoothstep(beat, beat + 0.18, t) * (1 - smoothstep(beat + 0.18, beat + length, t))
+        const lap = wash(0.16, 1.32) + 0.76 * wash(2.13, 1.58) + 0.88 * wash(4.03, 1.74)
+        const noise = 2 * random() - 1
+        water += (noise - water) * 0.28
+        swell += (noise - swell) * 0.045
+        samples[i] = lap * (0.69 * water + 0.82 * swell)
+      }
+      this.buffers.set('bayLap', buffer)
+    }
+    this.loop('bayLap', volume, 1, source ? Math.sin(bearing(point, source) - yaw) * 0.6 : 0)
   }
 
   private songbird(dt: number, mix: number) {
@@ -351,7 +395,7 @@ export class Sound {
     return mouthTracks[this.line.audio]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
   }
 
-  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point) {
+  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point, baySource?: Point) {
     // Subtitles can advance while muted audio is still suspended.
     if (this.muted && this.context?.state !== 'running') {
       this.voice?.source.stop()
@@ -389,11 +433,20 @@ export class Sound {
     }
     this.loop('park', park * (0.114 - .092 * coast))
     this.loop('city', (1 - park) * 0.17)
+    const birds = redwoodBirdMix(point, indoors)
+    if (birds > 0.003 && this.playing && !this.muted && !this.pauses.size) {
+      this.birdsIn -= dt
+      if (this.birdsIn <= 0) {
+        this.play('redwoodBirds', birds, 0.96 + 0.065 * Math.sin(this.clock), false, Math.sin(bearing(point, redwoodPark) - yaw) * 0.37)
+        this.birdsIn = 5.8 + 2.1 * Math.sin(this.clock * 0.73)
+      }
+    }
     this.loop('seals', 0.18 * clamp(1 - Math.hypot(point.x - 3480, point.z + 5500) / 295, 0, 1))
     const market = Math.hypot(point.x - 4956, point.z + 3928)
     const pier = Math.hypot(point.x - 3447, point.z + 5447)
     this.loop('cafe', 0.16 * clamp(1 - Math.min(pier, market) / 95, 0, 1))
     this.playaThump(point, playaSource, indoors, yaw)
+    this.bayLap(point, baySource, indoors, yaw)
     for (const track of tracks) this.loop(track, this.music === track ? this.line ? 0.23 : this.radio ? 0.095 : 0.42 : 0)
   }
 

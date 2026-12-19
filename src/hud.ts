@@ -12,7 +12,7 @@ import { bearing, clamp, distance } from './math'
 import { moodNames, type Mood } from './weather'
 
 export interface Display {
-  telescope?: { bearing: number, power: number }
+  telescope?: { bearing: number, power: number, title?: string, caption?: string }
   obscura: boolean
   camera: T.PerspectiveCamera
   person: Point
@@ -518,7 +518,7 @@ export class Hud {
     }
   }
 
-  private telescope({ bearing, power }: NonNullable<Display['telescope']>) {
+  private telescope({ bearing, power, title = 'TWIN PEAKS', caption }: NonNullable<Display['telescope']>) {
     const c = this.c
     const radius = Math.min(this.width * .605, this.height * .753)
     c.save()
@@ -552,9 +552,16 @@ export class Hud {
     const base = this.height / 2 - 64
     const compass = Math.round(bearing % 360) % 360
     this.box(-142, -base - 16, 284, 32, black)
-    this.text('TWIN PEAKS  /  ' + String(compass).padStart(3, '0') + '°  ' + power.toFixed(1) + '×',
+    this.text(title + '  /  ' + String(compass).padStart(3, '0') + '°  ' + power.toFixed(1) + '×',
       0, -base, '500 15px ' + mono, white, 'center')
-    const guide = this.controls.touch ? 'Drag to pan   ·   Left stick to zoom   ·   ACT to exit' : 'Drag to pan   ·   W / S to zoom   ·   E to exit'
+    if (caption) {
+      const width = Math.min(this.width - 32, 500)
+      const y = base - (this.controls.compactTouchLayout ? 100 : 43)
+      this.box(-width / 2, y - 20, width, 40, black)
+      this.text(caption, 0, y, '600 18px ' + sans, white, 'center', width - 16)
+    }
+    const guide = caption ? this.controls.touch ? 'ACT to exit' : 'E to exit'
+      : this.controls.touch ? 'Drag to pan   ·   Left stick to zoom   ·   ACT to exit' : 'Drag to pan   ·   W / S to zoom   ·   E to exit'
     c.restore()
     this.viewerGuide(guide)
   }
