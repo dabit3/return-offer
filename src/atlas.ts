@@ -3,7 +3,7 @@ import type { City, RailLine } from './city'
 import { clamp, distance } from './math'
 import type { Point } from './math'
 import type { Place } from './locations'
-import { atStop, neighborhoods, metric } from './locations'
+import { atStop, metric } from './locations'
 import { Directions, Route } from './directions'
 
 export type Page = 'map' | 'career' | 'help'
@@ -85,11 +85,11 @@ export class Atlas {
   private page: Page = 'map'
   private action: (act: MenuAction, place: Place) => void
 
-  constructor(city: City, map: HTMLImageElement, roads: Directions, action: (act: MenuAction, place: Place) => void) {
+  constructor(city: City, map: HTMLImageElement, roads: Directions, landmarks: Place[], action: (act: MenuAction, place: Place) => void) {
     this.city = city
     this.map = map
     this.roads = roads
-    this.landmarks = neighborhoods(city)
+    this.landmarks = landmarks
     this.action = action
     this.boarding.addEventListener('change', () => {
       const stop = this.platforms[this.boarding.selectedIndex]

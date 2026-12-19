@@ -45,6 +45,9 @@ npm run record -- southpark 60 1920 24 3000
 # Ride the California cable car into dusk and ring its bell.
 npm run record -- duskride-california 60 1920 15 3000
 
+# Walk on Folsom Street and take a car out near the bike lane.
+npm run record -- streetlife 60 1920 25 3000
+
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
 ```
@@ -80,6 +83,7 @@ npm run probe -- steiner-steps test 896
 npm run probe -- cliff-scene test 896
 npm run probe -- gate all 896
 npm run probe -- fort/frames all 1280
+npm run probe -- street-life all 896
 TOUCH=1 HEIGHT=393 npm run probe -- resident initial,steiner,hut,wharf,fort 852
 ```
 

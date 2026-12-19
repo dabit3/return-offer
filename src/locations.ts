@@ -3,6 +3,7 @@ import type { Point } from './math'
 import { bearing, offset } from './math'
 import { roadPose } from './city'
 import { coffeePickup, coffeeYaw } from './coffee-run'
+import { satireApproach, satireSites } from './tech-satire'
 
 export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
 
@@ -37,7 +38,6 @@ const stops: [string, string, string, number, number, number?, number?][] = [
   ['park', 'Ballpark', '7832101', 143, 8.3, 5280, -1948],
   ['station', '4th & King', '267001', 57, 7.7, 4881, -1800],
   ['mission', 'Mission Street', '9121000', 73, 9.72],
-  ['dolores', 'Dolores Park', '4017000', 65, -6.5, 2570, -771],
   ['castro', 'The Castro', '3790000', 46, -6.5, 1340, -190],
   ['haight', 'Haight-Ashbury', '6618000', 116, 6.5],
   ['ggp', 'Golden Gate Park', '4324002', 107, 5, -1515, -1210],
@@ -57,6 +57,7 @@ const overlooks: [string, string, string, number, number, number, number, number
   ['union', 'Union Square', 'Union Square', 3758.4, -3063.5, 3743.6, -3102.75, 0.246],
   ['south-park', 'South Park', 'SoMa', 4934.13, -2398.0, 4937.67, -2401.54, -.06],
   ['church', 'Mission Dolores', 'Mission Dolores', 2096.25, -478.34, 2065, -481, 0.34],
+  ['dolores', 'Dolores Park', 'Mission Dolores', 1969.15, 136.6, 1983.55, 126.15, -.06],
   ['civic', 'City Hall', 'Civic Center', 2820, -2150, 2712, -2140, 0.28],
   ['steiner', 'Painted Ladies', 'Alamo Square', 1478, -1790, 1519, -1807, 0.03],
   ['flowers', 'Conservatory of Flowers', 'Golden Gate Park', -895, -1342, -901, -1401, 0.082],
@@ -104,6 +105,11 @@ export function neighborhoods(city: City): Place[] {
   })
   for (const [id, name, area, x, z, tx, tz, pitch] of overlooks) {
     places.push({ id, name, type: 'place', area, x, z, yaw: bearing({ x, z }, { x: tx, z: tz }), pitch })
+  }
+  for (const site of satireSites) {
+    const p = satireApproach(site)
+    const focus = site.encounter ? offset(site, site.yaw, 0, 1.16) : site
+    places.push({ id: site.id, name: site.name, type: 'place', area: site.area, ...p, yaw: bearing(p, focus), pitch: -0.08 })
   }
   const platforms = [
     ['Fisherman’s Wharf', 'Greenwich St'],

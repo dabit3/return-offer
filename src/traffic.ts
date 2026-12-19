@@ -459,10 +459,32 @@ export class Traffic {
       && Math.cos(taxi.car.yaw - car.yaw) > 0.6 && lidarDistance(car, taxi.car, 2.1) < 15)
     const replying = !!d.scan && honked && active && lidarDistance(active, car, 3.4) < 22
     if (!behindTaxi && !replying && !(d.scan?.yielding && car.speed < 1 && d.scan.hold < 1.45)) return
+    this.horn(d, player, yaw, time, span)
+  }
+
+  private horn(d: Driver, player: Point, yaw: number, time: number, span: number) {
+    const { car } = d
     d.nextHorn = time + (d.scan ? 5.8 : 7.2)
     const pan = Math.sin(bearing(player, car) - yaw) * 0.84
     const volume = (1 - span / 38) * 0.47
     this.sound.play('horn', volume, d.scan ? 1.62 : 0.91, false, pan)
+  }
+
+  nearbyDriver(weight: (car: Vehicle) => number) {
+    let nearest: Driver | undefined, best = Infinity
+    for (const d of this.moving) {
+      if (!d.car.root.visible) continue
+      const score = weight(d.car)
+      if (score < best) {
+        nearest = d
+        best = score
+      }
+    }
+    return nearest
+  }
+
+  warningHorn(driver: Driver, player: Point, yaw: number, time: number) {
+    if (time >= (driver.nextHorn ?? 0)) this.horn(driver, player, yaw, time, distance(player, driver.car))
   }
 
   private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip) {

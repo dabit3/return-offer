@@ -3,6 +3,8 @@ import { CoffeeRun } from '../src/coffee-run'
 import { Guidance, type Directions } from '../src/directions'
 import type { Place } from '../src/locations'
 import { parkPoint } from '../src/south-park'
+import { StreetBanter } from '../src/street-banter'
+import { satireApproach, satireSites } from '../src/tech-satire'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
@@ -20,8 +22,10 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
     city: { closestStreet: () => undefined }, career: { available: [], state: {} },
     view: {}, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
+    world: { missionDistrict: { near: () => undefined } },
     twinPeaks: { near: () => false }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
+    streetBanter: new StreetBanter(),
   })
 
   game.display(1 / 30, false)
@@ -35,4 +39,29 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     objective: expect.objectContaining({ prompt: 'Hear the pitch', destination: target }),
     route: [target],
   }))
+})
+
+it('shows and plays the waterfront encounter only when the coffee timer is inactive', async () => {
+  const { Game } = await import('../src/game')
+  const coffee = new CoffeeRun()
+  const say = vi.fn()
+  const game = Object.assign(Object.create(Game.prototype), {
+    coffee, sound: { say }, driving: {}, railway: {},
+    runner: { position: satireApproach(satireSites[0]), look: vi.fn(), move: vi.fn() },
+    controls: { pressed: (code: string) => code === 'KeyE' },
+    career: { available: [], state: {}, discover: vi.fn() },
+    world: { missionDistrict: { near: () => undefined } },
+    twinPeaks: { near: () => false }, obscura: { near: () => false },
+  })
+
+  expect(game.objective.prompt).toBe('Interrupt the take')
+  game.updateRoam(1 / 30)
+  expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker: 'Thought Leader' }), expect.objectContaining({
+    speaker: 'Thought Leader',
+  }))
+
+  coffee.seconds = 10
+  expect(game.objective.title).toBe('VC Coffee Run')
+  game.updateRoam(1 / 30)
+  expect(say).toHaveBeenCalledTimes(1)
 })

@@ -118,6 +118,15 @@ await p.addInitScript(
           position: { x: -1894, z: -5395, yaw: 1.2 },
         }),
       )
+    if (cut.endsWith('streetlife'))
+      localStorage.setItem(
+        'return-offer.progress.v1',
+        JSON.stringify({
+          completed: ['localhost'],
+          discovered: [],
+          position: { x: 3055.24, z: -483.92, yaw: 2.79 },
+        }),
+      )
     if (cut.includes('autofinish')) {
       const [x, z, yaw] = {
         mission: [2715.34, 10.96, 3.066],
@@ -757,6 +766,9 @@ await p.addInitScript(
       const site = cut.split('-')[1],
         destination = cut.split('-')[2]
       const parkTour = cut.endsWith('southpark')
+      const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
+      const satireTour = cut === 'waterfrontsatire'
+      const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
         arcY = 0
       const drag = (x, y) => {
@@ -788,6 +800,8 @@ await p.addInitScript(
       }
       if (site && site !== 'start') await atlas(site)
       if (parkTour) await atlas('south-park')
+      if (missionTour) await atlas('series-picnic')
+      if (satireTour) await atlas('founder-content')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
       let log = ''
@@ -802,6 +816,9 @@ await p.addInitScript(
       ].map((t) => Math.round(t * fps))
       if (cut.includes('duskride'))
         for (const t of [3.55, 6.1, 9.1, 10.85, 12.2, 14.2]) shots.push(Math.round(t * fps))
+      if (streetTour)
+        for (const t of [1.55, 3.2, 3.72, 4.05, 5.1, 5.45, 6.15, 6.5, 7, 11.72, 12.1, 12.45, 13.35])
+          shots.push(Math.round(t * fps))
       if (site === 'burrito')
         for (const t of [
           1.2, 6.6, 8.7, 10.1, 11.2, 13.9, 17.4, 19.4, 21.6, 23.1, 24.4, 25.7, 26.4, 27.15, 27.75, 28.6,
@@ -834,6 +851,12 @@ await p.addInitScript(
           shots.push(Math.round(t * fps))
       let blankFrames = 0
       const parkLines = new Set()
+      const missionLines = new Set()
+      if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
+      const satireLines = new Set()
+      if (satireTour)
+        for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
+          shots.push(Math.round(t * fps))
       if (cut.includes('hatch')) for (let t = 17.25; t < 23; t += 0.25) shots.push(Math.round(t * fps))
       if (site === 'thermal') for (let t = 7; t < duration; t += 0.255) shots.push(Math.round(t * fps))
       let inCar = 0,
@@ -875,7 +898,51 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (parkTour) {
+        if (streetTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) down('KeyX')
+          if (at(0.12)) down('KeyW')
+          if (at(2.3)) up('KeyW')
+          if (at(2.85)) drag(-0.62, 0)
+          if (at(6.7)) drag(-0.32, 0)
+          if (at(8.2)) press('KeyF')
+          if (at(9)) down('KeyW')
+          if (at(9.6)) down('KeyD')
+          if (at(10.04)) up('KeyD')
+          if (at(10.43)) down('KeyA')
+          if (at(10.76)) up('KeyA')
+          if (at(11.5) || at(12.25)) press('KeyH')
+          if (at(12.4)) {
+            up('KeyW')
+            down('Space')
+          }
+          if (at(14.3)) up('Space')
+          if (at(16.1)) press('KeyF')
+          if (at(18.1)) down('KeyW')
+          if (at(22.2)) up('KeyW')
+        } else if (missionTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) press('KeyB')
+          if (at(10)) await atlas('human-yoga')
+          if (at(20)) await atlas('rent-service')
+          if (at(2) || at(12) || at(22)) press('KeyE')
+        } else if (satireTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) press('KeyB')
+          if (at(1.4) || at(22)) press('KeyE')
+          if (at(11)) await atlas('stealth-mode')
+          if (at(12)) {
+            drag(0.33, -0.15)
+            down('KeyX')
+            down('KeyW')
+          }
+          if (at(12.75)) {
+            up('KeyX')
+            up('KeyW')
+          }
+          if (at(15)) drag(0, 0)
+          if (at(20)) await atlas('fractional-cto')
+        } else if (parkTour) {
           const at = (t) => i === Math.round(t * fps)
           const ease = (a, b) => {
             const t = Math.min(1, Math.max(0, (time - a) / (b - a)))
@@ -2227,6 +2294,15 @@ await p.addInitScript(
           if (state.includes('MUNI  /  BELL RUNG')) verified = 1
           if (state.includes('MUNI  /  STOP REQUESTED')) taken = 1
         }
+        if (missionTour) {
+          if (state.includes('fold the blanket')) missionLines.add('picnic')
+          if (state.includes('still breathe in')) missionLines.add('yoga')
+          if (state.includes('second bedroom')) missionLines.add('rent')
+        }
+        if (satireTour) {
+          if (state.includes('about founder resilience')) satireLines.add('thought leader')
+          if (state.includes('second two percent')) satireLines.add('fractional CTO')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2287,7 +2363,11 @@ await p.addInitScript(
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
       if (cut.includes('duskride') && (!approached || duration >= 11 && !verified || duration >= 14 && !taken))
         throw Error('Dusk ride missed boarding, ringing the bell, or requesting a stop')
+      if (satireTour && duration >= 31 && satireLines.size !== 2)
+        throw Error('Waterfront capture missed a conversation: ' + [...satireLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
+      if (missionTour && duration >= 30 && missionLines.size !== 3)
+        throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()
