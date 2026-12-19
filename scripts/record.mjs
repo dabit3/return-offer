@@ -856,7 +856,7 @@ await p.addInitScript(
       const missionLines = new Set()
       if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
       const marinaHayesLines = new Set()
-      if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 26]) shots.push(Math.round(t * fps))
+      if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       if (satireTour)
         for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
