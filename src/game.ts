@@ -587,6 +587,7 @@ export class Game {
     this.view.uniforms.flash.value = this.active?.objective?.flash ?? 0
     // Resolve the speaker before posing the cast and choosing the camera.
     this.sound.update(dt, runner.position, !!this.viewer, runner.yawView)
+    this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active

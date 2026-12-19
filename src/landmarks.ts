@@ -153,7 +153,6 @@ export class Landmarks {
   }
 
   update(p: Point, time: number) {
-    this.neighborhoodSatire.demo.leave(p)
     for (const district of this.districts) {
       const { site, root } = district
       const range = distance(p, site)

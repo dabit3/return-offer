@@ -45,6 +45,7 @@ export class StealthDemo {
   }
   private queued = 0
   private selected?: number
+  private dialogue: Line[] = []
 
   near(point: Point) {
     if (distance(point, audience) < 3.15) return approach
@@ -59,14 +60,17 @@ export class StealthDemo {
     this.selected = this.selected === undefined ? this.slide(time) : this.queued
     this.queued = (this.selected + 1) % pitches.length
     const pitch = pitches[this.selected]
-    return [
+    this.dialogue = [
       { speaker: 'Stealth Founder', text: pitch.pitch, duration: 3.5, audio: '' },
       { speaker: pitch.investor, text: pitch.roast, duration: 4.1, audio: '' },
     ]
+    return this.dialogue
   }
 
-  leave(point: Point) {
-    if (!this.near(point)) this.selected = undefined
+  update(point: Point, line?: Line) {
+    if (this.selected !== undefined && !this.near(point) && !(line && this.dialogue.includes(line))) {
+      this.selected = undefined
+    }
   }
 }
 
