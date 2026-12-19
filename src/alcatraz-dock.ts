@@ -23,6 +23,9 @@ const viewYaw = bearing(scope, island)
 const deckLength = 10.8
 const deckHalfWidth = 2.85
 const approachGrade = 0.8
+const taperEnd = (deck: number) => (deck + 1) / approachGrade
+const approachRise = (deck: number, span: number, terrain: number) =>
+  Math.max(0, deck - span * approachGrade - terrain) * clamp(taperEnd(deck) - span, 0, 1)
 
 export const alcatrazDock: Site = { name: title, ...dock, range: 115, models: [] }
 
@@ -140,10 +143,10 @@ function buildIsland(root: T.Group) {
 export function alcatrazWalk(city: City, collision: Collision, encounter: AlcatrazDock) {
   const deck = city.ground(dock) + 0.08
   encounter.deck = deck
-  const taperEnd = (deck + 1) / approachGrade
+  const reach = taperEnd(deck)
   const corners = [at(0, -deckHalfWidth), at(0, deckHalfWidth), at(deckLength, -deckHalfWidth), at(deckLength, deckHalfWidth)]
-  const left = Math.min(...corners.map(p => p.x)) - taperEnd, right = Math.max(...corners.map(p => p.x)) + taperEnd
-  const top = Math.min(...corners.map(p => p.z)) - taperEnd, bottom = Math.max(...corners.map(p => p.z)) + taperEnd
+  const left = Math.min(...corners.map(p => p.x)) - reach, right = Math.max(...corners.map(p => p.x)) + reach
+  const top = Math.min(...corners.map(p => p.z)) - reach, bottom = Math.max(...corners.map(p => p.z)) + reach
   const s = Math.sin(dockYaw), c = Math.cos(dockYaw)
   function deckDistance(x: number, z: number) {
     const dx = x - dock.x, dz = z - dock.z
@@ -153,19 +156,56 @@ export function alcatrazWalk(city: City, collision: Collision, encounter: Alcatr
   city.addSurface(left, top, right, bottom, {
     height(x, z, terrain) {
       const span = deckDistance(x, z)
-      return Math.max(0, deck - span * approachGrade - terrain) * clamp(taperEnd - span, 0, 1)
+      return approachRise(deck, span, terrain)
     },
   })
   collision.walkingRestrictions.push(({ x, z }, minimumFloor) => {
     if (x < left || x > right || z < top || z > bottom) return true
     const span = deckDistance(x, z)
-    return span === 0 || span >= taperEnd || city.terrainHeight(x, z) >= minimumFloor
+    return span === 0 || span >= reach || city.terrainHeight(x, z) >= minimumFloor
   })
   for (const x of [-2.7, 2.7]) {
     collision.objects.add({ ...at(5.55, x), yaw: dockYaw, radius: 0.11, halfLength: 5.1, height: 1.12 })
   }
   collision.objects.add({ ...at(10.55), yaw: dockYaw + Math.PI / 2, radius: 0.11, halfLength: 2.7, height: 1.12 })
   collision.objects.add({ ...scope, yaw: viewYaw, radius: 0.31, halfLength: 0.31, height: 1.65 })
+}
+
+function buildApproach(city: City, deck: number) {
+  const reach = taperEnd(deck)
+  const sections = [-reach, 0, deckLength, deckLength + reach]
+  const widths = [-deckHalfWidth - reach, -deckHalfWidth, deckHalfWidth, deckHalfWidth + reach]
+  const positions: number[] = [], indices: number[] = []
+  for (let row = 0; row < 3; row++) {
+    for (let column = 0; column < 3; column++) {
+      if (row === 1 && column === 1) continue
+      const length = sections[row + 1] - sections[row], width = widths[column + 1] - widths[column]
+      const rows = Math.ceil(length * 8), columns = Math.ceil(width * 8), stride = columns + 1
+      const start = positions.length / 3
+      const raised: boolean[] = []
+      for (let i = 0; i <= rows; i++) {
+        const along = sections[row] + i * length / rows
+        for (let j = 0; j <= columns; j++) {
+          const across = widths[column] + j * width / columns
+          const span = Math.hypot(Math.max(0, -along, along - deckLength), Math.max(0, Math.abs(across) - deckHalfWidth))
+          const p = at(along, across)
+          const terrain = city.terrainHeight(p.x, p.z)
+          const rise = approachRise(deck, span, terrain)
+          raised.push(rise > 0.01)
+          positions.push(across, terrain + rise - deck - 0.002, -along)
+          if (!i || !j) continue
+          const a = (i - 1) * stride + j - 1, b = a + stride
+          if (raised[a] || raised[a + 1] || raised[b]) indices.push(start + a, start + a + 1, start + b)
+          if (raised[b] || raised[b + 1] || raised[a + 1]) indices.push(start + b, start + a + 1, start + b + 1)
+        }
+      }
+    }
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return new T.Mesh(geometry, new T.MeshStandardMaterial({ color: '#74736d', roughness: 0.94 }))
 }
 
 export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, encounter: AlcatrazDock) {
@@ -178,10 +218,12 @@ export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, enc
   const timber = new Scenery()
   const rail = '#21434b', brass = '#ba873d'
   const random = randomSource(493)
+  timber.box([0, -0.095, -deckLength / 2], [deckHalfWidth * 2, 0.17, deckLength], '#5a4432')
   for (let along = 0.15; along < deckLength; along += 0.3) {
     timber.box([0, -0.09, -along], [deckHalfWidth * 2, 0.18, 0.293],
       new T.Color('#9c7958').multiplyScalar(0.76 + random() * 0.38))
   }
+  stage.add(buildApproach(city, deck))
   for (const x of [-2.7, 2.7]) {
     for (const along of [0.55, 3.75, 7.1, 10.55]) {
       timber.box([x, -2.45, -along], [0.28, 6.95, 0.28], '#594638')

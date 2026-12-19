@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { Group, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
+import { Group, Mesh, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-dock'
 import type { Assets } from '../src/assets'
@@ -126,6 +126,17 @@ it.each([1.46, 4.32])('keeps the dock walkable in both directions at %s m/s and 
   const shore = new City(city.heights, city.bay)
   const collision = new Collision(shore)
   alcatrazWalk(shore, collision, dock)
+  const root = new Group()
+  buildAlcatrazDock(root, {} as Assets, shore, dock)
+  root.updateMatrixWorld(true)
+  const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
+  const checkSurface = (point: { x: number; z: number }, label: string) => {
+    const floor = shore.ground(point)
+    ray.ray.origin.set(point.x, floor + 0.03, point.z)
+    const rendered = ray.intersectObject(root)[0]?.point.y ?? -Infinity
+    const terrain = shore.terrainHeight(point.x, point.z)
+    expect(floor - Math.max(rendered, terrain), `${label} ${point.x},${point.z}: floor ${floor}, terrain ${terrain}, mesh ${rendered}`).toBeLessThan(0.03)
+  }
   const yaw = dock.place.yaw! - 0.15
   for (const across of [-3.35, 3.35]) {
     const water = offset(dock.place, yaw, 5, across)
@@ -146,9 +157,11 @@ it.each([1.46, 4.32])('keeps the dock walkable in both directions at %s m/s and 
       const end = offset(dock.place, yaw, to[0], to[1])
       const frames = Math.ceil(distance(point, end) / (pace / 60))
       const dx = (end.x - point.x) / frames, dz = (end.z - point.z) / frames
+      checkSurface(point, name + ' at start')
       for (let frame = 0; frame < frames; frame++) {
         const next = collision.move(point, dx, dz, false, shore.ground(point))
         expect(distance(next, { x: point.x + dx, z: point.z + dz }), name + ' at frame ' + frame).toBeLessThan(1e-6)
+        checkSurface(next, name + ' at frame ' + frame)
         point = next
       }
     }
