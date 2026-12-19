@@ -65,6 +65,20 @@ it('puts the pier pitch and binocular view on a walkable optional dock beside th
   animate(1, viewer)
 })
 
+it('can walk onto the dock from shore at 60 FPS in slow walk mode', () => {
+  const dock = new AlcatrazDock()
+  const collision = new Collision(city)
+  buildAlcatrazDock(new Group(), {} as Assets, city, collision, dock)
+  const yaw = dock.place.yaw! - 0.15
+  const start = offset(dock.place, yaw, -0.8)
+  const step = offset({ x: 0, z: 0 }, yaw, 1.46 / 60)
+  let point = start
+  for (let frame = 0; frame < 60; frame++) {
+    point = collision.move(point, step.x, step.z, false, city.ground(point))
+  }
+  expect(distance(point, offset(start, yaw, 1.46))).toBeLessThan(0.01)
+})
+
 it('paces on a clear park path and cycles exactly three VC lines', () => {
   const park = new RedwoodPark()
   const collision = new Collision(city)

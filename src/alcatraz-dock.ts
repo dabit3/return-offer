@@ -22,6 +22,7 @@ const audience = at(2.8, -0.1)
 const viewYaw = bearing(scope, island)
 const deckLength = 10.8
 const deckHalfWidth = 2.85
+const approachLength = 0.5
 
 export const alcatrazDock: Site = { name: title, ...dock, range: 115, models: [] }
 
@@ -151,14 +152,16 @@ export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, col
     timber.box([0, -0.09, -along], [deckHalfWidth * 2, 0.18, 0.293],
       new T.Color('#9c7958').multiplyScalar(0.76 + random() * 0.38))
   }
-  const corners = [at(0, -deckHalfWidth), at(0, deckHalfWidth), at(deckLength, -deckHalfWidth), at(deckLength, deckHalfWidth)]
+  const corners = [at(-approachLength, -deckHalfWidth), at(-approachLength, deckHalfWidth),
+    at(deckLength, -deckHalfWidth), at(deckLength, deckHalfWidth)]
   city.addSurface(Math.min(...corners.map(p => p.x)), Math.min(...corners.map(p => p.z)),
     Math.max(...corners.map(p => p.x)), Math.max(...corners.map(p => p.z)), {
       height(x, z, terrain) {
         const dx = x - dock.x, dz = z - dock.z
         const along = dx * Math.sin(dockYaw) - dz * Math.cos(dockYaw)
         const across = dx * Math.cos(dockYaw) + dz * Math.sin(dockYaw)
-        return along >= 0 && along <= deckLength && Math.abs(across) <= deckHalfWidth ? deck - terrain : 0
+        if (along < -approachLength || along > deckLength || Math.abs(across) > deckHalfWidth) return 0
+        return (deck - terrain) * Math.min(1, 1 + along / approachLength)
       },
     })
   for (const side of [-1, 1]) {
