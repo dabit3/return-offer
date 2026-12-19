@@ -12,6 +12,8 @@ import { NeighborhoodSatire } from './neighborhood-satire'
 import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
 import { CoitParrots } from './coit-parrots'
+import { FounderYacht } from './founder-yacht'
+import { LombardTrial } from './lombard-trial'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
@@ -94,7 +96,8 @@ export class World {
   readonly missionDistrict: MissionDistrict
   readonly neighborhoodSatire: NeighborhoodSatire
   readonly palaceLongevity = new PalaceLongevity()
-  readonly optionalEncounters = { playa: new PlayaArtCar(), coit: new CoitParrots(), castro: new CastroPremiere() }
+  readonly lombardTrial = new LombardTrial()
+  readonly optionalEncounters = { playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere() }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
 
@@ -130,7 +133,7 @@ export class World {
     this.neighborhoodSatire = new NeighborhoodSatire()
     this.slalomCourse = slalomCourse(city)
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
-      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.slalomCourse)
+      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial, this.slalomCourse)
     const bridge = goldenGate()
     const tower = sutroTower()
     const cityCore = downtown(city, dusk)

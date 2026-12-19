@@ -22,6 +22,8 @@ import { buildPalaceLongevity, palaceLongevity, type PalaceLongevity } from './p
 import { buildSurfFounder, surfFounder } from './surf-founder'
 import { buildPlayaArtCar, playaArtCar, type PlayaArtCar } from './playa-art-car'
 import { buildCoitParrots, coitParrots, type CoitParrots } from './coit-parrots'
+import { buildFounderYacht, founderYachtSite, type FounderYacht } from './founder-yacht'
+import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
 import { buildCastroTheatre, castroTheatre, type CastroPremiere } from './castro-theatre'
 import { buildSlalomStreet, slalomStreet } from './slalom-street'
 import type { slalomCourse } from './scooter-slalom'
@@ -83,7 +85,9 @@ export class Landmarks {
 
   constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision,
     windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire,
-    protocol: PalaceLongevity, private optionalEncounters: { playa: PlayaArtCar, coit: CoitParrots, castro: CastroPremiere },
+    protocol: PalaceLongevity,
+    private optionalEncounters: { playa: PlayaArtCar, coit: CoitParrots, yacht: FounderYacht, castro: CastroPremiere },
+    private lombardTrial: LombardTrial,
     private scooterCourse: ReturnType<typeof slalomCourse>) {
     this.city = city
     this.assets = assets
@@ -97,8 +101,8 @@ export class Landmarks {
     cliffWalk(city, collision)
     wharfWalk(city, collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
-      palaceLongevity, surfFounder, playaArtCar, coitParrots, castroTheatre, slalomStreet,
-      baths, cliffHouse, crissyField, ...satireSites].map(site => {
+      palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite,
+      castroTheatre, slalomStreet, baths, cliffHouse, crissyField, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -142,6 +146,8 @@ export class Landmarks {
       if (site === surfFounder) district.animate = buildSurfFounder(group, this.assets, this.city, this.collision)
       if (site === playaArtCar) district.animate = buildPlayaArtCar(group, this.assets, this.city, this.collision, this.optionalEncounters.playa)
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
+      if (site === founderYachtSite) district.animate = buildFounderYacht(group, this.assets, this.city, this.collision, this.optionalEncounters.yacht)
+      if (site === lombardTrialSite) district.animate = buildLombardTrial(group, this.city, this.lombardTrial)
       if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.collision, this.optionalEncounters.castro)
       if (site === slalomStreet) district.animate = buildSlalomStreet(group, this.assets, this.city, this.collision, this.scooterCourse)
       const satire = satireSites.find(candidate => candidate === site)
