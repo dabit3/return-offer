@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { Group, Scene } from 'three'
+import { Group, PerspectiveCamera, Scene } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import type { Assets, Character } from '../src/assets'
 import { City, roadPose } from '../src/city'
@@ -49,6 +49,9 @@ it('keeps the ambient Wharf crowd moving', () => {
     collision, { crossingBusy: () => false })
   const walkers = pedestrians['walkers']
   const moved = walkers.map(() => 0)
+  const camera = new PerspectiveCamera(52, 16 / 9, 0.1, 250)
+  camera.position.set(player.x, city.ground(player) + 2, player.z)
+  camera.lookAt(player.x, camera.position.y + 1, player.z - 0.01)
   pedestrians.update(player, 0, 0, false)
   const otto = walkers.find(w => w.actor.name === 'otto' && w.actor.root.visible)!
   const blocker = {
@@ -64,13 +67,14 @@ it('keeps the ambient Wharf crowd moving', () => {
         const start = before[i]
         if (actor.root.visible && start) moved[i] += distance(actor.position, start)
       }
+      pedestrians.recycleBlocked(player, tick / 30, camera)
     }
   } finally {
     collision.objects.delete(blocker)
   }
   expect(walkers).toHaveLength(24)
-  const stationary = walkers.flatMap((w, i) => moved[i] < 0.75 ? [w.actor.name] : [])
-  expect(stationary).toEqual([])
+  const stranded = walkers.flatMap((w, i) => moved[i] < 10 ? [{ name: w.actor.name, metres: moved[i] }] : [])
+  expect(stranded).toEqual([])
 })
 
 it.each([
@@ -80,6 +84,9 @@ it.each([
   const street = city.streets.get(id)!
   const start = roadPose(street, s, side)
   const player = { x: start.x, z: start.z + 24 }
+  const camera = new PerspectiveCamera(52, 16 / 9, 0.1, 250)
+  camera.position.set(player.x, city.ground(player) + 2, player.z)
+  camera.lookAt(start.x, city.ground(start) + 1, start.z)
   const pedestrians = new Pedestrians(new Scene(), {} as Assets, city, new Directions(city),
     collision, { crossingBusy: () => false })
   const walkers = pedestrians['walkers']
@@ -100,6 +107,8 @@ it.each([
     for (let tick = 0; tick < 145 * 30; tick++) {
       const prev = walker.street, sign = walker.sign
       pedestrians.update(player, 1 / 30, tick / 30, false)
+      pedestrians.recycleBlocked(player, tick / 30, camera)
+      expect(walker.street).toBe(street)
       if (walker.street === prev && sign !== walker.sign) reversals++
       furthest = Math.max(furthest, walker.s)
       if (tick === 30 * 30) settledAt = walker.s

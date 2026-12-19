@@ -1,4 +1,4 @@
-import type * as T from 'three'
+import * as T from 'three'
 import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import { crowd } from './assets'
@@ -57,6 +57,8 @@ function waterfront(street: Street) {
   return street.id === '19507000' || street.name === 'Marine Dr' || street.name === 'The Embarcadero'
 }
 
+const escapeDelay = 9
+
 export class Pedestrians {
   readonly inRoad: Crossing[] = []
   readonly reserved = new Set<Character>()
@@ -73,6 +75,10 @@ export class Pedestrians {
   private closed?: Street
   private driveway?: Obstacle
   private wait = 0
+  private nextRecycle = 0
+  private frustum = new T.Frustum()
+  private projection = new T.Matrix4()
+  private walkerBounds = new T.Sphere(new T.Vector3(), 2.5)
 
   constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, traffic: Pick<Traffic, 'crossingBusy'>) {
     this.city = city
@@ -102,6 +108,7 @@ export class Pedestrians {
     this.collision.crowd.length = 0
     this.last = { x: Infinity, z: Infinity }
     this.wait = 0
+    this.nextRecycle = 0
   }
 
   // A driver about to turn needs to see Miles on the far side of the
@@ -161,8 +168,8 @@ export class Pedestrians {
     walker.actor.animate(0.02)
   }
 
-  private spawn(walker: Walker, i: number, p: Point, initial: boolean) {
-    if (distance(this.market.center, p) < 145) {
+  private spawn(walker: Walker, i: number, p: Point, initial: boolean, accept?: (p: Point) => boolean) {
+    if (!accept && distance(this.market.center, p) < 145) {
       if (walker.actor.name === 'juno') return
       const stand = this.market.shoppers.get(walker.actor.name)
       if (stand && distance(stand, p) < 106 && (initial || distance(stand, p) > 43)) {
@@ -191,11 +198,36 @@ export class Pedestrians {
     const q = roadPose(road, s, side)
     const span = distance(p, q)
     if (span < (initial ? 5 : 43) || span > 108 || this.onCourse(q)) return
+    if (accept && !accept(q)) return
     if (this.walkers.some(w => w.actor.name === walker.actor.name && w.actor.root.visible && distance(w.actor.position, q) < 38)) return
     if (this.collision.blocked(q, 0.35) || this.walkers.some(w => w.actor.root.visible && distance(w.actor.position, q) < 2.8)) return
     const runner = walker.actor.name === 'max' || walker.actor.name === 'kyle'
     const speed = runner ? 3.27 + this.seed() : 1.06 + this.seed() * 0.63
     this.start(walker, road, s, side, this.seed() > 0.49 ? speed : -speed)
+    return true
+  }
+
+  recycleBlocked(player: Point, clock: number, camera: T.PerspectiveCamera) {
+    if (clock < this.nextRecycle) return
+    this.nextRecycle = clock + 0.55
+    const boxed = this.walkers.filter(w => w.actor.root.visible && (w.blocked ?? 0) >= escapeDelay &&
+      !w.corner && !w.crossing && !w.dodging && !this.reserved.has(w.actor.name))
+    if (!boxed.length) return
+    camera.updateMatrixWorld()
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this.frustum.setFromProjectionMatrix(this.projection, camera.coordinateSystem, camera.reversedDepth)
+    const offscreen = (p: Point, y = this.city.ground(p)) => {
+      this.walkerBounds.center.set(p.x, y + 1, p.z)
+      return !this.frustum.intersectsSphere(this.walkerBounds)
+    }
+    for (const w of boxed) {
+      const at = w.actor.position
+      if (distance(player, at) < 3 || !offscreen(at, at.y) || this.escapeCorner(w)) continue
+      const i = this.walkers.indexOf(w)
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (this.spawn(w, i, player, false, p => distance(at, p) >= 10 && offscreen(p))) break
+      }
+    }
   }
 
   // A walker already on the stripes has priority all the way to the
@@ -383,12 +415,12 @@ export class Pedestrians {
     }
   }
 
-  private chooseCorner(w: Walker) {
+  private chooseCorner(w: Walker, direction = w.sign, retry = false) {
     if (this.city.streets.get(w.street.id) !== w.street) return
-    const at = w.sign > 0 ? w.street.length : 0
+    const at = direction > 0 ? w.street.length : 0
     const remaining = Math.abs(at - w.s)
-    if (remaining > 13 || remaining < 5.2 || remaining > (w.cornerAttempt ?? Infinity) - 1.15) return
-    w.cornerAttempt = remaining
+    if (remaining > 13 || remaining < 5.2 || (!retry && remaining > (w.cornerAttempt ?? Infinity) - 1.15)) return
+    if (!retry) w.cornerAttempt = remaining
     const start = w.actor.position
     const roads = this.directions.cornerRoads(start)
     const options = []
@@ -417,6 +449,15 @@ export class Pedestrians {
       }
     }
     if (options.length) w.corner = options[Math.floor(this.seed() * options.length)]
+  }
+
+  private escapeCorner(w: Walker) {
+    this.chooseCorner(w, w.sign, true)
+    if (!w.corner) this.chooseCorner(w, -w.sign, true)
+    if (!w.corner) return false
+    w.retreat = undefined
+    w.blocked = undefined
+    return true
   }
 
   private followCorner(w: Walker, dt: number, player: Point) {
@@ -526,6 +567,7 @@ export class Pedestrians {
       const ahead = roadPose(street, s + sign * 0.48, side)
       const y = this.city.ground(goal)
       if (!this.blockedStep(w, player, goal, ahead, y - actor.position.y)) {
+        w.blocked = undefined
         this.moveWalker(w, dt, s, goal, y)
         return true
       }
@@ -537,10 +579,12 @@ export class Pedestrians {
     const rise = this.city.ground(resume) - this.city.ground(roadPose(street, retreat.resume, side))
     if (next >= 5 && next <= street.length - 5 && !this.blockedStep(w, player, resume, ahead, rise)) {
       w.retreat = undefined
+      w.blocked = undefined
       w.sign *= -1
       w.time = Math.max(w.time, 4)
       return false
     }
+    w.blocked ??= 0
     retreat.retry -= dt
     if (retreat.retry <= 0) {
       retreat.retry = 0.62
@@ -549,11 +593,13 @@ export class Pedestrians {
       // Don't release the hold into the same short gap; require new clearance beyond the old limit.
       if (clear > (retreat.clearTo - w.s) * sign + 0.75) {
         w.retreat = undefined
+        w.blocked = undefined
         w.cornerAttempt = undefined
         w.destination = undefined
         w.time = Math.max(w.time, 4)
         return false
       }
+      if (w.blocked >= escapeDelay && this.escapeCorner(w)) return this.followCorner(w, dt, player)
     }
     actor.pose('idle')
     return true
@@ -589,7 +635,8 @@ export class Pedestrians {
       actor.pose(w.waiting)
       return
     }
-    if ((w.time < 0 && w.pace < 2) || (w.destination !== undefined && (w.s - w.destination) * w.sign >= 0)) {
+    if ((w.blocked === undefined && w.time < 0 && w.pace < 2) ||
+      (w.destination !== undefined && (w.s - w.destination) * w.sign >= 0)) {
       this.linger(w)
       return
     }
@@ -608,6 +655,7 @@ export class Pedestrians {
       actor.pose('idle')
       w.blocked ??= 0
       if (atEnd || w.blocked >= 2.5) {
+        if (w.blocked >= escapeDelay && this.escapeCorner(w)) return void this.followCorner(w, dt, p)
         this.turnBack(w, p, w.blocked >= 6)
         w.pause = 0.62
       }

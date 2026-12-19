@@ -507,6 +507,8 @@ export class Game {
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)
+    // The cockpit can also see pedestrians in its rear-view mirror.
+    if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
     if (this.viewer === this.obscura) this.obscura.render(this.view)
     else if (eyes && car) driving.cockpit.render(this.view, car, this.time)
     else if (eyes) this.view.render(this.railway.aboard ? this.railway.passenger : runner.model)
