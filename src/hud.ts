@@ -25,6 +25,8 @@ export interface Display {
   title: string
   street: string
   district: string
+  dusk: boolean
+  transit?: 'Boarding' | 'On board' | 'Stop requested' | 'Bell rung'
   tip?: string
   sound: Sound['state']
   completion?: string
@@ -160,13 +162,12 @@ export class Hud {
     const ny = y - Math.cos(data.yaw) * radius
     this.box(nx - 10, ny - 10, 20, 20, '#161a19', 10)
     this.text('N', nx, ny + 1, '700 12px ' + sans, white, 'center')
-    const label = data.street || data.district
-    c.save()
-    c.shadowBlur = 5
-    c.shadowColor = '#000'
-    c.shadowOffsetY = 2
-    this.text(label, x, y + radius + 31, '700 17px ' + sans, white, 'center', radius * 2 + 58)
-    c.restore()
+    const labelWidth = radius * 2 + 38
+    this.box(x - labelWidth / 2, y + radius + 13, labelWidth, 48, 'rgba(12,19,24,.89)', 8)
+    this.text(data.street || data.district, x, y + radius + 28, '700 16px ' + sans, white, 'center', labelWidth - 16)
+    const location = data.street ? data.district + '  /  ' : ''
+    this.text((location + (data.dusk ? 'DUSK' : 'GOLDEN HOUR')).toUpperCase(),
+      x, y + radius + 47, '500 12px ' + mono, '#c8d5dc', 'center', labelWidth - 16)
     if (data.turn && data.remaining > 40) {
       const w = radius * 2 + 47
       const top = y - radius - 81
@@ -217,8 +218,10 @@ export class Hud {
     fade.addColorStop(1, '#13161600')
     c.fillStyle = fade
     c.fillRect(x, y, w + 55, 103)
-    this.box(x, y, 4, 103, yellow, 0)
-    this.text(data.title.toUpperCase(), x + 20, y + 20, '500 14px ' + mono, yellow)
+    const accent = data.transit ? (data.transit === 'Stop requested' ? yellow : mint) : yellow
+    this.box(x, y, 3, 103, accent, 1.5)
+    this.text((data.transit ? 'MUNI  /  ' + data.transit : data.title).toUpperCase(),
+      x + 20, y + 20, '500 14px ' + mono, accent)
     this.text(task.title.toUpperCase(), x + 19, y + 49, 'italic 800 35px ' + condensed, white, 'left', w)
     this.text(task.goal, x + 20, y + 82, '600 18px ' + sans, white, 'left', w)
     if (task.progress !== undefined) this.box(x, y + 103, w * task.progress, 4, mint)

@@ -114,13 +114,14 @@ export const sampleFacade = `
   }
 `
 
-export function facadeMaterial(assets: Assets, windows: WindowReflection) {
+export function facadeMaterial(assets: Assets, windows: WindowReflection, dusk: { value: number }) {
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.86,
   })
   const sashes = sashMap()
   material.onBeforeCompile = shader => {
+    shader.uniforms.dusk = dusk
     shader.uniforms.facades = { value: assets.textures.blocks }
     shader.uniforms.shops = { value: assets.textures.shops }
     shader.uniforms.sashes = { value: sashes }
@@ -152,6 +153,7 @@ export function facadeMaterial(assets: Assets, windows: WindowReflection) {
       `)
     shader.fragmentShader = `
       uniform sampler2D facades, shops, foundations, offices, weather, sandstone;
+      uniform float dusk;
       ${paneReflection}
       varying vec3 surface;
       varying vec3 world;
@@ -211,6 +213,13 @@ export function facadeMaterial(assets: Assets, windows: WindowReflection) {
         environment = streetView(world, outward, environment, range, fresnel, glass);
         totalEmissiveRadiance += glass * (environment * (1.-streak.g*.35) + vec3(.013,.012,.01)*streak.b);
         totalEmissiveRadiance += flatView.rgb * flatView.a * (1.-fresnel);
+        if (dusk > .001 && glass > .04 && !roof) {
+          float seed = fract(dot(anchor,vec3(.06711,.00584,.02611)));
+          float circuit = fract(52.9829189 * seed);
+          float lit = smoothstep(.37,.83,circuit + .23*dusk);
+          vec3 tungsten = mix(vec3(1.,.43,.14),vec3(1.,.79,.51),seed);
+          totalEmissiveRadiance += tungsten * (1.55 * lit * glass * dusk);
+        }
         if (transmission > 0.001) {
           vec3 inside = insideShop(ray, st);
           float strength = room.z > 12. ? .55 : .34;

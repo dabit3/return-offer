@@ -86,9 +86,24 @@ export class Cablecar {
   private passengers: Actor[]
   private gripman: Actor
   private hands: ((car: T.Object3D) => void)[]
+  private gong = new T.Group()
+  private clapper: T.Group
+  private ringing = 0
+  private motion = 0
 
   constructor(assets: Assets) {
     this.root = saloon(assets)
+    const bell = new Scenery()
+    bell.cylinder([0, .03, 0], .094, .13, brass)
+    bell.sphere([0, .093, 0], [.093, .056, .093], brass)
+    bell.cylinder([0, -.047, 0], .121, .035, 0xb5732f)
+    const striker = new Scenery()
+    striker.cylinder([0, -.046, 0], .012, .124, 0x605039)
+    striker.sphere([0, -.109, 0], [.029, .029, .029], 0x856544)
+    this.clapper = striker.build()
+    this.gong.position.set(-.77, 2.86, -3.32)
+    this.gong.add(bell.build(), this.clapper)
+    this.root.add(this.gong)
     const passenger = (name: Character, pose: string, x: number, z: number, yaw: number, height = 0) => {
       const person = new Actor(assets, name)
       person.position.set(x, floor + height, z)
@@ -111,9 +126,21 @@ export class Cablecar {
     ]
   }
 
-  update(dt: number, sound?: Sound) {
-    for (const person of this.passengers) person.animate(dt)
+  ring() { this.ringing = .82 }
+
+  update(dt: number, sound?: Sound, speed = 0, travel = 0) {
+    if (this.ringing > 0) {
+      this.ringing = Math.max(0, this.ringing - dt)
+      this.clapper.rotation.z = Math.sin(this.ringing * 56) * this.ringing * .72
+    }
+    this.motion += dt
+    const sway = Math.min(1, speed / 4.25) * Math.sin(travel * 2.25)
+    for (const [i, person] of this.passengers.entries()) {
+      person.animate(dt)
+      person.model.rotation.z = .014 * Math.sin(this.motion * 1.14 + i * 1.9) + .018 * sway
+    }
     this.gripman.animate(dt, sound)
+    this.gripman.model.rotation.z = -.012 * sway
     this.root.updateWorldMatrix(true, false)
     for (const hold of this.hands) hold(this.root)
   }

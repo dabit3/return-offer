@@ -8,7 +8,7 @@ import { Directions, Route } from './directions'
 
 export type Page = 'map' | 'career' | 'help'
 
-export type MenuAction = 'close' | 'travel' | 'route' | 'restart' | 'roam' | 'quality' | 'sound'
+export type MenuAction = 'close' | 'travel' | 'route' | 'restart' | 'roam' | 'quality' | 'sound' | 'lighting'
 
 export interface SessionMap {
   player: Point
@@ -20,6 +20,7 @@ export interface SessionMap {
   career: HTMLElement
   quality: string
   muted: boolean
+  dusk: boolean
 }
 
 const districts: [string, number, number, number][] = [
@@ -193,7 +194,7 @@ export class Atlas {
     this.buildList()
     element('#career').replaceChildren(options.career)
     element('#career').scrollTop = 0
-    this.setOptions(options.quality, options.muted)
+    this.setOptions(options.quality, options.muted, options.dusk)
     for (const name of ['route', 'travel', 'roam']) {
       element<HTMLButtonElement>('[data-action="' + name + '"]').disabled = options.locked
     }
@@ -205,9 +206,12 @@ export class Atlas {
     this.resize()
   }
 
-  setOptions(quality: string, muted: boolean) {
+  setOptions(quality: string, muted: boolean, dusk: boolean) {
     element('[data-action="sound"]').textContent = muted ? 'Sound off' : 'Sound on'
     element('[data-action="quality"]').textContent = 'Graphics · ' + quality
+    const lighting = element('[data-action="lighting"]')
+    lighting.setAttribute('aria-pressed', String(dusk))
+    lighting.textContent = dusk ? 'Lighting · Dusk' : 'Lighting · Golden hour'
   }
 
   close() {

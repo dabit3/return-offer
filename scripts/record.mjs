@@ -800,6 +800,8 @@ await p.addInitScript(
         0, 2.7, 3.45, 4.35, 5.7, 7.2, 9.8, 11.5, 12.9, 14.7, 16.9, 18.5, 20.5, 22.5, 23.5, 25.5, 27.3, 30,
         32.8, 35, 37, 40, 41.5, 43, 44.25, 46.85, 48, 50.6, 52, 56.8, 60, 63, 65, 68, 71, 75,
       ].map((t) => Math.round(t * fps))
+      if (cut.includes('duskride'))
+        for (const t of [3.55, 6.1, 9.1, 10.85, 12.2, 14.2]) shots.push(Math.round(t * fps))
       if (site === 'burrito')
         for (const t of [
           1.2, 6.6, 8.7, 10.1, 11.2, 13.9, 17.4, 19.4, 21.6, 23.1, 24.4, 25.7, 26.4, 27.15, 27.75, 28.6,
@@ -1611,6 +1613,24 @@ await p.addInitScript(
             if (at(4.8)) up('KeyX')
             if (at(6.6)) up(side)
           }
+        } else if (cut.includes('duskride')) {
+          const at = (t) => i === Math.round(t * fps)
+          const ease = (a, b) => {
+            const t = Math.min(1, Math.max(0, (time - a) / (b - a)))
+            return t * t * t * (10 + t * (-15 + 6 * t))
+          }
+          if (at(.02)) press('KeyL')
+          if (at(.62)) press('KeyE')
+          if (time >= .7 && time < 8.1) {
+            drag(.44 * ease(.7, 3.5) - 1.72 * ease(3.75, 7.85), -.11 * ease(.7, 3.5) + .17 * ease(4, 8))
+          }
+          if (at(8.35)) {
+            press('KeyB')
+            arcX = arcY = 0
+          }
+          if (time >= 8.4 && time < 13) drag(.65 * ease(8.4, 10.45) - .8 * ease(11.1, 13), -.055 * ease(8.4, 9.8))
+          if (at(10.72)) press('KeyH')
+          if (at(13.8)) press('Space')
         } else if (cut.includes('gripfilm')) {
           const at = (t) => i === Math.round(t * fps)
           const ease = (start, end) => {
@@ -2202,6 +2222,11 @@ await p.addInitScript(
           if (state.includes('the only way we can keep up')) parkLines.add('founder')
           if (state.includes('our cooling tier')) parkLines.add('barista')
         }
+        if (cut.includes('duskride')) {
+          if (state.includes('MUNI  /  ON BOARD')) approached = 1
+          if (state.includes('MUNI  /  BELL RUNG')) verified = 1
+          if (state.includes('MUNI  /  STOP REQUESTED')) taken = 1
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2260,6 +2285,8 @@ await p.addInitScript(
       }
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
+      if (cut.includes('duskride') && (!approached || duration >= 11 && !verified || duration >= 14 && !taken))
+        throw Error('Dusk ride missed boarding, ringing the bell, or requesting a stop')
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (encoder) {
         await encoder.flush()
