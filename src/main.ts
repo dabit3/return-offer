@@ -21,7 +21,7 @@ async function launch() {
   world.addEventListener('webglcontextlost', () => sound.pause(true, 'webgl'))
   world.addEventListener('webglcontextrestored', () => sound.pause(false, 'webgl'))
   controls.onAction = code => {
-    if (code === 'KeyV') sound.switchPlayback()
+    if (code === 'KeyU') sound.switchPlayback()
     else sound.start()
   }
   let progress = 3

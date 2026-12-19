@@ -6,7 +6,7 @@ import type { WindowReflection } from './reflection'
 import { clamp } from './math'
 import { screenSpace, indirect, atmosphere, marineLayer } from './light'
 import { CoastalFogHistory, coastalAir } from './coastal-air'
-import { Twilight } from './twilight'
+import { Weather } from './weather'
 
 function updateDynamicMatrices(scene: T.Scene) {
   for (const child of scene.children) {
@@ -30,6 +30,7 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
   uniform float flash;
   uniform float focus;
   uniform float dusk;
+  uniform float fog;
 
   vec3 antialias(vec2 uv) {
     vec3 center = texture2D(frame,uv).rgb;
@@ -144,6 +145,14 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
       vec3 mist = mix(shadow,lit,smoothstep(0.31,1.,cloud.r));
       col = mix(col,mix(mist * (1.-.8*dusk),gauze,0.4*smoothstep(300.,3400.,reach)),veil);
     }
+    if (fog > .001) {
+      float bank = smoothstep(18., 270., dist - 26. * ray.x);
+      float low = 1. - smoothstep(.02, .43, ray.y);
+      float veil = fog * bank * (.46 + .51 * low);
+      vec3 marine = mix(vec3(.47,.58,.64), vec3(.81,.87,.90), low);
+      col = mix(col, vec3(luma(col)), fog * .43);
+      col = mix(col, marine, veil);
+    }
     col = expose(col) * (1.-0.27*dot(center,center));
     col = mix(col, vec3(1.0,0.92,0.79), flash);
     col = max(vec3(0.),col) * fade;
@@ -163,7 +172,8 @@ export class View {
   windows?: WindowReflection
   readonly sun = new SunLight(0xffc886, 6.55)
   readonly ambient = new T.HemisphereLight(0xc7deff, 0xc3a47b, 0.93)
-  private readonly twilight = new Twilight()
+  readonly weather = new Weather()
+  private litDusk = 0
   readonly target: T.WebGLRenderTarget
   private readonly diffuse: T.WebGLRenderTarget
   private readonly air: T.WebGLRenderTarget
@@ -203,20 +213,23 @@ export class View {
     fade: { value: 1 },
     flash: { value: 0 },
     focus: { value: 0 },
-    dusk: this.twilight.amount,
+    dusk: this.weather.dusk,
+    fog: this.weather.fog,
   }
 
   private scale = 1
 
   get contextLost() { return this.gl.getContext().isContextLost() }
 
-  get duskEnabled() { return this.twilight.enabled }
+  get duskEnabled() { return this.weather.mood === 'neon-dusk' }
 
-  setDusk(enabled: boolean) { this.twilight.enabled = enabled }
+  setDusk(enabled: boolean) { this.weather.set(enabled ? 'neon-dusk' : 'golden-hour') }
 
   updateDusk(dt: number) {
-    if (this.uniforms.dusk.value === Number(this.duskEnabled)) return
-    const amount = this.twilight.update(dt)
+    this.weather.update(dt)
+    const amount = this.uniforms.dusk.value
+    if (amount === this.litDusk) return
+    this.litDusk = amount
     this.sun.intensity = 6.55 * (1 - .968 * amount)
     this.ambient.intensity = .93 * (1 - .69 * amount)
     this.scene.environmentIntensity = .27 * (1 - .75 * amount)

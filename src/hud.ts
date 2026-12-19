@@ -9,6 +9,7 @@ import type { Line, Sound } from './sound'
 import type { StreetLine } from './street-banter'
 import type { Point } from './math'
 import { bearing, clamp, distance } from './math'
+import { moodNames, type Mood } from './weather'
 
 export interface Display {
   telescope?: { bearing: number, power: number }
@@ -27,7 +28,7 @@ export interface Display {
   title: string
   street: string
   district: string
-  dusk: boolean
+  mood: Mood
   transit?: 'Boarding' | 'On board' | 'Stop requested' | 'Bell rung'
   tip?: string
   sound: Sound['state']
@@ -171,7 +172,7 @@ export class Hud {
     this.box(x - labelWidth / 2, y + radius + 13, labelWidth, 48, 'rgba(12,19,24,.89)', 8)
     this.text(data.street || data.district, x, y + radius + 28, '700 16px ' + sans, white, 'center', labelWidth - 16)
     const location = data.street ? data.district + '  /  ' : ''
-    this.text((location + (data.dusk ? 'DUSK' : 'GOLDEN HOUR')).toUpperCase(),
+    this.text((location + moodNames[data.mood]).toUpperCase(),
       x, y + radius + 47, '500 12px ' + mono, '#c8d5dc', 'center', labelWidth - 16)
     if (data.turn && data.remaining > 40) {
       const w = radius * 2 + 47
@@ -687,7 +688,7 @@ export class Hud {
       button.dataset.state = data.sound
       button.disabled = data.sound === 'unavailable'
       button.setAttribute('aria-label', label)
-      button.title = label + ' (V)'
+      button.title = label + ' (U)'
     }
     c.clearRect(0, 0, this.width, this.height)
     this.controls.panel = undefined

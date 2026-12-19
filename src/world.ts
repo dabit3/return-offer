@@ -103,8 +103,9 @@ export class World {
     this.city = city
     this.assets = assets
     this.collision = collision
-    const { dusk } = view.uniforms
+    const { dusk, fog } = view.uniforms
     this.sky = addSky(scene, assets, city, dusk)
+    view.updateDusk(0)
     this.terrain = new Terrain(scene, city, assets, this.time, view.uniforms.detailed, this.sky)
     this.eye = view.camera.position
     this.neighborhoods = new Neighborhoods(city, assets)
@@ -112,7 +113,7 @@ export class World {
     view.windows = new WindowReflection(city, this.distant)
     this.buildings = facadeMaterial(assets, view.windows, dusk)
     this.roadside = new RoadReflection(view.gl, city, assets)
-    prepareVehicles(assets, this.roadside, dusk)
+    prepareVehicles(assets, this.roadside, dusk, fog)
     this.leaves = foliageMaterial(assets.textures.grove, this.time)
     this.mulch = prepareTrees(assets, this.time)
     this.fallen = new LeafFall(assets.textures.planeleaf)

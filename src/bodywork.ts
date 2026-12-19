@@ -77,7 +77,7 @@ const reflection = `
 type Panel = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
 const originalPaint = new T.Vector4()
 
-function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection, dusk: { value: number }) {
+function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection, dusk: { value: number }, fog: { value: number }) {
   const paint = mesh.material.clone()
   mesh.material = paint
   const fit = fittings[kind]
@@ -89,7 +89,7 @@ function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection, d
       tail: { value: fit.plates[1] - .43 },
       paintTone: { value: this.userData.paintTone ?? originalPaint },
       head: { value: new T.Vector4(fit.lens[0], fit.lens[1] - .07, Math.max(.09, fit.lens[2]), fit.plates[3] + .42) },
-      dusk,
+      dusk, fog,
     })
     shader.vertexShader = 'uniform mat4 panel; varying vec3 local, onStreet;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `
@@ -100,6 +100,7 @@ function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection, d
     shader.fragmentShader = patina + reflection + `
       uniform vec4 lens, greenhouse, head, paintTone;
       uniform float tail;
+      uniform float fog;
       varying vec3 local;
     ` + shader.fragmentShader
       .replace('#include <normal_fragment_maps>', `
@@ -140,10 +141,11 @@ function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection, d
       .replace('#include <emissivemap_fragment>', `
         float grooves = .77+.17*cos(local.y*405.)+.06*cos(local.x*206.);
         totalEmissiveRadiance *= lamp*grooves;
-        if (dusk > .001 && local.z < head.w) {
+        float headlights = max(dusk, fog);
+        if (headlights > .001 && local.z < head.w) {
           vec2 front = abs(vec2(abs(local.x),local.y)-head.xy) / vec2(head.z,.072);
           float lensMask = (1.-smoothstep(.66,1.06,length(front))) * (1.-red);
-          totalEmissiveRadiance += vec3(5.,4.15,2.85) * (lensMask * grooves * dusk);
+          totalEmissiveRadiance += vec3(5.,4.15,2.85) * (lensMask * grooves * headlights);
         }
       `)
       .replace('#include <lights_fragment_end>', `
@@ -275,17 +277,17 @@ function laminatedGlass(probe: RoadReflection, cut: boolean, dusk: { value: numb
   return material
 }
 
-export function prepareVehicles(assets: Assets, probe: RoadReflection, dusk: { value: number }) {
+export function prepareVehicles(assets: Assets, probe: RoadReflection, dusk: { value: number }, fog: { value: number }) {
   const open = laminatedGlass(probe, false, dusk)
   const cut = laminatedGlass(probe, true, dusk)
   for (const kind of cars) {
     const model = assets.models[kind].scene
     const body = model.getObjectByName('body')!
     const shell = body.children[0] as Panel
-    finish(shell, kind, assets, probe, dusk)
+    finish(shell, kind, assets, probe, dusk, fog)
     for (const part of body.children.slice(1)) {
       if (!(part instanceof T.Mesh)) continue
-      if (part.name === 'liftgate') finish(part, kind, assets, probe, dusk)
+      if (part.name === 'liftgate') finish(part, kind, assets, probe, dusk, fog)
       else if (part.name === 'cargoWell' || part.name === 'hatchTrim') part.visible = false
       else {
         part.material = cut
