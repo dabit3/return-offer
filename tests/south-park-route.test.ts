@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { CoffeeRun } from '../src/coffee-run'
 import { Guidance, type Directions } from '../src/directions'
 import type { Place } from '../src/locations'
+import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { parkPoint } from '../src/south-park'
 import { StreetBanter } from '../src/street-banter'
 import { satireApproach, satireSites } from '../src/tech-satire'
@@ -22,7 +23,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
     city: { closestStreet: () => undefined }, career: { available: [], state: {} },
     view: {}, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
-    world: { missionDistrict: { near: () => undefined }, neighborhoodSatire: { near: () => undefined } },
+    world: { missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire() },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
     streetBanter: new StreetBanter(),
@@ -50,7 +51,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
     runner: { position: satireApproach(satireSites[0]), look: vi.fn(), move: vi.fn() },
     controls: { pressed: (code: string) => code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
-    world: { missionDistrict: { near: () => undefined }, neighborhoodSatire: { near: () => undefined } },
+    world: { missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire() },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
 
