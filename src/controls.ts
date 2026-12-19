@@ -34,6 +34,7 @@ export class Controls {
   private buttons = new Map<number, string>()
   private touchKeys = new Set<string>()
   private padKeys = new Set<string>()
+  private padHeld = new Set<string>()
   private padForward = 0
   private padSide = 0
   private gamepadAllowed = true
@@ -143,8 +144,11 @@ export class Controls {
     canvas.addEventListener('pointercancel', end)
   }
 
-  pollGamepad(dt: number) {
-    const next = new Set<string>()
+  pollGamepad(dt: number, paused = false) {
+    const held = this.padHeld
+    const keys = this.padKeys
+    this.padHeld = new Set()
+    this.padKeys = new Set()
     this.padForward = this.padSide = 0
     this.gamepadMenu = false
     let pad: Gamepad | null | undefined
@@ -157,7 +161,8 @@ export class Controls {
         this.gamepadAllowed = false
       }
     }
-    if (pad) {
+    if (!pad) return
+    if (!paused) {
       const [side, forward] = stickInput(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), 0.16)
       const trigger = (index: number) => clamp(((pad.buttons[index]?.value ?? 0) - 0.05) / 0.95, 0, 1)
       const accelerator = trigger(7), brake = trigger(6)
@@ -166,16 +171,18 @@ export class Controls {
       const [lookX, lookY] = stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2)
       this.lookX += lookX * dt * 2.2
       this.lookY += lookY * dt * 1.8
-      for (const [index, code] of padButtons) {
-        if (!pad.buttons[index]?.pressed) continue
-        next.add(code)
-        if (this.padKeys.has(code)) continue
-        this.presses.add(code)
-        if (code === 'KeyM') this.gamepadMenu = true
-        this.onAction?.(code)
-      }
     }
-    this.padKeys = next
+    for (const [index, code] of padButtons) {
+      if (!pad.buttons[index]?.pressed) continue
+      const fresh = !held.has(code)
+      this.padHeld.add(code)
+      if (fresh && code === 'KeyM') this.gamepadMenu = true
+      if (paused || (!fresh && !keys.has(code))) continue
+      this.padKeys.add(code)
+      if (!fresh) continue
+      this.presses.add(code)
+      this.onAction?.(code)
+    }
   }
 
   get compactTouchLayout() {

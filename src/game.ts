@@ -624,7 +624,7 @@ export class Game {
   frame = (now: number) => {
     const dt = Math.min(0.084, Math.max(0, (now - (this.last || now)) / 1000))
     this.last = now
-    this.controls.pollGamepad(dt)
+    this.controls.pollGamepad(dt, this.busy || this.atlas.visible)
     if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
     else if (!this.busy && !this.atlas.visible) {
       if (this.controls.pressed('Escape', 'KeyM', 'KeyP', 'KeyJ')) {
