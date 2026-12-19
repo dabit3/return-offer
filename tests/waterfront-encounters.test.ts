@@ -5,8 +5,8 @@ import type { Assets } from '../src/assets'
 import { City } from '../src/city'
 import { CoffeeRun, coffeePickup } from '../src/coffee-run'
 import { Collision } from '../src/collision'
-import { buildFerrySourdough, FerrySourdough, ferrySourdough } from '../src/ferry-sourdough'
-import { buildMcCoveyCove, McCoveyCove, splashKayak } from '../src/mccovey-cove'
+import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
+import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '../src/mccovey-cove'
 import { distance } from '../src/math'
 import { bayLapMix } from '../src/sound'
 
@@ -66,7 +66,8 @@ it.each([
 it('places the kayak afloat at a reachable dry overlook next to the ballpark', () => {
   const encounter = new McCoveyCove()
   const collision = new Collision(city)
-  const update = buildMcCoveyCove(new Group(), {} as Assets, city, collision, encounter)
+  mccoveyObstacles(collision)
+  const update = buildMcCoveyCove(new Group(), {} as Assets, city, encounter)
   update(1, encounter.place)
   expect(city.ground(splashKayak)).toBeLessThan(city.waterLevel(splashKayak))
   for (const body of collision.objects) expect(city.ground(body)).toBeGreaterThan(1)
@@ -78,7 +79,8 @@ it('places the kayak afloat at a reachable dry overlook next to the ballpark', (
 it('leaves Ferry Plaza, traffic lanes, existing stalls and the coffee route usable', () => {
   const encounter = new FerrySourdough()
   const collision = new Collision(city)
-  const update = buildFerrySourdough(new Group(), {} as Assets, city, collision, encounter)
+  sourdoughObstacles(collision)
+  const update = buildFerrySourdough(new Group(), {} as Assets, city, encounter)
   update(1, encounter.place)
   expect(collision.blocked(encounter.place)).toBe(false)
   expect(collision.blocked(coffeePickup)).toBe(false)
@@ -98,6 +100,26 @@ it('leaves Ferry Plaza, traffic lanes, existing stalls and the coffee route usab
   expect(distance(ferrySourdough, market)).toBeLessThan(25)
   for (const [, x, , z, width, , depth] of market.models) {
     expect(distance({ x, z }, ferrySourdough)).toBeGreaterThan(2 + Math.hypot(width, depth) / 2)
+  }
+})
+
+it.each([
+  ['McCovey scoreboard', mccoveyObstacles],
+  ['Ferry stand counter', sourdoughObstacles],
+] as const)('keeps first-arrival pins and saved positions out of the %s before rendering', (_, addObstacles) => {
+  const collision = new Collision(city)
+  const original = new Collision(city)
+  addObstacles(collision)
+  const [{ x, z }] = collision.objects
+  const pin = { x, z }
+  const floor = city.ground(pin)
+  expect(original.safePoint(pin)).toEqual(pin)
+  expect(original.safePoint(pin, 0.32, floor)).toEqual(pin)
+  expect(collision.blocked(pin, 0.32, undefined, true, floor)).toBe(true)
+  for (const landing of [collision.safePoint(pin), collision.safePoint(pin, 0.32, floor)]) {
+    expect(landing).not.toEqual(pin)
+    expect(distance(landing, pin)).toBeLessThan(3)
+    expect(collision.blocked(landing)).toBe(false)
   }
 })
 

@@ -50,7 +50,17 @@ export class FerrySourdough {
   }
 }
 
-export function buildFerrySourdough(root: T.Group, assets: Assets, city: City, collision: Collision, encounter: FerrySourdough) {
+export function sourdoughObstacles(collision: Collision) {
+  collision.objects.add({ ...at(0, 0.79), yaw: -rotation, radius: 1.57, halfLength: 0.42, height: 1 })
+  for (const x of [-1.72, 1.72]) {
+    for (const z of [-1.3, 1.24]) {
+      collision.objects.add({ ...at(x, z), yaw: -rotation, radius: 0.11, halfLength: 0.11, height: 2.53 })
+    }
+  }
+  collision.objects.add({ ...bakerSpot, yaw: 0, radius: 0.27, halfLength: 0.25, height: 1.7 })
+}
+
+export function buildFerrySourdough(root: T.Group, assets: Assets, city: City, encounter: FerrySourdough) {
   const stage = new T.Group()
   const ground = city.ground(ferrySourdough)
   stage.position.set(ferrySourdough.x, ground, ferrySourdough.z)
@@ -142,12 +152,6 @@ export function buildFerrySourdough(root: T.Group, assets: Assets, city: City, c
   menu.position.set(0, 0.62, 1.176)
   stage.add(header, menu)
 
-  collision.objects.add({ ...at(0, 0.79), yaw: -rotation, radius: 1.57, halfLength: 0.42, height: 1 })
-  for (const x of [-1.72, 1.72]) {
-    for (const z of [-1.3, 1.24]) {
-      collision.objects.add({ ...at(x, z), yaw: -rotation, radius: 0.11, halfLength: 0.11, height: 2.53 })
-    }
-  }
   const baker = new Actor(assets, 'carmen', 0x9b5d50)
   baker.place(city, bakerSpot, bearing(bakerSpot, approach))
   const apron = label(26, 30, 192, (ctx, w, h) => {
@@ -166,7 +170,6 @@ export function buildFerrySourdough(root: T.Group, assets: Assets, city: City, c
   baker.model.getObjectByName('Spine02')!.add(apron)
   baker.animate(0.01)
   root.add(baker.root)
-  collision.objects.add({ ...bakerSpot, yaw: 0, radius: 0.27, halfLength: 0.25, height: 1.7 })
 
   const shopperSpot = at(1.28, 2.16)
   const shopper = new Actor(assets, 'kyle', 0x6d8a74)

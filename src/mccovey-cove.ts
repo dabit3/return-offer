@@ -50,7 +50,11 @@ export class McCoveyCove {
   }
 }
 
-export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, collision: Collision, encounter: McCoveyCove) {
+export function mccoveyObstacles(collision: Collision) {
+  collision.objects.add({ ...board, yaw: bearing(board, overlook), radius: 1.38, halfLength: 0.13, height: 1.91 })
+}
+
+export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, encounter: McCoveyCove) {
   const water = city.waterLevel(splashKayak)
   const afloat = new T.Group()
   afloat.position.set(splashKayak.x, water, splashKayak.z)
@@ -144,7 +148,6 @@ export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, coll
   scoreboard.position.set(0, 1.29, 0.057)
   sign.add(frame.build(undefined, false), scoreboard)
   root.add(sign)
-  collision.objects.add({ ...board, yaw: signYaw, radius: 1.38, halfLength: 0.13, height: 1.91 })
 
   const bollard = new Scenery()
   const cleatY = city.ground(cleat)
