@@ -25,7 +25,12 @@ export function curbMaterial(assets: Assets) {
           bump = cement.a;
         } else {
           #include <map_fragment>
-          bump = diffuseColor.g * .006;
+          vec3 abrasion = groundSample(vec2(1.,1.),pavement/1.84);
+          float chipped = smoothstep(.12,.39,abrasion.r + .29*abrasion.g);
+          float paint = smoothstep(.026,.1,diffuseColor.r-diffuseColor.g);
+          diffuseColor.rgb = mix(diffuseColor.rgb*(.93+.27*abrasion.g),
+            mix(diffuseColor.rgb*.72,vec3(.21,.19,.16),paint),chipped*.55);
+          bump = diffuseColor.g * .006 - (.0014+.0016*paint)*chipped;
         }
       `)
       .replace('#include <normal_fragment_maps>', `

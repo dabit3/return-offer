@@ -132,6 +132,11 @@ export function foliageMaterial(map: T.Texture, time: { value: number }) {
         transformed.x += weight*weight*(breeze*0.069 + sin(elapsed+position.z*0.2)*0.044);
       `)
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', `
+        #include <map_fragment>
+        float leaf = dot(diffuseColor.rgb,vec3(.28,.60,.12));
+        diffuseColor.rgb *= mix(vec3(.82,.93,.95),vec3(1.13,1.05,.79),smoothstep(.055,.28,leaf));
+      `)
       .replace('#include <alphatest_fragment>', `
         diffuseColor.a *= smoothstep(0.4, 2.2, length(vViewPosition));
         #include <alphatest_fragment>

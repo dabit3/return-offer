@@ -104,10 +104,13 @@ road *= max(vec3(.33),1. + tar * (.51 + 1.34 * repair) * fine);
 road = pow(road,vec3(1.15))*vec3(0.87,0.92,0.99);
 road *= (0.83+0.28*wash.g+0.18*small.b);
 float gravel = 1.0-smoothstep(0.04,0.69,streetDist+variation);
-road *= 1.0 + 0.57*gravel - 0.144*smoothstep(0.72,0.86,small.r);
+float runnel = gravel * smoothstep(.36,.65,small.g + .25*fines.g);
+road *= 1.0 + .36*gravel - .24*runnel - .144*smoothstep(.72,.86,small.r);
 vec2 tire = (streetDist + variation*.68 - vec2(1.21,2.83)) * 2.81;
 float track = max(exp(-tire.x*tire.x),exp(-tire.y*tire.y));
-road *= 1. - track * (.046 + small.r*.11) - repair*.075;
+float seam = (1. - smoothstep(.018,.09,abs(tar.r + .34*small.b - .23)))
+  * smoothstep(.47,.73,small.r + .21*fines.r) * fine;
+road *= 1. - track * (.058 + small.r*.13) - repair*.075 - .20*seam;
 float asphalt = max(paved,lot*(1.-edgeArea));
 land = mix(land,road,asphalt);
 float wharf = step(3397.,p.x) * step(p.x,3525.) * step(p.y,-5402.) * smoothstep(1.1,2.0,world.y);
@@ -156,7 +159,7 @@ function terrainMaterial(assets: Assets, tracks: Footprints, map?: T.Texture, x 
       .replace('#include <map_fragment>', groundColor)
       .replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
-        roughnessFactor -= wharf*.24 + asphalt*(.126+.13*small.g+.038*track);
+        roughnessFactor -= wharf*.24 + asphalt*(.126+.13*small.g+.058*track+.092*seam);
         roughnessFactor = mix(roughnessFactor,.44+ripple.g*.14,wetSand);
         roughnessFactor = mix(roughnessFactor,.214+.073*fines.b,film);
         roughnessFactor += printRelief.g * (.31*wetSand - .06);
