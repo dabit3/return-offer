@@ -14,9 +14,12 @@ const status = document.querySelector<HTMLElement>('#status')!
 async function launch() {
   const canvas = document.querySelector<HTMLCanvasElement>('#hud')!
   const controls = new Controls(canvas)
-  const view = new View(document.querySelector<HTMLCanvasElement>('#world')!)
+  const world = document.querySelector<HTMLCanvasElement>('#world')!
+  const view = new View(world)
   const assets = new Assets(controls.touch)
   const sound = new Sound()
+  world.addEventListener('webglcontextlost', () => sound.pause(true, 'webgl'))
+  world.addEventListener('webglcontextrestored', () => sound.pause(false, 'webgl'))
   controls.onAction = code => {
     if (code === 'KeyV') sound.switchPlayback()
     else sound.start()

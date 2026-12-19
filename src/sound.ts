@@ -50,6 +50,7 @@ export class Sound {
   private lineStart = 0
   private voiceStart = 0
   private playing = false
+  private pauses = new Set<'menu' | 'webgl'>()
   private foghornIn = 6.5
   muted = false
   line?: Line
@@ -137,7 +138,7 @@ export class Sound {
   start() {
     if (!this.context) return
     this.playing = true
-    if (this.context.state !== 'running') void this.context.resume().catch(() => {})
+    if (!this.pauses.size && this.context.state !== 'running') void this.context.resume().catch(() => {})
   }
 
   switchPlayback() {
@@ -148,10 +149,13 @@ export class Sound {
     }
   }
 
-  pause(value: boolean) {
-    if (!this.playing || !this.context) return
-    if (value) void this.context.suspend()
-    else this.start()
+  pause(value: boolean, reason: 'menu' | 'webgl' = 'menu') {
+    const wasPaused = this.pauses.size > 0
+    if (value) this.pauses.add(reason)
+    else this.pauses.delete(reason)
+    const paused = this.pauses.size > 0
+    if (paused === wasPaused || !this.playing || !this.context) return
+    void (paused ? this.context.suspend() : this.context.resume()).catch(() => {})
   }
 
   toggle() {
