@@ -888,7 +888,7 @@ await p.addInitScript(
           }
           if (at(2.7) || at(17.2)) press('KeyE')
           if (at(10)) down('KeyD')
-          if (at(10.9)) up('KeyD')
+          if (at(10.63)) up('KeyD')
           drag(0.345 * ease(10.95, 11.35) - 0.04 * ease(15.55, 16.65), -0.13 * ease(15.55, 16.65))
           if (at(11.4)) down('KeyW')
           if (at(15.45)) up('KeyW')
