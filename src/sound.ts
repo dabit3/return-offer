@@ -103,6 +103,27 @@ export class Sound {
       texture[i] = (road - low) * 0.76 * Math.min(1, t * 50, (2 - t) * 50)
     }
     this.buffers.set('tire', tire)
+
+    // Synthesized gleaming brass IPO / ship's bell with metallic overtones.
+    const ipo = context.createBuffer(1, Math.round(rate * 2.6), rate)
+    const chime = ipo.getChannelData(0)
+    const partials: [number, number, number][] = [
+      [587.3, 0.48, 1.35],
+      [1174.6, 0.28, 2.1],
+      [1480.0, 0.19, 2.9],
+      [2110.0, 0.14, 4.2],
+      [2845.0, 0.09, 6.1],
+    ]
+    for (let i = 0; i < chime.length; i++) {
+      const t = i / rate
+      const strike = Math.min(1, t * 420)
+      let sample = 0
+      for (const [freq, amp, decay] of partials) {
+        sample += amp * Math.exp(-t * decay) * Math.sin(2 * Math.PI * freq * t)
+      }
+      chime[i] = strike * sample * Math.min(1, (2.6 - t) * 5)
+    }
+    this.buffers.set('ipoBell', ipo)
   }
 
   private playaThump(point: Point, source: Point | undefined, indoors: boolean, yaw: number) {

@@ -3,7 +3,9 @@ import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
 import { Guidance, type Directions } from '../src/directions'
+import { FounderYacht, founderSpot, ipoBellSpot } from '../src/founder-yacht'
 import type { Place } from '../src/locations'
+import { LombardTrial } from '../src/lombard-trial'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { PalaceLongevity } from '../src/palace-longevity'
 import { PlayaArtCar } from '../src/playa-art-car'
@@ -17,7 +19,7 @@ vi.mock('../src/scenery', async importOriginal => ({
 }))
 vi.mock('../src/world', () => ({ World: vi.fn() }))
 
-const optionalEncounters = () => ({ playa: new PlayaArtCar(), coit: new CoitParrots() })
+const optionalEncounters = () => ({ playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht() })
 
 it('keeps map guidance visible while showing a nearby pop-up prompt', async () => {
   const { Game } = await import('../src/game')
@@ -32,7 +34,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     view: {}, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
-      optionalEncounters: optionalEncounters(),
+      lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
@@ -63,7 +65,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
-      optionalEncounters: optionalEncounters(),
+      lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -95,7 +97,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
-      optionalEncounters: optionalEncounters(),
+      lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -128,7 +130,7 @@ it.each([
     runner: { position: place, look: vi.fn(), move: vi.fn() }, career, travel,
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
-      optionalEncounters: encounters,
+      lombardTrial: new LombardTrial(), optionalEncounters: encounters,
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -144,4 +146,35 @@ it.each([
   game.updateRoam(1 / 30)
   expect(travel).toHaveBeenCalledWith(story)
   expect(say).toHaveBeenCalledOnce()
+})
+
+it('dispatches the Brass IPO Bell and Exited Founder via E without affecting story jobs', async () => {
+  const { Game } = await import('../src/game')
+  const encounters = optionalEncounters()
+  const career = { available: [], state: {}, discover: vi.fn() }
+  const say = vi.fn(), play = vi.fn()
+  const runner = { position: ipoBellSpot, look: vi.fn(), move: vi.fn() }
+  const game = Object.assign(Object.create(Game.prototype), {
+    coffee: new CoffeeRun(), deckDrop: new DeckDrop(), sound: { say, play },
+    driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
+    runner, career,
+    world: {
+      missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
+      lombardTrial: new LombardTrial(), optionalEncounters: encounters,
+    },
+    twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
+  })
+
+  expect(game.objective.prompt).toBe('Ring the brass IPO bell')
+  game.updateRoam(1 / 30)
+  expect(play).toHaveBeenCalledWith('ipoBell', 0.65)
+  expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker: 'Brass IPO Bell' }))
+
+  runner.position = founderSpot
+  expect(game.objective.prompt).toBe('Hear the liquidity pitch')
+  game.updateRoam(1 / 30)
+  expect(say).toHaveBeenLastCalledWith(
+    expect.objectContaining({ speaker: 'Exited Founder' }),
+    expect.objectContaining({ speaker: 'Exited Founder' }),
+  )
 })

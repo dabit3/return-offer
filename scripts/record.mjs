@@ -780,6 +780,7 @@ await p.addInitScript(
       const lanternDemoTour = cut === 'lanterndemo'
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
+      const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
         arcY = 0
@@ -823,6 +824,7 @@ await p.addInitScript(
         await atlas('playa-art-car')
         press('KeyL')
       }
+      if (lombardYachtTour) await atlas('lombard-trial')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
       let log = ''
@@ -839,6 +841,8 @@ await p.addInitScript(
       ].map((t) => Math.round(t * fps))
       if (playaCoitTour)
         for (const t of [1.2, 3.2, 7, 11, 13.2, 17.1]) shots.push(Math.round(t * fps))
+      if (lombardYachtTour)
+        for (const t of [0.5, 2.6, 5.2, 8.0, 10.6, 14.5, 16.5]) shots.push(Math.round(t * fps))
       if (cut.includes('duskride'))
         for (const t of [3.55, 6.1, 9.1, 10.85, 12.2, 14.2]) shots.push(Math.round(t * fps))
       if (streetTour)
@@ -883,6 +887,7 @@ await p.addInitScript(
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       const playaCoitLines = new Set()
+      const lombardYachtEvents = new Set()
       if (satireTour)
         for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
           shots.push(Math.round(t * fps))
@@ -1841,6 +1846,28 @@ await p.addInitScript(
             down('KeyW')
           }
           if (time > 22.46) drag(-0.32 + 0.44 * amp(22.46, 26.84), -0.16 + 0.15 * amp(22.46, 25.64))
+        } else if (lombardYachtTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0.3)) press('KeyF')
+          if (at(0.9)) press('KeyE')
+          if (time >= 1.1 && time < 8.4) {
+            down('KeyW')
+            if ((time > 2.0 && time < 2.9) || (time > 5.0 && time < 6.0)) down('KeyD')
+            else if ((time > 3.5 && time < 4.5) || (time > 6.6 && time < 7.5)) down('KeyA')
+          }
+          if (at(8.7)) press('KeyF')
+          if (at(9.3)) {
+            await atlas('founder-yacht')
+            arcX = arcY = 0
+          }
+          if (time >= 9.6 && time < 10.48) down('KeyW')
+          if (at(10.65)) press('KeyE')
+          if (time >= 14.0 && time < 14.55) {
+            down('KeyS')
+            down('KeyA')
+          }
+          if (at(15.0)) press('KeyE')
+          if (time > 15.2) drag(0.08 * Math.min(1, (time - 15.2) / 1.8), 0.03)
         } else if (playaCoitTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.3)) press('KeyB')
@@ -2391,6 +2418,11 @@ await p.addInitScript(
           if (state.includes('post-playa existential dread')) playaCoitLines.add('playa')
           if (state.includes('founder aura')) playaCoitLines.add('coit')
         }
+        if (lombardYachtTour) {
+          if (state.includes('Lombard Hairpin Time Trial') || state.includes('Hairpin')) lombardYachtEvents.add('lombard')
+          if (state.includes('Secondary Liquidity as a Lifestyle')) lombardYachtEvents.add('founder')
+          if (state.includes('S/V Lockup Expired')) lombardYachtEvents.add('bell')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2463,6 +2495,8 @@ await p.addInitScript(
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
+      if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)
+        throw Error('Lombard/Yacht capture missed an event: ' + [...lombardYachtEvents].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()
