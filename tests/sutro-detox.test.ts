@@ -1,8 +1,9 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import type { Controls } from '../src/controls'
+import { bridgeCenter } from '../src/golden-gate'
 import { coastalMix } from '../src/sound'
-import { SutroDetox, sutroOverlook } from '../src/sutro-detox'
+import { SutroDetox, sutroBridgeOverlook, sutroOverlook } from '../src/sutro-detox'
 
 const city = { ground: () => 18 }
 const at = (point: { x: number, z: number }, y = 18) => ({ x: point.x, y, z: point.z })
@@ -42,4 +43,12 @@ it('anchors the scenic hold at the rail with surf audible on the coast', () => {
   viewer.reset()
   viewer.aim(camera, neutral, 1 / 60)
   expect(camera.getWorldDirection(new Vector3()).distanceTo(initial)).toBeLessThan(.001)
+
+  expect(viewer.near(at(sutroBridgeOverlook), city)).toBe(true)
+  expect(viewer.place).toBe(sutroBridgeOverlook)
+  viewer.reset()
+  viewer.aim(camera, neutral, 1 / 60)
+  expect(camera.position.toArray()).toEqual([sutroBridgeOverlook.x, point.y + 1.79, sutroBridgeOverlook.z])
+  const bridge = new Vector3(bridgeCenter.x, camera.position.y, bridgeCenter.z).sub(camera.position).normalize()
+  expect(camera.getWorldDirection(new Vector3()).dot(bridge)).toBeGreaterThan(.99)
 })

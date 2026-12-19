@@ -4,9 +4,10 @@ import type { Assets } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
 import type { Controls } from './controls'
+import { bridgeCenter } from './golden-gate'
 import type { Site } from './landmarks'
 import type { Place } from './locations'
-import { bearing, clamp, distance, randomSource, type Point } from './math'
+import { bearing, clamp, distance, offset, randomSource, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
 
@@ -19,42 +20,65 @@ const rail = { x: lookout.x, z: -2322 }
 const ruins = { x: -5647, z: -2227 }
 const yaw = bearing(lookout, ruins)
 const pitch = -.22
+const timber = 0x735b43
+const headland = { x: -5510, z: -2596 }
+const bridgeYaw = bearing(headland, bridgeCenter)
+const bridgePitch = -.065
 const dialogue = [
   'Welcome to the Silent Digital Detox Retreat. Four thousand a day. Starlink Wi-Fi password on request.',
   'I sold my app to spend more time offline. Now I sell offline as a subscription.',
   'Take a deep breath. That one was complimentary. Unlimited breathing is on the annual plan.',
 ] as const
 
-export const sutroDetox: Site = { name: title, ...lookout, range: 150, models: [] }
+export const sutroDetox: Site = { name: title, ...lookout, range: 335, models: [] }
 export const sutroOverlook: Place = {
   id: 'lands-end-overlook', name: 'Lands End Overlook', area: 'Sutro Baths', type: 'place',
   keywords: 'Pacific cliffs tidal pools Sutro Baths Golden Gate', ...lookout, yaw, pitch,
 }
+export const sutroBridgeOverlook: Place = {
+  id: 'lands-end-golden-gate', name: 'Lands End Bridge Overlook', area: 'Lands End', type: 'place',
+  keywords: 'Golden Gate Bridge Pacific cliffs Sutro Baths', ...headland, yaw: bridgeYaw, pitch: bridgePitch,
+}
+
+const viewpoints = [
+  { place: sutroOverlook, rail, heading: yaw, pitch, fov: 63 },
+  { place: sutroBridgeOverlook, rail: offset(headland, bridgeYaw, 1.5), heading: bridgeYaw, pitch: bridgePitch, fov: 44 },
+]
 
 export class SutroOverlook {
-  private yaw = yaw
-  private pitch = pitch
+  private viewpoint = viewpoints[0]
+  private yaw = this.viewpoint.heading
+  private pitch = this.viewpoint.pitch
   private elevation = 0
 
+  get place() {
+    return this.viewpoint.place
+  }
+
   near(point: Point & { y: number }, city: Pick<City, 'ground'>) {
-    if (distance(point, lookout) < 1.85 && Math.abs(point.y - city.ground(lookout)) < 1.4) {
-      this.elevation = city.ground(lookout)
+    for (const viewpoint of viewpoints) {
+      if (distance(point, viewpoint.place) >= 1.85) continue
+      const elevation = city.ground(viewpoint.place)
+      if (Math.abs(point.y - elevation) >= 1.4) continue
+      this.viewpoint = viewpoint
+      this.elevation = elevation
       return true
     }
     return false
   }
 
   reset() {
-    this.yaw = yaw
-    this.pitch = pitch
+    this.yaw = this.viewpoint.heading
+    this.pitch = this.viewpoint.pitch
   }
 
   aim(camera: T.PerspectiveCamera, controls: Controls, dt: number) {
     this.yaw += controls.lookX + dt * 1.5 * (controls.turn + controls.side)
     this.pitch = clamp(this.pitch - controls.lookY, -.75, .35)
-    camera.position.set(lookout.x, this.elevation + 1.79, lookout.z)
+    const { place, fov } = this.viewpoint
+    camera.position.set(place.x, this.elevation + 1.79, place.z)
     camera.rotation.set(this.pitch, -this.yaw, 0, 'YXZ')
-    camera.fov = 63
+    camera.fov = fov
     camera.updateProjectionMatrix()
   }
 }
@@ -88,7 +112,8 @@ export class SutroDetox {
 }
 
 export function sutroRail(collision: Collision) {
-  collision.objects.add({ ...rail, radius: 2.9, halfLength: .08, height: 1.02, yaw: 0 })
+  for (const viewpoint of viewpoints)
+    collision.objects.add({ ...viewpoint.rail, radius: 2.9, halfLength: .08, height: 1.02, yaw: viewpoint.heading })
 }
 
 function bareFeet(actor: Actor) {
@@ -163,15 +188,16 @@ function driftMist(root: T.Group) {
   return (time: number) => { uniforms.elapsed.value = time }
 }
 
-export function buildSutroDetox(root: T.Group, assets: Assets, city: City, encounter: SutroDetox) {
+function buildRail(root: T.Group, city: City, { rail, heading }: typeof viewpoints[number]) {
   const details = new Scenery()
-  const timber = 0x735b43, iron = 0x4b5450
+  const iron = 0x4b5450
   const ground = city.ground(rail)
   const stage = new T.Group()
   stage.position.set(rail.x, ground, rail.z)
+  stage.rotation.y = -heading
   root.add(stage)
   const posts = [-2.8, -1.4, 0, 1.4, 2.8].map(x => {
-    const y = city.ground({ x: rail.x + x, z: rail.z }) - ground
+    const y = city.ground(offset(rail, heading, 0, x)) - ground
     details.box([x, y + .43, 0], [.14, 1.12, .14], timber)
     details.box([x, y + .99, 0], [.17, .045, .17], iron)
     return { x, y }
@@ -181,6 +207,14 @@ export function buildSutroDetox(root: T.Group, assets: Assets, city: City, encou
     for (const y of [.44, .9]) details.beam([q.x, q.y + y, 0], [p.x, p.y + y, 0], .064, timber)
   }
   stage.add(details.build())
+  return stage
+}
+
+export function buildSutroDetox(root: T.Group, assets: Assets, city: City, encounter: SutroDetox) {
+  buildRail(root, city, viewpoints[1])
+  const retreat = new T.Group()
+  root.add(retreat)
+  const stage = buildRail(retreat, city, viewpoints[0])
   const sign = label(1.51, 1.18, 640, (ctx, w, h) => {
     ctx.fillStyle = '#183d3c'
     ctx.fillRect(0, 0, w, h)
@@ -215,10 +249,15 @@ export function buildSutroDetox(root: T.Group, assets: Assets, city: City, encou
   const actor = new Actor(assets, 'kyle', 0x906141)
   actor.place(city, founder, bearing(founder, audience))
   bareFeet(actor)
-  root.add(actor.root, sign, frame)
-  const mist = driftMist(stage)
+  retreat.add(actor.root, sign, frame)
+  const spray = new T.Group()
+  spray.position.copy(stage.position)
+  retreat.add(spray)
+  const mist = driftMist(spray)
   let previous = 0
   return (time: number, player: Point) => {
+    retreat.visible = distance(player, lookout) < 150
+    if (!retreat.visible) return
     mist(time)
     actor.pose(encounter.speaking ? 'explain' : 'idle')
     actor.animate(clamp(time - previous, 0, .08), undefined, distance(player, founder) < 9 ? player : undefined)

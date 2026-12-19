@@ -52,7 +52,7 @@ import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
 import { satireDialogue, satireEncounter } from './tech-satire'
 import { surfFounderEncounter, surfFounderLines } from './surf-founder'
-import { SutroOverlook, sutroOverlook } from './sutro-detox'
+import { SutroOverlook, sutroBridgeOverlook, sutroOverlook } from './sutro-detox'
 import { overhearDistance, reactionDistance, StreetBanter } from './street-banter'
 import { StreetRiders } from './street-riders'
 import { Traffic } from './traffic'
@@ -166,7 +166,7 @@ export class Game {
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
       this.world.palaceLongevity.place, ...Object.values(this.world.optionalEncounters).map(encounter => encounter.place),
-      sutroOverlook, this.slalom.place,
+      sutroOverlook, sutroBridgeOverlook, this.slalom.place,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -831,7 +831,8 @@ export class Game {
       return { title: 'Twin Peaks', goal: 'Christmas Tree Point · Skyline overlook', prompt: 'Look through binoculars' }
     }
     if (viewer instanceof SutroOverlook) {
-      return { title: sutroOverlook.name, goal: 'Sutro Baths · Pacific coast', prompt: 'Take in the Cliffside View' }
+      const goal = viewer.place === sutroBridgeOverlook ? 'Golden Gate Bridge · Pacific coast' : 'Sutro Baths · Pacific coast'
+      return { title: viewer.place.name, goal, prompt: 'Take in the Cliffside View' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
     const canStartLombard = !this.driving.active || !this.controls.touch

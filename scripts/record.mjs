@@ -836,7 +836,10 @@ await p.addInitScript(
         await atlas('playa-art-car')
         press('KeyL')
       }
-      if (sutroTour) await atlas('lands-end-overlook')
+      if (sutroTour) {
+        await atlas('lands-end-golden-gate')
+        press('KeyE')
+      }
       if (lombardYachtTour) await atlas('lombard-trial')
       if (castroSlalomTour) {
         press('KeyM')
@@ -996,7 +999,12 @@ await p.addInitScript(
           if (at(22.2)) up('KeyW')
         } else if (sutroTour) {
           const at = (t) => i === Math.round(t * fps)
-          if (at(0.7) || at(5.45) || at(6.7) || at(11.2) || at(15.7)) press('KeyE')
+          if (at(2.7)) {
+            press('KeyE')
+            runframe()
+            await atlas('lands-end-overlook')
+          }
+          if (at(3) || at(5.45) || at(6.7) || at(11.2) || at(15.7)) press('KeyE')
           if (at(5.65)) {
             await atlas('sutro-detox')
             press('KeyB')
@@ -2468,7 +2476,7 @@ await p.addInitScript(
         if (!handoff && blankFrames > 0.28 * fps + 2) throw Error('Game paused at ' + time)
         const state = labels.filter((s) => !/^\d+ m$/.test(s) && !/^\d+:\d+\.\d$/.test(s)).join(' ')
         if (sutroTour) {
-          if (state.includes('Leave the view')) approached = 1
+          if (state.includes('Leave the view')) approached |= time < 2.7 ? 1 : 2
           if (state.includes('Starlink Wi-Fi')) action |= 1
           if (state.includes('offline as a subscription')) action |= 2
           if (state.includes('Unlimited breathing')) action |= 4
@@ -2591,7 +2599,7 @@ await p.addInitScript(
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
-      if (sutroTour && duration >= 18 && (!approached || action !== 7))
+      if (sutroTour && duration >= 18 && (approached !== 3 || action !== 7))
         throw Error('Sutro capture missed the overlook or a founder line: ' + JSON.stringify({ approached, action }))
       if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
