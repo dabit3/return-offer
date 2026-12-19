@@ -37,6 +37,7 @@ import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
 import { Pitch } from './pitch'
 import { playaArtCar } from './playa-art-car'
+import { teaGarden } from './park-and-haight'
 import { Podcast } from './podcast'
 import { Railway } from './railway'
 import type { View } from './render'
@@ -162,8 +163,7 @@ export class Game {
     ]
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
-      this.world.palaceLongevity.place, this.world.optionalEncounters.playa.place, this.world.optionalEncounters.coit.place,
-      this.world.optionalEncounters.castro.place, this.slalom.place,
+      this.world.palaceLongevity.place, ...Object.values(this.world.optionalEncounters).map(encounter => encounter.place), this.slalom.place,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -478,8 +478,7 @@ export class Game {
       const surf = surfFounderEncounter(point, this.city)
       if (surf) return { ...surf, interact: () => this.sound.say(...surfFounderLines) }
     }
-    const { playa, coit, castro } = this.world.optionalEncounters
-    for (const encounter of [playa, coit, castro]) {
+    for (const encounter of Object.values(this.world.optionalEncounters)) {
       const approach = encounter.near(point)
       if (approach) return { ...approach, interact: () => {
         this.sound.play('bell', 0.42)
@@ -687,14 +686,11 @@ export class Game {
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
     this.sound.update(dt, runner.position, !!this.viewer, runner.yawView,
-      roaming ? playaArtCar : undefined, this.view.weather.fog.value)
+      roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined)
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
-    const { playa, coit, castro } = this.world.optionalEncounters
-    playa.update(this.sound.line)
-    coit.update(this.sound.line)
-    castro.update(this.sound.line)
+    for (const encounter of Object.values(this.world.optionalEncounters)) encounter.update(this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active

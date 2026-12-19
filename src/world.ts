@@ -12,6 +12,7 @@ import { NeighborhoodSatire } from './neighborhood-satire'
 import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
 import { CoitParrots } from './coit-parrots'
+import { haightSwagEncounter, teaGardenEncounter } from './park-and-haight'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
@@ -94,7 +95,10 @@ export class World {
   readonly missionDistrict: MissionDistrict
   readonly neighborhoodSatire: NeighborhoodSatire
   readonly palaceLongevity = new PalaceLongevity()
-  readonly optionalEncounters = { playa: new PlayaArtCar(), coit: new CoitParrots(), castro: new CastroPremiere() }
+  readonly optionalEncounters = {
+    playa: new PlayaArtCar(), coit: new CoitParrots(), castro: new CastroPremiere(),
+    teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
+  }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
 

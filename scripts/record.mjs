@@ -786,6 +786,7 @@ await p.addInitScript(
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
+      const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
         arcY = 0
@@ -825,6 +826,10 @@ await p.addInitScript(
         press('KeyL')
       }
       if (satireTour) await atlas('founder-content')
+      if (parkHaightTour) {
+        await atlas('tea-garden-bison')
+        press('KeyB')
+      }
       if (playaCoitTour) {
         await atlas('playa-art-car')
         press('KeyL')
@@ -852,6 +857,7 @@ await p.addInitScript(
       if (playaCoitTour)
         for (const t of [1.2, 3.2, 7, 11, 13.2, 17.1]) shots.push(Math.round(t * fps))
       if (castroSlalomTour) for (const t of [3, 6, 19, 21.7, 23.2, 26.8, 28.5]) shots.push(Math.round(t * fps))
+      if (parkHaightTour) for (const t of [2.5, 6.5, 11.5, 15.5]) shots.push(Math.round(t * fps))
       if (cut.includes('duskride'))
         for (const t of [3.55, 6.1, 9.1, 10.85, 12.2, 14.2]) shots.push(Math.round(t * fps))
       if (streetTour)
@@ -896,6 +902,7 @@ await p.addInitScript(
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       const playaCoitLines = new Set()
+      const parkHaightLines = new Set()
       let premiereSeen = false, slalomDone = false, slalomWeave = 0, steerUntil = 0
       const slalomCalls = ['PARKED IN PRODUCTION', 'MATCHA QUEUE BYPASSED', 'YOU DODGED THE PIVOT', 'SURGE PRICING EVADED']
       if (satireTour)
@@ -1856,6 +1863,14 @@ await p.addInitScript(
             down('KeyW')
           }
           if (time > 22.46) drag(-0.32 + 0.44 * amp(22.46, 26.84), -0.16 + 0.15 * amp(22.46, 25.64))
+        } else if (parkHaightTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(9)) {
+            await atlas('haight-swag')
+            arcX = arcY = 0
+          }
+          if (time < 9) drag(-0.09 + 0.18 * Math.min(1, time / 8), -0.02)
+          if (at(1.3) || at(5.1) || at(10.1) || at(14)) press('KeyE')
         } else if (castroSlalomTour) {
           const at = (t) => i === Math.round(t * fps)
           if (time < 4.15) drag(-0.12 * Math.min(1, time / 3), 0.42)
@@ -2443,6 +2458,10 @@ await p.addInitScript(
           if (state.includes('post-playa existential dread')) playaCoitLines.add('playa')
           if (state.includes('founder aura')) playaCoitLines.add('coit')
         }
+        if (parkHaightTour) {
+          for (const line of ['idle grazing', 'renewable grass', 'The stain is original', 'one deck and no revenue'])
+            if (state.includes(line)) parkHaightLines.add(line)
+        }
         if (castroSlalomTour) {
           if (state.includes('stock options to vest')) premiereSeen = true
           if (!slalomDone && state.includes('Best times')) {
@@ -2523,6 +2542,8 @@ await p.addInitScript(
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
+      if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
+        throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
       if (castroSlalomTour && duration >= 28 && (!premiereSeen || !slalomDone || slalomWeave !== slalomCalls.length))
         throw Error('Capture missed the premiere or a slalom checkpoint: ' + JSON.stringify({ premiereSeen, slalomDone, slalomWeave }))
       if (encoder) {
