@@ -373,6 +373,22 @@ const lidarCap = new T.SphereGeometry(0.16, 16, 8, 0, Math.PI * 2, 0, Math.PI / 
 lidarCap.scale(1, 0.56, 1)
 const lidarLens = new T.BoxGeometry(0.115, 0.035, 0.028)
 const lidarGlow = new T.MeshStandardMaterial({ color: 0x83ffe2, emissive: 0x3cd3b8, emissiveIntensity: 1.4 })
+const distantFinishes = new WeakMap<T.MeshStandardMaterial, Map<number, T.MeshStandardMaterial>>()
+
+function distantFinish(source: T.MeshStandardMaterial, color: number, tone: T.Color) {
+  let palette = distantFinishes.get(source)
+  if (!palette) {
+    palette = new Map()
+    distantFinishes.set(source, palette)
+  }
+  let material = palette.get(color)
+  if (!material) {
+    material = source.clone()
+    material.color.lerp(tone, 0.22)
+    palette.set(color, material)
+  }
+  return material
+}
 
 export class Vehicle implements Obstacle {
   root = new T.Group()
@@ -420,9 +436,7 @@ export class Vehicle implements Obstacle {
       shell.material.userData.paintTone = new T.Vector4(tone.r, tone.g, tone.b, 0.72)
       this.distant.traverse(node => {
         if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return
-        const material = node.material.clone()
-        material.color.lerp(tone, 0.22)
-        node.material = material
+        node.material = distantFinish(node.material, color, tone)
       })
     }
     this.lights = shell.material.emissive

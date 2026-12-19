@@ -7,7 +7,6 @@ import { fetchAsset } from './city'
 import { materialScan, relief } from './patina'
 
 const formats = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-const originalClothing = new T.Vector4()
 
 // The body scans share a normalised bind pose (-1 at the soles, 1 at
 // the crown). Project the weave before skinning so folds carry the fibres
@@ -20,9 +19,10 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
     ['miles', 'priya', 'gabe', 'toni', 'isaac', 'carmen'].includes(name) ? 2 : 0,
     shorts ? -.313 : -.875, cuff)
   material.onBeforeCompile = function (shader) {
+    const tone = this.userData.clothingTone as T.Vector4 | undefined
     shader.uniforms.textiles = { value: sheet }
     shader.uniforms.cut = { value: cut }
-    shader.uniforms.clothingTone = { value: this.userData.clothingTone ?? originalClothing }
+    if (tone) shader.uniforms.clothingTone = { value: tone }
     const varyings = 'varying vec3 cloth; varying vec3 panels;\n'
     shader.vertexShader = varyings + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
@@ -34,7 +34,7 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
     shader.fragmentShader = varyings + materialScan + relief + `
       uniform sampler2D textiles;
       uniform vec4 cut;
-      uniform vec4 clothingTone;
+      ${tone ? 'uniform vec4 clothingTone;' : ''}
     ` + shader.fragmentShader.replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
       float sleeve = smoothstep(.22,.32,abs(cloth.x));
@@ -42,10 +42,10 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
         smoothstep(cut.z,cut.z+.04,cloth.y) *
         (1.-smoothstep(.54,.68,cloth.y)*(1.-smoothstep(.09,.17,abs(cloth.x))));
       float visibleWeave = fabricMask * (1. - smoothstep(2.,6.,vViewPosition.z));
-      float torso = smoothstep(-.05,.05,cloth.y) * (1.-smoothstep(.32,.42,cloth.y)) *
+      ${tone ? `float torso = smoothstep(-.05,.05,cloth.y) * (1.-smoothstep(.32,.42,cloth.y)) *
         (1.-smoothstep(.17,.28,abs(cloth.x)));
       float clothShade = max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
-      diffuseColor.rgb = mix(diffuseColor.rgb,clothShade * clothingTone.rgb,torso * clothingTone.a);
+      diffuseColor.rgb = mix(diffuseColor.rgb,clothShade * clothingTone.rgb,torso * clothingTone.a);` : ''}
       if (vViewPosition.z < 6.5) {
         // Oxford, jersey and twill occupy the upper row of the sheet.
         float pants = step(cloth.y,-.017) * (1.-step(.5,sleeve));
@@ -314,6 +314,7 @@ export class Assets {
         if (!material) {
           material = source.clone()
           material.onBeforeCompile = source.onBeforeCompile
+          material.customProgramCacheKey = () => source.customProgramCacheKey() + ':streetwear'
           material.userData.clothingTone = new T.Vector4(tone.r, tone.g, tone.b, 0.73)
           materials.set(source, material)
         }

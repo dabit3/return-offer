@@ -4,7 +4,7 @@ import type { City } from './city'
 import type { Collision } from './collision'
 import { distance, randomSource } from './math'
 import type { Point } from './math'
-import { label, Scenery } from './scenery'
+import { label, placeBatch, Scenery } from './scenery'
 import { wharf } from './wharf'
 
 export const boardwalk = { x: 3443, z: -5423 }
@@ -133,23 +133,28 @@ export class Marina {
       rail.cylinder([x, 0.42, z], 0.19, 0.08, color)
     }
     root.add(rail.build())
+    const trawlers: T.Matrix4[] = [], yachts: T.Matrix4[] = [], buoys: T.Matrix4[] = []
+    const placement = new T.Object3D()
+    const place = (batch: T.Matrix4[], x: number, y: number, z: number, size: number, yaw = 0) => {
+      placement.position.set(x, y, z)
+      placement.scale.setScalar(size)
+      placement.rotation.y = yaw
+      placement.updateMatrix()
+      batch.push(placement.matrix.clone())
+    }
     for (const [x, z, yaw] of [[3414, -5459, 0.8], [3465, -5468, -0.86], [3444, -5456, 0.28], [3401, -5474, 1.38]]) {
-      const boat = assets.object('trawler', 10 + 3.7 * random())
-      boat.position.set(x, -0.79, z)
-      boat.rotation.y = yaw
-      root.add(boat)
+      place(trawlers, x, -0.79, z, 10 + 3.7 * random(), yaw)
     }
     for (let i = 0; i < 5; i++) {
-      const yacht = assets.object('yacht', 9.8 + random() * 4.2)
-      yacht.position.set(3428 + 9.5 * i, -0.82, -5478 - random() * 5)
-      yacht.rotation.y = Math.PI - 0.24 - random() * 0.46
-      root.add(yacht)
+      const size = 9.8 + random() * 4.2
+      place(yachts, 3428 + 9.5 * i, -0.82, -5478 - random() * 5, size, Math.PI - 0.24 - random() * 0.46)
     }
     for (let i = 0; i < 4; i++) {
-      const buoy = assets.object('buoy', 1.46, true)
-      buoy.position.set(3413 + 14 * i, -0.22, -5453 + random() * 3)
-      root.add(buoy)
+      place(buoys, 3413 + 14 * i, -0.22, -5453 + random() * 3, 1.46)
     }
+    placeBatch(root, assets.object('trawler', 1), trawlers, true)
+    placeBatch(root, assets.object('yacht', 1), yachts, true)
+    placeBatch(root, assets.object('buoy', 1, true), buoys, true)
     for (let i = 0; i < 9; i++) {
       const gull = assets.object('gull', 1.14 + random() * 0.36)
       root.add(gull)
