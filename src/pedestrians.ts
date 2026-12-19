@@ -32,6 +32,7 @@ interface Walker {
   crossing?: Crossing & { to: number, landing: Point, speed: number, waiting: number }
   cornerAttempt?: number
   destination?: number
+  blocked?: number
   corner?: { street: Street, side: number, s: number, sign: number, origin: Point, goal: Point, blocked: number, returning?: boolean }
 }
 
@@ -62,7 +63,7 @@ export class Pedestrians {
   private city: City
   private directions: Directions
   private collision: Collision
-  private traffic: Traffic
+  private traffic: Pick<Traffic, 'crossingBusy'>
   private seed = randomSource(6517)
   private last: Point = { x: Infinity, z: Infinity }
   private streets: Street[] = []
@@ -72,7 +73,7 @@ export class Pedestrians {
   private driveway?: Obstacle
   private wait = 0
 
-  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, traffic: Traffic) {
+  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, traffic: Pick<Traffic, 'crossingBusy'>) {
     this.city = city
     this.directions = directions
     this.collision = collision
@@ -145,6 +146,7 @@ export class Pedestrians {
     walker.cornerAttempt = undefined
     walker.corner = undefined
     walker.destination = undefined
+    walker.blocked = undefined
     walker.time = 6 + this.seed() * 24
     walker.clock = walker.elapsed = 0
     const p = roadPose(street, s, side)
@@ -311,6 +313,7 @@ export class Pedestrians {
     w.actor.position.set(start.x, this.city.ground(start), start.z)
     w.s = at
     w.crossing = { light, position: w.actor.position, to, landing: end, speed: 0, waiting: 0 }
+    w.blocked = undefined
     return true
   }
 
@@ -414,7 +417,7 @@ export class Pedestrians {
     if (options.length) w.corner = options[Math.floor(this.seed() * options.length)]
   }
 
-  private followCorner(w: Walker, dt: number) {
+  private followCorner(w: Walker, dt: number, player: Point) {
     const corner = w.corner
     if (!corner) return false
     const actor = w.actor, span = distance(actor.position, corner.goal)
@@ -436,11 +439,12 @@ export class Pedestrians {
     actor.locomotion(pace)
     if (step >= span) {
       w.corner = undefined
-      w.cornerAttempt = undefined
       if (corner.returning) {
-        w.sign *= -1
+        this.turnBack(w, player)
         return true
       }
+      w.cornerAttempt = undefined
+      w.blocked = undefined
       w.street = corner.street
       w.s = corner.s
       w.side = corner.side
@@ -460,6 +464,27 @@ export class Pedestrians {
     w.destination = undefined
   }
 
+  private turnBack(w: Walker, player: Point) {
+    const { street, s, sign, side } = w
+    const reach = Math.min(10, (street.length - 10) / 2)
+    const end = s - sign * reach
+    if (reach <= 0 || end < 5 || end > street.length - 5) return
+    let height = w.actor.position.y
+    const steps = Math.ceil(reach / 0.5)
+    for (let i = 1; i <= steps; i++) {
+      const goal = roadPose(street, s - sign * reach * i / steps, side)
+      const y = this.city.ground(goal)
+      if (Math.abs(y - height) > 0.4 || this.onCourse(goal) || this.collision.blocked(goal, 0.32)) return
+      if (i <= 4 && (distance(player, goal) < 0.87 || this.pedestrianAt(w, goal))) return
+      height = y
+    }
+    w.sign *= -1
+    w.cornerAttempt = undefined
+    w.destination = end
+    w.blocked = undefined
+    w.time = Math.max(w.time, reach / w.pace + 0.25)
+  }
+
   private walk(w: Walker, dt: number, clock: number, p: Point, span: number, dance: boolean, car?: Vehicle) {
     const { actor, street } = w
     w.pause -= dt
@@ -470,7 +495,7 @@ export class Pedestrians {
     }
     if (!w.corner && (w.dodging || car && span < 48) && this.dodge(w, dt, car)) return
     if (w.crossing) return this.cross(w, dt, clock)
-    if (w.corner) return void this.followCorner(w, dt)
+    if (w.corner) return void this.followCorner(w, dt, p)
     if (!car && !dance && span < 3.4 && this.giveWay(w, p, dt)) return
     const watch = (dance && span < 11) || (span < 1.65 && w.pause > 0)
     if (watch) {
@@ -495,22 +520,26 @@ export class Pedestrians {
     const s = w.s + w.sign * w.pace * dt
     if (this.approachCrosswalk(w, s)) return
     this.chooseCorner(w)
-    if (w.corner) return void this.followCorner(w, dt)
+    if (w.corner) return void this.followCorner(w, dt, p)
     const p2 = roadPose(street, s, w.side)
     const ahead = roadPose(street, s + w.sign * 0.48, w.side)
     const person = this.pedestrianAt(w, ahead)
     if (person && this.giveWay(w, person, dt, p)) return
     const y = this.city.ground(p2)
-    if (s < 5 || s > street.length - 5 || distance(p, p2) < 0.87 ||
+    const atEnd = s < 5 || s > street.length - 5
+    if (atEnd || distance(p, p2) < 0.87 ||
       this.onCourse(ahead) || this.pedestrianAt(w, p2) ||
       this.collision.blocked(ahead, 0.32) || Math.abs(y - actor.position.y) > 0.4) {
-      w.pause = 0.62
-      w.sign *= -1
-      w.cornerAttempt = undefined
-      w.destination = undefined
       w.waiting = 'idle'
+      actor.pose('idle')
+      w.blocked = (w.blocked ?? 0) + dt
+      if (atEnd || w.blocked >= 2.5) {
+        this.turnBack(w, p)
+        w.pause = 0.62
+      }
       return
     }
+    w.blocked = undefined
     const speed = distance(actor.position, p2) / Math.max(0.001, dt)
     w.s = s
     actor.yaw = turn(actor.yaw, p2.yaw + (w.sign < 0 ? Math.PI : 0), 7, dt)

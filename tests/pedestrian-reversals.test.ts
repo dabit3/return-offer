@@ -1,0 +1,83 @@
+import { readFile } from 'node:fs/promises'
+import { Group, Scene } from 'three'
+import { beforeAll, expect, it, vi } from 'vitest'
+import type { Assets, Character } from '../src/assets'
+import { City, roadPose } from '../src/city'
+import { Collision } from '../src/collision'
+import { Directions } from '../src/directions'
+import type { Point } from '../src/math'
+import { Pedestrians } from '../src/pedestrians'
+import { wharfWalk } from '../src/warming-hut'
+
+vi.mock('../src/streets', async () => ({ roadPose: (await import('../src/city')).roadPose }))
+
+vi.mock('../src/actors', () => ({
+  Actor: class {
+    root = new Group()
+    position = this.root.position
+    yaw = 0
+
+    constructor(_assets: Assets, readonly name: Character) {}
+    pose() {}
+    locomotion() {}
+    animate() {}
+
+    place(city: City, p: Point, yaw: number) {
+      this.position.set(p.x, city.ground(p), p.z)
+      this.yaw = yaw
+    }
+  },
+}))
+
+let city: City
+let collision: Collision
+
+beforeAll(async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(await readFile(new URL('../public' + url, import.meta.url))))
+  try {
+    city = await City.load()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+  collision = new Collision(city)
+  wharfWalk(city, collision)
+})
+
+it.each([
+  { name: 'Mason St', id: '15112000', s: 5.25, side: 6.3, obstacleAt: 11.8 },
+  { name: 'Bay St', id: '2794000', s: 79, side: -6.55 },
+])('does not keep reversing in a short blocked section of $name', ({ id, s, side, obstacleAt }) => {
+  const street = city.streets.get(id)!
+  const start = roadPose(street, s, side)
+  const player = { x: start.x, z: start.z + 24 }
+  const pedestrians = new Pedestrians(new Scene(), {} as Assets, city, new Directions(city),
+    collision, { crossingBusy: () => false })
+  const walkers = pedestrians['walkers']
+  const [walker] = walkers
+  walkers.length = 1
+  pedestrians['wait'] = Infinity
+  pedestrians['start'](walker, street, s, side, 3.9)
+
+  const obstacle = obstacleAt === undefined ? undefined : {
+    ...roadPose(street, obstacleAt, side), radius: 0.35, halfLength: 0.35,
+  }
+  let reversals = 0
+  if (obstacle) collision.objects.add(obstacle)
+  try {
+    for (let tick = 0; tick < 145 * 30; tick++) {
+      const prev = walker.street, sign = walker.sign
+      pedestrians.update(player, 1 / 30, tick / 30, false)
+      if (walker.street === prev && sign !== walker.sign) reversals++
+    }
+  } finally {
+    if (obstacle) collision.objects.delete(obstacle)
+  }
+
+  expect(reversals).toBeLessThanOrEqual(2)
+  expect(walker.s).toBeGreaterThan(s + 2)
+  if (obstacle) {
+    const blockedAt = walker.s
+    for (let tick = 0; tick < 90; tick++) pedestrians.update(player, 1 / 30, 145 + tick / 30, false)
+    expect(walker.s).toBeGreaterThan(blockedAt + 5)
+  }
+})
