@@ -120,8 +120,10 @@ export class LombardTrial {
     if (isFinish) {
       const dx = player.x - target.x
       const dz = player.z - target.z
-      const along = dx * Math.sin(target.yaw) + dz * Math.cos(target.yaw)
-      const across = dx * Math.cos(target.yaw) - dz * Math.sin(target.yaw)
+      const fx = Math.sin(target.yaw)
+      const fz = -Math.cos(target.yaw)
+      const along = dx * fx + dz * fz
+      const across = dx * -fz + dz * fx
       if (along < -1.4 || along > 4.5 || Math.abs(across) > 4.2) return
     } else if (distance(player, target) >= ringRadius) {
       return

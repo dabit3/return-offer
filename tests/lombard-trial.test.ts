@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { City, Street, STRIDE } from '../src/city'
+import { offset } from '../src/math'
 import {
   LombardTrial,
   lombardCheckpoints,
@@ -69,12 +70,10 @@ describe('Lombard Hairpin Time Trial', () => {
 
     trial.tick(2.4, () => {})
     const finishGate = lombardCheckpoints[lombardCheckpoints.length - 1]
-    // Stopping 5m uphill before the finish arch must not stop the clock.
-    expect(trial.advance({
-      x: finishGate.x - Math.sin(finishGate.yaw) * 5,
-      z: finishGate.z - Math.cos(finishGate.yaw) * 5,
-    })).toBeUndefined()
-    const finish = trial.advance(finishGate)
+    // Stopping 3m uphill before either side of the finish arch must not stop the clock.
+    expect(trial.advance(offset(finishGate, finishGate.yaw, -3, -2.5))).toBeUndefined()
+    expect(trial.advance(offset(finishGate, finishGate.yaw, -3, 2.5))).toBeUndefined()
+    const finish = trial.advance(offset(finishGate, finishGate.yaw, 0, 2.5))
     expect(finish).toEqual({ kind: 'finish', elapsed: 16.4, record: true })
     expect(trial.rank).toBe(3)
     expect(trial.result?.text).toBe('Lombard cleared  ·  16.4 s  ·  Best 16.4 s  ·  #3/4')
