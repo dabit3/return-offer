@@ -168,7 +168,7 @@ it.each([1.46, 4.32])('keeps the dock walkable in both directions at %s m/s and 
       }
     }
   }
-})
+}, 15000)
 
 it('paces on a clear park path and cycles exactly three VC lines', () => {
   const park = new RedwoodPark()

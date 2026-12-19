@@ -137,7 +137,7 @@ it.each([
   const encounters = optionalEncounters()
   const place = encounters[key].place
   const position = key === 'alcatraz' ? offset(place, place.yaw! - 0.15, 1.4) : place
-  encounters.alcatraz.deck = 2.4
+  vi.spyOn(encounters.alcatraz, 'deck', 'get').mockReturnValue(2.4)
   const story = { ...place, id: 'story', type: 'story' }
   const career = { available: [], state: {}, discover: vi.fn() }
   const say = vi.fn(), travel = vi.fn()
