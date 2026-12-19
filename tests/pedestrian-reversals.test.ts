@@ -5,7 +5,7 @@ import type { Assets, Character } from '../src/assets'
 import { City, roadPose } from '../src/city'
 import { Collision } from '../src/collision'
 import { Directions } from '../src/directions'
-import type { Point } from '../src/math'
+import { distance, type Point } from '../src/math'
 import { Pedestrians } from '../src/pedestrians'
 import { wharfWalk } from '../src/warming-hut'
 
@@ -41,6 +41,36 @@ beforeAll(async () => {
   }
   collision = new Collision(city)
   wharfWalk(city, collision)
+})
+
+it('keeps the ambient Wharf crowd moving', () => {
+  const player = { x: -1819.3, z: -5385.6 }
+  const pedestrians = new Pedestrians(new Scene(), {} as Assets, city, new Directions(city),
+    collision, { crossingBusy: () => false })
+  const walkers = pedestrians['walkers']
+  const moved = walkers.map(() => 0)
+  pedestrians.update(player, 0, 0, false)
+  const otto = walkers.find(w => w.actor.name === 'otto' && w.actor.root.visible)!
+  const blocker = {
+    ...roadPose(otto.street, otto.s + otto.sign * 0.85, otto.side), radius: 0.8, halfLength: 0.27,
+  }
+  collision.objects.add(blocker)
+  try {
+    for (let tick = 0; tick < 145 * 30; tick++) {
+      const before = walkers.map(w => w.actor.root.visible ? w.actor.position.clone() : undefined)
+      pedestrians.update(player, 1 / 30, tick / 30, false)
+      for (let i = 0; i < walkers.length; i++) {
+        const { actor } = walkers[i]
+        const start = before[i]
+        if (actor.root.visible && start) moved[i] += distance(actor.position, start)
+      }
+    }
+  } finally {
+    collision.objects.delete(blocker)
+  }
+  expect(walkers).toHaveLength(24)
+  const stationary = walkers.flatMap((w, i) => moved[i] < 0.75 ? [w.actor.name] : [])
+  expect(stationary).toEqual([])
 })
 
 it.each([
