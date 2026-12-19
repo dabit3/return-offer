@@ -60,10 +60,16 @@ export function streetMaterials(assets: Assets) {
         float metal = 0.;
         float height = tar.g*.0033;
         if (detail.z < 0.) {
-          float chalk = texture2D(dirt,world.xz*.49).r*.69+texture2D(dirt,world.xz/11.).g*.31;
-          float wear = chalk + .51*tar.g - .11*smoothstep(.76,1.,abs(detail.x*2.-1.));
-          if (wear < .205) discard;
-          diffuseColor.rgb *= clamp(.39 + .84*wear,.31,1.19);
+          vec2 stamp = texture2D(dirt,world.xz*.69).rg;
+          float chalk = stamp.r*.69+texture2D(dirt,world.xz/11.).g*.31;
+          float rim = smoothstep(.70,1.,abs(detail.x*2.-1.));
+          float wear = chalk + .57*tar.g - .17*rim;
+          float close = 1.-smoothstep(22.,63.,length(vViewPosition));
+          float chips = smoothstep(.18,.29,wear + (stamp.g-.5)*.18);
+          if (wear < mix(.13,.208,close)) discard;
+          diffuseColor.rgb *= mix(.62+.38*chalk,.49+.57*wear,close);
+          diffuseColor.rgb *= mix(1.,.72+.28*chips,close);
+          height += .0015*chips*close;
         } else {
           vec2 st = detail.xy;
           float tile = round(detail.z);
@@ -289,7 +295,8 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
       const at = road.crosswalk(i)
       if (at < section.start || at >= section.end) continue
       for (let side = -width + 0.65; side < width; side += 1.12) {
-        lines.line(road, at - 1.38, at + 1.38, side, 0.53, white)
+        const stripe = Math.min(0.53, 2 * (width - side - 0.17))
+        if (stripe >= 0.24) lines.line(road, at - 1.38, at + 1.38, side, stripe, white)
       }
       if (control) {
         const bar = i ? road.length - setback - 3.65 : setback + 3.65
@@ -313,8 +320,11 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
       props.cylinder([p.x, y + .879, p.z], .184, .049, color)
       props.cylinder([p.x, y + .932, p.z], .139, .097, color)
       const end = offset(p, p.yaw, 0, sign * -1.82)
-      props.tube([p.x, y + h - 0.54, p.z], [end.x, y + h, end.z], 0.071, color)
-      props.sphere([end.x, y + h - 0.081, end.z], [0.5, 0.14, 0.28], 0xb4b6b2)
+      const elbow = offset(p, p.yaw, 0, sign * -0.61)
+      props.tube([p.x, y + h - 0.57, p.z], [elbow.x, y + h - 0.14, elbow.z], 0.068, color)
+      props.tube([elbow.x, y + h - 0.14, elbow.z], [end.x, y + h, end.z], 0.058, color)
+      props.sphere([end.x, y + h - 0.045, end.z], [0.34, 0.12, 0.34], 0x646a65)
+      props.sphere([end.x, y + h - 0.114, end.z], [0.28, 0.064, 0.28], 0xc7bba3)
     }
   }
   area.add(lines.build(materials.markings), props.build(materials.hardware))

@@ -110,11 +110,12 @@ function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection) {
         vec2 uv = vec2(local.z + local.x*.79, local.y + local.x*.27);
         vec3 dust = detailScan(4.,uv*vec2(1.95,1.42));
         vec3 wash = detailScan(6.,uv*vec2(.66,.75));
-        float spray = clamp(.155+.41*wash.g+.3*dust.g,.0,1.) * (1.-smoothstep(.16,.73,local.y));
+        float rocker = 1.-smoothstep(.26,.84,local.y);
+        float spray = clamp(.17+.54*wash.g+.38*dust.g,.0,1.) * rocker;
         float film = (.022+.054*wash.b)*glass + .24*spray;
         diffuseColor.rgb = mix(paint,paint * vec3(.14,.19,.21)+vec3(.003,.008,.009),glass);
         diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.145,.12,.084),film);
-        diffuseColor.rgb *= 1. + .065*dust.r + spray*(wash.b+.26*dust.b);
+        diffuseColor.rgb *= 1. + .077*dust.r + spray*(wash.b+.34*dust.b);
         roughnessFactor = mix(clamp(.105+.7*roughnessFactor,.13,.88),.095,glass) + .62*film;
         metalnessFactor *= (1.-.81*glass)*(1.-film);
         vec3 smoothN = normalize(vNormal)*faceDirection;
@@ -128,7 +129,7 @@ function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection) {
       .replace('#include <lights_fragment_end>', `
         #include <lights_fragment_end>
         float rim = pow(1.-clamp(dot(normal,geometryViewDir),0.,1.),4.);
-        float reflectance = mix(.023+.29*rim,.19+.58*rim,glass);
+        float reflectance = mix(.035+.31*rim,.19+.58*rim,glass);
         vec3 shine = reflectedStreet(normal,geometryViewDir,roughnessFactor*8.);
         reflectedLight.indirectSpecular *= 1.-.74*max(coat,glass);
         reflectedLight.indirectSpecular += shine * reflectance * max(coat,glass) * (1.-film);

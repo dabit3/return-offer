@@ -129,15 +129,15 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
       col = mix(gauze,col,airTransmission(ray,dist,eye.y));
     }
     float sunPath = air.a * min(dist,108.);
-    col += vec3(1.,0.72,0.42) * (sunPath * (0.00013+0.00165*forward) + pow(toward,28.) * 0.022);
+    col += vec3(1.,0.65,0.34) * (sunPath * (0.00010+0.00178*forward) + pow(toward,28.) * 0.022);
     col += air.rgb*0.072;
     if (coastal && dist > 5.) {
       vec4 cloud = texture2D(stratus,uv);
       float reach = cloud.g * 16000.;
       float width = max(42.,cloud.b * 8000.);
       float veil = cloud.a * smoothstep(reach-width,reach+width,dist);
-      vec3 shadow = vec3(0.32,0.405,0.485) + vec3(0.23,0.135,0.09)*forward;
-      vec3 lit = vec3(0.92,0.953,0.966) + vec3(1.57,1.01,0.56)*forward;
+      vec3 shadow = vec3(0.29,0.365,0.47) + vec3(0.23,0.135,0.09)*forward;
+      vec3 lit = vec3(0.89,0.91,0.96) + vec3(1.65,0.92,0.43)*forward;
       vec3 mist = mix(shadow,lit,smoothstep(0.31,1.,cloud.r));
       col = mix(col,mix(mist,gauze,0.4*smoothstep(300.,3400.,reach)),veil);
     }
@@ -158,8 +158,8 @@ export class View {
   readonly camera = new T.PerspectiveCamera(55, 1, 0.12, 36000)
   readonly gl: T.WebGLRenderer
   windows?: WindowReflection
-  readonly sun = new SunLight(0xffd499, 6.55)
-  readonly ambient = new T.HemisphereLight(0xd2e6ff, 0xceaa78, 0.93)
+  readonly sun = new SunLight(0xffc886, 6.55)
+  readonly ambient = new T.HemisphereLight(0xc7deff, 0xc3a47b, 0.93)
   readonly target: T.WebGLRenderTarget
   private readonly diffuse: T.WebGLRenderTarget
   private readonly air: T.WebGLRenderTarget
@@ -216,7 +216,7 @@ export class View {
     this.sun.shadow.camera.far = 148
     this.sun.shadow.normalBias = 0.027
     this.sun.shadow.bias = this.gl.capabilities.reversedDepthBuffer ? 0.000068 : -0.000068
-    this.sun.shadow.radius = 1.56
+    this.sun.shadow.radius = 1.86
     this.scene.add(this.sun, this.ambient)
 
     const gl = this.gl.getContext()

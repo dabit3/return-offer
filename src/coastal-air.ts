@@ -10,7 +10,7 @@ export const coastalAir = `
   }
 
   vec3 horizonLight(float forward) {
-    return mix(vec3(.44,.57,.69),vec3(1.23,.94,.63),forward);
+    return mix(vec3(.41,.52,.65),vec3(1.30,.89,.55),forward);
   }
 
   // Integrate an exponential density profile between the camera and a
@@ -26,7 +26,7 @@ export const coastalAir = `
     float end = max(0.,eyeHeight+ray.y*distance);
     float lower = min(start,end);
     float rise = abs(end-start);
-    float spray = .000245 * atmosphericColumn(lower,rise,114.);
+    float spray = .000285 * atmosphericColumn(lower,rise,98.);
     float clearAir = .000052 * atmosphericColumn(lower,rise,2100.);
     return exp(-distance*(spray + clearAir*vec3(.53,.86,1.29)));
   }

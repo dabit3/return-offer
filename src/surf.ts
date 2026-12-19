@@ -3,6 +3,41 @@ import { wavelets, wavePhase } from './splash'
 import { HALF, STRIDE, type City } from './city'
 import { clamp, mix, smoothstep, type Point } from './math'
 
+const baySamples = 256
+const bayStep = 2
+const baySpan = baySamples * bayStep
+const baySnap = 128
+
+export function bayShore(city: Pick<City, 'terrainHeight'>) {
+  const bounds = new T.Vector4(0, 0, 1 / baySpan, 0)
+  let texture: T.DataTexture | null = null
+  function update({ x, z }: Point) {
+    bounds.w = 0
+    if (x < -4450 || (z > -2400 && x < 4650) || city.terrainHeight(x, z) > 48) return texture
+    bounds.w = 1
+    const left = Math.round(x / baySnap) * baySnap - baySpan / 2
+    const top = Math.round(z / baySnap) * baySnap - baySpan / 2
+    if (texture && bounds.x === left && bounds.y === top) return texture
+    if (!texture) {
+      texture = new T.DataTexture(new Uint8Array(baySamples ** 2), baySamples, baySamples, T.RedFormat)
+      texture.minFilter = texture.magFilter = T.LinearFilter
+    }
+    const heights = texture.image.data as Uint8Array
+    bounds.x = left
+    bounds.y = top
+    for (let row = 0; row < baySamples; row++) {
+      const z = top + (row + .5) * bayStep
+      for (let col = 0; col < baySamples; col++) {
+        const h = city.terrainHeight(left + (col + .5) * bayStep, z)
+        heights[row * baySamples + col] = Math.round(clamp(.5 + h / 8, 0, 1) * 255)
+      }
+    }
+    texture.needsUpdate = true
+    return texture
+  }
+  return { bounds, update }
+}
+
 // Interpolate the first dry survey sample along each east-west transect.
 // Use the same elevations as the beach mesh, including the inlet at Sutro.
 function waterline(city: City) {
@@ -189,6 +224,29 @@ export const spindrift = `
   varying float immersion;
   uniform sampler2D foam;
   uniform sampler2D reef;
+  uniform sampler2D bayBed;
+  uniform vec4 bayBounds;
+
+  vec3 bayWash(vec3 water, vec3 waves, vec3 p, float time, float fresnel, float distance) {
+    vec2 uv = (p.xz - bayBounds.xy) * bayBounds.z;
+    vec2 edge = min(uv,1.-uv);
+    float range = min(edge.x,edge.y);
+    if (range <= .004 || distance >= 190.) return water;
+    float bed = texture2D(bayBed,uv).r*8.-4.;
+    if (bed <= -2.4) return water;
+    float fade = smoothstep(.004,.12,range)*(1.-smoothstep(112.,190.,distance));
+    vec2 drift = vec2(.36,-.21)*time;
+    vec2 q = p.xz + waves.xy*.65;
+    float lace = texture2D(foam,(q+drift)/vec2(3.8,1.9)).r;
+    float pockets = texture2D(foam,(q.yx-drift.yx*.52)/8.4).r;
+    float run = bed + .34*waves.b + .25*sin(time*1.51 + p.x*.17 - p.z*.23);
+    float rim = 1.-smoothstep(.19,.79,abs(run+.23+(pockets-.5)*.63));
+    float cells = smoothstep(.38,.72,lace*.72+pockets*.28);
+    float white = rim * cells * (.43+.37*pockets);
+    float sand = (1.-smoothstep(.22,2.4,-bed))*(1.-fresnel)*.38;
+    return mix(mix(water,vec3(.16,.24,.17),sand*fade),
+      vec3(.72,.81,.79)*(.81+.23*lace),white*fade);
+  }
 
   vec4 shallows(vec3 water, vec3 waves, vec3 p, float fresnel) {
     vec2 q = p.xz + waves.xy * .69;
