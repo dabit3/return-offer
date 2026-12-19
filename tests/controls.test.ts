@@ -56,3 +56,16 @@ it('keeps keyboard steering usable in an embed that disallows gamepads', () => {
   controls.pollGamepad(0.016)
   expect(controls.steering).toBe(-1)
 })
+
+it.each([[320, 180], [384, 216], [480, 288], [768, 432], [390, 844]])('keeps touch targets separate at %ix%i', (width, height) => {
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
+  const controls = input()
+  controls.driving = true
+  const buttons = [...controls.touchLayout().values()]
+  for (const [i, a] of buttons.entries()) {
+    for (const b of buttons.slice(i + 1)) {
+      expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan((a.radius + b.radius) * 1.25)
+    }
+  }
+})

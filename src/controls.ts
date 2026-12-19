@@ -180,12 +180,14 @@ export class Controls {
 
   touchLayout() {
     const x = innerWidth, y = innerHeight
+    const short = y <= 320 && x > y
+    const stackedView = !short && x <= 492
     const buttons = new Map([
-      [this.driving ? 'KeyH' : 'KeyE', { x: x - 61, y: y - 73, radius: 37, text: this.driving ? 'HORN' : 'ACT' }],
-      ['Space', { x: x - 139, y: y - 117, radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'BELL' : 'JUMP' }],
-      ['KeyF', { x: x - 59, y: y - 164, radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
+      [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? 52 : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
+      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'BELL' : 'JUMP' }],
+      ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
       ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
-      ['KeyB', { x: x - (x <= 492 ? 103 : 149), y: x <= 492 ? 89 : 39, radius: 22, text: 'VIEW' }],
+      ['KeyB', { x: x - (stackedView ? 103 : 149), y: stackedView ? 89 : 39, radius: 22, text: 'VIEW' }],
     ])
     if (this.dialogue) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
