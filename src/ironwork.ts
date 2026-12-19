@@ -54,7 +54,8 @@ function frame(parts: Scenery, center: XYZ, yaw: number, width: number, height: 
 export function bayTrim(parts: Scenery, a: T.Vector2, b: T.Vector2, tile: number, from: number, to: number,
   top: number, bottom: number, elevationHeight: number) {
   const layout = openings[tile]
-  if (!layout || to <= from) return
+  const trim = surround[tile]
+  if (!layout || !trim || to <= from) return
   const yaw = -Math.atan2(b.y - a.y, b.x - a.x)
   const length = a.distanceTo(b)
   for (const [left, right] of layout[0]) {
@@ -68,7 +69,14 @@ export function bayTrim(parts: Scenery, a: T.Vector2, b: T.Vector2, tile: number
       const y = top - foot * .001 * elevationHeight
       if (y < bottom + .05) continue
       const height = (foot - head) * .001 * elevationHeight
-      frame(parts, [p.x, y + height / 2, p.y], yaw, length * (hi - lo), height, tile)
+      const width = length * (hi - lo)
+      if (width < .34 || height < .59) continue
+      frame(parts, [p.x, y + height / 2, p.y], yaw, width, height, tile)
+      const at = (level: number, depth: number): XYZ => [
+        p.x + Math.sin(yaw) * depth, level, p.y + Math.cos(yaw) * depth,
+      ]
+      parts.box(at(y - .052, .061), [width + .16, .09, .196], trim, yaw)
+      parts.box(at(y + height * .51, .034), [width, .057, .072], trim, yaw)
     }
   }
 }

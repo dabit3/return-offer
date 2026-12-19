@@ -43,6 +43,7 @@ import { Residence } from './residence'
 import { Startup } from './startup'
 import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
+import { satireDialogue, satireEncounter } from './tech-satire'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
 import { World } from './world'
@@ -385,6 +386,10 @@ export class Game {
     } }
     const park = parkEncounter(point)
     if (park) return { ...park, interact: () => this.sound.say(...parkDialogue(park)) }
+    if (this.coffee.seconds === undefined) {
+      const satire = satireEncounter(point)
+      if (satire) return { ...satire, interact: () => this.sound.say(...satireDialogue(satire)) }
+    }
   }
 
   private updateRoam(dt: number) {

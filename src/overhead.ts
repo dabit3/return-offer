@@ -31,17 +31,17 @@ const wireMaterial = new T.ShaderMaterial({
       vec2 tangent = (q.xy/q.w-p.xy/p.w)*resolution;
       vec2 normal = vec2(-tangent.y,tangent.x)/max(0.001,length(tangent));
       float diameter = 0.013*projectionMatrix[1][1]*resolution.y/p.w;
-      p.xy += normal*side*(1.16+diameter)*p.w/resolution;
+      p.xy += normal*side*(1.48+diameter)*p.w/resolution;
       gl_Position = p;
       across = side*p.w;
-      strength = min(0.96, 0.33+diameter*0.35)*(1.-smoothstep(100.,265.,p.w));
+      strength = min(0.94, 0.45+diameter*0.35)*(1.-smoothstep(115.,270.,p.w));
     }`,
   fragmentShader: `
     varying float across;
     varying float strength;
     void main(){
       float edge = abs(across*gl_FragCoord.w);
-      gl_FragColor = vec4(0.026,0.024,0.018,strength*(1.-smoothstep(0.32,1.,edge)));
+      gl_FragColor = vec4(0.034,0.029,0.021,strength*(1.-smoothstep(0.33,1.,edge)));
     }`,
 })
 
@@ -78,6 +78,7 @@ export function trolleybus(city: City, section: StreetSection, props: Scenery, w
   const lane = clamp(street.halfWidth * 0.46, 1.54, 3.55)
   const lanes = street.oneWay ? [0] : [-lane, lane]
   const high = (p: Point, height: number): XYZ => [p.x, city.ground(p) + height, p.z]
+  const contactHeight = 5.85
   let previous = 0
   for (const s of [...street.supports, street.length]) {
     // The midpoint owns the complete drooping span and its far support.
@@ -90,11 +91,11 @@ export function trolleybus(city: City, section: StreetSection, props: Scenery, w
     const sections = Math.max(3, Math.ceil((s - previous) / 7))
     for (const side of lanes) {
       for (const shift of [-0.32, 0.32]) {
-        let a = high(roadPose(street, previous, side + shift), 5.85)
+        let a = high(roadPose(street, previous, side + shift), contactHeight)
         for (let step = 1; step <= sections; step++) {
           const t = step / sections
           const p = roadPose(street, previous + (s - previous) * t, side + shift)
-          const b = high(p, 5.85 - 0.52 * t * (1 - t))
+          const b = high(p, contactHeight - Math.min(.88, (s - previous) * .023) * t * (1 - t))
           wires.segment(a, b)
           a = b
         }
@@ -115,9 +116,14 @@ export function trolleybus(city: City, section: StreetSection, props: Scenery, w
     }
     for (const side of lanes) {
       const p = offset(center, center.yaw, 0, side)
-      wires.segment(high(p, 5.89), high(p, 6.38 + Math.abs(side) / span * 0.5))
-      props.beam(high(offset(p, center.yaw, 0, -0.42), 5.87), high(offset(p, center.yaw, 0, 0.42), 5.87),
+      wires.segment(high(p, contactHeight + .04), high(p, 6.37 + Math.abs(side) / span * .46))
+      props.beam(high(offset(p, center.yaw, 0, -0.42), contactHeight + .02),
+        high(offset(p, center.yaw, 0, 0.42), contactHeight + .02),
         0.051, 0x35352e)
+      for (const shift of [-.32, .32]) {
+        const clip = offset(p, center.yaw, 0, shift)
+        props.cylinder(high(clip, contactHeight + .065), .047, .13, 0x716854)
+      }
     }
   }
 }

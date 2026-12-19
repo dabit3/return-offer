@@ -758,6 +758,7 @@ await p.addInitScript(
         destination = cut.split('-')[2]
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
+      const satireTour = cut === 'waterfrontsatire'
       let arcX = 0,
         arcY = 0
       const drag = (x, y) => {
@@ -790,6 +791,7 @@ await p.addInitScript(
       if (site && site !== 'start') await atlas(site)
       if (parkTour) await atlas('south-park')
       if (missionTour) await atlas('series-picnic')
+      if (satireTour) await atlas('founder-content')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
       let log = ''
@@ -836,6 +838,10 @@ await p.addInitScript(
       const parkLines = new Set()
       const missionLines = new Set()
       if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
+      const satireLines = new Set()
+      if (satireTour)
+        for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
+          shots.push(Math.round(t * fps))
       if (cut.includes('hatch')) for (let t = 17.25; t < 23; t += 0.25) shots.push(Math.round(t * fps))
       if (site === 'thermal') for (let t = 7; t < duration; t += 0.255) shots.push(Math.round(t * fps))
       let inCar = 0,
@@ -883,6 +889,22 @@ await p.addInitScript(
           if (at(10)) await atlas('human-yoga')
           if (at(20)) await atlas('rent-service')
           if (at(2) || at(12) || at(22)) press('KeyE')
+        } else if (satireTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) press('KeyB')
+          if (at(1.4) || at(22)) press('KeyE')
+          if (at(11)) await atlas('stealth-mode')
+          if (at(12)) {
+            drag(0.33, -0.15)
+            down('KeyX')
+            down('KeyW')
+          }
+          if (at(12.75)) {
+            up('KeyX')
+            up('KeyW')
+          }
+          if (at(15)) drag(0, 0)
+          if (at(20)) await atlas('fractional-cto')
         } else if (parkTour) {
           const at = (t) => i === Math.round(t * fps)
           const ease = (a, b) => {
@@ -2217,6 +2239,10 @@ await p.addInitScript(
           if (state.includes('still breathe in')) missionLines.add('yoga')
           if (state.includes('second bedroom')) missionLines.add('rent')
         }
+        if (satireTour) {
+          if (state.includes('about founder resilience')) satireLines.add('thought leader')
+          if (state.includes('second two percent')) satireLines.add('fractional CTO')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2275,6 +2301,8 @@ await p.addInitScript(
       }
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
+      if (satireTour && duration >= 31 && satireLines.size !== 2)
+        throw Error('Waterfront capture missed a conversation: ' + [...satireLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (missionTour && duration >= 30 && missionLines.size !== 3)
         throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))

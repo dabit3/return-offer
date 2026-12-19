@@ -3,6 +3,7 @@ import type { Point } from './math'
 import { bearing, offset } from './math'
 import { roadPose } from './city'
 import { coffeePickup, coffeeYaw } from './coffee-run'
+import { satireApproach, satireSites } from './tech-satire'
 
 export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
 
@@ -104,6 +105,11 @@ export function neighborhoods(city: City): Place[] {
   })
   for (const [id, name, area, x, z, tx, tz, pitch] of overlooks) {
     places.push({ id, name, type: 'place', area, x, z, yaw: bearing({ x, z }, { x: tx, z: tz }), pitch })
+  }
+  for (const site of satireSites) {
+    const p = satireApproach(site)
+    const focus = site.encounter ? offset(site, site.yaw, 0, 1.16) : site
+    places.push({ id: site.id, name: site.name, type: 'place', area: site.area, ...p, yaw: bearing(p, focus), pitch: -0.08 })
   }
   const platforms = [
     ['Fisherman’s Wharf', 'Greenwich St'],

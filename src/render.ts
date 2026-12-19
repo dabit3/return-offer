@@ -5,7 +5,7 @@ import { SUN } from './sky'
 import type { WindowReflection } from './reflection'
 import { clamp } from './math'
 import { screenSpace, indirect, atmosphere, marineLayer } from './light'
-import { coastalAir } from './coastal-air'
+import { CoastalFogHistory, coastalAir } from './coastal-air'
 
 function updateDynamicMatrices(scene: T.Scene) {
   for (const child of scene.children) {
@@ -136,8 +136,8 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
       float reach = cloud.g * 16000.;
       float width = max(42.,cloud.b * 8000.);
       float veil = cloud.a * smoothstep(reach-width,reach+width,dist);
-      vec3 shadow = vec3(0.29,0.365,0.47) + vec3(0.23,0.135,0.09)*forward;
-      vec3 lit = vec3(0.89,0.91,0.96) + vec3(1.65,0.92,0.43)*forward;
+      vec3 shadow = vec3(0.25,0.33,0.43) + vec3(0.23,0.135,0.09)*forward;
+      vec3 lit = vec3(0.85,0.9,0.98) + vec3(1.58,0.92,0.46)*forward;
       vec3 mist = mix(shadow,lit,smoothstep(0.31,1.,cloud.r));
       col = mix(col,mix(mist,gauze,0.4*smoothstep(300.,3400.,reach)),veil);
     }
@@ -165,7 +165,8 @@ export class View {
   private readonly air: T.WebGLRenderTarget
   private readonly clouds: T.WebGLRenderTarget
   private readonly marine: FullScreenQuad
-  private readonly channel = new T.Box3(new T.Vector3(-5740, 4, -8400), new T.Vector3(-900, 198, -4880))
+  private readonly fogHistory = new CoastalFogHistory()
+  private readonly channel = new T.Box3(new T.Vector3(-5740, 0, -8500), new T.Vector3(-490, 217, -5450))
   private readonly frustum = new T.Frustum()
   private readonly projection = new T.Matrix4()
   private readonly lighting: FullScreenQuad
@@ -262,7 +263,8 @@ export class View {
     this.uniforms.detailed.value = scale >= 1
     this.diffuse.setSize(Math.ceil(w / 2), Math.ceil(h / 2))
     this.air.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
-    this.clouds.setSize(Math.ceil(w / 3), Math.ceil(h / 3))
+    this.clouds.setSize(Math.ceil(w / 5), Math.ceil(h / 5))
+    this.fogHistory.invalidate()
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.uniforms.pixel.value.set(1 / w, 1 / h)
@@ -273,6 +275,8 @@ export class View {
     this.gl.setRenderTarget(this.target)
     try {
       await this.gl.compileAsync(this.scene, this.camera)
+      this.gl.setRenderTarget(this.clouds)
+      this.marine.render(this.gl)
     } finally {
       this.gl.setRenderTarget(null)
     }
@@ -364,7 +368,8 @@ export class View {
     this.projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.projection, cam.coordinateSystem, cam.reversedDepth)
     this.uniforms.coastal.value = this.frustum.intersectsBox(this.channel)
-    if (this.uniforms.coastal.value) {
+    if (!this.uniforms.coastal.value) this.fogHistory.invalidate()
+    else if (this.fogHistory.refresh(cam, this.uniforms.time.value)) {
       this.gl.setRenderTarget(this.clouds)
       this.marine.render(this.gl)
     }

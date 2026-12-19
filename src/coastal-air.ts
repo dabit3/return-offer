@@ -1,3 +1,29 @@
+import { Quaternion, Vector3, type PerspectiveCamera } from 'three'
+
+export class CoastalFogHistory {
+  private readonly eye = new Vector3()
+  private readonly rotation = new Quaternion()
+  private fov = 0
+  private aspect = 0
+  private time = -Infinity
+
+  invalidate() { this.time = -Infinity }
+
+  refresh(camera: PerspectiveCamera, time: number) {
+    const elapsed = time - this.time
+    if (elapsed >= 0 && elapsed < .067 &&
+        this.eye.distanceToSquared(camera.position) < .05 ** 2 &&
+        1 - Math.abs(this.rotation.dot(camera.quaternion)) < 5e-8 &&
+        Math.abs(this.fov - camera.fov) < .035 && this.aspect === camera.aspect) return false
+    this.eye.copy(camera.position)
+    this.rotation.copy(camera.quaternion)
+    this.fov = camera.fov
+    this.aspect = camera.aspect
+    this.time = time
+    return true
+  }
+}
+
 export function panoramaHeading(azimuth: number, referenceU: number) {
   return (referenceU - 0.5) * 2 * Math.PI - azimuth
 }
