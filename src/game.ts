@@ -269,6 +269,7 @@ export class Game {
     if (this.atlas.visible) this.atlas.close()
     this.controls.reset()
     this.sound.pause(true)
+    this.view.updateDusk(10)
     const assignment = this.active
     const train = this.railway.aboard
     const vehicle = this.driving.active ?? assignment?.ride ?? train
