@@ -1,13 +1,16 @@
 import { expect, it, vi } from 'vitest'
+import { AlcatrazDock } from '../src/alcatraz-dock'
 import { CastroPremiere } from '../src/castro-theatre'
 import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
 import { Guidance, type Directions } from '../src/directions'
 import type { Place } from '../src/locations'
+import { offset } from '../src/math'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { PalaceLongevity } from '../src/palace-longevity'
 import { PlayaArtCar } from '../src/playa-art-car'
+import { RedwoodPark } from '../src/redwood-park'
 import { ScooterSlalom } from '../src/scooter-slalom'
 import { parkPoint } from '../src/south-park'
 import { StreetBanter } from '../src/street-banter'
@@ -19,7 +22,9 @@ vi.mock('../src/scenery', async importOriginal => ({
 }))
 vi.mock('../src/world', () => ({ World: vi.fn() }))
 
-const optionalEncounters = () => ({ playa: new PlayaArtCar(), coit: new CoitParrots(), castro: new CastroPremiere() })
+const optionalEncounters = () => ({
+  playa: new PlayaArtCar(), coit: new CoitParrots(), castro: new CastroPremiere(), alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
+})
 const slalom = () => new ScooterSlalom({ x: 2514, z: 105, yaw: 3 }, [{ x: 2514, z: 145, callout: '' }])
 
 it('keeps map guidance visible while showing a nearby pop-up prompt', async () => {
@@ -122,10 +127,14 @@ it.each([
   ['playa', 'Hear the playa pitch', 'Onewheel Founder'],
   ['coit', 'Ask for an aura grade', 'Angel Investor'],
   ['castro', 'Ask about the film', 'Prompt Auteur'],
+  ['alcatraz', 'Hear the office relocation pitch', 'Hardcore Founder'],
+  ['redwood', 'Join the walking 1:1', 'Walking VC'],
 ] as const)('dispatches %s through E in free roam without taking precedence over a story job', async (key, prompt, speaker) => {
   const { Game } = await import('../src/game')
   const encounters = optionalEncounters()
   const place = encounters[key].place
+  const position = key === 'alcatraz' ? offset(place, place.yaw! - 0.15, 1.4) : place
+  encounters.alcatraz.deck = 2.4
   const story = { ...place, id: 'story', type: 'story' }
   const career = { available: [], state: {}, discover: vi.fn() }
   const say = vi.fn(), travel = vi.fn()
@@ -133,7 +142,7 @@ it.each([
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), sound: { say, play: vi.fn() },
     slalom: slalom(),
     driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
-    runner: { position: place, look: vi.fn(), move: vi.fn() }, career, travel,
+    runner: { position, look: vi.fn(), move: vi.fn() }, career, travel,
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       optionalEncounters: encounters,
@@ -149,6 +158,8 @@ it.each([
       expect.objectContaining({ speaker }),
       expect.objectContaining({ speaker }),
     )
+  } else if (key === 'alcatraz' || key === 'redwood') {
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker }))
   } else {
     expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker }), expect.objectContaining({ speaker }))
   }

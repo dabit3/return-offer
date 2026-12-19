@@ -23,6 +23,8 @@ import { buildSurfFounder, surfFounder } from './surf-founder'
 import { buildPlayaArtCar, playaArtCar, type PlayaArtCar } from './playa-art-car'
 import { buildCoitParrots, coitParrots, type CoitParrots } from './coit-parrots'
 import { buildCastroTheatre, castroTheatre, type CastroPremiere } from './castro-theatre'
+import { alcatrazDock, buildAlcatrazDock, type AlcatrazDock } from './alcatraz-dock'
+import { buildRedwoodPark, redwoodPark, type RedwoodPark } from './redwood-park'
 import { buildSlalomStreet, slalomStreet } from './slalom-street'
 import type { slalomCourse } from './scooter-slalom'
 import type { WindowReflection } from './reflection'
@@ -83,7 +85,9 @@ export class Landmarks {
 
   constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision,
     windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire,
-    protocol: PalaceLongevity, private optionalEncounters: { playa: PlayaArtCar, coit: CoitParrots, castro: CastroPremiere },
+    protocol: PalaceLongevity, private optionalEncounters: {
+      playa: PlayaArtCar, coit: CoitParrots, castro: CastroPremiere, alcatraz: AlcatrazDock, redwood: RedwoodPark,
+    },
     private scooterCourse: ReturnType<typeof slalomCourse>) {
     this.city = city
     this.assets = assets
@@ -97,7 +101,7 @@ export class Landmarks {
     cliffWalk(city, collision)
     wharfWalk(city, collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
-      palaceLongevity, surfFounder, playaArtCar, coitParrots, castroTheatre, slalomStreet,
+      palaceLongevity, surfFounder, playaArtCar, coitParrots, castroTheatre, alcatrazDock, redwoodPark, slalomStreet,
       baths, cliffHouse, crissyField, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
@@ -143,6 +147,8 @@ export class Landmarks {
       if (site === playaArtCar) district.animate = buildPlayaArtCar(group, this.assets, this.city, this.collision, this.optionalEncounters.playa)
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
       if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.collision, this.optionalEncounters.castro)
+      if (site === alcatrazDock) district.animate = buildAlcatrazDock(group, this.assets, this.city, this.collision, this.optionalEncounters.alcatraz)
+      if (site === redwoodPark) district.animate = buildRedwoodPark(group, this.assets, this.city, this.collision, this.optionalEncounters.redwood)
       if (site === slalomStreet) district.animate = buildSlalomStreet(group, this.assets, this.city, this.collision, this.scooterCourse)
       const satire = satireSites.find(candidate => candidate === site)
       if (satire) district.animate = buildSatire(group, this.assets, this.city, satire)

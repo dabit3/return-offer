@@ -114,6 +114,11 @@ await p.addInitScript(
         'return-offer.progress.v1',
         JSON.stringify({ completed: ['localhost'], position: { x: 1306, z: -231.4, yaw: 2.03 } }),
       )
+    if (cut.endsWith('alcatrazredwood'))
+      localStorage.setItem(
+        'return-offer.progress.v1',
+        JSON.stringify({ completed: ['localhost'], position: { x: 4012.8, z: -5414.2, yaw: -0.72 } }),
+      )
     if (cut === 'shortcut')
       localStorage.setItem(
         'return-offer.progress.v1',
@@ -786,6 +791,7 @@ await p.addInitScript(
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
+      const alcatrazRedwoodTour = cut.endsWith('alcatrazredwood')
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
         arcY = 0
@@ -829,6 +835,7 @@ await p.addInitScript(
         await atlas('playa-art-car')
         press('KeyL')
       }
+      if (alcatrazRedwoodTour) await atlas('alcatraz-dock')
       if (castroSlalomTour) {
         press('KeyM')
         runframe()
@@ -894,8 +901,10 @@ await p.addInitScript(
       const marinaHayesLines = new Set()
       if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
+      if (alcatrazRedwoodTour) for (const t of [2.5, 9.55, 14.75]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       const playaCoitLines = new Set()
+      const dockGroveScenes = new Set()
       let premiereSeen = false, slalomDone = false, slalomWeave = 0, steerUntil = 0
       const slalomCalls = ['PARKED IN PRODUCTION', 'MATCHA QUEUE BYPASSED', 'YOU DODGED THE PIVOT', 'SURGE PRICING EVADED']
       if (satireTour)
@@ -942,7 +951,30 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (cut === 'radiodrive') {
+        if (alcatrazRedwoodTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) {
+            press('KeyB')
+            drag(-0.15, -0.06)
+            down('KeyW')
+            down('KeyX')
+          }
+          if (at(0.73)) up('KeyW')
+          if (at(0.9)) drag(-0.39, -0.02)
+          if (at(1.15)) press('KeyE')
+          if (at(5.8)) drag(-0.15, -0.06)
+          if (at(6.04)) down('KeyW')
+          if (at(7.7)) up('KeyX')
+          if (at(8.88) || labels.includes('Peer at Alcatraz Island')) up('KeyW')
+          if (at(9.05)) press('KeyE')
+          if (at(11.35)) await atlas('redwood-park')
+          if (at(11.6)) {
+            down('KeyW')
+            down('KeyX')
+          }
+          if (at(13.04)) up('KeyW')
+          if (at(13.2)) press('KeyE')
+        } else if (cut === 'radiodrive') {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.25)) press('KeyF')
           if (at(0.58)) press('KeyT')
@@ -2451,6 +2483,11 @@ await p.addInitScript(
             up('ShiftLeft')
           }
         }
+        if (alcatrazRedwoodTour) {
+          if (state.includes('last ferry is our retention strategy')) dockGroveScenes.add('founder')
+          if (state.includes('Extremely low employee turnover')) dockGroveScenes.add('binoculars')
+          if (state.includes('we can align asynchronously')) dockGroveScenes.add('vc')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2525,6 +2562,8 @@ await p.addInitScript(
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
       if (castroSlalomTour && duration >= 28 && (!premiereSeen || !slalomDone || slalomWeave !== slalomCalls.length))
         throw Error('Capture missed the premiere or a slalom checkpoint: ' + JSON.stringify({ premiereSeen, slalomDone, slalomWeave }))
+      if (alcatrazRedwoodTour && duration >= 19 && dockGroveScenes.size !== 3)
+        throw Error('Capture missed a dock/grove encounter: ' + [...dockGroveScenes].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()
