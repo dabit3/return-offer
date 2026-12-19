@@ -95,7 +95,7 @@ export function neighborhoods(city: City): Place[] {
   })
   places.push({
     id: 'twin', name: 'Twin Peaks', type: 'place', area: 'Christmas Tree Point',
-    keywords: 'skyline lookout overlook telescope', x: 299.6, z: 568.1, yaw: .805, pitch: -.068,
+    keywords: 'skyline lookout overlook telescope binoculars stealth founder headshots', x: 299.6, z: 568.1, yaw: .805, pitch: -.068,
   }, {
     id: 'meridian', name: 'Meridian House', type: 'place', area: 'Shotwell St',
     keywords: 'Mission District hacker house home roommates studio', ...offset(garage, garage.yaw, -1.82), yaw: garage.yaw,

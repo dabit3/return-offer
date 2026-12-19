@@ -23,7 +23,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     city: { closestStreet: () => undefined }, career: { available: [], state: {} },
     view: {}, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
     world: { missionDistrict: { near: () => undefined }, neighborhoodSatire: { near: () => undefined } },
-    twinPeaks: { near: () => false }, obscura: { near: () => false },
+    twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
     streetBanter: new StreetBanter(),
   })
@@ -51,7 +51,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
     controls: { pressed: (code: string) => code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
     world: { missionDistrict: { near: () => undefined }, neighborhoodSatire: { near: () => undefined } },
-    twinPeaks: { near: () => false }, obscura: { near: () => false },
+    twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
 
   expect(game.objective.prompt).toBe('Interrupt the take')

@@ -1,10 +1,13 @@
 import * as T from 'three'
+import { Actor } from './actors'
 import type { Assets } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
 import type { Controls } from './controls'
 import { bearing, clamp, damp, distance, offset, randomSource } from './math'
+import type { Point } from './math'
 import { label, Scenery } from './scenery'
+import type { Line, Sound } from './sound'
 
 const center = { x: 292, z: 576 }
 const radius = 19.35
@@ -13,6 +16,36 @@ const viewer = offset(center, heading, radius - 1.48)
 const downtown = bearing(viewer, { x: 4678.6, z: -3308 })
 const eyeHeight = 1.565
 const skylinePitch = -.014
+export const headshotSpot = offset(center, .44, radius - 1.6)
+const tripodSpot = offset(headshotSpot, .44, -2.15)
+
+export const founderLines: Line[] = [
+  { speaker: 'Stealth Founder', text: 'Could you move half a step? You’re blocking my addressable skyline.', audio: '', duration: 3.9 },
+  { speaker: 'Stealth Founder', text: 'I need it to say “I just raised a seed round,” without being legally discoverable.', audio: '', duration: 4.6 },
+  { speaker: 'Stealth Founder', text: 'No product yet. But I do have a headshot in three aspect ratios.', audio: '', duration: 4.1 },
+]
+
+export function nearHeadshots(p: Point & { y: number }, elevation: number) {
+  return Math.abs(p.y - elevation) < .65 && distance(p, headshotSpot) < 3.65
+}
+
+function portraitTripod() {
+  const rig = new Scenery()
+  const charcoal = 0x202831, silver = 0x96a0a5
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3
+    rig.tube([Math.sin(a) * .38, .03, Math.cos(a) * .38], [0, 1.22, 0], .018, silver)
+  }
+  rig.tube([0, .88, 0], [0, 1.56, 0], .022, charcoal)
+  rig.box([0, 1.55, -.03], [.117, .216, .031], charcoal)
+  rig.box([0, 1.55, -.05], [.103, .188, .01], 0x72bbdd)
+  rig.box([-.034, 1.62, -.014], [.028, .028, .012], 0x091014)
+  const root = rig.build()
+  const ring = new T.Mesh(new T.TorusGeometry(.165, .019, 9, 36), new T.MeshBasicMaterial({ color: 0xffecd5 }))
+  ring.position.set(0, 1.55, .022)
+  root.add(ring)
+  return { root, ring }
+}
 
 // A curved parapet with continuous fieldstone and individual coping slabs.
 function parapet(assets: Assets, collision: Collision) {
@@ -139,6 +172,9 @@ function telescope() {
 export class TwinPeaks {
   readonly root = new T.Group()
   private elevation: number
+  private tourist: Actor
+  private tripod = portraitTripod()
+  private shutterTime = 0
   private yaw = downtown
   private pitch = skylinePitch
   private zoom = 4
@@ -152,10 +188,42 @@ export class TwinPeaks {
     scope.position.set(viewer.x, this.elevation, viewer.z)
     this.root.add(wall, scope)
     collision.objects.add({ ...viewer, yaw: downtown, radius: .24, halfLength: .24, height: 1.79 })
+    this.tourist = new Actor(assets, 'kyle')
+    const portraitYaw = bearing(headshotSpot, tripodSpot)
+    this.tourist.place(city, headshotSpot, portraitYaw)
+    this.tourist.pose('wave', 0, 0, .58)
+    this.tourist.animate(.016)
+    this.tripod.root.position.set(tripodSpot.x, city.ground(tripodSpot), tripodSpot.z)
+    this.tripod.root.rotation.y = Math.PI - portraitYaw
+    this.tourist.root.visible = this.tripod.root.visible = false
+    this.root.add(this.tourist.root, this.tripod.root)
   }
 
   near(p: T.Vector3) {
     return Math.abs(p.y - this.elevation) < .22 && distance(p, viewer) < 2.05 && distance(p, center) < radius
+  }
+
+  headshots(p: T.Vector3, sound: Sound) {
+    if (!this.near(p) && nearHeadshots(p, this.tourist.position.y)) return {
+      title: 'Stealth Founder', goal: 'Twin Peaks · LinkedIn headshots', prompt: 'Photobomb the headshot',
+      interact: () => {
+        this.shutterTime = .22
+        sound.play('take', .6)
+        sound.say(...founderLines)
+      },
+    }
+  }
+
+  updateTourist(p: T.Vector3, dt: number, sound: Sound) {
+    const nearby = distance(p, headshotSpot) < 60
+    this.tourist.root.visible = this.tripod.root.visible = nearby
+    if (!nearby) return
+    const talking = sound.line?.speaker === 'Stealth Founder'
+    if (talking) this.tourist.pose('talk')
+    else this.tourist.pose('wave', .22, 0, .58)
+    this.tourist.animate(dt, sound, talking ? p : tripodSpot)
+    this.shutterTime = Math.max(0, this.shutterTime - dt)
+    this.tripod.ring.scale.setScalar(this.shutterTime ? 1.16 : 1)
   }
 
   reset() {

@@ -8,7 +8,7 @@ import { Directions, Route } from './directions'
 
 export type Page = 'map' | 'career' | 'help'
 
-export type MenuAction = 'close' | 'travel' | 'route' | 'restart' | 'roam' | 'quality' | 'sound' | 'lighting'
+export type MenuAction = 'close' | 'travel' | 'route' | 'restart' | 'roam' | 'quality' | 'sound' | 'lighting' | 'photo'
 
 export interface SessionMap {
   player: Point
@@ -157,7 +157,8 @@ export class Atlas {
       if (e.ctrlKey || e.metaKey) return
       e.preventDefault()
       if (e.repeat && !e.code.startsWith('Arrow')) return
-      if (['Escape', 'KeyP'].includes(e.code)) this.selectAction('close')
+      if (e.code === 'Escape') this.selectAction('close')
+      if (e.code === 'KeyP') this.selectAction('photo')
       if (e.code === 'KeyM') {
         if (this.page === 'map') this.selectAction('close')
         else this.show('map')
