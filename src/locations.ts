@@ -54,6 +54,7 @@ const overlooks: [string, string, string, number, number, number, number, number
   ['ferry', 'Ferry Building', 'Embarcadero', 4889, -3877.1, 4964, -3933, 0.285],
   ['market', 'Ferry Plaza Farmers Market', 'Embarcadero', 4942.45, -3940.1, 4949.86, -3946.55, 0.013],
   ['union', 'Union Square', 'Union Square', 3758.4, -3063.5, 3743.6, -3102.75, 0.246],
+  ['south-park', 'South Park', 'SoMa', 4934.13, -2398.0, 4937.67, -2401.54, -.06],
   ['church', 'Mission Dolores', 'Mission Dolores', 2096.25, -478.34, 2065, -481, 0.34],
   ['civic', 'City Hall', 'Civic Center', 2820, -2150, 2712, -2140, 0.28],
   ['steiner', 'Painted Ladies', 'Alamo Square', 1478, -1790, 1519, -1807, 0.03],

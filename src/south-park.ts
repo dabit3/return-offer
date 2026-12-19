@@ -2,10 +2,11 @@ import * as T from 'three'
 import { Actor, contact } from './actors'
 import type { Assets } from './assets'
 import type { City } from './city'
-import type { Collision } from './collision'
+import type { Collision, Obstacle } from './collision'
 import type { Site } from './landmarks'
-import { mix, offset, randomSource, smoothstep } from './math'
-import { ModelBatch, paintedSurface, Scenery, type XYZ } from './scenery'
+import { bearing, distance, mix, offset, randomSource, smoothstep, type Point } from './math'
+import { label, ModelBatch, paintedSurface, Scenery, type XYZ } from './scenery'
+import type { Line } from './sound'
 
 // Origin midway between the two Jack London Alley crossings. The long axis
 // runs uphill from Third to Second, at 45 degrees to the city grid.
@@ -15,6 +16,43 @@ export const parkModels = ['olivetree', 'bikecommute', 'paperbacks', 'booktote',
 export const parkPoint = (along: number, across: number) => offset(southPark, parkYaw, along, across)
 export const bookStand = { x: 6.9, z: 3.73, height: 0.87 }
 export const bookOffsets = [-0.5, 0, 0.5]
+
+const coffeeCart = { x: 18.66, z: 1.45, width: 0.79, length: 1.71, height: 1 }
+export const coffeeCartObstacle: Obstacle = {
+  ...parkPoint(coffeeCart.x, coffeeCart.z), yaw: parkYaw + Math.PI / 2,
+  radius: coffeeCart.width / 2, halfLength: coffeeCart.length / 2, height: coffeeCart.height,
+}
+
+const popups = [
+  {
+    x: 2.4, z: -2.9, character: 'kim', pose: 'talk',
+    title: 'Waitlist Labs', goal: 'South Park · Open-air demo', prompt: 'Hear the pitch',
+    speaker: 'Founder',
+    dialogue: ['We automate joining waitlists.', "Our own waitlist is closed. It’s the only way we can keep up."],
+  },
+  {
+    x: 17.8, z: 2.25, character: 'joy', pose: 'idle',
+    title: 'Runway Coffee', goal: 'South Park · Coffee cart', prompt: 'Ask about the cold brew',
+    speaker: 'Barista',
+    dialogue: ['Cold brew is nine dollars. The ice is an add-on.', 'It’s not a surcharge. It’s our cooling tier.'],
+  },
+] as const
+
+export function parkEncounter(point: Point) {
+  let closest: typeof popups[number] | undefined
+  let range = 4
+  for (const popup of popups) {
+    const d = distance(point, parkPoint(popup.x, popup.z))
+    if (d >= range) continue
+    range = d
+    closest = popup
+  }
+  return closest
+}
+
+export function parkDialogue(encounter: NonNullable<ReturnType<typeof parkEncounter>>): Line[] {
+  return encounter.dialogue.map(text => ({ speaker: encounter.speaker, text, audio: '', duration: 3.4 }))
+}
 
 export function plantPark(city: City) {
   const rng = randomSource(412)
@@ -241,6 +279,71 @@ function bookSwap(props: ModelBatch, wood: Scenery, y: number) {
   return books
 }
 
+function parkPopups(garden: T.Group, props: ModelBatch, wood: Scenery, steel: Scenery, height: Ground) {
+  const x = 3.7, z = -4.5, y = height(x, z)
+  const panel = label(3.3, 1.64, 1024, (ctx, w, h) => {
+    ctx.fillStyle = '#202839'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#c8ef8a'
+    ctx.fillRect(0, 0, w, 88)
+    ctx.fillStyle = '#222c2b'
+    ctx.font = 'bold 39px monospace'
+    ctx.fillText('WAITLIST LABS  /  AGENTIC AI', 48, 58)
+    ctx.fillStyle = '#faf7e8'
+    ctx.font = 'bold 102px sans-serif'
+    ctx.fillText('Get in line.', 48, 219)
+    ctx.fillText('At scale.', 48, 329)
+    ctx.strokeStyle = '#c8ef8a'
+    ctx.lineWidth = 9
+    for (let i = 0; i < 5; i++) ctx.strokeRect(746 + i * 35, 316 - i * 37, 65, 65)
+    ctx.fillStyle = '#c8ef8a'
+    ctx.font = 'bold 32px monospace'
+    ctx.fillText('WE’RE HIRING  /  JOIN THE WAITLIST', 48, 449)
+  })
+  panel.position.set(x - 0.064, y + 1.45, z)
+  panel.rotation.y = -Math.PI / 2
+  garden.add(panel)
+  wood.box([x, y + 1.45, z], [0.123, 1.7, 3.36], 0x353a40)
+  for (const edge of [-1.4, 1.4]) {
+    const foot = height(x, z + edge)
+    steel.box([x, (y + 1.55 + foot) / 2, z + edge], [0.075, y + 1.55 - foot, 0.068], 0x4a5358)
+    steel.box([x, foot + 0.03, z + edge], [0.64, 0.05, 0.18], 0x4a5358)
+  }
+
+  const { x: cx, z: cz, width, length } = coffeeCart
+  const cy = height(cx, cz)
+  wood.box([cx, cy + 0.53, cz], [0.64, 0.81, 1.55], 0x537470)
+  wood.box([cx, cy + 0.96, cz], [width, 0.08, length], 0xc59860)
+  const cart = label(1.48, 0.67, 512, (ctx, w, h) => {
+    ctx.fillStyle = '#ece0c7'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#415955'
+    ctx.lineWidth = 3
+    ctx.strokeRect(10, 10, w - 20, h - 20)
+    ctx.fillStyle = '#283f3b'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 53px Georgia'
+    ctx.fillText('Runway Coffee', w / 2, 88)
+    ctx.font = 'bold 27px monospace'
+    ctx.fillText('COLD BREW $9', w / 2, 142)
+    ctx.font = '22px monospace'
+    ctx.fillText('ICE SOLD SEPARATELY', w / 2, 183)
+  })
+  cart.position.set(cx - 0.323, cy + 0.54, cz)
+  cart.rotation.y = -Math.PI / 2
+  garden.add(cart)
+  const wheel = new T.CylinderGeometry(1, 1, 1, 18)
+  for (const dx of [-0.237, 0.237]) {
+    for (const dz of [-0.59, 0.59]) {
+      steel.solid(wheel, [cx + dx, cy + 0.11, cz + dz], [0.11, 0.054, 0.11], 0, Math.PI / 2)
+    }
+  }
+  for (const [dz, scale] of [[0.26, 0.22], [0.49, 0.17], [0.62, 0.17]]) {
+    props.add('coldbrew', [cx - 0.055, cy + 1, cz + dz], scale, dz * 4)
+  }
+  wood.box([cx, cy + 1.018, cz - 0.44], [0.32, 0.036, 0.42], 0x36413f)
+}
+
 export function buildPark(root: T.Group, assets: Assets, city: City, collision: Collision) {
   const garden = new T.Group()
   garden.rotation.y = parkYaw
@@ -248,14 +351,17 @@ export function buildPark(root: T.Group, assets: Assets, city: City, collision: 
   const height: Ground = (x, z) => city.ground(parkPoint(x, z))
   const models = new ModelBatch(), wood = new Scenery(), steel = new Scenery()
   const random = randomSource(7132)
-  function block(x: number, z: number, length: number, width: number, top: number) {
-    collision.objects.add({ ...parkPoint(x, z), yaw: parkYaw, radius: width / 2, halfLength: length / 2, height: top })
+  function block(x: number, z: number, length: number, width: number, top: number, yaw = parkYaw) {
+    collision.objects.add({ ...parkPoint(x, z), yaw, radius: width / 2, halfLength: length / 2, height: top })
   }
   garden.add(walkway(assets, height), climbingFrame(height, steel))
   block(-34.2, -1.53, 12.09, 9.7, 3.1)
   const stands = bookSwap(models, wood, height(bookStand.x, bookStand.z) + bookStand.height)
   garden.add(stands)
   block(bookStand.x, bookStand.z, 2.4, 0.72, 1.12)
+  parkPopups(garden, models, wood, steel, height)
+  block(3.7, -4.5, 3.36, 0.64, 2.31, parkYaw + Math.PI / 2)
+  collision.objects.add(coffeeCartObstacle)
   const visitors: Actor[] = []
   for (const [x, z, side] of [[-60, -7, 1], [-38, 8, -1], [-9, -7.73, 1], [18, 8.46, -1], [55.7, -7.99, 1], [71, 3.4, -1]]) {
     const y = height(x, z)
@@ -305,6 +411,15 @@ export function buildPark(root: T.Group, assets: Assets, city: City, collision: 
     steel.cylinder([x, y + 0.45, z], 0.038, 1.08, 0x59646a)
     models.add('bikecommute', [x, y - 0.006, z + 0.129], 1.12, -0.19, 1, 0.097, 0.04)
     block(x, z, 1.77, 0.52, 1.16)
+  }
+  for (const { x, z, character, pose } of popups) {
+    const actor = new Actor(assets, character)
+    const spot = parkPoint(x, z)
+    actor.place(city, spot, bearing(spot, parkPoint(x - 1, z)))
+    actor.pose(pose, 0)
+    root.add(actor.root)
+    visitors.push(actor)
+    block(x, z, 0.55, 0.55, 1.75)
   }
   garden.add(models.build(assets), wood.build(), steel.build(new T.MeshStandardMaterial({ metalness: 0.55, roughness: 0.41 })))
   root.add(garden)
