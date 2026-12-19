@@ -5,7 +5,7 @@ import { SUN } from './sky'
 import type { WindowReflection } from './reflection'
 import { clamp } from './math'
 import { screenSpace, indirect, atmosphere, marineLayer } from './light'
-import { coastalAir } from './coastal-air'
+import { CoastalFogHistory, coastalAir } from './coastal-air'
 
 function updateDynamicMatrices(scene: T.Scene) {
   for (const child of scene.children) {
@@ -165,6 +165,7 @@ export class View {
   private readonly air: T.WebGLRenderTarget
   private readonly clouds: T.WebGLRenderTarget
   private readonly marine: FullScreenQuad
+  private readonly fogHistory = new CoastalFogHistory()
   private readonly channel = new T.Box3(new T.Vector3(-5740, 0, -8500), new T.Vector3(-490, 217, -5450))
   private readonly frustum = new T.Frustum()
   private readonly projection = new T.Matrix4()
@@ -263,6 +264,7 @@ export class View {
     this.diffuse.setSize(Math.ceil(w / 2), Math.ceil(h / 2))
     this.air.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     this.clouds.setSize(Math.ceil(w / 5), Math.ceil(h / 5))
+    this.fogHistory.invalidate()
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.uniforms.pixel.value.set(1 / w, 1 / h)
@@ -273,6 +275,8 @@ export class View {
     this.gl.setRenderTarget(this.target)
     try {
       await this.gl.compileAsync(this.scene, this.camera)
+      this.gl.setRenderTarget(this.clouds)
+      this.marine.render(this.gl)
     } finally {
       this.gl.setRenderTarget(null)
     }
@@ -364,7 +368,8 @@ export class View {
     this.projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.projection, cam.coordinateSystem, cam.reversedDepth)
     this.uniforms.coastal.value = this.frustum.intersectsBox(this.channel)
-    if (this.uniforms.coastal.value) {
+    if (!this.uniforms.coastal.value) this.fogHistory.invalidate()
+    else if (this.fogHistory.refresh(cam, this.uniforms.time.value)) {
       this.gl.setRenderTarget(this.clouds)
       this.marine.render(this.gl)
     }

@@ -140,15 +140,7 @@ export const marineLayer = screenSpace + `
     float end = min(min(hi.x,hi.y),hi.z);
     gl_FragColor = vec4(0.);
     if (start >= end) return;
-    // Reject interiors of foreground occluders, leaving a guard band for
-    // depth-tested upsampling at the cables and the shoreline.
-    float nearZ = (start - 48.) / rayLength;
-    vec2 guard = 6. * pixel;
-    if (nearZ > 0. && viewDepth(uvScreen) < nearZ &&
-        viewDepth(uvScreen + guard) < nearZ && viewDepth(uvScreen - guard) < nearZ &&
-        viewDepth(uvScreen + vec2(guard.x,-guard.y)) < nearZ &&
-        viewDepth(uvScreen + vec2(-guard.x,guard.y)) < nearZ) return;
-    int steps = int(clamp(ceil((end-start)/60.), 8., 20.));
+    int steps = int(clamp(ceil((end-start)/72.), 8., 16.));
     float stepSize = (end-start)/float(steps);
     float t = start + stepSize*jitter();
     vec4 sum = vec4(0.);
