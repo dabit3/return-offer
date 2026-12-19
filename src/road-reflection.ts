@@ -29,7 +29,6 @@ const vertex = `
 const fragment = `
   varying vec3 point, surface, light;
   uniform sampler2D facades, shops, foundations, offices, sandstone, leaves;
-  uniform float dusk;
   void main() {
     #ifdef TREE
       vec4 face = texture2D(leaves,surface.xy);
@@ -39,7 +38,7 @@ const fragment = `
     #endif
     float range = length(point-cameraPosition);
     vec3 color = mix(face.rgb*light,vec3(.5,.6,.7),smoothstep(72.,150.,range));
-    gl_FragColor = vec4(color * (1.-.78*dusk), 8./(8.+range));
+    gl_FragColor = vec4(color, 8./(8.+range));
   }
 `
 
@@ -56,15 +55,14 @@ export class RoadReflection {
   private leaves: T.ShaderMaterial
   private cached = new Map<Block, T.Group>()
   private last = new T.Vector3(Infinity, 0, Infinity)
-  private lastDusk = 0
 
-  constructor(private gl: T.WebGLRenderer, private city: City, private assets: Assets, private dusk: { value: number }) {
+  constructor(private gl: T.WebGLRenderer, private city: City, private assets: Assets) {
     const art = assets.textures
     const uniforms = {
       facades: { value: art.blocks }, shops: { value: art.shops },
       foundations: { value: art.foundations }, offices: { value: art.offices },
       sandstone: { value: art.stonewall }, leaves: { value: art.grove },
-      sun: { value: SUN }, skyMap: { value: art.pacific }, dusk,
+      sun: { value: SUN }, skyMap: { value: art.pacific }, dusk: { value: 0 },
     }
     const shader = { uniforms, vertexShader: vertex, fragmentShader: fragment, vertexColors: true }
     this.walls = new T.ShaderMaterial(shader)
@@ -94,9 +92,7 @@ export class RoadReflection {
   get position() { return this.camera.position }
 
   update(p: Point, blocks: Map<number, { buildings?: T.Group }>, material: T.Material) {
-    const dusk = this.dusk.value
-    if (distance(this.last, p) < 5.5 && Math.abs(dusk - this.lastDusk) < .3
-      && (dusk > 0 && dusk < 1 || dusk === this.lastDusk)) return
+    if (distance(this.last, p) < 5.5) return
     for (const [block, group] of this.cached) {
       if (distance(block,p) < 245) continue
       group.removeFromParent()
@@ -124,7 +120,6 @@ export class RoadReflection {
     try {
       this.camera.update(this.gl, this.scene)
       this.last.copy(this.position)
-      this.lastDusk = dusk
     } finally {
       this.gl.shadowMap.autoUpdate = shadows
     }

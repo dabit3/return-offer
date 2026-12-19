@@ -51,6 +51,7 @@ const fittings: Record<Car, Fit> = {
 const reflection = `
   uniform vec3 streetOrigin;
   uniform samplerCube roadside;
+  uniform float dusk;
   varying vec3 onStreet;
   vec3 reflectedStreet(vec3 n, vec3 view, float blur) {
     vec3 ray = reflect(-view,n) * mat3(viewMatrix);
@@ -61,7 +62,15 @@ const reflection = `
     float inverse = depth / max(8.*(1.-depth),4.);
     float local = 1.-smoothstep(5.,19.,length(offset));
     vec3 direction = ray + offset*min(inverse,.65/max(1.,length(offset)))*local;
-    return textureLod(roadside,direction,blur).rgb;
+    vec4 sampleColor = textureLod(roadside,direction,blur);
+    if (dusk > 0.) {
+      // Reciprocal range is zero for the sky. Keep a cool afterglow on
+      // sky-facing paint and glass while dimming building reflections.
+      float sky = 1.-smoothstep(0.,.05,sampleColor.a);
+      vec3 night = min(sampleColor.rgb,vec3(.8)) * vec3(.13,.15,.25) + vec3(.021,.029,.067);
+      sampleColor.rgb = mix(sampleColor.rgb,mix(sampleColor.rgb*.22,night,sky),dusk);
+    }
+    return sampleColor.rgb;
   }
 `
 
@@ -88,7 +97,7 @@ function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection, d
       `)
     shader.fragmentShader = patina + reflection + `
       uniform vec4 lens, greenhouse, head;
-      uniform float tail, dusk;
+      uniform float tail;
       varying vec3 local;
     ` + shader.fragmentShader
       .replace('#include <normal_fragment_maps>', `
@@ -229,7 +238,7 @@ function glazing(kind: Car, material: T.MeshStandardMaterial) {
   return new T.Mesh(geometry, material)
 }
 
-function laminatedGlass(probe: RoadReflection, cut: boolean) {
+function laminatedGlass(probe: RoadReflection, cut: boolean, dusk: { value: number }) {
   const material = new T.MeshStandardMaterial({
     side: cut ? T.FrontSide : T.DoubleSide, color: 0x17282d, roughness: .12, metalness: .16,
     transparent: true, depthWrite: false, opacity: .43,
@@ -237,6 +246,7 @@ function laminatedGlass(probe: RoadReflection, cut: boolean) {
   material.onBeforeCompile = shader => {
     shader.uniforms.roadside = { value: probe.target.texture }
     shader.uniforms.streetOrigin = { value: probe.position }
+    shader.uniforms.dusk = dusk
     const uv = 'varying vec2 paneUV;\n'
     shader.vertexShader = uv + 'varying vec3 onStreet;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `
@@ -262,8 +272,8 @@ function laminatedGlass(probe: RoadReflection, cut: boolean) {
 }
 
 export function prepareVehicles(assets: Assets, probe: RoadReflection, dusk: { value: number }) {
-  const open = laminatedGlass(probe, false)
-  const cut = laminatedGlass(probe, true)
+  const open = laminatedGlass(probe, false, dusk)
+  const cut = laminatedGlass(probe, true, dusk)
   for (const kind of cars) {
     const model = assets.models[kind].scene
     const body = model.getObjectByName('body')!

@@ -100,7 +100,7 @@ export class World {
     this.distant.add(this.neighborhoods)
     view.windows = new WindowReflection(city, this.distant)
     this.buildings = facadeMaterial(assets, view.windows, dusk)
-    this.roadside = new RoadReflection(view.gl, city, assets, dusk)
+    this.roadside = new RoadReflection(view.gl, city, assets)
     prepareVehicles(assets, this.roadside, dusk)
     this.leaves = foliageMaterial(assets.textures.grove, this.time)
     this.mulch = prepareTrees(assets, this.time)

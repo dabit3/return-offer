@@ -6,8 +6,15 @@ export default async function run({ game, view, career, log, list, level, saveFr
   for (const id of ids) {
     if (id !== 'initial') await game.travel(career.places.find(place => place.id === id))
     if (level === 'dusk') {
+      const { roadside, blocks, buildings } = game.world
+      const p = game.runner.position
+      roadside.update(p, blocks, buildings.walls)
+      const sampledAt = roadside.position.clone()
       view.setDusk(true)
       view.updateDusk(3.2)
+      roadside.update({ x: p.x + 1, z: p.z }, blocks, buildings.walls)
+      if (!roadside.position.equals(sampledAt)) throw Error('Dusk refreshed the road reflection before the movement threshold')
+      log('road reflection cache survived dusk')
     }
     const draw = () => {
       game.simulate(1 / 60)
