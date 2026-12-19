@@ -6,6 +6,7 @@ import { Waterfront } from './waterfront'
 import { NorthBeach } from './north-beach'
 import { Landmarks } from './landmarks'
 import { MissionDistrict } from './mission-district'
+import { NeighborhoodSatire } from './neighborhood-satire'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
@@ -86,6 +87,7 @@ export class World {
   private northBeach: NorthBeach
   private landmarks: Landmarks
   readonly missionDistrict: MissionDistrict
+  readonly neighborhoodSatire: NeighborhoodSatire
   readonly terrain: Terrain
 
   constructor(view: View, city: City, assets: Assets, collision: Collision) {
@@ -96,29 +98,31 @@ export class World {
     this.city = city
     this.assets = assets
     this.collision = collision
-    this.sky = addSky(scene, assets, city)
+    const { dusk } = view.uniforms
+    this.sky = addSky(scene, assets, city, dusk)
     this.terrain = new Terrain(scene, city, assets, this.time, view.uniforms.detailed, this.sky)
     this.eye = view.camera.position
     this.neighborhoods = new Neighborhoods(city, assets)
     this.distant.add(this.neighborhoods)
     view.windows = new WindowReflection(city, this.distant)
-    this.buildings = facadeMaterial(assets, view.windows)
+    this.buildings = facadeMaterial(assets, view.windows, dusk)
     this.roadside = new RoadReflection(view.gl, city, assets)
-    prepareVehicles(assets, this.roadside)
+    prepareVehicles(assets, this.roadside, dusk)
     this.leaves = foliageMaterial(assets.textures.grove, this.time)
     this.mulch = prepareTrees(assets, this.time)
     this.fallen = new LeafFall(assets.textures.planeleaf)
     scene.add(this.fallen.mesh)
-    this.streets = streetMaterials(assets)
+    this.streets = streetMaterials(assets, dusk)
     this.curb = curbMaterial(assets)
     this.coast = presidio(city, assets, this.leaves)
     this.waterfront = new Waterfront(assets, city, collision, this.leaves)
     this.northBeach = new NorthBeach(city)
     this.missionDistrict = new MissionDistrict(city)
-    this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows, this.missionDistrict)
+    this.neighborhoodSatire = new NeighborhoodSatire()
+    this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows, this.missionDistrict, this.neighborhoodSatire)
     const bridge = goldenGate()
     const tower = sutroTower()
-    const cityCore = downtown(city)
+    const cityCore = downtown(city, dusk)
     const tracks = rails(city, assets, collision)
     for (const staticGroup of [this.distant, this.coast, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood]) freeze(staticGroup)
     scene.add(this.distant, this.coast, this.waterfront.root, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood)

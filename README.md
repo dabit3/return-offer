@@ -17,6 +17,8 @@ npm start
 
 Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for your career, F to drive and B to change the camera.
 
+Press L to transition between golden hour and dusk, or change Lighting under Controls in the pause menu. To ride a cable car, use the map to travel to a line and board with E. On board, F switches between the cabin and running board, H rings the bell without changing your stop, and Space requests or cancels an automatic exit at the next stop.
+
 While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint, and Start for the map.
 
 Press T or tap **SF Tech Radio** while driving to tune in or switch off. Leaving the car switches the station off automatically.
@@ -41,6 +43,9 @@ npm run record -- thumb 60 1920 60 3000
 
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000
+
+# Ride the California cable car into dusk and ring its bell.
+npm run record -- duskride-california 60 1920 15 3000
 
 # Walk on Folsom Street and take a car out near the bike lane.
 npm run record -- streetlife 60 1920 25 3000

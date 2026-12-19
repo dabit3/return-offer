@@ -6,6 +6,7 @@ import type { WindowReflection } from './reflection'
 import { clamp } from './math'
 import { screenSpace, indirect, atmosphere, marineLayer } from './light'
 import { CoastalFogHistory, coastalAir } from './coastal-air'
+import { Twilight } from './twilight'
 
 function updateDynamicMatrices(scene: T.Scene) {
   for (const child of scene.children) {
@@ -28,6 +29,7 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
   uniform float fade;
   uniform float flash;
   uniform float focus;
+  uniform float dusk;
 
   vec3 antialias(vec2 uv) {
     vec3 center = texture2D(frame,uv).rgb;
@@ -124,12 +126,13 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
     float toward = max(dot(ray,sun),0.0);
     float forward = aerosolPhase(toward);
     vec3 gauze = horizonLight(forward);
+    gauze = mix(gauze, gauze * vec3(.25,.28,.43) + vec3(.016,.02,.042), dusk);
     vec4 air = detailed ? haze(uv) : vec4(0.,0.,0.,0.68);
     if (depthZ < .999 / depthRange.y) {
       col = mix(gauze,col,airTransmission(ray,dist,eye.y));
     }
     float sunPath = air.a * min(dist,108.);
-    col += vec3(1.,0.65,0.34) * (sunPath * (0.00010+0.00178*forward) + pow(toward,28.) * 0.022);
+    col += (1.-.91*dusk) * vec3(1.,0.65,0.34) * (sunPath * (0.00010+0.00178*forward) + pow(toward,28.) * 0.022);
     col += air.rgb*0.072;
     if (coastal && dist > 5.) {
       vec4 cloud = texture2D(stratus,uv);
@@ -139,7 +142,7 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
       vec3 shadow = vec3(0.25,0.33,0.43) + vec3(0.23,0.135,0.09)*forward;
       vec3 lit = vec3(0.85,0.9,0.98) + vec3(1.58,0.92,0.46)*forward;
       vec3 mist = mix(shadow,lit,smoothstep(0.31,1.,cloud.r));
-      col = mix(col,mix(mist,gauze,0.4*smoothstep(300.,3400.,reach)),veil);
+      col = mix(col,mix(mist * (1.-.8*dusk),gauze,0.4*smoothstep(300.,3400.,reach)),veil);
     }
     col = expose(col) * (1.-0.27*dot(center,center));
     col = mix(col, vec3(1.0,0.92,0.79), flash);
@@ -160,6 +163,7 @@ export class View {
   windows?: WindowReflection
   readonly sun = new SunLight(0xffc886, 6.55)
   readonly ambient = new T.HemisphereLight(0xc7deff, 0xc3a47b, 0.93)
+  private readonly twilight = new Twilight()
   readonly target: T.WebGLRenderTarget
   private readonly diffuse: T.WebGLRenderTarget
   private readonly air: T.WebGLRenderTarget
@@ -199,9 +203,24 @@ export class View {
     fade: { value: 1 },
     flash: { value: 0 },
     focus: { value: 0 },
+    dusk: this.twilight.amount,
   }
 
   private scale = 1
+
+  get contextLost() { return this.gl.getContext().isContextLost() }
+
+  get duskEnabled() { return this.twilight.enabled }
+
+  setDusk(enabled: boolean) { this.twilight.enabled = enabled }
+
+  updateDusk(dt: number) {
+    if (this.uniforms.dusk.value === Number(this.duskEnabled)) return
+    const amount = this.twilight.update(dt)
+    this.sun.intensity = 6.55 * (1 - .968 * amount)
+    this.ambient.intensity = .93 * (1 - .69 * amount)
+    this.scene.environmentIntensity = .27 * (1 - .75 * amount)
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.gl = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance', reversedDepthBuffer: true })
@@ -249,6 +268,7 @@ export class View {
     this.mist = pass(atmosphere)
     this.marine = pass(marineLayer)
     this.post = pass(finish)
+    canvas.addEventListener('webglcontextrestored', () => this.fogHistory.invalidate())
     window.addEventListener('resize', () => this.resize())
     this.resize()
   }
@@ -271,12 +291,15 @@ export class View {
   }
 
   async warmup() {
+    if (this.contextLost) return
     updateDynamicMatrices(this.scene)
     this.gl.setRenderTarget(this.target)
     try {
       await this.gl.compileAsync(this.scene, this.camera)
-      this.gl.setRenderTarget(this.clouds)
-      this.marine.render(this.gl)
+      if (!this.contextLost) {
+        this.gl.setRenderTarget(this.clouds)
+        this.marine.render(this.gl)
+      }
     } finally {
       this.gl.setRenderTarget(null)
     }
@@ -326,6 +349,7 @@ export class View {
   }
 
   render(body?: T.Object3D, output: T.WebGLRenderTarget | null = null) {
+    if (this.contextLost) return
     const cam = this.camera
     cam.updateMatrixWorld()
     this.updateMatrices()

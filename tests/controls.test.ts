@@ -121,3 +121,20 @@ it.each([[320, 180], [384, 216], [480, 288], [768, 432], [390, 844]])('keeps tou
     }
   }
 })
+
+it.each([[320, 180], [390, 844], [852, 393]])('keeps cable car bell and stop controls separate at %ix%i', (width, height) => {
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
+  const controls = input()
+  controls.riding = true
+  expect(controls.touchLayout().has('KeyH')).toBe(false)
+  controls.seat = 'SEAT'
+  const layout = controls.touchLayout()
+  const bell = layout.get('KeyH')!
+  expect(bell.text).toBe('BELL')
+  expect(layout.get('Space')?.text).toBe('STOP')
+  for (const [code, button] of layout) {
+    if (code === 'KeyH') continue
+    expect(Math.hypot(bell.x - button.x, bell.y - button.y)).toBeGreaterThan((bell.radius + button.radius) * 1.25)
+  }
+})

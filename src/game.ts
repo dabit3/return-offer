@@ -149,7 +149,7 @@ export class Game {
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
-      ...neighborhoods(city), ...this.world.missionDistrict.places,
+      ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -218,20 +218,21 @@ export class Game {
       player: runner.position, yaw: runner.yawView, driving: !!this.driving.active,
       activities: career.available, locked: this.locked,
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
-      quality: presets[this.quality][0], muted: sound.muted,
+      quality: presets[this.quality][0], muted: sound.muted, dusk: this.view.duskEnabled,
       career: career.profile(place => this.atlas.locate(place)),
     })
   }
 
   private menuAction(action: MenuAction, place: Place) {
     const { atlas, sound } = this
-    if (action === 'sound' || action === 'quality') {
+    if (action === 'sound' || action === 'quality' || action === 'lighting') {
       if (action === 'sound') sound.toggle()
+      else if (action === 'lighting') this.view.setDusk(!this.view.duskEnabled)
       else {
         this.quality = (this.quality + 1) % presets.length
         this.view.resize(presets[this.quality][1])
       }
-      atlas.setOptions(presets[this.quality][0], sound.muted)
+      atlas.setOptions(presets[this.quality][0], sound.muted, this.view.duskEnabled)
       return
     }
     atlas.close()
@@ -407,6 +408,12 @@ export class Game {
       this.sound.play('bell', 0.42)
       this.sound.say(...mission.interact(local))
     } }
+    const neighborhood = this.world.neighborhoodSatire
+    const scene = neighborhood.near(point)
+    if (scene) return { ...scene, interact: () => {
+      this.sound.play('bell', 0.42)
+      this.sound.say(...neighborhood.interact(scene))
+    } }
     const park = parkEncounter(point)
     if (park) return { ...park, interact: () => this.sound.say(...parkDialogue(park)) }
     if (this.coffee.seconds === undefined) {
@@ -455,6 +462,7 @@ export class Game {
         this.started = true
         return void this.travel(this.railway.stop, true)
       } else if (controls.pressed('Space') && this.railway.aboard) this.railway.ring()
+      else if (controls.pressed('KeyH') && this.railway.aboard) this.railway.clang()
       else if (controls.pressed('KeyF') && this.railway.aboard) this.railway.changeSeat()
       else if (controls.pressed('KeyE') && !this.railway.aboard && !this.sound.speaking) {
         const coffee = this.coffee.interact(runner.position)
@@ -551,6 +559,8 @@ export class Game {
     const { controls, opening, runner, driving } = this
     this.time += dt
     this.tipTime -= dt
+    if (controls.pressed('KeyL')) this.view.setDusk(!this.view.duskEnabled)
+    this.view.updateDusk(dt)
     if (controls.pressed('Enter', 'NumpadEnter') && this.fastTravelTarget) {
       this.started = true
       return void this.travel(this.fastTravelTarget)
@@ -708,8 +718,8 @@ export class Game {
       if (this.active.status === 'failed') return 'M  map    ·    R  retry'
     } else if (this.railway.aboard) {
       const next = this.railway.aboard.requested ? 'Space  cancel stop' : 'Space  next stop'
-      const seat = this.railway.seated ? 'F  ride outside' : 'F  sit inside'
-      return next + '    ·    B  view' + (this.railway.aboard.line.electric ? '' : '    ·    ' + seat)
+      const seat = this.railway.seated ? 'F  outside' : 'F  sit'
+      return next + '    ·    B  view' + (this.railway.aboard.line.electric ? '' : '    ·    ' + seat + '    ·    H  bell')
     } else if (!this.driving.active) {
       const car = this.driving.nearest(this.traffic.parked)
       if (car) return 'F   /   Drive ' + modelNames[car.kind]
@@ -739,6 +749,8 @@ export class Game {
     }, 155)
     const car = driving.active
     const coffee = this.coffee.result
+    const train = !car && !this.active && !this.inOpening && !this.viewer
+      ? this.railway.aboard ?? this.railway.nearby : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
     this.hud.draw({
       telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading : undefined,
@@ -749,6 +761,9 @@ export class Game {
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line, streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
+      dusk: this.view.duskEnabled,
+      transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
+        : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',
       completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal
         : this.award ?? (coffee && !coffee.failed ? coffee.text : undefined),
       failure: this.active?.status === 'failed' ? this.active.failure : coffee?.failed ? coffee.text : undefined,
@@ -761,7 +776,7 @@ export class Game {
     this.last = now
     this.controls.pollGamepad(dt, this.busy || this.atlas.visible)
     if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
-    else if (!this.busy && !this.atlas.visible) {
+    else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('Escape', 'KeyM', 'KeyP', 'KeyJ')) {
         this.pause(this.controls.pressed('KeyJ') ? 'career' : 'map')
       } else this.simulate(dt)

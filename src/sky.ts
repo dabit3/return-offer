@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { releaseBitmap, type Assets } from './assets'
+import type { Assets } from './assets'
 import type { City } from './city'
 import { BayReflection } from './reflection'
 import { bayShore, spindrift, swell, waterSurface } from './surf'
@@ -13,6 +13,7 @@ const skyHeading = panoramaHeading(Math.atan2(SUN.z, SUN.x), 0.594)
 export const atmosphericSky = coastalAir + `
 uniform sampler2D skyMap;
 uniform vec3 sun;
+uniform float dusk;
 const float PI2 = 6.283185307;
 vec3 sky(vec3 ray) {
   float azimuth = atan(ray.z, ray.x) + ${skyHeading};
@@ -34,11 +35,13 @@ vec3 sky(vec3 ray) {
   vec3 clouds = mix(gradient * vec3(0.87,0.85,0.71), cloud * tint, 0.54);
   vec3 rays = vec3(1., 0.71, 0.39) * (0.38 * forward + 2.5 * pow(sunDot, 230.0)
              + 8.0 * pow(sunDot, 2800.0) + 37.0 * smoothstep(0.99995, 0.999968, sunDot));
-  return clouds + rays;
+  vec3 afterglow = mix(vec3(.028,.042,.122),vec3(.19,.064,.079), amber)
+    * mix(1.2,.46,height);
+  return mix(clouds + rays, clouds * vec3(.13,.15,.25) + afterglow, dusk);
 }
 `
 
-export function addSky(scene: T.Scene, assets: Assets, city: City) {
+export function addSky(scene: T.Scene, assets: Assets, city: City, dusk: { value: number }) {
   const reflection = new BayReflection()
   const clock = { value: 0 }
   const spray = new Splashes(scene, clock)
@@ -47,6 +50,7 @@ export function addSky(scene: T.Scene, assets: Assets, city: City) {
     skyMap: { value: assets.textures.pacific },
     sun: { value: SUN },
     time: clock,
+    dusk,
     rings: { value: spray.rings },
     wave: { value: assets.textures.swell },
     foam: { value: assets.textures.foam },
@@ -137,8 +141,8 @@ export function addSky(scene: T.Scene, assets: Assets, city: City) {
         ocean = mix(ocean,mix(vec3(.025,.12,.12),vec3(.014,.071,.085),smoothstep(18.,280.,d)),inlet);
         ocean = mix(ocean,vec3(0.054,0.101,0.068),pond);
         ocean *= 0.88 + 0.86 * waves.b;
-        vec3 col = mix(ocean, reflected * vec3(0.76,0.84,0.9), f);
-        col += mix(vec3(1.,.87,.68),vec3(1.,.72,.42),inlet) * glare * (5.4-1.8*inlet);
+        vec3 col = mix(ocean * (1.-.78*dusk), reflected * vec3(0.76,0.84,0.9), f);
+        col += mix(vec3(1.,.87,.68),vec3(1.,.72,.42),inlet) * glare * (5.4-1.8*inlet) * (1.-dusk);
         if (bayBounds.w > .5 && inlet > .01) col = bayWash(col,waves,world,time,f,d);
         gl_FragColor = vec4(col,1.);
         if (breaker.w > .001) gl_FragColor = surf(col,waves,world,time);
@@ -156,11 +160,7 @@ export function addSky(scene: T.Scene, assets: Assets, city: City) {
   canvas.width = 512
   canvas.height = 256
   const ctx = canvas.getContext('2d')!
-  // The source bitmap is already oriented for WebGL. Restore sky-up canvas rows
-  // for the hemispheric exposure adjustment below.
-  ctx.setTransform(1, 0, 0, -1, 0, canvas.height)
-  ctx.drawImage(assets.textures.pacific.image as ImageBitmap, 0, 0, canvas.width, canvas.height)
-  releaseBitmap(assets.textures.pacific)
+  ctx.drawImage(assets.textures.pacific.image, 0, 0, canvas.width, canvas.height)
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data
   const hdr = new Uint16Array(pixels.length)
   for (let i = 0; i < pixels.length; i++) {

@@ -38,6 +38,9 @@ export class Railway {
   private initial = true
   private check = 0
   private heard = new Set<string>()
+  private bellCooldown = 0
+  private bellNotice = 0
+  private cameraReach = 0
   aboard?: Railcar
   seated = false
   nearby?: Railcar
@@ -71,6 +74,7 @@ export class Railway {
     this.initial = true
     this.platform = platform
     this.check = 0
+    this.bellCooldown = this.bellNotice = this.cameraReach = 0
     for (const { fleet } of this.services) for (const car of fleet) this.hide(car)
     this.sound.loop('streetcar', 0)
     this.sound.loop('grip', 0)
@@ -108,8 +112,19 @@ export class Railway {
     const car = this.aboard
     if (!car) return
     car.requestStop(!car.requested)
-    this.sound.play('bell', 0.47, car.requested ? 1.27 : 0.82)
+    car.clang(this.sound, .47, 0, car.requested ? 1.27 : .9)
+    this.bellCooldown = .22
   }
+
+  clang() {
+    const car = this.aboard
+    if (!car || car.line.electric || this.bellCooldown > 0) return
+    car.clang(this.sound, .64, -.26)
+    this.bellCooldown = .22
+    this.bellNotice = 1.55
+  }
+
+  get bellRecent() { return this.bellNotice > 0 }
 
   private positionRider(car: Railcar) {
     const standing = !car.line.electric && !this.seated
@@ -158,6 +173,7 @@ export class Railway {
     const car = this.nearby
     if (!car) return
     this.aboard = car
+    this.cameraReach = this.bellCooldown = this.bellNotice = 0
     this.nearby = undefined
     this.runner.root.visible = false
     const face = this.runner.firstPerson ? this.passengerFacing(car) : car.yaw - (car.line.electric ? 0.76 : 0.62)
@@ -183,6 +199,8 @@ export class Railway {
     let closest = 6
     let rumble = 0, cable = 0
     this.check -= dt
+    this.bellCooldown -= dt
+    this.bellNotice -= dt
     for (const service of this.services) {
       if (!this.aboard) {
         for (const stop of service.stops) {
@@ -236,6 +254,7 @@ export class Railway {
     const { runner } = this
     const car = this.aboard!
     if (runner.firstPerson) {
+      this.cameraReach = 0
       const electric = car.line.electric
       if (runner.lastLook > 3.8) {
         runner.yawView = turn(runner.yawView, this.passengerFacing(car), 1.55, dt)
@@ -262,16 +281,19 @@ export class Railway {
     }
     const reach = (car.halfLength + 5.2 + runner.zoom) * clamp(1.13 / camera.aspect, 1, 1.7)
     const pitch = clamp(runner.pitch, -0.66, 0.15)
-    const center = offset(car, car.yaw, 0, car.line.electric ? 0 : 0.79)
-    const y = car.root.position.y + 1.76
+    const side = car.line.electric ? 0 : .65 + .36 * Math.sin(angleDelta(car.yaw, runner.yawView))
+    const center = offset(car, car.yaw, .48, side)
+    const y = car.root.position.y + 1.86
     let length = reach
     for (let s = 1; s < reach; s += 0.51) {
       const p = offset(center, runner.yawView, -s * Math.cos(pitch))
       if (this.collision.building(p, 0.34)) { length = s - 0.4; break }
     }
-    const eye = offset(center, runner.yawView, -length * Math.cos(pitch))
-    const height = Math.max(y - length * Math.sin(pitch), this.city.ground(eye) + 1.12,
-      y + (reach - length) * 0.65)
+    this.cameraReach = this.cameraReach && length > this.cameraReach
+      ? damp(this.cameraReach, length, 4.5, dt) : length
+    const eye = offset(center, runner.yawView, -this.cameraReach * Math.cos(pitch))
+    const height = Math.max(y - this.cameraReach * Math.sin(pitch), this.city.ground(eye) + 1.12,
+      y + (reach - this.cameraReach) * 0.65)
     camera.position.set(eye.x, height, eye.z)
     camera.lookAt(center.x, y, center.z)
     camera.fov = damp(camera.fov, 54, 5, dt)

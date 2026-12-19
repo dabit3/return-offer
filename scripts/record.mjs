@@ -776,6 +776,7 @@ await p.addInitScript(
         destination = cut.split('-')[2]
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
+      const marinaHayesTour = cut === 'marinahayes' || cut === 'checkmarinahayes'
       const satireTour = cut === 'waterfrontsatire'
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
@@ -810,6 +811,7 @@ await p.addInitScript(
       if (site && site !== 'start') await atlas(site)
       if (parkTour) await atlas('south-park')
       if (missionTour) await atlas('series-picnic')
+      if (marinaHayesTour) await atlas('founder-run-club')
       if (satireTour) await atlas('founder-content')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
@@ -824,6 +826,8 @@ await p.addInitScript(
         0, 2.7, 3.45, 4.35, 5.7, 7.2, 9.8, 11.5, 12.9, 14.7, 16.9, 18.5, 20.5, 22.5, 23.5, 25.5, 27.3, 30,
         32.8, 35, 37, 40, 41.5, 43, 44.25, 46.85, 48, 50.6, 52, 56.8, 60, 63, 65, 68, 71, 75,
       ].map((t) => Math.round(t * fps))
+      if (cut.includes('duskride'))
+        for (const t of [3.55, 6.1, 9.1, 10.85, 12.2, 14.2]) shots.push(Math.round(t * fps))
       if (streetTour)
         for (const t of [1.55, 3.2, 3.72, 4.05, 5.1, 5.45, 6.15, 6.5, 7, 11.72, 12.1, 12.45, 13.35])
           shots.push(Math.round(t * fps))
@@ -861,6 +865,8 @@ await p.addInitScript(
       const parkLines = new Set()
       const missionLines = new Set()
       if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
+      const marinaHayesLines = new Set()
+      if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       if (satireTour)
         for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
@@ -948,6 +954,11 @@ await p.addInitScript(
           if (at(10)) await atlas('human-yoga')
           if (at(20)) await atlas('rent-service')
           if (at(2) || at(12) || at(22)) press('KeyE')
+        } else if (marinaHayesTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) press('KeyB')
+          if (at(1.2) || at(15.7)) press('KeyE')
+          if (at(14.5)) await atlas('vibe-coding-cafe')
         } else if (satireTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
@@ -1702,6 +1713,24 @@ await p.addInitScript(
             if (at(4.8)) up('KeyX')
             if (at(6.6)) up(side)
           }
+        } else if (cut.includes('duskride')) {
+          const at = (t) => i === Math.round(t * fps)
+          const ease = (a, b) => {
+            const t = Math.min(1, Math.max(0, (time - a) / (b - a)))
+            return t * t * t * (10 + t * (-15 + 6 * t))
+          }
+          if (at(.02)) press('KeyL')
+          if (at(.62)) press('KeyE')
+          if (time >= .7 && time < 8.1) {
+            drag(.44 * ease(.7, 3.5) - 1.72 * ease(3.75, 7.85), -.11 * ease(.7, 3.5) + .17 * ease(4, 8))
+          }
+          if (at(8.35)) {
+            press('KeyB')
+            arcX = arcY = 0
+          }
+          if (time >= 8.4 && time < 13) drag(.65 * ease(8.4, 10.45) - .8 * ease(11.1, 13), -.055 * ease(8.4, 9.8))
+          if (at(10.72)) press('KeyH')
+          if (at(13.8)) press('Space')
         } else if (cut.includes('gripfilm')) {
           const at = (t) => i === Math.round(t * fps)
           const ease = (start, end) => {
@@ -2293,10 +2322,21 @@ await p.addInitScript(
           if (state.includes('the only way we can keep up')) parkLines.add('founder')
           if (state.includes('our cooling tier')) parkLines.add('barista')
         }
+        if (cut.includes('duskride')) {
+          if (state.includes('MUNI  /  ON BOARD')) approached = 1
+          if (state.includes('MUNI  /  BELL RUNG')) verified = 1
+          if (state.includes('MUNI  /  STOP REQUESTED')) taken = 1
+        }
         if (missionTour) {
           if (state.includes('fold the blanket')) missionLines.add('picnic')
           if (state.includes('still breathe in')) missionLines.add('yoga')
           if (state.includes('second bedroom')) missionLines.add('rent')
+        }
+        if (marinaHayesTour) {
+          if (state.includes('not on Strava')) marinaHayesLines.add('run-club-1')
+          if (state.includes('pitch me at the turnaround')) marinaHayesLines.add('run-club-3')
+          if (state.includes('AGI wrapper')) marinaHayesLines.add('vibe-cafe-1')
+          if (state.includes('raising at eighty post')) marinaHayesLines.add('vibe-cafe-3')
         }
         if (satireTour) {
           if (state.includes('about founder resilience')) satireLines.add('thought leader')
@@ -2361,11 +2401,15 @@ await p.addInitScript(
       }
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
+      if (cut.includes('duskride') && (!approached || duration >= 11 && !verified || duration >= 14 && !taken))
+        throw Error('Dusk ride missed boarding, ringing the bell, or requesting a stop')
       if (satireTour && duration >= 31 && satireLines.size !== 2)
         throw Error('Waterfront capture missed a conversation: ' + [...satireLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (missionTour && duration >= 30 && missionLines.size !== 3)
         throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
+      if (marinaHayesTour && duration >= 28 && marinaHayesLines.size !== 4)
+        throw Error('Marina/Hayes capture missed a conversation: ' + [...marinaHayesLines].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()

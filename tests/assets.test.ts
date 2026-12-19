@@ -61,6 +61,29 @@ it('keeps streetwear shader variants separate from the original outfit', () => {
   }
 })
 
+it.each([false, true])('keeps a reusable atlas source for compact = %s', async compact => {
+  const decode = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('Image', class {
+    src = ''
+    decode = decode
+  })
+  try {
+    const atlas = await new Assets(compact).artTexture('pacific', true, true, 4)
+    const image = atlas.image
+    expect(image.src).toBe(compact ? '/mobile/art/pacific.webp' : '/art/pacific.webp')
+    expect(decode).toHaveBeenCalledOnce()
+    expect(atlas.flipY).toBe(true)
+    expect(atlas.wrapS).toBe(T.RepeatWrapping)
+    expect(atlas.colorSpace).toBe(T.SRGBColorSpace)
+    expect(atlas.anisotropy).toBe(4)
+    expect(atlas.version).toBeGreaterThan(0)
+    atlas.dispose()
+    expect(atlas.image).toBe(image)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('closes an ImageBitmap texture source when releasing bitmaps', () => {
   class FakeBitmap {
     close = vi.fn()

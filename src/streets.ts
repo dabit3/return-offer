@@ -9,10 +9,14 @@ import { materialScan, pavement, relief } from './patina'
 
 // The stickers on long poles sit at reach height. Use the bare part of
 // the same galvanized sheet on the upper shafts and the overhead fittings.
-function galvanized(assets: Assets) {
+const lampGlass = 0xc7bba3
+
+function galvanized(assets: Assets, dusk: { value: number }) {
   const mat = new T.MeshStandardMaterial({ roughness: .64, metalness: .22 })
   mat.onBeforeCompile = shader => {
     shader.uniforms.fittings = { value: assets.textures.utilities }
+    shader.uniforms.dusk = dusk
+    shader.uniforms.lampGlass = { value: new T.Color(lampGlass) }
     shader.vertexShader = 'varying vec3 wrap;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `
         #include <begin_vertex>
@@ -21,7 +25,12 @@ function galvanized(assets: Assets) {
         float turn = fract(dot(instanceMatrix[3].xz,vec2(.423,.361)));
         wrap = vec3(uv.x+turn,y,step(3.,h)*step(.26,turn));
       `)
-    shader.fragmentShader = materialScan + relief + 'uniform sampler2D fittings; varying vec3 wrap;\n' + shader.fragmentShader
+    shader.fragmentShader = materialScan + relief + `
+      uniform sampler2D fittings;
+      uniform float dusk;
+      uniform vec3 lampGlass;
+      varying vec3 wrap;
+    ` + shader.fragmentShader
       .replace('#include <map_fragment>', `
         float paper = smoothstep(.82,.89,wrap.y)*(1.-smoothstep(1.66,1.81,wrap.y))*wrap.z;
         vec3 post = scan(fittings,vec2(2.,0.),vec2(.12+.093*sin(6.283*wrap.x),wrap.y*.69));
@@ -34,11 +43,18 @@ function galvanized(assets: Assets) {
         roughnessFactor += .21*paper;
         metalnessFactor *= 1.-paper;
       `)
+      .replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        #ifdef USE_COLOR
+          if (dusk > .001 && distance(vColor.rgb,lampGlass) < .001)
+            totalEmissiveRadiance += vec3(5.,2.12,.54) * dusk;
+        #endif
+      `)
   }
   return mat
 }
 
-export function streetMaterials(assets: Assets) {
+export function streetMaterials(assets: Assets, dusk: { value: number }) {
   const mat = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .78 })
   mat.polygonOffset = true
   mat.polygonOffsetFactor = -1
@@ -100,7 +116,7 @@ export function streetMaterials(assets: Assets) {
         metalnessFactor = metal*.53;
       `)
   }
-  return { markings: mat, hardware: galvanized(assets) }
+  return { markings: mat, hardware: galvanized(assets, dusk) }
 }
 
 const yellow = new T.Color(0xe2ac44)
@@ -324,7 +340,7 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
       props.tube([p.x, y + h - 0.57, p.z], [elbow.x, y + h - 0.14, elbow.z], 0.068, color)
       props.tube([elbow.x, y + h - 0.14, elbow.z], [end.x, y + h, end.z], 0.058, color)
       props.sphere([end.x, y + h - 0.045, end.z], [0.34, 0.12, 0.34], 0x646a65)
-      props.sphere([end.x, y + h - 0.114, end.z], [0.28, 0.064, 0.28], 0xc7bba3)
+      props.sphere([end.x, y + h - 0.114, end.z], [0.28, 0.064, 0.28], lampGlass)
     }
   }
   area.add(lines.build(materials.markings), props.build(materials.hardware))

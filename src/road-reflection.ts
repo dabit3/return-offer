@@ -62,7 +62,7 @@ export class RoadReflection {
       facades: { value: art.blocks }, shops: { value: art.shops },
       foundations: { value: art.foundations }, offices: { value: art.offices },
       sandstone: { value: art.stonewall }, leaves: { value: art.grove },
-      sun: { value: SUN }, skyMap: { value: art.pacific },
+      sun: { value: SUN }, skyMap: { value: art.pacific }, dusk: { value: 0 },
     }
     const shader = { uniforms, vertexShader: vertex, fragmentShader: fragment, vertexColors: true }
     this.walls = new T.ShaderMaterial(shader)
@@ -92,7 +92,8 @@ export class RoadReflection {
   get position() { return this.camera.position }
 
   update(p: Point, blocks: Map<number, { buildings?: T.Group }>, material: T.Material) {
-    if (distance(this.last, p) < 5.5) return
+    if (this.gl.getContext().isContextLost() ||
+        (distance(this.last, p) < 5.5 && this.gl.properties.has(this.target))) return
     for (const [block, group] of this.cached) {
       if (distance(block,p) < 245) continue
       group.removeFromParent()
