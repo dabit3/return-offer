@@ -4,6 +4,7 @@ import type { City, Block } from './city'
 import type { Collision } from './collision'
 import { Waterfront } from './waterfront'
 import { Landmarks } from './landmarks'
+import { MissionDistrict } from './mission-district'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
@@ -82,6 +83,7 @@ export class World {
   private coast: T.Group
   private waterfront: Waterfront
   private landmarks: Landmarks
+  readonly missionDistrict: MissionDistrict
   readonly terrain: Terrain
 
   constructor(view: View, city: City, assets: Assets, collision: Collision) {
@@ -109,7 +111,8 @@ export class World {
     this.curb = curbMaterial(assets)
     this.coast = presidio(city, assets, this.leaves)
     this.waterfront = new Waterfront(assets, city, collision, this.leaves)
-    this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows)
+    this.missionDistrict = new MissionDistrict(city)
+    this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows, this.missionDistrict)
     const bridge = goldenGate()
     const tower = sutroTower()
     const cityCore = downtown(city)

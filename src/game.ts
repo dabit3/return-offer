@@ -136,10 +136,12 @@ export class Game {
       new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
-    this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], neighborhoods(city))
+    this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
+      ...neighborhoods(city), ...this.world.missionDistrict.places,
+    ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
-    this.atlas = new Atlas(city, assets.map, directions, (action, place) => this.menuAction(action, place))
+    this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
     this.fundraise.onclick = () => this.pause('career')
     this.hud.soundButton.addEventListener('click', () => {
       sound.switchPlayback()
@@ -374,6 +376,22 @@ export class Game {
       (!target || place === target || !this.career.done(place)))
   }
 
+  private get nearEncounter() {
+    const point = this.runner.position
+    const mission = this.world.missionDistrict
+    const local = mission.near(point)
+    if (local) return { ...local, interact: () => {
+      this.sound.play('bell', 0.42)
+      this.sound.say(...mission.interact(local))
+    } }
+    const park = parkEncounter(point)
+    if (park) return { ...park, interact: () => this.sound.say(...parkDialogue(park)) }
+    if (this.coffee.seconds === undefined) {
+      const satire = satireEncounter(point)
+      if (satire) return { ...satire, interact: () => this.sound.say(...satireDialogue(satire)) }
+    }
+  }
+
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
     if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
@@ -423,12 +441,7 @@ export class Game {
         } else if (coffee) {
           this.sound.play('bell', 0.58)
         } else {
-          const encounter = parkEncounter(runner.position)
-          if (encounter) this.sound.say(...parkDialogue(encounter))
-          else if (this.coffee.seconds === undefined) {
-            const satire = satireEncounter(runner.position)
-            if (satire) this.sound.say(...satireDialogue(satire))
-          }
+          this.nearEncounter?.interact()
         }
       }
       runner.look(dt, controls)
@@ -585,7 +598,7 @@ export class Game {
     if (coffee) return coffee
     const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
-      const encounter = parkEncounter(this.runner.position) ?? satireEncounter(this.runner.position)
+      const encounter = this.nearEncounter
       if (encounter) return {
         title: encounter.title, goal: encounter.goal, prompt: this.sound.speaking ? undefined : encounter.prompt,
         destination: place,
