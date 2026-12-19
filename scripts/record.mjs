@@ -757,7 +757,7 @@ await p.addInitScript(
       const site = cut.split('-')[1],
         destination = cut.split('-')[2]
       const parkTour = cut.endsWith('southpark')
-      const missionTour = cut === 'missiondistrict'
+      const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
       let arcX = 0,
         arcY = 0
       const drag = (x, y) => {
