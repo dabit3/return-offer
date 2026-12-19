@@ -28,9 +28,11 @@ vec3 sky(vec3 ray) {
   float sunDot = max(dot(ray, sun), 0.0);
   float forward = aerosolPhase(sunDot);
   vec3 gradient = mix(horizonLight(forward), vec3(0.11, 0.32, 0.58), height);
-  vec3 tint = mix(vec3(0.61, 0.78, 0.91), vec3(1.16, 0.79, 0.50), pow(sunDot, 4.0));
+  float amber = (1.0-height) * pow(sunDot, 3.5);
+  gradient = mix(gradient, vec3(0.68, 0.38, 0.24), amber * 0.31);
+  vec3 tint = mix(vec3(0.61, 0.78, 0.91), vec3(1.23, 0.77, 0.45), pow(sunDot, 4.0));
   vec3 clouds = mix(gradient * vec3(0.87,0.85,0.71), cloud * tint, 0.54);
-  vec3 rays = vec3(1., 0.74, 0.43) * (0.42 * forward + 2.5 * pow(sunDot, 230.0)
+  vec3 rays = vec3(1., 0.71, 0.39) * (0.38 * forward + 2.5 * pow(sunDot, 230.0)
              + 8.0 * pow(sunDot, 2800.0) + 37.0 * smoothstep(0.99995, 0.999968, sunDot));
   return clouds + rays;
 }

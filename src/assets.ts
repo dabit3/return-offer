@@ -193,7 +193,7 @@ function uploadAndRelease(textures: Iterable<T.Texture>, upload: (map: T.Texture
 export class Assets {
   static readonly total = models.length + art.length
   textures = {} as Record<Art, T.Texture>
-  models = {} as Record<Asset, GLTF>
+  models = {} as Record<Asset, Pick<GLTF, 'scene' | 'animations'>>
   private loading = new Map<Asset, Promise<void>>()
   private upload?: (map: T.Texture) => void
   region!: T.Texture
@@ -239,7 +239,7 @@ export class Assets {
         }
       })
       if (this.upload && textures.size) uploadAndRelease(textures, this.upload)
-      this.models[name] = model
+      this.models[name] = { scene: model.scene, animations: model.animations }
     }).finally(() => this.loading.delete(name))
     this.loading.set(name, request)
     return request

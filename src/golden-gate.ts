@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Scenery } from './scenery'
+import { Scenery, type XYZ } from './scenery'
 
 const orange = 0xc14325
 const dark = 0x8c301f
@@ -17,6 +17,28 @@ function cable(s: number) {
   if (Math.abs(s) <= 640) return 81.2 + 144.8 * (s / 640) ** 2
   const u = (Math.abs(s) - 640) / 420
   return 226 - u * 196 + 38 * u * u
+}
+
+function mainCables() {
+  const group = new T.Group()
+  const steel = new T.MeshStandardMaterial({ color: orange, metalness: .24, roughness: .54 })
+  class Span extends T.Curve<T.Vector3> {
+    constructor(private start: number, private end: number) { super() }
+
+    override getPoint(t: number, point = new T.Vector3()) {
+      const z = T.MathUtils.lerp(this.start, this.end, t)
+      return point.set(0, cable(z), z)
+    }
+  }
+  for (const [start, end] of [[-1060, -640], [-640, 640], [640, 1060]]) {
+    const geometry = new T.TubeGeometry(new Span(start, end), Math.ceil((end - start) / 10), 1.04, 8)
+    for (const s of [-1, 1]) {
+      const rope = new T.Mesh(geometry, steel)
+      rope.position.x = s * 13.9
+      group.add(rope)
+    }
+  }
+  return group
 }
 
 // Preserve a hairline silhouette when an individual vertical suspender is narrower
@@ -51,12 +73,16 @@ function suspenders() {
       void main(){
         vec4 p = projectionMatrix*modelViewMatrix*vec4(position,1.);
         edge=lateral;
-        p.x+=lateral*max(0.13*projectionMatrix[0][0],p.w*2.0/resolution.x);
+        p.x+=lateral*max(0.17*projectionMatrix[0][0],p.w*2.15/resolution.x);
         gl_Position=p;
       }`,
     fragmentShader: `
       varying float edge;
-      void main(){gl_FragColor=vec4(0.25,0.05,0.018,0.63*(1.-abs(edge)));}`,
+      void main(){
+        float coverage=1.-smoothstep(0.12,1.,abs(edge));
+        if (coverage < 0.015) discard;
+        gl_FragColor=vec4(0.29,0.059,0.025,0.76*coverage);
+      }`,
   })
   const mesh = new T.Mesh(geo, mat)
   mesh.onBeforeRender = renderer => { renderer.getDrawingBufferSize(resolution) }
@@ -84,8 +110,9 @@ function tower(frame: Scenery, z: number) {
       }
       frame.box([x, a, z], [w + 0.5, 0.44, depth + 0.48], bright)
     }
-    frame.box([x, 226, z], [5.7, 3.1, 10], orange)
-    frame.box([x, 228, z], [4.4, 1.4, 7.9], bright)
+    frame.box([x, 225.7, z], [5.7, 3.1, 10], orange)
+    frame.box([x, 227.6, z], [4.9, 0.78, 8.5], bright)
+    frame.box([x, 228.15, z], [4.4, 0.36, 7.9], dark)
     frame.cylinder([x, 230, z], 0.43, 3, 0xe35f45)
   }
   for (const h of [40, roadway - 9, 106, 138, 169, 197, 222]) {
@@ -94,8 +121,15 @@ function tower(frame: Scenery, z: number) {
     frame.box([0, h + y * 0.5, z], [28, 0.55, 7.1], bright)
     frame.box([0, h - y * 0.5, z], [28, 0.58, 7.1], dark)
     for (const s of [-1, 1]) {
-      frame.beam([11.2 * s, h - y, z], [7 * s, h - y / 2, z], 4.7, orange, 1.6)
-      frame.beam([11.2 * s, h + y, z], [7 * s, h + y / 2, z], 4.7, orange, 1.6)
+      for (const v of [-1, 1]) {
+        const a: XYZ = [12.5 * s, h + v * (y / 2 + 3.7), z]
+        const b: XYZ = [8.3 * s, h + v * y / 2, z]
+        frame.beam(a, b, 6.45, orange, 1.45)
+        for (const face of [-1, 1]) {
+          frame.beam([a[0], a[1], z + face * 3.3], [b[0], b[1], z + face * 3.3],
+            0.32, v > 0 ? bright : dark, 0.47)
+        }
+      }
     }
   }
 }
@@ -170,11 +204,10 @@ export function goldenGate() {
         }
       }
     }
-    for (let z = -1060; z < 1060; z += 10) {
-      frame.tube([s * 13.9, cable(z), z], [s * 13.9, cable(z + 10), z + 10], 1.04, orange)
-      if (z % 20 === 0) {
-        frame.cylinder([s * 13.9, cable(z), z], 0.93, 1.6, dark)
-      }
+    for (let z = -1050; z < 1060; z += 14) {
+      if (Math.abs(Math.abs(z) - 640) <= 6) continue
+      const x = s * 13.9
+      frame.tube([x, cable(z - .29), z - .29], [x, cable(z + .29), z + .29], 1.18, dark)
     }
   }
   for (let z = -1200; z < 1200; z += 20) {
@@ -205,6 +238,6 @@ export function goldenGate() {
     frame.box([13.9 * side, 61, 1064], [6.55, 13.44, 9.7], 0x948879)
     frame.box([13.9 * side, 67.96, 1064], [7.14, .84, 10.35], 0xb1a590)
   }
-  root.add(frame.build(undefined, false), fortArch(), suspenders())
+  root.add(frame.build(undefined, false), fortArch(), mainCables(), suspenders())
   return root
 }

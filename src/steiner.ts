@@ -61,6 +61,11 @@ function weatheredPaint(source: T.MeshStandardMaterial, map: T.Texture) {
         vec3 grain = detailScan(2.,face/vec2(.92,1.3));
         float streak = smoothstep(.035,.30,runoff.g+.25*grain.b);
         diffuseColor.rgb *= mix(vec3(1.+.36*grain.g),vec3(.78,.81,.83),streak*.63);
+        float paintRelief = (grain.r-.5)*.0012 - streak*.0024;
+      `)
+      .replace('#include <normal_fragment_maps>', `
+        #include <normal_fragment_maps>
+        normal = grainNormal(-vViewPosition,normal,paintRelief);
       `)
       .replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
@@ -78,7 +83,7 @@ export function paintedLadies(site: Point, assets: Assets, windows: WindowReflec
   row.traverse(node => {
     if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return
     const source = node.material
-    if (!['siding', 'plaster', 'scale'].includes(source.name)) return
+    if (!['siding', 'plaster', 'scale', 'lead'].includes(source.name)) return
     let paint = finishes.get(source)
     if (!paint) {
       paint = weatheredPaint(source, assets.textures.patina)

@@ -465,7 +465,7 @@ class Shells {
     tint: number, yaw: number, [sill, ...bays]: [number, ...Bay[]]) {
     const width = a.distanceTo(b)
     const out = new T.Vector2(Math.sin(yaw), Math.cos(yaw))
-    const depth = clamp(width * 0.068, 0.32, 0.62)
+    const depth = clamp(width * .081, .36, .72)
     const point = (u: number, d = 0) => a.clone().lerp(b, u).addScaledVector(out, d)
     const panel = (a: T.Vector2, b: T.Vector2, from: number, to: number, shade: number) => {
       this.wall(a, b, bottom, top, tile, tint, shade, to, 1, from, sill)
@@ -473,7 +473,7 @@ class Shells {
     }
     let previous = 0
     for (const [start, end] of bays) {
-      const shoulder = (end - start) * 0.215
+      const shoulder = (end - start) * .24
       const left = point(start + shoulder, depth)
       const right = point(end - shoulder, depth)
       this.wall(point(previous), point(start), bottom, top, tile, tint, 0.91, start, 1, previous, sill)
@@ -483,8 +483,10 @@ class Shells {
       const p = point((start + end) / 2, depth / 2)
       const span = width * (end - start)
       const trim = tile === 18 ? 0x94765b : 0xe8decc
-      this.detail.box([p.x, bottom, p.y], [span + 0.065, 0.143, depth + 0.093], trim, yaw)
+      this.detail.box([p.x, bottom, p.y], [span + .065, .143, depth + .093], trim, yaw)
+      this.detail.box([p.x, bottom - .105, p.y], [span - .09, .102, depth + .025], trim, yaw)
       this.detail.box([p.x, top, p.y], [span + 0.21, 0.24, depth + 0.27], trim, yaw)
+      this.detail.box([p.x, top - .15, p.y], [span + .105, .078, depth + .16], trim, yaw)
       for (const edge of [left, right]) {
         this.detail.box([edge.x, (top + bottom) / 2, edge.y], [0.074, top - bottom, 0.08], trim, yaw)
       }
