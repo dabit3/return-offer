@@ -40,6 +40,7 @@ export class Driving {
   private exit = false
   private jolt = 0
   private horn = 0
+  honked = false
   private rpm = 0
   private lastShift = 0
   private reverseTime = 0
@@ -142,7 +143,7 @@ export class Driving {
       car.roll(0)
       car.body.rotation.set(0, 0, 0)
     }
-    for (const track of ['engine', 'motor', 'wind', 'skid']) this.sound.loop(track, 0)
+    for (const track of ['engine', 'motor', 'wind', 'skid', 'roadTires']) this.sound.loop(track, 0)
     this.active = undefined
     this.exit = false
     this.runner.root.visible = true
@@ -186,6 +187,7 @@ export class Driving {
   }
 
   update(dt: number, controls: Controls) {
+    this.honked = false
     const car = this.active
     if (!car) return
     this.runner.look(dt, controls)
@@ -194,6 +196,7 @@ export class Driving {
     this.horn -= dt
     if (controls.pressed('KeyH') && this.horn <= 0) {
       this.horn = 0.45
+      this.honked = true
       this.sound.play('horn', 0.64, car.kind === 'hatch' ? 1.4 : 1.02)
     }
     const road = this.city.closestStreet(car, localStreet, 20)
@@ -234,11 +237,11 @@ export class Driving {
     const lateral = dt > 0 ? angleDelta(yaw, car.yaw) / dt * car.speed : 0
     car.body.rotation.z = damp(car.body.rotation.z, clamp(-lateral * 0.006, -0.082, 0.082), 6, dt)
     car.body.rotation.x = damp(car.body.rotation.x, clamp(this.acceleration * 0.0037, -0.062, 0.048), 8, dt)
-    this.updateSound(car, dt, slip, forward, brake)
+    this.updateSound(car, dt, slip, forward, brake, paved)
     if (this.exit && Math.abs(car.speed) < 0.42) this.disembark(car)
   }
 
-  private updateSound(car: Vehicle, dt: number, slip: number, forward: number, brake: boolean) {
+  private updateSound(car: Vehicle, dt: number, slip: number, forward: number, brake: boolean, paved: boolean) {
     const v = Math.abs(car.speed)
     this.lastShift += dt
     const electric = car.kind === 'car'
@@ -252,6 +255,7 @@ export class Driving {
     this.rpm = damp(this.rpm, clamp(revs, 0.55, 2), 6, dt)
     this.sound.loop(electric ? 'motor' : 'engine', 0.16 + Math.abs(forward) * 0.19, this.rpm)
     this.sound.loop('wind', Math.min(0.29, 0.009 * v), 0.8 + 0.024 * v)
+    this.sound.loop('roadTires', Math.min(0.23, v * (paved ? 0.011 : 0.016)), 0.65 + v * 0.033)
     const skid = clamp((slip - 0.08) * 4 + (brake ? 0.26 : 0), 0, 1) * clamp((v - 4) / 8, 0, 1)
     this.sound.loop('skid', 0.43 * skid, 1.11 - skid * 0.27)
   }

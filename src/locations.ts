@@ -2,6 +2,7 @@ import type { City, RailLine } from './city'
 import type { Point } from './math'
 import { bearing, offset } from './math'
 import { roadPose } from './city'
+import { coffeePickup, coffeeYaw } from './coffee-run'
 
 export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
 
@@ -86,6 +87,10 @@ export function neighborhoods(city: City): Place[] {
     const face = x !== undefined && z !== undefined ? { x, z } : undefined
     const p = address(city, street, meters, right, face)
     return { id, name, type: 'place', area: road.area, ...p }
+  })
+  places.push({
+    id: 'coffeerun', name: 'VC Coffee Run', area: 'Ferry Plaza · Side hustle', type: 'place',
+    keywords: 'coffee delivery timer repeatable', ...coffeePickup, yaw: coffeeYaw, pitch: -0.12,
   })
   places.push({
     id: 'twin', name: 'Twin Peaks', type: 'place', area: 'Christmas Tree Point',

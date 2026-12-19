@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { pathGap } from '../src/vehicle-motion'
+import { lidarDistance, pathGap, robotaxiYieldSpeed } from '../src/vehicle-motion'
 
 const turning = [
   { x: 0, z: 0, yaw: 0, ahead: 0 },
@@ -17,4 +17,14 @@ it('sees a player car cutting into the turn rather than braking for an off-path 
 
 it('looks around the turn for a crosswalk user outside the initial heading', () => {
   expect(pathGap(turning, car, { x: 3.8, z: -5.6, yaw: 0, radius: 0.55, halfLength: 0.55 })).toBe(6)
+})
+
+it('gives pedestrians and lead cars an exaggerated cushion without braking for objects behind', () => {
+  const taxi = { x: 0, z: 0, yaw: 0 }
+  const pedestrian = lidarDistance(taxi, { x: 2.1, z: -9.8 }, 2.8)
+  const lead = lidarDistance(taxi, { x: 0, z: -12 }, 2.3)
+  expect(robotaxiYieldSpeed(pedestrian, 2.32, 12)).toBe(0)
+  expect(robotaxiYieldSpeed(lead, 4.64, 12)).toBe(0)
+  expect(robotaxiYieldSpeed(lidarDistance(taxi, { x: 0, z: 4 }, 2.8), 2.32, 12)).toBe(12)
+  expect(robotaxiYieldSpeed(lidarDistance(taxi, { x: 3, z: -9 }, 2.8), 2.32, 12)).toBe(12)
 })

@@ -1960,6 +1960,19 @@ await p.addInitScript(
               action++
             }
           }
+        } else if (site === 'coffeerun') {
+          if (time >= 1.8 && action === 0 && labels.includes('Pick up coffee')) {
+            press('KeyE')
+            down('ShiftLeft')
+            down('KeyW')
+            action++
+          } else if (action === 1 && labels.includes('Hand off coffee')) {
+            up('KeyW')
+            up('ShiftLeft')
+            press('KeyE')
+            action++
+          }
+          if (labels.some(label => label?.includes?.('Coffee delivered'))) verified = true
         } else if (site === 'tip' || site === 'market') {
           if (site === 'market' && !verified) {
             if (i === 0) {
@@ -2247,6 +2260,7 @@ await p.addInitScript(
       }
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
+      if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (encoder) {
         await encoder.flush()
         encoder.close()

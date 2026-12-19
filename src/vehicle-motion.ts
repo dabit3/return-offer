@@ -36,6 +36,18 @@ export function lane(width: number) {
   return clamp(width * 0.46, 1.35, 2.23)
 }
 
+export function lidarDistance(car: Point & { yaw: number }, target: Point, width: number) {
+  const dx = target.x - car.x
+  const dz = target.z - car.z
+  const ahead = dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw)
+  const side = Math.abs(dx * Math.cos(car.yaw) + dz * Math.sin(car.yaw))
+  return ahead > 0 && ahead < 24 && side < width ? ahead : Infinity
+}
+
+export function robotaxiYieldSpeed(ahead: number, clearance: number, target: number) {
+  return Math.min(target, Math.max(0, ahead - clearance - 8) * 0.84)
+}
+
 export function pathGap(path: readonly (Point & { yaw: number, ahead: number })[], car: Pick<Obstacle, 'radius' | 'halfLength'>, obstacle: Obstacle) {
   const axle = car.halfLength - car.radius
   for (const pose of path) {

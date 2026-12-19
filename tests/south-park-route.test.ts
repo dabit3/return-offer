@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { CoffeeRun } from '../src/coffee-run'
 import { Guidance, type Directions } from '../src/directions'
 import type { Place } from '../src/locations'
 import { parkPoint } from '../src/south-park'
@@ -15,6 +16,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
   const draw = vi.fn()
   const runner = { position: parkPoint(-5, -2.9) }
   const game = Object.assign(Object.create(Game.prototype), {
+    coffee: new CoffeeRun(),
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
     city: { closestStreet: () => undefined }, career: { available: [], state: {} },
     view: {}, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
