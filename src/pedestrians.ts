@@ -59,6 +59,7 @@ function waterfront(street: Street) {
 }
 
 const escapeDelay = 9
+const streetwear = [0x65a9ae, 0xc69e57, 0xab738e, 0x8ba672, 0x92a6d0, 0xc68064, 0x65a491, 0xd1a178]
 
 export class Pedestrians {
   readonly inRoad: Crossing[] = []
@@ -92,7 +93,7 @@ export class Pedestrians {
       new Street([site.name + i, site.name, site.name, 7, 12, 14, 0, ...path])))
     for (let i = 0; i < 24; i++) {
       const name = i < promenade.length ? promenade[i][0] : crowd[i % crowd.length]
-      const actor = new Actor(assets, name)
+      const actor = new Actor(assets, name, streetwear[i - crowd.length])
       actor.root.visible = false
       actor.root.scale.setScalar(i < 8 ? 1 : 0.92 + 0.14 * this.seed())
       scene.add(actor.root)

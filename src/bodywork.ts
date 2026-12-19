@@ -66,17 +66,19 @@ const reflection = `
 `
 
 type Panel = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+const originalPaint = new T.Vector4()
 
 function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection) {
   const paint = mesh.material.clone()
   mesh.material = paint
   const fit = fittings[kind]
-  paint.onBeforeCompile = shader => {
+  paint.onBeforeCompile = function (shader) {
     Object.assign(shader.uniforms, {
       panel: { value: mesh.matrix }, patina: { value: assets.textures.patina },
       roadside: { value: probe.target.texture }, streetOrigin: { value: probe.position },
       lens: { value: new T.Vector4(...fit.lens) }, greenhouse: { value: new T.Vector4(...fit.glass) },
       tail: { value: fit.plates[1] - .43 },
+      paintTone: { value: this.userData.paintTone ?? originalPaint },
     })
     shader.vertexShader = 'uniform mat4 panel; varying vec3 local, onStreet;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `
@@ -86,6 +88,7 @@ function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection) {
       `)
     shader.fragmentShader = patina + reflection + `
       uniform vec4 lens, greenhouse;
+      uniform vec4 paintTone;
       uniform float tail;
       varying vec3 local;
     ` + shader.fragmentShader
@@ -113,6 +116,8 @@ function finish(mesh: Panel, kind: Car, assets: Assets, probe: RoadReflection) {
         float rocker = 1.-smoothstep(.26,.84,local.y);
         float spray = clamp(.17+.54*wash.g+.38*dust.g,.0,1.) * rocker;
         float film = (.022+.054*wash.b)*glass + .24*spray;
+        float panelPaint = coat * (1.-glass) * (1.-lamp) * smoothstep(.03,.16,intensity);
+        paint = mix(paint,paintTone.rgb * intensity,panelPaint * paintTone.a);
         diffuseColor.rgb = mix(paint,paint * vec3(.14,.19,.21)+vec3(.003,.008,.009),glass);
         diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.145,.12,.084),film);
         diffuseColor.rgb *= 1. + .077*dust.r + spray*(wash.b+.34*dust.b);

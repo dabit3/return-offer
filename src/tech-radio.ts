@@ -1,0 +1,60 @@
+import type { Sound } from './sound'
+
+export const bulletins = [
+  { kind: 'Tech flash', audio: 'radio-news-demo', text: 'Breaking from North Beach: a startup raised forty million dollars to make meetings shorter. Its launch demo is running twenty minutes over.' },
+  { kind: 'Paid hype', audio: 'radio-ad-fog', text: 'Meet Fog Plus, the first AI that summarizes Karl the Fog. Upgrade to Pro to see across the street.' },
+  { kind: 'Robotaxi traffic', audio: 'radio-traffic-lombard', text: 'Robotaxi traffic: Lombard is backed up after three cars agreed to let each other go first. Human drivers are advised to enjoy the flowers.' },
+  { kind: 'Tech flash', audio: 'radio-news-coffee', text: 'A North Beach cafe replaced its loyalty card with a token. Your tenth espresso is now subject to market conditions.' },
+  { kind: 'Paid hype', audio: 'radio-ad-deck', text: 'This hour is brought to you by Deck Forever. Turn one bullet point into sixty slides before your investors can ask a follow-up question.' },
+  { kind: 'Robotaxi traffic', audio: 'radio-traffic-pier', text: 'Waterfront update: a robotaxi at Pier thirty-nine yielded to a sea lion. The sea lion has accepted the ride and declined to tip.' },
+] as const
+
+type RadioAudio = Pick<Sound, 'load' | 'playRadio' | 'stopRadio'>
+
+export class TechRadio {
+  enabled = false
+  private index = 0
+  private elapsed = 0
+  private duration?: number
+
+  constructor(private audio: RadioAudio) {}
+
+  get bulletin() {
+    return bulletins[this.index]
+  }
+
+  toggle(driving: boolean) {
+    if (!driving) return
+    if (this.enabled) this.clear()
+    else {
+      this.enabled = true
+      void this.audio.load(bulletins.map(bulletin => bulletin.audio))
+    }
+  }
+
+  clear() {
+    this.enabled = false
+    this.index = 0
+    this.interrupt()
+  }
+
+  private interrupt() {
+    this.audio.stopRadio()
+    this.elapsed = 0
+    this.duration = undefined
+  }
+
+  update(dt: number, driving: boolean, interrupted: boolean) {
+    if (!this.enabled) return
+    if (!driving) return this.clear()
+    if (interrupted) return this.interrupt()
+    if (this.duration === undefined) {
+      this.duration = this.audio.playRadio(this.bulletin.audio)
+      if (this.duration !== undefined) this.elapsed = 0
+    }
+    this.elapsed += dt
+    if (this.elapsed < (this.duration ?? 10) + 1) return
+    this.interrupt()
+    this.index = (this.index + 1) % bulletins.length
+  }
+}

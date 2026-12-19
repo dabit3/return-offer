@@ -116,11 +116,21 @@ export class Marina {
       rail.box([sx + side, base + 1.29, sz - 0.12], [0.14, 2.58, 0.17], '#6e5042')
     }
     collision.objects.add({ x: sx, z: sz, radius: 1.4, halfLength: 0.17, yaw: 0 })
-    for (const x of [3413, 3428, 3439, 3444, 3462, 3467, 3475]) {
+    for (const [i, x] of [3413, 3428, 3439, 3444, 3462, 3467, 3475].entries()) {
       const z = x < 3440 ? -5449 : -5442
+      const color = i < 3 ? '#c64f37' : '#347c72'
       rail.cylinder([x, 1.16, z], 0.21, 5, '#58483f')
-      rail.cylinder([x, 3.64, z], 0.22, 0.15, '#e7dec4')
+      rail.cylinder([x, 3.43, z], 0.217, 0.6, color)
+      rail.cylinder([x, 3.78, z], 0.228, 0.15, '#e7dec4')
       for (const y of [0.66, 1.11, 2.65, 2.79]) rail.cylinder([x, y, z], 0.23, 0.08, '#4c4441')
+    }
+    for (const [x, z, color] of [[3420, -5446, '#c64f37'], [3453, -5443.6, '#347c72'], [3471, -5441.7, '#347c72']] as const) {
+      rail.cylinder([x, -0.67, z], 0.58, 0.41, color)
+      rail.cylinder([x, -0.42, z], 0.47, 0.12, '#e7dec4')
+      rail.cylinder([x, -0.13, z], 0.17, 0.49, color)
+      rail.cylinder([x, 0.15, z], 0.29, 0.1, '#524d46')
+      rail.cylinder([x, 0.29, z], 0.12, 0.18, '#ffd396')
+      rail.cylinder([x, 0.42, z], 0.19, 0.08, color)
     }
     root.add(rail.build())
     for (const [x, z, yaw] of [[3414, -5459, 0.8], [3465, -5468, -0.86], [3444, -5456, 0.28], [3401, -5474, 1.38]]) {

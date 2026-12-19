@@ -38,6 +38,7 @@ import { Railway } from './railway'
 import type { View } from './render'
 import { Runner } from './runner'
 import { RoadTest } from './road-test'
+import { TechRadio } from './tech-radio'
 import { Release } from './release'
 import { Residence } from './residence'
 import { Startup } from './startup'
@@ -57,6 +58,11 @@ export class Game {
   private view: View
   private city: City
   private sound: Sound
+  private radio: TechRadio
+  private radioPanel = document.querySelector<HTMLElement>('#tech-radio')!
+  private radioButton = this.radioPanel.querySelector('button')!
+  private radioKind = this.radioPanel.querySelector('.radio-bulletin strong')!
+  private radioText = this.radioPanel.querySelector('.radio-bulletin span')!
   private world: World
   private marina: Marina
   private runner: Runner
@@ -102,6 +108,7 @@ export class Game {
     this.city = city
     this.view = view
     this.sound = sound
+    this.radio = new TechRadio(sound)
     const scene = view.scene
     const directions = new Directions(city)
     this.collision = new Collision(city)
@@ -152,6 +159,12 @@ export class Game {
       sound.switchPlayback()
       canvas.focus({ preventScroll: true })
     })
+    this.radioButton.addEventListener('click', () => {
+      if (!this.driving.active || this.active || this.busy || this.atlas.visible) return
+      sound.start()
+      this.radio.toggle(true)
+      canvas.focus({ preventScroll: true })
+    })
     this.shortcut.addEventListener('click', () => {
       const target = this.fastTravelTarget
       if (!target || this.busy || this.atlas.visible) return
@@ -198,6 +211,7 @@ export class Game {
     this.shortcut.hidden = true
     this.fundraise.hidden = true
     this.hud.soundButton.hidden = true
+    this.radioPanel.hidden = true
     this.controls.reset()
     sound.pause(true)
     this.atlas.open(page, {
@@ -288,6 +302,8 @@ export class Game {
     const waypoint = waitForCar ? this.target : undefined
     this.busy = true
     this.shortcut.hidden = true
+    this.radioPanel.hidden = true
+    this.radio.clear()
     const { collision, runner, sound, transit } = this
     this.controls.reset()
     this.traffic.clear()
@@ -570,6 +586,11 @@ export class Game {
     else this.updateRoam(dt)
     if (this.busy) return
     this.view.uniforms.flash.value = this.active?.objective?.flash ?? 0
+    const radioAvailable = !!driving.active && !this.active
+    if (controls.pressed('KeyT') && radioAvailable) this.radio.toggle(true)
+    const radioInterrupted = !!this.active || this.sound.speaking
+    this.radio.update(dt, !!driving.active, radioInterrupted)
+    this.displayRadio(radioAvailable, radioInterrupted)
     // Resolve the speaker before posing the cast and choosing the camera.
     this.sound.update(dt, runner.position, !!this.viewer, runner.yawView)
     this.populate(dt)
@@ -608,6 +629,18 @@ export class Game {
   private leaveViewer() {
     this.viewer = undefined
     this.view.camera.fov = 51.5
+  }
+
+  private displayRadio(available: boolean, interrupted: boolean) {
+    if (this.radioPanel.hidden === available) this.radioPanel.hidden = !available
+    if (!available) return
+    const enabled = String(this.radio.enabled)
+    if (this.radioButton.getAttribute('aria-pressed') !== enabled) this.radioButton.setAttribute('aria-pressed', enabled)
+    const { kind, text } = this.radio.bulletin
+    const label = !this.radio.enabled ? '' : interrupted ? 'Standby' : kind
+    const bulletin = !this.radio.enabled ? '' : interrupted ? 'Story audio has priority.' : text
+    if (this.radioKind.textContent !== label) this.radioKind.textContent = label
+    if (this.radioText.textContent !== bulletin) this.radioText.textContent = bulletin
   }
 
   private get nearViewer() {

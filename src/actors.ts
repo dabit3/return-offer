@@ -139,9 +139,9 @@ export class Actor {
   yaw = 0
   lift = 0
 
-  constructor(assets: Assets, name: Character) {
+  constructor(assets: Assets, name: Character, clothing?: number) {
     this.name = name
-    this.model = assets.character(name)
+    this.model = assets.character(name, clothing)
     this.handset = assets.models.handset.scene
     this.expression = new Face(this.model, name, assets.textures.concern)
     // Gloved characters have their hands skinned directly to the jacket.
@@ -393,7 +393,7 @@ export class Vehicle implements Obstacle {
   private registered = false
   private lidar?: T.Group
 
-  constructor(assets: Assets, kind: Car, hero = false) {
+  constructor(assets: Assets, kind: Car, hero = false, color?: number) {
     this.kind = kind
     this.height = { car: 2.2, sedan: 1.56, van: 2.6, coupe: 1.4, wagon: 1.65, hatch: 1.62, pickup: 2, bus: 3.65 }[kind]
     const [len, width] = dimensions[kind]
@@ -415,6 +415,16 @@ export class Vehicle implements Obstacle {
     const paint = shell.material
     shell.material = paint.clone()
     shell.material.onBeforeCompile = paint.onBeforeCompile
+    if (color !== undefined) {
+      const tone = new T.Color(color)
+      shell.material.userData.paintTone = new T.Vector4(tone.r, tone.g, tone.b, 0.72)
+      this.distant.traverse(node => {
+        if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return
+        const material = node.material.clone()
+        material.color.lerp(tone, 0.22)
+        node.material = material
+      })
+    }
     this.lights = shell.material.emissive
     this.brake(false)
     if (hero) this.personalize()
