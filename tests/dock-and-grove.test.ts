@@ -139,17 +139,19 @@ it.each([1.46, 4.32])('keeps the dock walkable in both directions at %s m/s and 
   }
   const yaw = dock.place.yaw! - 0.15
   for (const across of [-3.35, 3.35]) {
-    const water = offset(dock.place, yaw, 5, across)
+    const water = offset(dock.place, yaw, 8, across * 2)
     expect(shore.terrainHeight(water.x, water.z)).toBeLessThan(0.24)
     expect(collision.blocked(water)).toBe(true)
   }
   const paths = {
     center: [[-2, 0], [7, 0]],
-    leftEdge: [[-2, -2.2], [7, -2.2]],
-    rightEdge: [[-2, 2.2], [7, 2.2]],
+    leftEdge: [[-2, -2.2], [9.8, -2.2]],
+    rightEdge: [[-2, 2.2], [9.8, 2.2]],
     leftDiagonal: [[-2.3, -3.4], [1.7, -1.25]],
     rightDiagonal: [[-2.3, 3.4], [1.7, 1.25]],
     shoreEdge: [[-1, -3.35], [-1, 3.35]],
+    leftApron: [[-0.4, -4.9], [-0.4, -2.2]],
+    rightApron: [[-0.4, 4.9], [-0.4, 2.2]],
   }
   for (const [name, [a, b]] of Object.entries(paths)) {
     for (const [from, to] of [[a, b], [b, a]]) {

@@ -36,7 +36,9 @@ export class AlcatrazDock {
     ...at(0.3), yaw: dockYaw + 0.15, pitch: 0.05,
   }
   speaking = false
-  deck?: number
+  landing?: ReturnType<typeof dockSurface>
+
+  get deck() { return this.landing?.deck }
 
   nearViewer(point: T.Vector3) {
     return this.deck !== undefined && Math.abs(this.deck - point.y) < 0.45 && distance(scope, point) < 2.05
@@ -141,29 +143,12 @@ function buildIsland(root: T.Group) {
 }
 
 export function alcatrazWalk(city: City, collision: Collision, encounter: AlcatrazDock) {
-  const deck = city.ground(dock) + 0.08
-  encounter.deck = deck
-  const reach = taperEnd(deck)
-  const corners = [at(0, -deckHalfWidth), at(0, deckHalfWidth), at(deckLength, -deckHalfWidth), at(deckLength, deckHalfWidth)]
-  const left = Math.min(...corners.map(p => p.x)) - reach, right = Math.max(...corners.map(p => p.x)) + reach
-  const top = Math.min(...corners.map(p => p.z)) - reach, bottom = Math.max(...corners.map(p => p.z)) + reach
-  const s = Math.sin(dockYaw), c = Math.cos(dockYaw)
-  function deckDistance(x: number, z: number) {
-    const dx = x - dock.x, dz = z - dock.z
-    const along = dx * s - dz * c, across = dx * c + dz * s
-    return Math.hypot(Math.max(0, -along, along - deckLength), Math.max(0, Math.abs(across) - deckHalfWidth))
-  }
-  city.addSurface(left, top, right, bottom, {
-    height(x, z, terrain) {
-      const span = deckDistance(x, z)
-      return approachRise(deck, span, terrain)
-    },
-  })
-  collision.walkingRestrictions.push(({ x, z }, minimumFloor) => {
-    if (x < left || x > right || z < top || z > bottom) return true
-    const span = deckDistance(x, z)
-    return span === 0 || span >= reach || city.terrainHeight(x, z) >= minimumFloor
-  })
+  const landing = dockSurface(city, city.ground(dock) + 0.08)
+  encounter.landing = landing
+  const corners = [at(landing.front, landing.left), at(landing.front, landing.right),
+    at(landing.back, landing.left), at(landing.back, landing.right)]
+  city.addSurface(Math.min(...corners.map(p => p.x)), Math.min(...corners.map(p => p.z)),
+    Math.max(...corners.map(p => p.x)), Math.max(...corners.map(p => p.z)), landing)
   for (const x of [-2.7, 2.7]) {
     collision.objects.add({ ...at(5.55, x), yaw: dockYaw, radius: 0.11, halfLength: 5.1, height: 1.12 })
   }
@@ -171,18 +156,20 @@ export function alcatrazWalk(city: City, collision: Collision, encounter: Alcatr
   collision.objects.add({ ...scope, yaw: viewYaw, radius: 0.31, halfLength: 0.31, height: 1.65 })
 }
 
-function buildApproach(city: City, deck: number) {
+function dockSurface(city: City, deck: number) {
   const reach = taperEnd(deck)
   const sections = [-reach, 0, deckLength, deckLength + reach]
   const widths = [-deckHalfWidth - reach, -deckHalfWidth, deckHalfWidth, deckHalfWidth + reach]
   const positions: number[] = [], indices: number[] = []
+  const patches: ((along: number, across: number) => number | undefined)[] = []
   for (let row = 0; row < 3; row++) {
     for (let column = 0; column < 3; column++) {
-      if (row === 1 && column === 1) continue
+      const onDeck = row === 1 && column === 1
       const length = sections[row + 1] - sections[row], width = widths[column + 1] - widths[column]
-      const rows = Math.ceil(length * 8), columns = Math.ceil(width * 8), stride = columns + 1
+      const rows = onDeck ? 1 : Math.ceil(length * 8), columns = onDeck ? 1 : Math.ceil(width * 8), stride = columns + 1
       const start = positions.length / 3
       const raised: boolean[] = []
+      const triangles: boolean[] = []
       for (let i = 0; i <= rows; i++) {
         const along = sections[row] + i * length / rows
         for (let j = 0; j <= columns; j++) {
@@ -191,26 +178,59 @@ function buildApproach(city: City, deck: number) {
           const p = at(along, across)
           const terrain = city.terrainHeight(p.x, p.z)
           const rise = approachRise(deck, span, terrain)
-          raised.push(rise > 0.01)
-          positions.push(across, terrain + rise - deck - 0.002, -along)
+          raised.push(onDeck || rise > 0.01)
+          positions.push(across, onDeck ? 0 : terrain + rise - deck, -along)
           if (!i || !j) continue
           const a = (i - 1) * stride + j - 1, b = a + stride
-          if (raised[a] || raised[a + 1] || raised[b]) indices.push(start + a, start + a + 1, start + b)
-          if (raised[b] || raised[b + 1] || raised[a + 1]) indices.push(start + b, start + a + 1, start + b + 1)
+          const upper = raised[a] || raised[a + 1] || raised[b], lower = raised[b] || raised[b + 1] || raised[a + 1]
+          triangles.push(upper, lower)
+          if (!onDeck && upper) indices.push(start + a, start + a + 1, start + b)
+          if (!onDeck && lower) indices.push(start + b, start + a + 1, start + b + 1)
         }
       }
+      patches.push((along, across) => {
+        const u = clamp((across - widths[column]) / width, 0, 1) * columns
+        const v = clamp((along - sections[row]) / length, 0, 1) * rows
+        const j = Math.min(Math.floor(u), columns - 1), i = Math.min(Math.floor(v), rows - 1)
+        const f = u - j, h = v - i
+        const triangle = (i * columns + j) * 2
+        const a = (start + i * stride + j) * 3 + 1, b = a + stride * 3
+        if (f + h <= 1) {
+          if (triangles[triangle]) return positions[a] * (1 - f - h) + positions[a + 3] * f + positions[b] * h
+        } else if (triangles[triangle + 1]) {
+          return positions[b + 3] * (f + h - 1) + positions[a + 3] * (1 - h) + positions[b] * (1 - f)
+        }
+      })
     }
   }
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geometry.setIndex(indices)
-  geometry.computeVertexNormals()
-  return new T.Mesh(geometry, new T.MeshStandardMaterial({ color: '#74736d', roughness: 0.94 }))
+  const [front, deckStart, deckEnd, back] = sections
+  const [left, deckLeft, deckRight, right] = widths
+  const s = Math.sin(dockYaw), c = Math.cos(dockYaw)
+  return {
+    deck, front, back, left, right, deckStart, deckEnd, deckLeft, deckRight,
+    height(x: number, z: number, terrain: number) {
+      const dx = x - dock.x, dz = z - dock.z
+      const along = dx * s - dz * c, across = dx * c + dz * s
+      if (along < front || along > back || across < left || across > right) return 0
+      const row = along < deckStart ? 0 : along <= deckEnd ? 1 : 2
+      const column = across < deckLeft ? 0 : across <= deckRight ? 1 : 2
+      const surface = patches[row * 3 + column](along, across)
+      return surface === undefined ? 0 : Math.max(0, deck + surface - terrain)
+    },
+    geometry() {
+      const geometry = new T.BufferGeometry()
+      geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+      geometry.setIndex(indices)
+      geometry.computeVertexNormals()
+      return geometry
+    },
+  }
 }
 
 export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, encounter: AlcatrazDock) {
   const stage = new T.Group()
-  const deck = encounter.deck!
+  const landing = encounter.landing!
+  const { deck, deckStart, deckEnd, deckLeft, deckRight } = landing
   stage.position.set(dock.x, deck, dock.z)
   stage.rotation.y = -dockYaw
   root.add(stage)
@@ -218,12 +238,13 @@ export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, enc
   const timber = new Scenery()
   const rail = '#21434b', brass = '#ba873d'
   const random = randomSource(493)
-  timber.box([0, -0.095, -deckLength / 2], [deckHalfWidth * 2, 0.17, deckLength], '#5a4432')
+  timber.box([(deckLeft + deckRight) / 2, -0.085, -(deckStart + deckEnd) / 2],
+    [deckRight - deckLeft, 0.17, deckEnd - deckStart], '#5a4432')
   for (let along = 0.15; along < deckLength; along += 0.3) {
     timber.box([0, -0.09, -along], [deckHalfWidth * 2, 0.18, 0.293],
       new T.Color('#9c7958').multiplyScalar(0.76 + random() * 0.38))
   }
-  stage.add(buildApproach(city, deck))
+  stage.add(new T.Mesh(landing.geometry(), new T.MeshStandardMaterial({ color: '#74736d', roughness: 0.94 })))
   for (const x of [-2.7, 2.7]) {
     for (const along of [0.55, 3.75, 7.1, 10.55]) {
       timber.box([x, -2.45, -along], [0.28, 6.95, 0.28], '#594638')
