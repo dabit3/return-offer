@@ -221,7 +221,7 @@ export class Game {
     this.started = true
     if (action === 'restart') return void this.restart()
     if (action === 'travel') return void this.travel(place)
-    this.roam()
+    this.roam(action !== 'route')
     if (action === 'route') {
       this.target = place
       this.sound.play('turn')
@@ -230,9 +230,9 @@ export class Game {
     this.career.checkpoint(this.runner.position, this.runner.yawView)
   }
 
-  private roam() {
+  private roam(cancelCoffee = true) {
     if (this.viewer) this.leaveViewer()
-    this.coffee.cancel()
+    if (cancelCoffee) this.coffee.cancel()
     this.fundraise.hidden = true
     if (this.inOpening) {
       this.inOpening = false
