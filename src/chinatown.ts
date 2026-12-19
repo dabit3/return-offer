@@ -46,8 +46,8 @@ export function chinatown(site: Site, city: City) {
   }
 
   for (const [road, stations] of [
-    [city.streets.get('6390000'), [25, 13, 5]],
-    [city.streets.get('6391000'), [8, 19, 30, 42, 55]],
+    [city.streets.get('6390000'), [21, 15.5, 10]],
+    [city.streets.get('6391000'), [11, 19, 30, 42, 55]],
   ] as const) {
     if (!road) continue
     for (const [row, along] of stations.entries()) {
