@@ -785,6 +785,7 @@ await p.addInitScript(
       const lanternDemoTour = cut === 'lanterndemo'
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
+      const sutroTour = cut === 'sutro' || cut === 'checksutro'
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
@@ -835,6 +836,7 @@ await p.addInitScript(
         await atlas('playa-art-car')
         press('KeyL')
       }
+      if (sutroTour) await atlas('lands-end-overlook')
       if (lombardYachtTour) await atlas('lombard-trial')
       if (castroSlalomTour) {
         press('KeyM')
@@ -858,6 +860,8 @@ await p.addInitScript(
       ].map((t) => Math.round(t * fps))
       if (playaCoitTour)
         for (const t of [1.2, 3.2, 7, 11, 13.2, 17.1]) shots.push(Math.round(t * fps))
+      if (sutroTour)
+        for (const t of [1.2, 2.4, 5.2, 6.5, 7.6, 12.1, 16.6]) shots.push(Math.round(t * fps))
       if (lombardYachtTour)
         for (const t of [0.5, 2.6, 5.2, 8.0, 10.6, 14.5, 16.5]) shots.push(Math.round(t * fps))
       if (castroSlalomTour) for (const t of [3, 6, 19, 21.7, 23.2, 26.8, 28.5]) shots.push(Math.round(t * fps))
@@ -990,6 +994,13 @@ await p.addInitScript(
           if (at(16.1)) press('KeyF')
           if (at(18.1)) down('KeyW')
           if (at(22.2)) up('KeyW')
+        } else if (sutroTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0.7) || at(5.45) || at(6.7) || at(11.2) || at(15.7)) press('KeyE')
+          if (at(5.65)) {
+            await atlas('sutro-detox')
+            press('KeyB')
+          }
         } else if (missionTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
@@ -2456,6 +2467,12 @@ await p.addInitScript(
             (action === 3 && time - taken < 1.61))
         if (!handoff && blankFrames > 0.28 * fps + 2) throw Error('Game paused at ' + time)
         const state = labels.filter((s) => !/^\d+ m$/.test(s) && !/^\d+:\d+\.\d$/.test(s)).join(' ')
+        if (sutroTour) {
+          if (state.includes('Leave the view')) approached = 1
+          if (state.includes('Starlink Wi-Fi')) action |= 1
+          if (state.includes('offline as a subscription')) action |= 2
+          if (state.includes('Unlimited breathing')) action |= 4
+        }
         if (parkTour) {
           if (state.includes('the only way we can keep up')) parkLines.add('founder')
           if (state.includes('our cooling tier')) parkLines.add('barista')
@@ -2574,6 +2591,8 @@ await p.addInitScript(
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
+      if (sutroTour && duration >= 18 && (!approached || action !== 7))
+        throw Error('Sutro capture missed the overlook or a founder line: ' + JSON.stringify({ approached, action }))
       if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
       if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)

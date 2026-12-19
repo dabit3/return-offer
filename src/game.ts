@@ -52,6 +52,7 @@ import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
 import { satireDialogue, satireEncounter } from './tech-satire'
 import { surfFounderEncounter, surfFounderLines } from './surf-founder'
+import { SutroOverlook, sutroOverlook } from './sutro-detox'
 import { overhearDistance, reactionDistance, StreetBanter } from './street-banter'
 import { StreetRiders } from './street-riders'
 import { Traffic } from './traffic'
@@ -92,7 +93,7 @@ export class Game {
   private gym: BoulderingGym
   private twinPeaks: TwinPeaks
   private obscura: CameraObscura
-  private viewer?: TwinPeaks | CameraObscura
+  private viewer?: TwinPeaks | CameraObscura | SutroOverlook
   private coffee = new CoffeeRun()
   private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
@@ -164,7 +165,8 @@ export class Game {
     ]
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
-      this.world.palaceLongevity.place, ...Object.values(this.world.optionalEncounters).map(encounter => encounter.place), this.slalom.place,
+      this.world.palaceLongevity.place, ...Object.values(this.world.optionalEncounters).map(encounter => encounter.place),
+      sutroOverlook, this.slalom.place,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -480,7 +482,9 @@ export class Game {
       const surf = surfFounderEncounter(point, this.city)
       if (surf) return { ...surf, interact: () => this.sound.say(...surfFounderLines) }
     }
-    const { yacht, ...dialogueEncounters } = this.world.optionalEncounters
+    const { yacht, detox, ...dialogueEncounters } = this.world.optionalEncounters
+    const retreat = detox.near(point, this.city)
+    if (retreat) return { ...retreat, interact: () => this.sound.say(...detox.interact(point, this.city)) }
     const yachtApproach = yacht.near(point)
     if (yachtApproach) return { ...yachtApproach, interact: () => {
       const outcome = yacht.interact(point)
@@ -732,18 +736,19 @@ export class Game {
     this.displayRadio(radioAvailable, radioInterrupted)
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
-    this.sound.update(dt, runner.position, !!this.viewer, runner.yawView,
+    this.sound.update(dt, runner.position, !!this.viewer && !(this.viewer instanceof SutroOverlook), runner.yawView,
       roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined)
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
-    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag } = this.world.optionalEncounters
+    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, detox } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
     castro.update(this.sound.line)
     garden.update(this.sound.line)
     haightSwag.update(this.sound.line)
+    detox.update(this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
@@ -771,6 +776,7 @@ export class Game {
     if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
     if (!this.inOpening && !this.active && !this.viewer && !(eyes && car)) this.streetRiders.recycleBlocked(this.view.camera)
     if (this.viewer === this.obscura) this.obscura.render(this.view)
+    else if (this.viewer instanceof SutroOverlook) this.view.render(runner.model)
     else if (eyes && car) driving.cockpit.render(this.view, car, this.time)
     else if (eyes) this.view.render(this.railway.aboard ? this.railway.passenger : runner.model)
     else this.view.render()
@@ -799,12 +805,17 @@ export class Game {
     if (this.driving.active || this.railway.aboard || this.career.state.assignment) return
     if (this.twinPeaks.near(p)) return this.twinPeaks
     if (this.obscura.near(p)) return this.obscura
+    const overlook = this.world.optionalEncounters.detox.overlook
+    if (overlook.near(p, this.city)) return overlook
   }
 
   private get objective(): Objective | undefined {
     if (this.inOpening) return this.opening.objective
     if (this.active) return this.active.objective
-    if (this.viewer) return { title: '', goal: '', actionOnly: true }
+    if (this.viewer) return {
+      title: '', goal: '', actionOnly: true,
+      prompt: this.viewer instanceof SutroOverlook ? 'Leave the view' : undefined,
+    }
     if (this.career.state.assignment && this.target) {
       return { title: this.target.name, goal: 'Move to explore instead.', prompt: 'Resume from mission start' }
     }
@@ -818,6 +829,9 @@ export class Game {
     }
     if (viewer === this.twinPeaks) {
       return { title: 'Twin Peaks', goal: 'Christmas Tree Point · Skyline overlook', prompt: 'Look through binoculars' }
+    }
+    if (viewer instanceof SutroOverlook) {
+      return { title: sutroOverlook.name, goal: 'Sutro Baths · Pacific coast', prompt: 'Take in the Cliffside View' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
     const canStartLombard = !this.driving.active || !this.controls.touch
