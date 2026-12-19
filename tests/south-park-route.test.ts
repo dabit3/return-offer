@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { CastroPremiere } from '../src/castro-theatre'
 import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
@@ -7,6 +8,7 @@ import type { Place } from '../src/locations'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { PalaceLongevity } from '../src/palace-longevity'
 import { PlayaArtCar } from '../src/playa-art-car'
+import { ScooterSlalom } from '../src/scooter-slalom'
 import { parkPoint } from '../src/south-park'
 import { StreetBanter } from '../src/street-banter'
 import { satireApproach, satireSites } from '../src/tech-satire'
@@ -17,7 +19,8 @@ vi.mock('../src/scenery', async importOriginal => ({
 }))
 vi.mock('../src/world', () => ({ World: vi.fn() }))
 
-const optionalEncounters = () => ({ playa: new PlayaArtCar(), coit: new CoitParrots() })
+const optionalEncounters = () => ({ playa: new PlayaArtCar(), coit: new CoitParrots(), castro: new CastroPremiere() })
+const slalom = () => new ScooterSlalom({ x: 2514, z: 105, yaw: 3 }, [{ x: 2514, z: 145, callout: '' }])
 
 it('keeps map guidance visible while showing a nearby pop-up prompt', async () => {
   const { Game } = await import('../src/game')
@@ -27,6 +30,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
   const game = Object.assign(Object.create(Game.prototype), {
     coffee: new CoffeeRun(),
     deckDrop: new DeckDrop(),
+    slalom: slalom(),
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
     city: { closestStreet: () => undefined }, career: { available: [], state: {} },
     view: { weather: { mood: 'golden-hour' } }, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
@@ -59,6 +63,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
   let pickUp = false
   const game = Object.assign(Object.create(Game.prototype), {
     target, runner, coffee: new CoffeeRun(), deckDrop: new DeckDrop(),
+    slalom: slalom(),
     sound: { play: vi.fn() }, driving: {}, railway: {}, controls: { pressed: (code: string) => pickUp && code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
@@ -90,6 +95,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
   const game = Object.assign(Object.create(Game.prototype), {
     coffee, sound: { say }, driving: {}, railway: {},
     deckDrop: new DeckDrop(),
+    slalom: slalom(),
     runner: { position: satireApproach(satireSites[0]), look: vi.fn(), move: vi.fn() },
     controls: { pressed: (code: string) => code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
@@ -115,6 +121,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
 it.each([
   ['playa', 'Hear the playa pitch', 'Onewheel Founder'],
   ['coit', 'Ask for an aura grade', 'Angel Investor'],
+  ['castro', 'Ask about the film', 'Prompt Auteur'],
 ] as const)('dispatches %s through E in free roam without taking precedence over a story job', async (key, prompt, speaker) => {
   const { Game } = await import('../src/game')
   const encounters = optionalEncounters()
@@ -124,6 +131,7 @@ it.each([
   const say = vi.fn(), travel = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), sound: { say, play: vi.fn() },
+    slalom: slalom(),
     driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
     runner: { position: place, look: vi.fn(), move: vi.fn() }, career, travel,
     world: {
@@ -135,7 +143,15 @@ it.each([
 
   expect(game.objective.prompt).toBe(prompt)
   game.updateRoam(1 / 30)
-  expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker }), expect.objectContaining({ speaker }))
+  if (key === 'castro') {
+    expect(say).toHaveBeenCalledWith(
+      expect.objectContaining({ speaker, text: expect.stringContaining('stock options') }),
+      expect.objectContaining({ speaker }),
+      expect.objectContaining({ speaker }),
+    )
+  } else {
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker }), expect.objectContaining({ speaker }))
+  }
   expect(career.state).toEqual({})
   expect(travel).not.toHaveBeenCalled()
 
