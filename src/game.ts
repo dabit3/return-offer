@@ -29,7 +29,7 @@ import { Interview } from './interview'
 import { arrival, neighborhoods } from './locations'
 import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
-import { distance } from './math'
+import { bearing, distance } from './math'
 import { Opening } from './opening'
 import { Pedestrians } from './pedestrians'
 import { Pitch } from './pitch'
@@ -44,6 +44,8 @@ import { Startup } from './startup'
 import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
 import { satireDialogue, satireEncounter } from './tech-satire'
+import { overhearDistance, reactionDistance, StreetBanter } from './street-banter'
+import { StreetRiders } from './street-riders'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
 import { World } from './world'
@@ -63,6 +65,8 @@ export class Game {
   private traffic: Traffic
   private railway: Railway
   private pedestrians: Pedestrians
+  private streetRiders: StreetRiders
+  private streetBanter = new StreetBanter()
   private driving: Driving
   private hud: Hud
   private atlas: Atlas
@@ -121,6 +125,7 @@ export class Game {
     this.railway = new Railway(assets, city, this.collision, sound, this.runner)
     scene.add(this.railway.root)
     this.pedestrians = new Pedestrians(scene, assets, city, directions, this.collision, this.traffic)
+    this.streetRiders = new StreetRiders(scene, assets, city, this.collision)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
     const groundContacts = this.world.terrain.lawn.contacts
     for (const toe of this.runner.toes) groundContacts.set(toe, 0.155)
@@ -288,6 +293,8 @@ export class Game {
     this.traffic.clear()
     this.railway.reset(place.platform)
     this.pedestrians.clear()
+    this.streetRiders.clear()
+    this.streetBanter.clear(this.time)
     this.driving.clear()
     this.roam()
     sound.play('map', 0.54)
@@ -479,6 +486,49 @@ export class Game {
       this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, !!this.viewer)
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
+    if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
+  }
+
+  private updateStreetBanter(quiet: boolean) {
+    const { time, runner, driving, streetBanter, streetRiders, pedestrians, traffic } = this
+    streetBanter.update(time, quiet)
+    if (quiet) return
+    const car = driving.active
+    if (!car) {
+      if (!streetBanter.ready(time, false)) return
+      const speaker = pedestrians.nearbySpeaker(at =>
+        Math.abs(at.y - runner.position.y) < 2.8 ? overhearDistance(runner.position, runner.yawView, at) : Infinity)
+      if (speaker) streetBanter.show(time, 'pedestrian', speaker.actor.position, false)
+      return
+    }
+    if (!streetBanter.ready(time, true) || (!driving.honked && Math.abs(car.speed) < 6)) return
+    const score = (at: typeof car.root.position, across = 0, clearance?: number, length?: number) =>
+      Math.abs(at.y - car.root.position.y) < 2 ? reactionDistance(car, at, driving.honked, across, clearance, length) : Infinity
+    const driverScore = (other: typeof car) => {
+      const angle = other.yaw - car.yaw
+      const sin = Math.abs(Math.sin(angle)), cos = Math.abs(Math.cos(angle))
+      return score(other.root.position, other.radius * cos + other.halfLength * sin, 0.35,
+        other.halfLength * cos + other.radius * sin)
+    }
+    const walker = pedestrians.nearbySpeaker(at => score(at))
+    const rider = streetRiders.nearest(at => score(at, 0.32))
+    const driver = traffic.nearbyDriver(driverScore)
+    const onFoot = walker ? score(walker.actor.position) : Infinity
+    const onWheels = rider ? score(rider.root.position, 0.32) : Infinity
+    const atWheel = driver ? driverScore(driver.car) : Infinity
+    if (walker && onFoot <= Math.min(onWheels, atWheel)) {
+      streetBanter.show(time, 'pedestrian', walker.actor.position, true)
+      walker.flinch = { at: car, until: time + 0.65 }
+    } else if (rider && onWheels <= atWheel) {
+      rider.reactionAnchor ??= rider.root.position.clone()
+      streetBanter.show(time, rider.kind, rider.reactionAnchor, true)
+      rider.flinch = 1
+      const pan = Math.sin(bearing(car, rider.root.position) - runner.yawView) * 0.73
+      this.sound.play('bell', 0.35, rider.kind === 'scooter' ? 1.46 : 1.18, false, pan)
+    } else if (driver) {
+      streetBanter.show(time, 'driver', driver.car.root.position, true)
+      traffic.warningHorn(driver, car, runner.yawView, time)
+    }
   }
 
   private simulate(dt: number) {
@@ -532,6 +582,8 @@ export class Game {
     driving.rider.update(car, dt, !!this.active?.ride && !driving.active)
     if (!car && !this.railway.aboard) runner.animate(dt)
     const cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
+    this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking ||
+      this.railway.aboard || this.career.state.assignment))
     this.view.uniforms.focus.value = cutaway ? this.view.camera.focus : 0
     let eyes = runner.firstPerson && !cutaway && !this.locked && !this.viewer
     if (this.viewer) this.viewer.aim(this.view.camera, controls, dt)
@@ -545,6 +597,7 @@ export class Game {
     this.marina.update(runner.position, this.time)
     // The cockpit can also see pedestrians in its rear-view mirror.
     if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
+    if (!this.inOpening && !this.active && !this.viewer && !(eyes && car)) this.streetRiders.recycleBlocked(this.view.camera)
     if (this.viewer === this.obscura) this.obscura.render(this.view)
     else if (eyes && car) driving.cockpit.render(this.view, car, this.time)
     else if (eyes) this.view.render(this.railway.aboard ? this.railway.passenger : runner.model)
@@ -661,7 +714,7 @@ export class Game {
       objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
       remaining: route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
-      time: this.time, line: this.sound.line, ready: this.inOpening && opening.stage === 'ready',
+      time: this.time, line: this.sound.line, streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
       completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal
         : this.award ?? (coffee && !coffee.failed ? coffee.text : undefined),

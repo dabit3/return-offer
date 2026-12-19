@@ -28,6 +28,7 @@ interface Walker {
   clock: number
   waiting: string
   dodging: boolean
+  flinch?: { at: Point, until: number }
   passing?: { direction: number, remaining: number }
   crossing?: Crossing & { to: number, landing: Point, speed: number, waiting: number }
   cornerAttempt?: number
@@ -111,6 +112,19 @@ export class Pedestrians {
     this.nextRecycle = 0
   }
 
+  nearbySpeaker(weight: (point: T.Vector3) => number) {
+    let nearest: Walker | undefined, best = Infinity
+    for (const w of this.walkers) {
+      if (!w.actor.root.visible || this.reserved.has(w.actor.name)) continue
+      const score = weight(w.actor.position)
+      if (score < best) {
+        nearest = w
+        best = score
+      }
+    }
+    return nearest
+  }
+
   // A driver about to turn needs to see Miles on the far side of the
   // intersection, before he steps directly into the path of the car.
   reserveCrosswalk({ position, speed, yaw }: Runner, clock: number) {
@@ -148,6 +162,8 @@ export class Pedestrians {
     walker.sign = speed < 0 ? -1 : 1
     walker.waiting = idle
     walker.dodging = false
+    walker.flinch = undefined
+    walker.actor.root.rotation.z = 0
     walker.passing = undefined
     walker.crossing = undefined
     walker.pause = speed === 0 ? 9 + this.seed() * 12 : 0
@@ -710,6 +726,12 @@ export class Pedestrians {
         if (crossing.speed || walkPriority(crossing.light.phase, clock)) this.inRoad.push(crossing)
       }
       if (span < 25 || w.clock > (span < 55 ? 1 / 25 : 0.105)) {
+        if (w.flinch) {
+          const remaining = Math.max(0, (w.flinch.until - clock) / 0.65)
+          actor.root.rotation.z = Math.sin(remaining * Math.PI) * 0.23
+          if (remaining > 0) actor.attention = w.flinch.at
+          else w.flinch = undefined
+        }
         actor.animate(w.clock)
         w.clock = 0
       } else actor.root.rotation.y = -actor.yaw

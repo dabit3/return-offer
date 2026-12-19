@@ -1,6 +1,13 @@
 import { touches, type Obstacle } from './collision'
 import { approach, clamp, offset, type Point } from './math'
 
+export function curbside(halfWidth: number, sign: number, bikeLaneWidth = 0) {
+  if (bikeLaneWidth) return sign * (halfWidth - bikeLaneWidth / 2)
+  const curb = halfWidth - 0.95
+  const pastTraffic = lane(halfWidth) + 1.75
+  return sign * Math.min(curb, Math.max(halfWidth - 2.65, pastTraffic))
+}
+
 export interface Handling {
   acceleration: number
   limit: number

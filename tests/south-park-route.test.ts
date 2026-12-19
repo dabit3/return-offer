@@ -3,6 +3,7 @@ import { CoffeeRun } from '../src/coffee-run'
 import { Guidance, type Directions } from '../src/directions'
 import type { Place } from '../src/locations'
 import { parkPoint } from '../src/south-park'
+import { StreetBanter } from '../src/street-banter'
 import { satireApproach, satireSites } from '../src/tech-satire'
 
 vi.mock('../src/scenery', async importOriginal => ({
@@ -24,6 +25,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     world: { missionDistrict: { near: () => undefined } },
     twinPeaks: { near: () => false }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
+    streetBanter: new StreetBanter(),
   })
 
   game.display(1 / 30, false)

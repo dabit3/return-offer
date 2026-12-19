@@ -6,6 +6,7 @@ import type { Turn } from './directions'
 import { metric } from './locations'
 import type { Objective } from './assignment'
 import type { Line, Sound } from './sound'
+import type { StreetLine } from './street-banter'
 import type { Point } from './math'
 import { bearing, clamp, distance } from './math'
 
@@ -17,6 +18,7 @@ export interface Display {
   yaw: number
   objective?: Objective
   line?: Line
+  streetLine?: StreetLine
   route: Point[]
   ready: boolean
   turn?: Turn
@@ -52,6 +54,7 @@ export class Hud {
   private width = 0
   private height = 0
   private scale = 1
+  private streetAnchor = new T.Vector3()
 
   constructor(canvas: HTMLCanvasElement, assets: Assets, city: City, controls: Controls) {
     this.canvas = canvas
@@ -599,6 +602,45 @@ export class Hud {
     lines.forEach((line, i) => this.text(line, x, y + i * 30, font, white, 'center'))
   }
 
+  private streetBubble(camera: T.PerspectiveCamera, line: StreetLine) {
+    const { at, kind, reaction } = line
+    const head = kind === 'driver' ? 1.62 : kind === 'cyclist' ? 1.91 : kind === 'scooter' ? 2.21 : 1.97
+    const screen = this.streetAnchor.set(at.x, at.y + head, at.z).project(camera)
+    const visible = Math.abs(screen.x) < 0.94 && Math.abs(screen.y) < 0.9 &&
+      screen.z > (camera.reversedDepth ? 0 : -1) && screen.z < 1
+    if (!visible && !reaction) return
+    const c = this.c
+    const max = Math.min(352, this.width - 42)
+    const font = '650 24px ' + sans
+    c.font = font
+    const lines = ['']
+    for (const word of line.text.split(' ')) {
+      const last = lines.at(-1)!
+      const text = last ? last + ' ' + word : word
+      if (c.measureText(text).width > max && last) lines.push(word)
+      else lines[lines.length - 1] = text
+    }
+    const width = Math.max(134, ...lines.map(s => c.measureText(s).width)) + 34
+    const height = 33 + lines.length * 28
+    const anchorX = (0.5 + screen.x * 0.5) * this.width
+    const x = visible ? clamp(anchorX, width / 2 + 12, this.width - width / 2 - 12) : this.width / 2
+    const y = visible ? Math.max(107, (0.5 - screen.y * 0.5) * this.height - height - 12) : this.height * 0.19
+    const accent = reaction ? yellow : mint
+    if (visible) {
+      c.fillStyle = black
+      const tail = clamp(anchorX, x - width / 2 + 14, x + width / 2 - 14)
+      c.beginPath()
+      c.moveTo(tail - 8, y + height - 1)
+      c.lineTo(tail + 8, y + height - 1)
+      c.lineTo(anchorX, y + height + 10)
+      c.fill()
+    }
+    this.box(x - width / 2, y, width, height, black, 7)
+    this.text(reaction ? { pedestrian: 'PEDESTRIAN', driver: 'DRIVER', scooter: 'SCOOTER RIDER', cyclist: 'CYCLIST' }[kind] : 'OVERHEARD',
+      x, y + 17, '700 15px ' + mono, accent, 'center')
+    lines.forEach((text, i) => this.text(text, x, y + 42 + i * 28, font, white, 'center'))
+  }
+
   private speedometer(drive: NonNullable<Display['drive']>) {
     const x = this.width - (this.controls.touch ? 189 / this.scale : 41)
     const y = this.controls.touch ? 80 : this.height - 78
@@ -641,6 +683,7 @@ export class Hud {
     }
     if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
     if (data.line) this.subtitle(data.line)
+    else if (data.streetLine) this.streetBubble(data.camera, data.streetLine)
     const touch = this.controls.touch
     const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
