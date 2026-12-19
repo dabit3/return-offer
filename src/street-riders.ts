@@ -78,7 +78,8 @@ interface Rider extends RiderVisual {
   cruise: number
   elapsed: number
   nextCheck: number
-  blocked: number
+  blocked: boolean
+  blockedFor: number
   flinch: number
 }
 
@@ -91,6 +92,9 @@ export class StreetRiders {
   private streets: Street[] = []
   private last: Point = { x: Infinity, z: Infinity }
   private nextSpawn = 0
+  private frustum = new T.Frustum()
+  private projection = new T.Matrix4()
+  private bounds = new T.Sphere(new T.Vector3(), 1.5)
 
   constructor(scene: T.Scene, assets: Assets, private city: City, private collision: Collision) {
     this.riders = [this.rider(bicycle(assets, true), 'cyclist', 6.1), this.rider(scooter(assets), 'scooter', 5)]
@@ -102,7 +106,8 @@ export class StreetRiders {
     body.root.traverse(node => {
       if (node instanceof T.Mesh) node.castShadow = false
     })
-    return { ...body, kind, cruise, s: 0, sign: 1, speed: 0, elapsed: 0, nextCheck: 0, blocked: 0, flinch: 0 }
+    return { ...body, kind, cruise, s: 0, sign: 1, speed: 0, elapsed: 0, nextCheck: 0,
+      blocked: false, blockedFor: 0, flinch: 0 }
   }
 
   clear() {
@@ -145,7 +150,8 @@ export class StreetRiders {
           rider.s = s
           rider.sign = sign
           rider.speed = rider.cruise
-          rider.elapsed = rider.nextCheck = rider.blocked = rider.flinch = 0
+          rider.elapsed = rider.nextCheck = rider.blockedFor = rider.flinch = 0
+          rider.blocked = false
           rider.root.visible = true
           this.pose(rider, 0, span)
           return
@@ -172,6 +178,21 @@ export class StreetRiders {
     if (!dt || rider.elapsed >= (span < 19 ? 1 / 24 : 1 / 10)) {
       rider.animate(rider.elapsed, s * sign)
       rider.elapsed = 0
+    }
+  }
+
+  recycleBlocked(camera: T.PerspectiveCamera) {
+    let ready = false
+    for (const rider of this.riders) {
+      if (!rider.root.visible || rider.blockedFor < 2.5) continue
+      if (!ready) {
+        camera.updateMatrixWorld()
+        this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+        this.frustum.setFromProjectionMatrix(this.projection, camera.coordinateSystem, camera.reversedDepth)
+        ready = true
+      }
+      this.bounds.center.copy(rider.root.position).y += 1
+      if (!this.frustum.intersectsSphere(this.bounds)) rider.root.visible = false
     }
   }
 
@@ -204,9 +225,10 @@ export class StreetRiders {
       if (rider.nextCheck <= 0) {
         rider.nextCheck = 0.13
         const ahead = roadPose(road!, s + sign * (0.7 + rider.speed * 0.29), riderSide(road!, sign))
-        rider.blocked = +(distance(ahead, player) < 0.92 || this.collision.blocked(ahead, 0.38))
+        rider.blocked = distance(ahead, player) < 0.92 || this.collision.blocked(ahead, 0.38)
       }
-      if (left < 0.24 || rider.blocked && span > 38) {
+      rider.blockedFor = rider.blocked ? rider.blockedFor + dt : 0
+      if (left < 0.24) {
         rider.root.visible = false
         continue
       }
