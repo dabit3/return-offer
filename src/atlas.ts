@@ -166,6 +166,7 @@ export class Atlas {
         if (this.page === 'career') this.selectAction('close')
         else this.show('career')
       }
+      if (e.code === 'KeyL') this.selectAction('lighting')
       if (this.page !== 'map' || !this.visible) return
       if (e.code === 'Enter') this.selectAction('travel')
       if (e.code === 'KeyG') this.selectAction('route')
