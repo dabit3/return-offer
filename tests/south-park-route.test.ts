@@ -18,6 +18,7 @@ import { RedwoodPark } from '../src/redwood-park'
 import { ScooterSlalom } from '../src/scooter-slalom'
 import { parkPoint } from '../src/south-park'
 import { StreetBanter } from '../src/street-banter'
+import { SutroDetox } from '../src/sutro-detox'
 import { satireApproach, satireSites } from '../src/tech-satire'
 
 vi.mock('../src/scenery', async importOriginal => ({
@@ -29,7 +30,7 @@ vi.mock('../src/world', () => ({ World: vi.fn() }))
 const optionalEncounters = () => ({
   playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
   alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
-  mccovey: new McCoveyCove(), sourdough: new FerrySourdough(),
+  mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(),
 })
 const slalom = () => new ScooterSlalom({ x: 2514, z: 105, yaw: 3 }, [{ x: 2514, z: 145, callout: '' }])
 
