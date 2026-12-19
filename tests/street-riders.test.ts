@@ -2,6 +2,7 @@ import { Frustum, Group, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'thr
 import { expect, it, vi } from 'vitest'
 import { Street, roadPose, type City } from '../src/city'
 import { Collision, touches } from '../src/collision'
+import { StreetBanter } from '../src/street-banter'
 import { StreetRiders } from '../src/street-riders'
 import { curbside, lane } from '../src/vehicle-motion'
 
@@ -9,19 +10,33 @@ vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
   contactTexture: () => null,
 }))
+vi.mock('../src/world', () => ({ World: vi.fn() }))
 
-it('recycles a rider that reaches a crosswalk while the player stays nearby', () => {
+it('recycles a rider that reaches a crosswalk without moving its reaction to the respawn', async () => {
+  const { Game } = await import('../src/game')
   const road = new Street(['test', 'Test St', '', 0, 70, 12, 0, 0, 0, 0, -400])
   const s = road.crosswalk(1) - 2
   const root = new Group()
   const at = roadPose(road, s, 4.35)
   root.position.set(at.x, 0, at.z)
   const player = roadPose(road, s, 8)
-  const rider = { road, s, root, sign: 1, speed: 0, cruise: 5, elapsed: 0, nextCheck: 0, flinch: 0, animate() {} }
+  const rider = { road, s, root, kind: 'scooter', sign: 1, speed: 0, cruise: 5, elapsed: 0, nextCheck: 0, flinch: 0, animate() {} }
   const riders: StreetRiders = Object.assign(Object.create(StreetRiders.prototype), {
     riders: [rider], streets: [road], last: player, nextSpawn: 0.85,
     city: { ground: () => 1, nearTracks: () => false }, collision: { blocked: () => false },
   })
+  const streetBanter = new StreetBanter()
+  const car = { ...roadPose(road, s - 4, 2.5), speed: 10, radius: 0.95, halfLength: 2.2 }
+  const game: InstanceType<typeof Game> = Object.assign(Object.create(Game.prototype), {
+    time: 5, streetBanter, streetRiders: riders, runner: { yawView: car.yaw }, driving: {
+      active: { ...car, root: { position: new Vector3(car.x, 0, car.z) } },
+    },
+    pedestrians: { nearbySpeaker: () => undefined }, traffic: { nearbyDriver: () => undefined },
+    sound: { play: vi.fn() },
+  })
+  game['updateStreetBanter'](false)
+  expect(streetBanter.line?.kind).toBe('scooter')
+  const anchor = { ...streetBanter.line!.at }
 
   riders.update(player, player.yaw, 1 / 30)
 
@@ -29,6 +44,8 @@ it('recycles a rider that reaches a crosswalk while the player stays nearby', ()
   riders.update(player, player.yaw, 1)
   expect(root.visible).toBe(true)
   expect(Math.abs(rider.s - s)).toBeGreaterThan(35)
+  streetBanter.update(6, false)
+  expect(streetBanter.line?.at).toMatchObject(anchor)
 })
 
 it('leaves clearance for a van passing a rider on 18th Street', () => {

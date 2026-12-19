@@ -81,6 +81,7 @@ interface Rider extends RiderVisual {
   blocked: boolean
   blockedFor: number
   flinch: number
+  reactionAnchor?: T.Vector3
 }
 
 function riderSide(street: Street, sign: number) {
@@ -152,6 +153,7 @@ export class StreetRiders {
           rider.speed = rider.cruise
           rider.elapsed = rider.nextCheck = rider.blockedFor = rider.flinch = 0
           rider.blocked = false
+          rider.reactionAnchor = undefined
           rider.root.visible = true
           this.pose(rider, 0, span)
           return
@@ -173,6 +175,7 @@ export class StreetRiders {
     const rise = this.city.ground(offset(p, yaw, 0.58)) - y
     const wobble = Math.sin(rider.flinch * Math.PI * 2) * 0.23
     root.position.set(p.x, y, p.z)
+    rider.reactionAnchor?.copy(root.position)
     root.rotation.set(Math.atan2(rise, 0.58), dt ? turn(root.rotation.y, -yaw, 10, dt) : -yaw, wobble, 'YXZ')
     rider.elapsed += dt
     if (!dt || rider.elapsed >= (span < 19 ? 1 / 24 : 1 / 10)) {

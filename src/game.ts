@@ -515,7 +515,8 @@ export class Game {
       streetBanter.show(time, 'pedestrian', walker.actor.position, true)
       walker.flinch = { at: car, until: time + 0.65 }
     } else if (rider && onWheels <= atWheel) {
-      streetBanter.show(time, rider.kind, rider.root.position, true)
+      rider.reactionAnchor ??= rider.root.position.clone()
+      streetBanter.show(time, rider.kind, rider.reactionAnchor, true)
       rider.flinch = 1
       const pan = Math.sin(bearing(car, rider.root.position) - runner.yawView) * 0.73
       this.sound.play('bell', 0.35, rider.kind === 'scooter' ? 1.46 : 1.18, false, pan)
