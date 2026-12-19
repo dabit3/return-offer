@@ -506,7 +506,7 @@ export class Game {
       runner.look(dt, controls)
       if (!this.railway.aboard) runner.move(dt, controls)
     }
-    if (this.target && (this.target.type === 'place' || this.target.type === 'pin' || this.target.id === deckDropId)
+    if (this.target && (this.target.type === 'place' || this.target.type === 'pin')
       && distance(this.target, runner.position) < (driving.active ? 17 : 6)) {
       this.notify(this.target.name)
       this.sound.play('bell', 0.49)

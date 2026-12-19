@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { CoffeeRun } from '../src/coffee-run'
-import { DeckDrop } from '../src/deck-drop'
+import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
 import { Guidance, type Directions } from '../src/directions'
 import type { Place } from '../src/locations'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
@@ -45,6 +45,36 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     objective: expect.objectContaining({ prompt: 'Hear the pitch', destination: target }),
     route: [target],
   }))
+})
+
+it('keeps the Deck Drop waypoint until the player picks up the deck', async () => {
+  const { Game } = await import('../src/game')
+  const target: Place = { ...deckPickup, id: deckDropId, name: deckDropTitle, area: 'Russian Hill', type: 'gig' }
+  const runner = { position: { ...deckPickup, x: deckPickup.x + 5 }, look: vi.fn(), move: vi.fn() }
+  let pickUp = false
+  const game = Object.assign(Object.create(Game.prototype), {
+    target, runner, coffee: new CoffeeRun(), deckDrop: new DeckDrop(),
+    sound: { play: vi.fn() }, driving: {}, railway: {}, controls: { pressed: (code: string) => pickUp && code === 'KeyE' },
+    career: { available: [], state: {}, discover: vi.fn() },
+    world: {
+      missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
+    },
+    twinPeaks: { near: () => false }, obscura: { near: () => false },
+  })
+
+  game.updateRoam(1 / 30)
+  expect(game.target).toBe(target)
+  expect(game.objective.destination).toBe(target)
+
+  runner.position = deckPickup
+  game.updateRoam(1 / 30)
+  expect(game.target).toBe(target)
+  expect(game.objective.prompt).toBe('Pick up USB pitch deck')
+
+  pickUp = true
+  game.updateRoam(1 / 30)
+  expect(game.target).toBeUndefined()
+  expect(game.objective).toMatchObject({ destination: deckHandoff, seconds: 35 })
 })
 
 it('shows and plays the waterfront encounter only when the coffee timer is inactive', async () => {
