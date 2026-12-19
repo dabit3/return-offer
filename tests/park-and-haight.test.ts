@@ -67,6 +67,15 @@ describe('Golden Gate Park and Haight-Ashbury', () => {
     const bridge = stop.at([-4.4, 0, -0.2])
     expect(city.ground(bridge) - city.terrainHeight(bridge.x, bridge.z)).toBeCloseTo(0.72)
     expect(collision.blocked(bridge)).toBe(false)
+    const step = 4.32 / 60
+    const frames = Math.ceil(5.2 / step)
+    for (const direction of [-1, 1]) {
+      const start = stop.at([-4.4, 0, -0.2 - direction * 2.6])
+      let point = start
+      for (let frame = 0; frame < frames; frame++)
+        point = collision.move(point, 0, direction * step, false, city.ground(point))
+      expect.soft(point.z, `walking across the bridge toward z ${direction}`).toBeCloseTo(start.z + direction * step * frames)
+    }
     expect(collision.blocked(stop.at([-3.5, 0, -0.2]))).toBe(true)
     expect(collision.blocked(stop.at([5.75, 0, -1.7]))).toBe(true)
     expect(neighborhoods(city).find(place => place.id === 'ggp')).toBeDefined()

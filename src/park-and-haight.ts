@@ -179,7 +179,7 @@ export function buildTeaGarden(root: T.Group, assets: Assets, city: City, collis
     sign(stage, [garden, gateFloor + 2.65, gate + 0.28], 2.48, 0.56, '#ffe6ba', '#352a23', 'JAPANESE TEA GARDEN', 'GOLDEN GATE PARK')
 
     const bridge = -0.2, half = 2.19
-    const rise = (z: number) => 0.10 + 0.62 * Math.max(0, 1 - ((z - bridge) / half) ** 2)
+    const rise = (z: number) => 0.72 * Math.max(0, 1 - ((z - bridge) / half) ** 2)
     const deck = (z: number) => floor(garden, z) + rise(z)
     soft.sphere([garden, floor(garden, bridge) + 0.075, bridge], [2.83, 0.076, 1.68], '#326c65')
     for (let i = 0; i < 22; i++) {
