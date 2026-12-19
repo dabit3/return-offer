@@ -110,7 +110,8 @@ export class BayReflection extends PlanarMirror {
     const moved = this.lastEye.distanceToSquared(eye.position)
     const turned = this.lastLook.dot(dir)
     const limit = moved < 0.004 && turned > 0.9999 ? 6 : 3
-    if (this.lastLevel === level && this.age < limit && moved < 0.12 && turned > 0.999) {
+    if (this.lastLevel === level && this.age < limit && moved < 0.12 && turned > 0.999 &&
+        gl.properties.has(this.target)) {
       this.age++
       return level
     }
@@ -312,7 +313,8 @@ export class WindowReflection extends PlanarMirror {
     const moved = this.lastEye.distanceToSquared(eye.position)
     const turned = this.lastLook.dot(this.direction)
     const limit = moved < 0.004 && turned > 0.9999 ? 4 : 2
-    if (scale === 1 && this.age > 0 && this.age < limit && moved < 0.04 && turned > 0.9995) {
+    if (scale === 1 && this.age > 0 && this.age < limit && moved < 0.04 && turned > 0.9995 &&
+        gl.properties.has(this.target)) {
       this.age++
       return
     }

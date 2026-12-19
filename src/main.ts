@@ -25,7 +25,7 @@ async function launch() {
   const advance = (n: number) => { progress += n; bar.style.width = progress + '%' }
   const [city] = await Promise.all([
     City.load().then(city => { advance(17); return city }),
-    assets.load(() => advance(59 / Assets.total), map => view.gl.initTexture(map)),
+    assets.load(() => advance(59 / Assets.total)),
     sound.prepare(openingLines).then(() => advance(9)),
     document.fonts.load('italic 800 46px "Barlow Condensed"'),
     document.fonts.load('700 21px "Barlow Condensed"'),

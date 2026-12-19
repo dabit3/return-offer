@@ -216,7 +216,7 @@ export class Cockpit {
     const exterior = car.model.visible
     car.model.visible = false
     try {
-      if (time - this.lastMirror >= 1 / 30) {
+      if (time - this.lastMirror >= 1 / 30 || !gl.properties.has(this.rear)) {
         const back = this.rearView
         back.position.set(0, 0.07, car.halfLength - 0.3).applyQuaternion(this.root.quaternion).add(this.root.position)
         back.quaternion.copy(this.root.quaternion)

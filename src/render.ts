@@ -208,6 +208,8 @@ export class View {
 
   private scale = 1
 
+  get contextLost() { return this.gl.getContext().isContextLost() }
+
   get duskEnabled() { return this.twilight.enabled }
 
   setDusk(enabled: boolean) { this.twilight.enabled = enabled }
@@ -266,6 +268,7 @@ export class View {
     this.mist = pass(atmosphere)
     this.marine = pass(marineLayer)
     this.post = pass(finish)
+    canvas.addEventListener('webglcontextrestored', () => this.fogHistory.invalidate())
     window.addEventListener('resize', () => this.resize())
     this.resize()
   }
@@ -288,12 +291,15 @@ export class View {
   }
 
   async warmup() {
+    if (this.contextLost) return
     updateDynamicMatrices(this.scene)
     this.gl.setRenderTarget(this.target)
     try {
       await this.gl.compileAsync(this.scene, this.camera)
-      this.gl.setRenderTarget(this.clouds)
-      this.marine.render(this.gl)
+      if (!this.contextLost) {
+        this.gl.setRenderTarget(this.clouds)
+        this.marine.render(this.gl)
+      }
     } finally {
       this.gl.setRenderTarget(null)
     }
@@ -343,6 +349,7 @@ export class View {
   }
 
   render(body?: T.Object3D, output: T.WebGLRenderTarget | null = null) {
+    if (this.contextLost) return
     const cam = this.camera
     cam.updateMatrixWorld()
     this.updateMatrices()

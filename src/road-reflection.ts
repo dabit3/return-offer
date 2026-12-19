@@ -92,7 +92,8 @@ export class RoadReflection {
   get position() { return this.camera.position }
 
   update(p: Point, blocks: Map<number, { buildings?: T.Group }>, material: T.Material) {
-    if (distance(this.last, p) < 5.5) return
+    if (this.gl.getContext().isContextLost() ||
+        (distance(this.last, p) < 5.5 && this.gl.properties.has(this.target))) return
     for (const [block, group] of this.cached) {
       if (distance(block,p) < 245) continue
       group.removeFromParent()
