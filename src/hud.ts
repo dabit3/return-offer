@@ -606,7 +606,8 @@ export class Hud {
     const { at, kind, reaction } = line
     const head = kind === 'driver' ? 1.62 : kind === 'cyclist' ? 1.91 : kind === 'scooter' ? 2.21 : 1.97
     const screen = this.streetAnchor.set(at.x, at.y + head, at.z).project(camera)
-    const visible = Math.abs(screen.x) < 0.94 && Math.abs(screen.y) < 0.9 && Math.abs(screen.z) < 1
+    const visible = Math.abs(screen.x) < 0.94 && Math.abs(screen.y) < 0.9 &&
+      screen.z > (camera.reversedDepth ? 0 : -1) && screen.z < 1
     if (!visible && !reaction) return
     const c = this.c
     const max = Math.min(352, this.width - 42)
