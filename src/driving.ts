@@ -12,12 +12,7 @@ import { seats } from './seats'
 import type { Runner } from './runner'
 import type { Sound } from './sound'
 import { roadPose } from './streets'
-
-interface Handling {
-  acceleration: number
-  limit: number
-  steering: number
-}
+import { cornering, lane, throttle, type Handling } from './vehicle-motion'
 
 const chassis: Record<Car, Handling> = {
   coupe: { acceleration: 9.8, limit: 46, steering: 0.62 },
@@ -30,29 +25,6 @@ const chassis: Record<Car, Handling> = {
   bus: { acceleration: 4, limit: 27, steering: 0.45 },
 }
 
-export function approach(value: number, target: number, amount: number) {
-  return value + clamp(target - value, -amount, amount)
-}
-
-export function throttle(speed: number, input: number, emergency: boolean, road: boolean, grade: number, stats: Handling, dt: number) {
-  if (emergency) return approach(speed, 0, 18 * dt)
-  if (input * speed < -0.01) return approach(speed, 0, 14.7 * dt)
-  const limit = input < 0 ? 9.3 : road ? stats.limit : 13
-  const force = input * stats.acceleration * (road ? 1 : 0.6)
-  const drag = 0.013 * speed + Math.sign(speed) * (road ? 0.36 : 1.5)
-  const slope = clamp(grade, -0.48, 0.48) * 6.1
-  if (Math.abs(input) < 0.04) return approach(speed, 0, dt * Math.max(0.35, 1.55 + (slope + drag) * Math.sign(speed)))
-  const target = limit * input
-  if (Math.abs(speed) > Math.abs(target)) return approach(speed, target, dt * (road ? 1.8 : 5))
-  const falloff = 1 - 0.84 * (speed / limit) ** 2
-  const change = Math.max(0.35, Math.sign(input) * (force * falloff - drag - slope)) * dt
-  return approach(speed, target, change)
-}
-
-export function lane(width: number) {
-  return clamp(width * 0.46, 1.35, 2.23)
-}
-
 export class Driving {
   readonly cockpit: Cockpit
   readonly rider: Motorist
@@ -62,6 +34,7 @@ export class Driving {
   private sound: Sound
   private personal: Vehicle
   private steer = 0
+  private acceleration = 0
   private manual = 0
   private motion = 0
   private exit = false
@@ -133,13 +106,14 @@ export class Driving {
     const car = this.nearest(parked) ?? this.summon()
     if (!car) return 'Find a clear stretch of street to call a car'
     this.enter(car)
-    return modelNames[car.kind] + '   /   W S  drive    A D  steer    B  view    F  exit'
+    return modelNames[car.kind] + '   /   WASD or arrows    SPACE  brake    B  view    F  exit'
   }
 
   enter(car: Vehicle) {
     this.active = car
     this.exit = false
     this.manual = this.reverseTime = this.steer = this.rpm = this.jolt = this.cameraLift = this.cabinFocus = 0
+    this.acceleration = 0
     this.gear = 1
     this.motion = car.yaw
     this.runner.root.visible = false
@@ -180,10 +154,10 @@ export class Driving {
     this.personal.root.visible = false
   }
 
-  private advance(car: Vehicle, dt: number, handbrake: boolean) {
-    const yawRate = car.speed / (car.halfLength * 1.22) * Math.tan(this.steer) * (handbrake ? 1.58 : 1)
-    const heading = car.yaw + clamp(yawRate, -1.96, 1.96) * dt
-    this.motion = turn(this.motion, heading, handbrake && Math.abs(car.speed) > 6 ? 2.3 : 11, dt)
+  private advance(car: Vehicle, dt: number, paved: boolean) {
+    const { yawRate, grip } = cornering(car.speed, car.halfLength * 1.22, this.steer, this.acceleration, paved)
+    const heading = car.yaw + yawRate * dt
+    this.motion = turn(this.motion, heading, grip, dt)
     const step = car.speed * dt
     const target = offset(car, this.motion, step)
     if (this.collision.fits(car, target, heading)) {
@@ -226,7 +200,7 @@ export class Driving {
     const paved = !!road && road.distance < road.street.halfWidth + 1.12
     const brake = controls.down('Space') || this.exit
     const forward = this.exit ? 0 : controls.forward
-    const side = this.exit ? 0 : controls.side
+    const side = this.exit ? 0 : controls.steering
     const v = Math.abs(car.speed)
     const maxSteer = stats.steering / (1 + v ** 1.45 * 0.036)
     let angle = maxSteer * side
@@ -247,16 +221,19 @@ export class Driving {
     const yaw = car.yaw
     const steps = Math.max(1, Math.ceil((v + 1) * dt / 0.36))
     for (let i = 0; i < steps; i++) {
-      car.speed = throttle(car.speed, forward, brake, paved, car.root.rotation.x, stats, dt / steps)
-      this.advance(car, dt / steps, brake)
+      const step = dt / steps
+      const speed = car.speed
+      car.speed = throttle(speed, forward, brake, paved, car.root.rotation.x, stats, step)
+      if (step > 0) this.acceleration = damp(this.acceleration, (car.speed - speed) / step, 9, step)
+      this.advance(car, step, paved)
     }
     this.runner.position.copy(car.root.position)
     this.runner.yaw = car.yaw
     if (this.runner.firstPerson) this.runner.yawView += angleDelta(yaw, car.yaw)
     const slip = Math.abs(angleDelta(this.motion, car.yaw))
-    car.body.rotation.z = damp(car.body.rotation.z, -this.steer * clamp(v / 14, 0, 1) * 0.155, 6, dt)
-    const tilt = brake || forward * car.speed < 0 ? -0.032 : 0.012 * forward
-    car.body.rotation.x = damp(car.body.rotation.x, tilt * clamp(v / 4, 0, 1), 8, dt)
+    const lateral = dt > 0 ? angleDelta(yaw, car.yaw) / dt * car.speed : 0
+    car.body.rotation.z = damp(car.body.rotation.z, clamp(-lateral * 0.006, -0.082, 0.082), 6, dt)
+    car.body.rotation.x = damp(car.body.rotation.x, clamp(this.acceleration * 0.0037, -0.062, 0.048), 8, dt)
     this.updateSound(car, dt, slip, forward, brake)
     if (this.exit && Math.abs(car.speed) < 0.42) this.disembark(car)
   }
@@ -275,7 +252,7 @@ export class Driving {
     this.rpm = damp(this.rpm, clamp(revs, 0.55, 2), 6, dt)
     this.sound.loop(electric ? 'motor' : 'engine', 0.16 + Math.abs(forward) * 0.19, this.rpm)
     this.sound.loop('wind', Math.min(0.29, 0.009 * v), 0.8 + 0.024 * v)
-    const skid = clamp((slip - 0.12) * 3 + (brake ? 0.66 : 0), 0, 1) * clamp((v - 4) / 8, 0, 1)
+    const skid = clamp((slip - 0.08) * 4 + (brake ? 0.26 : 0), 0, 1) * clamp((v - 4) / 8, 0, 1)
     this.sound.loop('skid', 0.43 * skid, 1.11 - skid * 0.27)
   }
 

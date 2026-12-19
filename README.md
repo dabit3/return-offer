@@ -17,6 +17,8 @@ npm start
 
 Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for your career, F to drive and B to change the camera.
 
+While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint, and Start for the map.
+
 For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and the production build generate smaller mobile assets from the committed models and textures. The first run takes longer.
 
 The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.

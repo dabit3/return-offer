@@ -6,13 +6,13 @@ import type { City, Intersection, Street } from './city'
 import { touches } from './collision'
 import type { Collision } from './collision'
 import { Directions, localStreet } from './directions'
-import { lane, approach } from './driving'
-import { angleDelta, bearing, clamp, distance, mix, offset, randomSource, smoothstep, turn } from './math'
+import { angleDelta, approach, bearing, clamp, distance, mix, offset, randomSource, smoothstep, turn } from './math'
 import { Motorist } from './motorist'
 import type { Point } from './math'
 import type { Sound } from './sound'
 import { orbitCycleway, roadPose } from './streets'
 import { Railcar } from './railcar'
+import { lane, pathGap } from './vehicle-motion'
 
 interface Lane {
   street: Street
@@ -324,6 +324,27 @@ export class Traffic {
 
   private avoid(driver: Driver, player: Point | undefined, target: number) {
     const { car, next } = driver
+    const left = (end(driver) - driver.s) * driver.sign
+    if (next && left <= 24) {
+      const horizon = clamp(4 + Math.max(car.speed, target) * 1.55, 8, 23)
+      const arc = interval(driver, next)
+      const path = []
+      for (let ahead = 0; ahead <= horizon; ahead += 0.85) {
+        const pose = left - ahead < arc ? cross(driver, next, ahead - left) : driveLane(driver, driver.s + ahead * driver.sign)
+        path.push({ ...pose, ahead })
+      }
+      let gap = Infinity
+      for (const other of this.collision.objects) {
+        if (other === car || distance(car, other) > horizon + other.halfLength + car.halfLength) continue
+        gap = Math.min(gap, pathGap(path, car, other))
+      }
+      for (const person of [player, ...this.crossing.map(walker => walker.position)]) {
+        if (!person || distance(car, person) > horizon + car.halfLength + 1) continue
+        gap = Math.min(gap, pathGap(path, car, { ...person, radius: 0.55, halfLength: 0.55, yaw: 0 }))
+      }
+      const space = Math.max(0, gap - 1.85)
+      return Math.min(target, space * 1.24, Math.sqrt(space * 9))
+    }
     let speed = player ? this.passengerSafety(car, player, target) : target
     for (const walker of this.crossing) speed = this.passengerSafety(car, walker.position, speed)
     for (const other of this.collision.objects) {
@@ -333,12 +354,6 @@ export class Traffic {
       if (dx * dx + dz * dz > 30 ** 2) continue
       const gap = dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw)
       if (gap < 0 || Math.abs(dx * Math.cos(car.yaw) + dz * Math.sin(car.yaw)) > car.radius + other.radius + 0.06) continue
-      // Mid-turn the tangent can point at a parked car or a driver waiting
-      // in the opposing lane. Brake for stationary vehicles on the curve.
-      if (next && this.traversing.has(car) && other instanceof Vehicle && Math.abs(other.speed) < 0.05) {
-        const left = (end(driver) - driver.s) * driver.sign
-        if (!touches(cross(driver, next, gap - left), other, car.radius + 0.06)) continue
-      }
       const angle = other.yaw - car.yaw
       const extent = other.halfLength * Math.abs(Math.cos(angle)) + other.radius * Math.abs(Math.sin(angle))
       const space = gap - car.halfLength - extent - 1.85

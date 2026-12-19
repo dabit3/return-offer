@@ -6,6 +6,7 @@ import type { Assets, Character } from './assets'
 import { crossingSeconds, Street, stripeCenter, walkPriority } from './city'
 import type { City } from './city'
 import { touches, type Collision, type Obstacle } from './collision'
+import { staysOnSidewalk, type Directions } from './directions'
 import type { Assignment } from './assignment'
 import type { Runner } from './runner'
 import type { Point } from './math'
@@ -29,6 +30,9 @@ interface Walker {
   dodging: boolean
   passing?: { direction: number, remaining: number }
   crossing?: Crossing & { to: number, landing: Point, speed: number, waiting: number }
+  cornerAttempt?: number
+  destination?: number
+  corner?: { street: Street, side: number, s: number, sign: number, origin: Point, goal: Point, blocked: number, returning?: boolean }
 }
 
 const idles: Partial<Record<Character, string>> = {
@@ -47,11 +51,16 @@ const promenade: [Character, number, number, number, string?][] = [
   ['blake', 165, 5.72, 1.24],
 ]
 
+function waterfront(street: Street) {
+  return street.id === '19507000' || street.name === 'Marine Dr' || street.name === 'The Embarcadero'
+}
+
 export class Pedestrians {
   readonly inRoad: Crossing[] = []
   readonly reserved = new Set<Character>()
   private walkers: Walker[] = []
   private city: City
+  private directions: Directions
   private collision: Collision
   private traffic: Traffic
   private seed = randomSource(6517)
@@ -63,8 +72,9 @@ export class Pedestrians {
   private driveway?: Obstacle
   private wait = 0
 
-  constructor(scene: T.Scene, assets: Assets, city: City, collision: Collision, traffic: Traffic) {
+  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, traffic: Traffic) {
     this.city = city
+    this.directions = directions
     this.collision = collision
     this.traffic = traffic
     this.market = marketCrowd(city)
@@ -125,13 +135,16 @@ export class Pedestrians {
     walker.street = street
     walker.s = s
     walker.side = side
-    walker.pace = Math.abs(speed)
+    walker.pace = Math.abs(speed) || 1.05 + this.seed() * 0.34
     walker.sign = speed < 0 ? -1 : 1
     walker.waiting = idle
     walker.dodging = false
     walker.passing = undefined
     walker.crossing = undefined
-    walker.pause = speed === 0 ? Infinity : 0
+    walker.pause = speed === 0 ? 9 + this.seed() * 12 : 0
+    walker.cornerAttempt = undefined
+    walker.corner = undefined
+    walker.destination = undefined
     walker.time = 6 + this.seed() * 24
     walker.clock = walker.elapsed = 0
     const p = roadPose(street, s, side)
@@ -360,8 +373,90 @@ export class Pedestrians {
     if (step >= Math.abs(across)) {
       w.crossing = undefined
       w.sign *= -1
+      w.cornerAttempt = undefined
       w.time = Math.max(w.time, 4)
     }
+  }
+
+  private chooseCorner(w: Walker) {
+    if (this.city.streets.get(w.street.id) !== w.street) return
+    const at = w.sign > 0 ? w.street.length : 0
+    const remaining = Math.abs(at - w.s)
+    if (remaining > 13 || remaining < 5.2 || remaining > (w.cornerAttempt ?? Infinity) - 1.15) return
+    w.cornerAttempt = remaining
+    const start = w.actor.position
+    const options = []
+    for (const leg of this.directions.exits(w.street, at)) {
+      const { street, from } = leg
+      if (street === w.street || street === this.closed || street.reserved || street.length < 23 ||
+        street.grade === 1 || street.grade === 6 || street.sidewalk <= 0.62) continue
+      const sign = from === 0 ? 1 : -1
+      const s = from + sign * clamp(w.street.halfWidth + 2, 6, street.length * 0.38)
+      for (const direction of [-1, 1]) {
+        const side = direction * (street.halfWidth + Math.min(street.sidewalk - 0.2, 0.86))
+        const goal = roadPose(street, s, side)
+        if (!staysOnSidewalk(start, goal, [w.street, street])) continue
+        const span = distance(start, goal), yaw = bearing(start, goal)
+        let valid = true, height = start.y
+        for (let d = 0.45; d <= span + 0.45; d += 0.45) {
+          const p = offset(start, yaw, Math.min(d, span))
+          const ground = this.city.ground(p)
+          if (Math.abs(ground - height) > 0.3 || this.onCourse(p) || this.collision.blocked(p, 0.32)) {
+            valid = false
+            break
+          }
+          height = ground
+        }
+        if (valid) options.push({ street, side, s, sign, origin: { x: start.x, z: start.z }, goal, blocked: 0 })
+      }
+    }
+    if (options.length) w.corner = options[Math.floor(this.seed() * options.length)]
+  }
+
+  private followCorner(w: Walker, dt: number) {
+    const corner = w.corner
+    if (!corner) return false
+    const actor = w.actor, span = distance(actor.position, corner.goal)
+    const pace = Math.min(w.pace, 1.7), step = Math.min(span, pace * dt)
+    const yaw = bearing(actor.position, corner.goal)
+    const p = offset(actor.position, yaw, step)
+    if (this.onCourse(p) || this.collision.blocked(p, 0.32) || this.pedestrianAt(w, p)) {
+      corner.blocked += dt
+      if (corner.blocked > 1.8 && !corner.returning) {
+        corner.returning = true
+        corner.goal = corner.origin
+      }
+      actor.pose('idle')
+      return true
+    }
+    corner.blocked = 0
+    actor.position.set(p.x, this.city.ground(p), p.z)
+    actor.yaw = turn(actor.yaw, yaw, 7, dt)
+    actor.locomotion(pace)
+    if (step >= span) {
+      w.corner = undefined
+      w.cornerAttempt = undefined
+      if (corner.returning) {
+        w.sign *= -1
+        return true
+      }
+      w.street = corner.street
+      w.s = corner.s
+      w.side = corner.side
+      w.sign = corner.sign
+      const span = corner.sign > 0 ? corner.street.length - corner.s : corner.s
+      w.destination = w.s + w.sign * Math.min(span * 0.55, 15 + 15 * this.seed())
+    }
+    return true
+  }
+
+  private linger(w: Walker) {
+    const { actor, street } = w
+    const market = distance(actor.position, this.market.center) < 36
+    w.pause = 2.2 + this.seed() * 4.6
+    w.time = 11 + this.seed() * 18
+    w.waiting = market ? 'text' : waterfront(street) ? 'idle' : idles[actor.name] ?? 'idle'
+    w.destination = undefined
   }
 
   private walk(w: Walker, dt: number, clock: number, p: Point, span: number, dance: boolean, car?: Vehicle) {
@@ -372,8 +467,9 @@ export class Pedestrians {
       w.passing.remaining -= dt
       if (w.passing.remaining <= 0) w.passing = undefined
     }
-    if ((w.dodging || car && span < 48) && this.dodge(w, dt, car)) return
+    if (!w.corner && (w.dodging || car && span < 48) && this.dodge(w, dt, car)) return
     if (w.crossing) return this.cross(w, dt, clock)
+    if (w.corner) return void this.followCorner(w, dt)
     if (!car && !dance && span < 3.4 && this.giveWay(w, p, dt)) return
     const watch = (dance && span < 11) || (span < 1.65 && w.pause > 0)
     if (watch) {
@@ -385,20 +481,20 @@ export class Pedestrians {
     }
     if (w.pause > 0) {
       if (w.pace > 0 && w.waiting === 'idle') {
-        const yaw = roadPose(street, w.s).yaw + (w.sign < 0 ? Math.PI : 0)
+        const yaw = roadPose(street, w.s).yaw + (waterfront(street) ? Math.sign(w.side) * Math.PI / 2 : w.sign < 0 ? Math.PI : 0)
         actor.yaw = turn(actor.yaw, yaw, 6.5, dt)
       }
       actor.pose(w.waiting)
       return
     }
-    if (w.time < 0 && w.pace < 2) {
-      w.pause = 2.2 + this.seed() * 4.6
-      w.time = 11 + this.seed() * 18
-      w.waiting = idles[actor.name] ?? 'idle'
+    if ((w.time < 0 && w.pace < 2) || (w.destination !== undefined && (w.s - w.destination) * w.sign >= 0)) {
+      this.linger(w)
       return
     }
     const s = w.s + w.sign * w.pace * dt
     if (this.approachCrosswalk(w, s)) return
+    this.chooseCorner(w)
+    if (w.corner) return void this.followCorner(w, dt)
     const p2 = roadPose(street, s, w.side)
     const ahead = roadPose(street, s + w.sign * 0.48, w.side)
     const person = this.pedestrianAt(w, ahead)
@@ -409,6 +505,8 @@ export class Pedestrians {
       this.collision.blocked(ahead, 0.32) || Math.abs(y - actor.position.y) > 0.4) {
       w.pause = 0.62
       w.sign *= -1
+      w.cornerAttempt = undefined
+      w.destination = undefined
       w.waiting = 'idle'
       return
     }

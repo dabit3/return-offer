@@ -116,7 +116,7 @@ export class Game {
     this.traffic = new Traffic(scene, assets, city, directions, this.collision, sound)
     this.railway = new Railway(assets, city, this.collision, sound, this.runner)
     scene.add(this.railway.root)
-    this.pedestrians = new Pedestrians(scene, assets, city, this.collision, this.traffic)
+    this.pedestrians = new Pedestrians(scene, assets, city, directions, this.collision, this.traffic)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
     const groundContacts = this.world.terrain.lawn.contacts
     for (const toe of this.runner.toes) groundContacts.set(toe, 0.155)
@@ -478,6 +478,7 @@ export class Game {
         if (tip) this.notify(tip, 3.8)
       }
     }
+    controls.driving = !!driving.active
     if (this.inOpening) this.updateOpening(dt)
     else if (this.active) this.updateAssignment(dt, this.active)
     else this.updateRoam(dt)
@@ -623,7 +624,9 @@ export class Game {
   frame = (now: number) => {
     const dt = Math.min(0.084, Math.max(0, (now - (this.last || now)) / 1000))
     this.last = now
-    if (!this.busy && !this.atlas.visible) {
+    this.controls.pollGamepad(dt)
+    if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
+    else if (!this.busy && !this.atlas.visible) {
       if (this.controls.pressed('Escape', 'KeyM', 'KeyP', 'KeyJ')) {
         this.pause(this.controls.pressed('KeyJ') ? 'career' : 'map')
       } else this.simulate(dt)

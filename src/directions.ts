@@ -1,6 +1,6 @@
 import type { City, Street } from './city'
 import type { Point } from './math'
-import { angleDelta, bearing, clamp, distance, mix, segmentT } from './math'
+import { angleDelta, bearing, clamp, distance, mix, offset, segmentT } from './math'
 
 export function drivable(street: Street) {
   return street.grade !== 7 && street.halfWidth >= 2.65 && !street.name.endsWith(' Tunl')
@@ -12,6 +12,17 @@ export function localStreet(street: Street) {
 
 function walkable(street: Street) {
   return street.grade !== 1 && street.grade !== 6 && !street.name.endsWith(' Tunl')
+}
+
+export function staysOnSidewalk(start: Point, end: Point, roads: readonly Street[]) {
+  const span = distance(start, end)
+  if (span > 24) return false
+  const yaw = bearing(start, end)
+  for (let d = 0.25; d < span; d += 0.45) {
+    const p = offset(start, yaw, d)
+    if (roads.some(road => road.closest(p).distance < road.halfWidth + 0.22)) return false
+  }
+  return true
 }
 
 export type Leg = { street: Street, from: number, to: number }
