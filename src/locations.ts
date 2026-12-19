@@ -1,0 +1,136 @@
+import type { City, RailLine } from './city'
+import type { Point } from './math'
+import { bearing, offset } from './math'
+import { roadPose } from './city'
+
+export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
+
+export interface Place extends Point {
+  id: string
+  name: string
+  area: string
+  keywords?: string
+  type: PlaceType
+  yaw?: number
+  pitch?: number
+  platform?: { line: RailLine, s: number }
+}
+
+// Each location starts on a real block. Distances are measured along the surveyed centerline.
+export function address(city: City, street: string, meters: number, right: number, face?: Point) {
+  const road = city.streets.get(street)!
+  const p = roadPose(road, meters, right)
+  return { x: p.x, z: p.z, yaw: face ? bearing(p, face) : p.yaw }
+}
+
+const stops: [string, string, string, number, number, number?, number?][] = [
+  ['field', 'Crissy Field', '15113000', 427, -7, -2120, -5910],
+  ['tunnel', 'Presidio Tunnel Tops', '19148000', 50, 5.1, -745, -5380],
+  ['baker', 'Baker Beach', '19028000', 176, 5, -2820, -4770],
+  ['lombard', 'Lombard Street', '8448000', 14, -3.8, 2910, -4710],
+  ['square', 'Washington Square', '12848000', 51, -6.2, 3894, -4716],
+  ['pier', 'Pier 39', '12562201', 76, -10, 3480, -5500],
+  ['pyramid', 'Transamerica Pyramid', '9305000', 24, 6.4, 4158, -3913],
+  ['soma', 'SoMa', '166000', 30, -9, 4678, -3309],
+  ['tower', 'Salesforce Tower', '9087000', 84, 7.6, 4678, -3309],
+  ['park', 'Ballpark', '7832101', 143, 8.3, 5280, -1948],
+  ['station', '4th & King', '267001', 57, 7.7, 4881, -1800],
+  ['mission', 'Mission Street', '9121000', 73, 9.72],
+  ['dolores', 'Dolores Park', '4017000', 65, -6.5, 2570, -771],
+  ['castro', 'The Castro', '3790000', 46, -6.5, 1340, -190],
+  ['haight', 'Haight-Ashbury', '6618000', 116, 6.5],
+  ['ggp', 'Golden Gate Park', '4324002', 107, 5, -1515, -1210],
+]
+
+// Place the player on the public approach facing the landmark. The closest
+// centerline is often behind it, particularly in the parks and at the Palace.
+const overlooks: [string, string, string, number, number, number, number, number][] = [
+  ['fort', 'Fort Point', 'Presidio', -2367.75, -5581.25, -2376.59, -5594.6, .176],
+  ['hut', 'Warming Hut', 'Crissy Field', -1801.75, -5371, -1813, -5370, .126],
+  ['wharf', 'Torpedo Wharf', 'Crissy Field', -1819.3, -5385.6, -1763.3, -5492.9, -.035],
+  ['palace', 'Palace of Fine Arts', 'Marina', 255.8, -4782, 141, -4767, 0.064],
+  ['coit', 'Coit Tower', 'Telegraph Hill', 3875.5, -4752, 3891, -4708, 0.591],
+  ['dragon', 'Dragon Gate', 'Chinatown', 3890.67, -3518.9, 3892, -3539, 0.16],
+  ['ferry', 'Ferry Building', 'Embarcadero', 4889, -3877.1, 4964, -3933, 0.285],
+  ['market', 'Ferry Plaza Farmers Market', 'Embarcadero', 4942.45, -3940.1, 4949.86, -3946.55, 0.013],
+  ['union', 'Union Square', 'Union Square', 3758.4, -3063.5, 3743.6, -3102.75, 0.246],
+  ['church', 'Mission Dolores', 'Mission Dolores', 2096.25, -478.34, 2065, -481, 0.34],
+  ['civic', 'City Hall', 'Civic Center', 2820, -2150, 2712, -2140, 0.28],
+  ['steiner', 'Painted Ladies', 'Alamo Square', 1478, -1790, 1519, -1807, 0.03],
+  ['flowers', 'Conservatory of Flowers', 'Golden Gate Park', -895, -1342, -901, -1401, 0.082],
+  ['windmill', 'Dutch Windmill', 'Golden Gate Park', -5222.8, -1108.5, -5234, -1160, 0.144],
+  ['pacific', 'Ocean Beach', 'Outer Sunset', -5535, -1123, -5570, -1174, -.034],
+  ['cliff', 'Cliff House', 'Point Lobos Ave', -5608.52, -2045.26, -5628.47, -2051.61, .112],
+  ['obscura', 'Giant Camera Obscura', 'Cliff House terrace', -5637.45, -2029.38, -5643.22, -2027.1, .016],
+  ['sutro', 'Sutro Baths', 'Lands End', -5590, -2284, -5650, -2236, -.108],
+]
+
+export function meridian(city: City) {
+  const road = city.streets.get('11833000')!
+  const lot = roadPose(road, 76, -road.halfWidth - road.sidewalk - 0.54)
+  return { x: lot.x, z: lot.z, yaw: lot.yaw - Math.PI / 2 }
+}
+
+export function orbit(city: City) {
+  const road = city.streets.get('5691000')!
+  const lot = roadPose(road, 44, road.halfWidth + road.sidewalk + 0.54)
+  return { x: lot.x, z: lot.z, yaw: lot.yaw + Math.PI / 2 }
+}
+
+export function neighborhoods(city: City): Place[] {
+  const garage = meridian(city)
+  const gym = orbit(city)
+  const places: Place[] = stops.map(([id, name, street, meters, right, x, z]) => {
+    const road = city.streets.get(street)!
+    const face = x !== undefined && z !== undefined ? { x, z } : undefined
+    const p = address(city, street, meters, right, face)
+    return { id, name, type: 'place', area: road.area, ...p }
+  })
+  places.push({
+    id: 'twin', name: 'Twin Peaks', type: 'place', area: 'Christmas Tree Point',
+    keywords: 'skyline lookout overlook telescope', x: 299.6, z: 568.1, yaw: .805, pitch: -.068,
+  }, {
+    id: 'meridian', name: 'Meridian House', type: 'place', area: 'Shotwell St',
+    keywords: 'Mission District hacker house home roommates studio', ...offset(garage, garage.yaw, -1.82), yaw: garage.yaw,
+  }, {
+    id: 'orbit', name: 'Orbit Bouldering', type: 'place', area: 'Folsom St',
+    keywords: 'Mission District climbing gym', ...offset(gym, gym.yaw, -1.82), yaw: gym.yaw,
+  })
+  for (const [id, name, area, x, z, tx, tz, pitch] of overlooks) {
+    places.push({ id, name, type: 'place', area, x, z, yaw: bearing({ x, z }, { x: tx, z: tz }), pitch })
+  }
+  const platforms = [
+    ['Fisherman’s Wharf', 'Greenwich St'],
+    ['Hyde & Beach', 'Lombard St'],
+    ['Market St', 'Grant Ave'],
+  ]
+  for (const [towards, stop] of platforms) {
+    const line = city.lines.find(service => service.towards === towards)
+    const station = line?.stops.find(([, title]) => title === stop)
+    if (line && station) places.push(atStop(line, station))
+  }
+  return places
+}
+
+export function atStop(line: RailLine, [s, stop]: [number, string]): Place {
+  const at = roadPose(line.track, s)
+  const p = offset(at, at.yaw, -2.4, line.electric ? 4.2 : 3.4)
+  const id = line.electric ? 'streetcar' : line.name === 'California' ? 'california' : 'hyde'
+  const name = line.electric ? 'F Streetcar' : line.name + ' Cable Car'
+  return { id, name, area: stop + ' → ' + line.towards, ...p, yaw: bearing(p, at), type: 'place', platform: { line, s } }
+}
+
+export function arrival(goal: Place, city: City) {
+  if (goal.type === 'place' || goal.type === 'pin') return goal
+  const road = city.closestStreet(goal, undefined, 110)
+  if (road) {
+    const p = roadPose(road.street, road.s + (road.s > 18 ? -15 : 15))
+    return { ...p, yaw: bearing(p, goal) }
+  }
+  const p = offset(goal, goal.yaw ?? 0, -10)
+  return { ...p, yaw: bearing(p, goal) }
+}
+
+export function metric(value: number) {
+  return value < 999.5 ? Math.round(value) + ' m' : (value / 1000).toFixed(1) + ' km'
+}

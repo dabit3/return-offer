@@ -1,0 +1,39 @@
+{
+  "name": "return-offer",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "start": "node server/start.ts",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src server tests tools scripts vite.config.ts",
+    "test": "vitest run",
+    "test:campaign": "node scripts/campaign.mjs",
+    "test:smoke": "node scripts/prod-run.mjs",
+    "record": "node scripts/record.mjs",
+    "probe": "node scripts/cityprobe.mjs",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.2.8",
+    "@fontsource/ibm-plex-mono": "5.2.7",
+    "@fontsource/inter": "5.2.8",
+    "sirv": "3.0.2",
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "@types/three": "0.186.0",
+    "oxlint": "1.79.0",
+    "playwright-core": "1.56.1",
+    "sharp": "0.34.5",
+    "typescript": "6.0.2",
+    "vite": "8.2.2",
+    "vitest": "4.1.11"
+  }
+}

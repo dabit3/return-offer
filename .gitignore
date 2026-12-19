@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.vite/
+public/mobile/
+shots/
+__pycache__/
+.venv/
+.env
+.env.local
+*.log
+.DS_Store
+*.sqlite*

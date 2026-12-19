@@ -1,0 +1,196 @@
+import { clamp } from './math'
+
+type Finger = { id: number, x: number, y: number, dx: number, dy: number }
+
+export class Controls {
+  held = new Set<string>()
+  private presses = new Set<string>()
+  lookX = 0
+  lookY = 0
+  zoom = 0
+  touch = false
+  driving = false
+  onFootMission = false
+  riding = false
+  seat?: 'SEAT' | 'RAIL'
+  choosing = false
+  actionOnly = false
+  passenger = false
+  choice?: number
+  panel?: { x: number, y: number, width: number, step: number, count: number }
+  dialogue = false
+  stick?: Finger
+  private eye?: Finger
+  private pinch?: Finger
+  private buttons = new Map<number, string>()
+  private touchKeys = new Set<string>()
+  private drag = false
+  onAction?: (code?: string) => void
+  onBlur?: () => void
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.touch = matchMedia('(pointer: coarse)').matches
+    window.addEventListener('keydown', e => {
+      if (e.altKey && e.code !== 'AltLeft' || e.metaKey || e.ctrlKey) return
+      if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
+      if (e.repeat) return
+      this.onAction?.(e.code)
+      this.held.add(e.code)
+      this.presses.add(e.code)
+    })
+    window.addEventListener('keyup', e => { this.held.delete(e.code) })
+    window.addEventListener('blur', () => {
+      this.reset()
+      this.onBlur?.()
+    })
+    canvas.addEventListener('contextmenu', e => e.preventDefault())
+    // MAP can open between touchstart and the browser's synthetic click.
+    // Keep a tap on the HUD from also pressing Resume underneath it.
+    canvas.addEventListener('touchend', e => {
+      if (e.cancelable) e.preventDefault()
+    }, { passive: false })
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault()
+      this.zoom += Math.sign(e.deltaY)
+    }, { passive: false })
+    canvas.addEventListener('pointerdown', e => {
+      this.onAction?.()
+      canvas.setPointerCapture(e.pointerId)
+      const { clientX: x, clientY: y, pointerId: id } = e
+      if (e.pointerType !== 'mouse') this.touch = true
+      const panel = this.panel
+      if (panel && x >= panel.x && x <= panel.x + panel.width) {
+        const row = Math.floor((y - panel.y) / panel.step)
+        if (row >= 0 && row < panel.count) {
+          this.choice = row
+          return
+        }
+        if (row === panel.count) {
+          this.presses.add('KeyE')
+          return
+        }
+      }
+      if (e.pointerType === 'mouse') {
+        this.drag = true
+        return
+      }
+      for (const [code, button] of this.touchLayout()) {
+        if (Math.hypot(button.x - x, button.y - y) > button.radius * 1.25) continue
+        this.buttons.set(id, code)
+        this.touchKeys.add(code)
+        this.presses.add(code)
+        return
+      }
+      const finger = { id, x, y, dx: 0, dy: 0 }
+      if (x < innerWidth * 0.45 && !this.stick) this.stick = finger
+      else if (!this.eye) this.eye = finger
+      else if (!this.pinch) this.pinch = finger
+    })
+    canvas.addEventListener('pointermove', e => {
+      if (e.pointerType === 'mouse') {
+        if (this.drag || document.pointerLockElement === canvas) {
+          this.lookX += e.movementX * 0.0032
+          this.lookY += e.movementY * 0.0029
+        }
+      } else if (e.pointerId === this.stick?.id) {
+        this.stick.dx = clamp((e.clientX - this.stick.x) / 49, -1, 1)
+        this.stick.dy = clamp((e.clientY - this.stick.y) / 49, -1, 1)
+      } else if (this.eye && this.pinch) {
+        // Keep the steering thumb independent of the two camera touches.
+        const a = this.eye, b = this.pinch
+        if (e.pointerId !== a.id && e.pointerId !== b.id) return
+        const finger = e.pointerId === a.id ? a : b
+        const start = Math.hypot(a.x - b.x, a.y - b.y)
+        finger.x = e.clientX
+        finger.y = e.clientY
+        const end = Math.hypot(a.x - b.x, a.y - b.y)
+        this.zoom += (start - end) / clamp(Math.min(innerWidth, innerHeight) * .031, 9, 21)
+      } else if (e.pointerId === this.eye?.id) {
+        this.lookX += (e.clientX - this.eye.x) * 0.005
+        this.lookY += (e.clientY - this.eye.y) * 0.004
+        this.eye.x = e.clientX
+        this.eye.y = e.clientY
+      }
+    })
+    const end = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && e.type === 'pointerup') this.onAction?.()
+      if (e.pointerType === 'mouse') this.drag = false
+      if (e.pointerId === this.stick?.id) this.stick = undefined
+      if (e.pointerId === this.eye?.id) {
+        this.eye = this.pinch
+        this.pinch = undefined
+      } else if (e.pointerId === this.pinch?.id) this.pinch = undefined
+      const key = this.buttons.get(e.pointerId)
+      if (key) this.touchKeys.delete(key)
+      this.buttons.delete(e.pointerId)
+    }
+    canvas.addEventListener('pointerup', end)
+    canvas.addEventListener('pointercancel', end)
+  }
+
+  touchLayout() {
+    const x = innerWidth, y = innerHeight
+    const buttons = new Map([
+      [this.driving ? 'KeyH' : 'KeyE', { x: x - 61, y: y - 73, radius: 37, text: this.driving ? 'HORN' : 'ACT' }],
+      ['Space', { x: x - 139, y: y - 117, radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'BELL' : 'JUMP' }],
+      ['KeyF', { x: x - 59, y: y - 164, radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
+      ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
+      ['KeyB', { x: x - (x <= 492 ? 103 : 149), y: x <= 492 ? 89 : 39, radius: 22, text: 'VIEW' }],
+    ])
+    if (this.dialogue) {
+      for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
+    } else if (this.choosing || this.actionOnly) {
+      buttons.delete('KeyF')
+      buttons.delete('KeyB')
+      if (!this.choosing) buttons.delete('Space')
+      else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
+    } else if (this.passenger) {
+      buttons.delete('KeyF')
+      buttons.delete('Space')
+    } else if (this.onFootMission || (this.riding && !this.seat)) buttons.delete('KeyF')
+    return buttons
+  }
+
+  down(...codes: string[]) {
+    return codes.some(code => this.held.has(code) || this.touchKeys.has(code))
+  }
+
+  pressed(...codes: string[]) {
+    return codes.some(code => this.presses.has(code))
+  }
+
+  get forward() {
+    return clamp(Number(this.down('KeyW', 'ArrowUp')) - Number(this.down('KeyS', 'ArrowDown')) - (this.stick?.dy ?? 0), -1, 1)
+  }
+
+  get side() {
+    return clamp(Number(this.down('KeyD')) - Number(this.down('KeyA')) + (this.stick?.dx ?? 0), -1, 1)
+  }
+
+  get turn() {
+    return Number(this.down('ArrowRight')) - Number(this.down('ArrowLeft'))
+  }
+
+  get sprint() {
+    return this.down('ShiftLeft', 'ShiftRight') || !!this.stick && Math.hypot(this.side, this.forward) > 0.82
+  }
+
+  endFrame() {
+    this.choice = undefined
+    this.presses.clear()
+    this.lookX = 0
+    this.lookY = 0
+    this.zoom = 0
+  }
+
+  reset() {
+    this.panel = undefined
+    this.held.clear()
+    this.touchKeys.clear()
+    this.buttons.clear()
+    this.stick = this.eye = this.pinch = undefined
+    this.drag = false
+    this.endFrame()
+  }
+}

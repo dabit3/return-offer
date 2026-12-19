@@ -1,0 +1,49 @@
+import './game.css'
+import { Assets } from './assets'
+import { City } from './city'
+import { Controls } from './controls'
+import { Game } from './game'
+import { openingLines } from './opening'
+import { View } from './render'
+import { Sound } from './sound'
+
+const intro = document.querySelector<HTMLElement>('#intro')!
+const bar = document.querySelector<HTMLElement>('#bar')!
+const status = document.querySelector<HTMLElement>('#status')!
+
+async function launch() {
+  const canvas = document.querySelector<HTMLCanvasElement>('#hud')!
+  const controls = new Controls(canvas)
+  const view = new View(document.querySelector<HTMLCanvasElement>('#world')!)
+  const assets = new Assets(controls.touch)
+  const sound = new Sound()
+  controls.onAction = code => {
+    if (code === 'KeyV') sound.switchPlayback()
+    else sound.start()
+  }
+  let progress = 3
+  const advance = (n: number) => { progress += n; bar.style.width = progress + '%' }
+  const [city] = await Promise.all([
+    City.load().then(city => { advance(17); return city }),
+    assets.load(() => advance(59 / Assets.total), map => view.gl.initTexture(map)),
+    sound.prepare(openingLines).then(() => advance(9)),
+    document.fonts.load('italic 800 46px "Barlow Condensed"'),
+    document.fonts.load('700 21px "Barlow Condensed"'),
+    document.fonts.load('600 22px Inter'),
+    document.fonts.load('700 16px Inter'),
+    document.fonts.load('500 16px "IBM Plex Mono"'),
+  ])
+  const game = new Game(city, assets, controls, view, sound, canvas)
+  status.textContent = 'San Francisco  /  California'
+  advance(6)
+  await game.prepare()
+  bar.style.width = '100%'
+  intro.classList.add('ready')
+  intro.addEventListener('transitionend', e => { if (e.target === intro) intro.remove() })
+  requestAnimationFrame(game.frame)
+}
+
+void launch().catch(error => {
+  console.error(error)
+  status.textContent = 'Couldn’t load San Francisco. Check WebGL 2 and refresh.'
+})

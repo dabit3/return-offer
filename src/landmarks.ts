@@ -1,0 +1,139 @@
+import * as T from 'three'
+import type { Assets, Prop } from './assets'
+import type { City } from './city'
+import type { Collision } from './collision'
+import { buildPark, parkModels, plantPark, southPark } from './south-park'
+import type { Point } from './math'
+import { distance } from './math'
+import { placeBatch } from './scenery'
+import { lagoon } from './lagoon'
+import { ferryClock, market } from './market'
+import { baths, buildBaths, shoreline } from './baths'
+import { buildCliffHouse, cliffHouse, cliffWalk } from './cliff-house'
+import { buildStore, crissyField, wharfWalk } from './warming-hut'
+import { buildFort, fortWalk, type FortPlan } from './fort-point'
+import { frontSteps, paintedLadies } from './steiner'
+import type { WindowReflection } from './reflection'
+
+// Full extents measured along the asset's local axes. Y is the base of the
+// structure. The city data has separate footprints for each ground contact.
+type Placement = [model: Prop, x: number, y: number, z: number, width: number, height: number, depth: number, yaw: number]
+export interface Site extends Point {
+  name: string
+  range: number
+  models: Placement[]
+  paths?: number[][]
+  parking?: [x: number, z: number, yaw: number][]
+  fort?: FortPlan
+}
+
+function architecture(assets: Assets, site: Site) {
+  const group = new T.Group()
+  const batches = new Map<Prop, T.Matrix4[]>()
+  const node = new T.Object3D()
+  for (const [name, x, y, z, width, height, depth, yaw] of site.models) {
+    const batch = batches.get(name) ?? []
+    node.position.set(x, y, z)
+    node.rotation.y = yaw
+    node.scale.set(width, height, depth)
+    node.updateMatrix()
+    batch.push(node.matrix.clone())
+    batches.set(name, batch)
+  }
+  for (const [name, transforms] of batches) {
+    const model = assets.object(name, 1, true)
+    const size = new T.Box3().setFromObject(model).getSize(new T.Vector3())
+    model.scale.set(1 / size.x, 1, 1 / size.z)
+    placeBatch(group, model, transforms, true)
+  }
+  return group
+}
+
+interface District {
+  site: Site
+  root: T.Group
+  loading?: Promise<void>
+  animate?: (time: number) => void
+  built: boolean
+  retry: number
+}
+
+export class Landmarks {
+  private districts: District[]
+  private city: City
+  private assets: Assets
+  private leaves: T.Material
+  private collision: Collision
+  private windows: WindowReflection
+
+  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision, windows: WindowReflection) {
+    this.city = city
+    this.assets = assets
+    this.leaves = leaves
+    this.collision = collision
+    this.windows = windows
+    plantPark(city)
+    cliffWalk(city, collision)
+    wharfWalk(city, collision)
+    this.districts = [...city.sites, southPark, baths, cliffHouse, crissyField].map(site => {
+      const root = new T.Group()
+      root.name = site.name
+      if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
+      if (site.fort) fortWalk(site, site.fort, city, collision)
+      if (site === baths) root.add(buildBaths(assets, city, collision))
+      scene.add(root)
+      return { site, root, built: false, retry: 0 }
+    })
+  }
+
+  private load(district: District) {
+    if (district.built || performance.now() < district.retry) return
+    if (district.loading) return district.loading
+    const { site, root } = district
+    const models = new Set(site.models.map(([name]) => name))
+    if (site.name === 'Lagoon') {
+      models.add('mallard')
+      models.add('mute-swan')
+    }
+    if (site.name === 'Farmers Market') models.add('pigeon')
+    if (site.name === 'Painted Ladies') models.add('postcard')
+    if (site === baths) models.add('sealrocks')
+    if (site === cliffHouse) models.add('cliffhouse')
+    if (site === crissyField) models.add('warminghut')
+    if (site.fort) models.add('fortpoint')
+    if (site === southPark) for (const name of parkModels) models.add(name)
+    district.loading = Promise.all(Array.from(models, name => this.assets.loadModel(name))).then(async () => {
+      const group = architecture(this.assets, site)
+      if (site.name === 'Lagoon') district.animate = lagoon(group, this.assets, this.city, this.leaves)
+      if (site.name === 'Ferry Building') district.animate = ferryClock(group, site)
+      if (site.name === 'Painted Ladies') group.add(paintedLadies(site, this.assets, this.windows))
+      if (site.name === 'Farmers Market') district.animate = market(group, site, this.assets, this.city)
+      if (site === southPark) district.animate = buildPark(group, this.assets, this.city, this.collision)
+      if (site === baths) district.animate = await shoreline(group, this.assets, this.city)
+      if (site === cliffHouse) group.add(buildCliffHouse(this.assets, this.windows))
+      if (site === crissyField) district.animate = buildStore(group, this.assets, this.windows)
+      if (site.fort) group.add(buildFort(site, this.assets))
+      root.add(group)
+      district.built = true
+    }).catch(error => {
+      district.retry = performance.now() + 5000
+      console.warn('Could not load', site.name, error)
+    }).finally(() => { district.loading = undefined })
+    return district.loading
+  }
+
+  async ready(p: Point) {
+    const close = this.districts.filter(({ site }) => distance(p, site) < Math.min(550, site.range))
+    await Promise.all(close.map(district => this.load(district)))
+  }
+
+  update(p: Point, time: number) {
+    for (const district of this.districts) {
+      const { site, root } = district
+      const range = distance(p, site)
+      if (!district.built && range < site.range + 160) void this.load(district)
+      root.visible = range < site.range
+      if (root.visible) district.animate?.(time)
+    }
+  }
+}

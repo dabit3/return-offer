@@ -1,0 +1,690 @@
+import * as T from 'three'
+import type { Assets } from './assets'
+import type { City } from './city'
+import type { Controls } from './controls'
+import type { Turn } from './directions'
+import { metric } from './locations'
+import type { Objective } from './assignment'
+import type { Line, Sound } from './sound'
+import type { Point } from './math'
+import { bearing, clamp, distance } from './math'
+
+export interface Display {
+  telescope?: { bearing: number, power: number }
+  obscura: boolean
+  camera: T.PerspectiveCamera
+  person: Point
+  yaw: number
+  objective?: Objective
+  line?: Line
+  route: Point[]
+  ready: boolean
+  turn?: Turn
+  remaining: number
+  drive?: { speed: number, gear: number, name: string, yaw: number, cockpit: boolean }
+  title: string
+  street: string
+  district: string
+  tip?: string
+  sound: Sound['state']
+  completion?: string
+  failure?: string
+  time: number
+}
+
+const yellow = '#ffc34f'
+const white = '#fffdf3'
+const mint = '#89f5c7'
+const black = 'rgba(13,17,18,0.84)'
+const mono = '"IBM Plex Mono", monospace'
+const condensed = '"Barlow Condensed", sans-serif'
+const sans = 'Inter, sans-serif'
+const circle = Math.PI * 2
+
+export class Hud {
+  readonly soundButton = document.querySelector<HTMLButtonElement>('#sound')!
+  readonly canvas: HTMLCanvasElement
+  readonly c: CanvasRenderingContext2D
+  private map: HTMLImageElement
+  private devinLogo: HTMLImageElement
+  private city: City
+  private controls: Controls
+  private width = 0
+  private height = 0
+  private scale = 1
+
+  constructor(canvas: HTMLCanvasElement, assets: Assets, city: City, controls: Controls) {
+    this.canvas = canvas
+    this.c = canvas.getContext('2d')!
+    this.map = assets.map
+    this.devinLogo = assets.devinLogo
+    this.city = city
+    this.controls = controls
+    this.resize()
+    window.addEventListener('resize', () => this.resize())
+  }
+
+  private resize() {
+    const dpi = Math.min(devicePixelRatio, 2)
+    this.canvas.width = innerWidth * dpi
+    this.canvas.height = innerHeight * dpi
+    this.scale = clamp(Math.min(innerWidth / 1290, innerHeight / 865), 0.58, 2.4)
+    this.canvas.parentElement!.style.setProperty('--hud-scale', String(this.scale))
+    this.width = innerWidth / this.scale
+    this.height = innerHeight / this.scale
+    this.c.setTransform(dpi * this.scale, 0, 0, dpi * this.scale, 0, 0)
+    this.c.textBaseline = 'middle'
+    this.c.lineJoin = this.c.lineCap = 'round'
+  }
+
+  private box(x: number, y: number, w: number, h: number, color: string, r = 3) {
+    const c = this.c
+    c.fillStyle = color
+    c.beginPath()
+    c.roundRect(x, y, w, h, r)
+    c.fill()
+  }
+
+  private text(value: string, x: number, y: number, font: string, color = white, align: CanvasTextAlign = 'left', max = this.width) {
+    const c = this.c
+    c.font = font
+    c.textAlign = align
+    c.fillStyle = color
+    c.fillText(value, x, y, max)
+  }
+
+  private arrow(x: number, y: number, yaw: number, size: number, color = white) {
+    const c = this.c
+    c.save()
+    c.translate(x, y)
+    c.rotate(yaw)
+    c.fillStyle = color
+    c.strokeStyle = '#10161b'
+    c.lineWidth = 2.35
+    c.beginPath()
+    c.moveTo(0, -size)
+    c.lineTo(size * 0.66, size * 0.79)
+    c.lineTo(0, size * 0.47)
+    c.lineTo(-size * 0.66, size * 0.79)
+    c.closePath()
+    c.stroke()
+    c.fill()
+    c.restore()
+  }
+
+  private radar(data: Display) {
+    const c = this.c
+    const touch = this.controls.touch
+    const radius = touch ? 69 : 91
+    const x = radius + 38
+    const y = this.height - radius - 63
+    if (touch && this.width < 730) return
+    const scale = data.drive ? 0.56 - clamp(Math.abs(data.drive.speed) / 105, 0, 0.25) : 0.87
+    const p = data.person
+    c.save()
+    c.translate(x, y)
+    c.beginPath()
+    c.arc(0, 0, radius, 0, circle)
+    c.strokeStyle = 'rgba(10,14,14,0.84)'
+    c.lineWidth = 8
+    c.stroke()
+    c.fillStyle = '#24373a'
+    c.fill()
+    c.clip()
+    c.rotate(-data.yaw)
+    c.drawImage(this.map, -(8192 + p.x) * scale, -(8192 + p.z) * scale, 16384 * scale, 16384 * scale)
+    if (data.route.length) {
+      c.beginPath()
+      c.moveTo(0, 0)
+      for (const q of data.route) c.lineTo((q.x - p.x) * scale, (q.z - p.z) * scale)
+      c.strokeStyle = '#2e291a'
+      c.lineWidth = 7
+      c.stroke()
+      c.lineWidth = 4
+      c.strokeStyle = yellow
+      c.stroke()
+    }
+    const destination = data.objective?.destination
+    if (destination) {
+      const k = Math.min(scale, (radius - 11) / Math.max(1, distance(p, destination)))
+      c.save()
+      c.translate((destination.x - p.x) * k, (destination.z - p.z) * k)
+      c.rotate(Math.PI / 4 + data.yaw)
+      this.box(-8, -8, 16, 16, '#321e12', 2)
+      this.box(-6, -6, 12, 12, yellow, 1)
+      c.restore()
+    }
+    c.restore()
+    this.arrow(x, y, data.drive ? data.drive.yaw - data.yaw : 0, 14)
+    const nx = x - Math.sin(data.yaw) * radius
+    const ny = y - Math.cos(data.yaw) * radius
+    this.box(nx - 10, ny - 10, 20, 20, '#161a19', 10)
+    this.text('N', nx, ny + 1, '700 12px ' + sans, white, 'center')
+    const label = data.street || data.district
+    c.save()
+    c.shadowBlur = 5
+    c.shadowColor = '#000'
+    c.shadowOffsetY = 2
+    this.text(label, x, y + radius + 31, '700 17px ' + sans, white, 'center', radius * 2 + 58)
+    c.restore()
+    if (data.turn && data.remaining > 40) {
+      const w = radius * 2 + 47
+      const top = y - radius - 81
+      this.box(x - w / 2, top, w, 57, black, 4)
+      this.arrow(x - w / 2 + 26, top + 27, data.turn.angle, 13, yellow)
+      this.text(metric(data.turn.at), x - w / 2 + 49, top + 18, '700 16px ' + sans, yellow)
+      this.text(data.turn.name, x - w / 2 + 49, top + 39, '600 16px ' + sans, white, 'left', w - 56)
+    }
+  }
+
+  private marker(data: Display, target: Point, height: number) {
+    const c = this.c
+    const d = distance(data.person, target)
+    if (d < 3.3 || data.objective?.prompt) return
+    const delta = bearing(data.person, target) - data.yaw
+    const screen = new T.Vector3(target.x, this.city.ground(target) + height, target.z).project(data.camera)
+    const off = Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
+    const x = off ? Math.sin(delta) < 0 ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
+    const y = off ? this.height * 0.5 : Math.max(81, (0.5 - screen.y / 2) * this.height)
+    const text = metric(data.remaining || d)
+    const w = text.length * 9.5 + 19
+    c.save()
+    c.translate(x, y)
+    this.box(-w / 2, -52, w, 26, black)
+    this.text(text, 0, -38, '700 16px ' + sans, white, 'center')
+    if (off) c.rotate(Math.sin(delta) < 0 ? Math.PI / 2 : -Math.PI / 2)
+    c.translate(0, -8 + Math.sin(data.time * 4) * 2.6)
+    c.beginPath()
+    c.moveTo(-13, -6)
+    c.lineTo(0, 2)
+    c.lineTo(13, -6)
+    c.strokeStyle = '#2b1b0a'
+    c.lineWidth = 8
+    c.stroke()
+    c.strokeStyle = yellow
+    c.lineWidth = 5.2
+    c.stroke()
+    c.restore()
+  }
+
+  private mission(data: Display, task: Objective) {
+    const c = this.c
+    const x = 38, y = 36
+    const w = Math.min(365, this.width - 124)
+    const fade = c.createLinearGradient(x, 0, x + w + 55, 0)
+    fade.addColorStop(0, '#111716e0')
+    fade.addColorStop(0.63, '#161b19ba')
+    fade.addColorStop(1, '#13161600')
+    c.fillStyle = fade
+    c.fillRect(x, y, w + 55, 103)
+    this.box(x, y, 4, 103, yellow, 0)
+    this.text(data.title.toUpperCase(), x + 20, y + 20, '500 14px ' + mono, yellow)
+    this.text(task.title.toUpperCase(), x + 19, y + 49, 'italic 800 35px ' + condensed, white, 'left', w)
+    this.text(task.goal, x + 20, y + 82, '600 18px ' + sans, white, 'left', w)
+    if (task.progress !== undefined) this.box(x, y + 103, w * task.progress, 4, mint)
+    if (task.seconds !== undefined) {
+      const left = Math.max(0, task.seconds)
+      const time = Math.floor(left / 60) + ':' + (left % 60).toFixed(1).padStart(4, '0')
+      this.box(x, y + 115, 116, 43, black)
+      this.text(time, x + 58, y + 136, '500 23px ' + mono, left < 5 ? '#ff8469' : white, 'center')
+    }
+    if (task.destination) this.marker(data, task.destination, task.lift ?? 2)
+    if (task.locator) {
+      const { point, pulse } = task.locator
+      const d = distance(data.person, point)
+      const angle = bearing(data.person, point) - data.yaw
+      const left = x + 126, top = y + 115
+      this.box(left, top, 223, 43, '#101b1bf2', 5)
+      this.arrow(left + 24, top + 21.5, angle, 10, mint)
+      c.save()
+      c.globalAlpha = clamp(1 - pulse, 0, 1)
+      c.strokeStyle = mint
+      c.lineWidth = 2
+      c.beginPath()
+      c.arc(left + 24, top + 21.5, 10 + 10 * pulse, 0, Math.PI * 2)
+      c.stroke()
+      c.restore()
+      this.box(left + 50, top + 9, 58, 25, '#bc4119', 3)
+      this.text('PROD', left + 79, top + 22, '700 15px ' + sans, white, 'center')
+      this.text(d < 2.2 ? 'HERE' : Math.round(d) + ' m', left + 208, top + 22, '700 19px ' + mono, white, 'right', 83)
+    }
+  }
+
+  private devin(choices: NonNullable<Objective['choices']>, action: string) {
+    const { items, selected, devin } = choices
+    if (!devin) return
+    const { repo, message, patch } = devin
+    const c = this.c
+    const w = 484
+    const step = 54
+    const top = 143 + (patch ? patch.length * 25 + 27 : 0)
+    const h = top + (items.length + 1) * step + 14
+    const zoom = Math.min(Math.max(1, 0.87 / this.scale), (this.width - 32) / w, (this.height - 48) / h)
+    const narrow = this.width < w * zoom * 1.75
+    const left = narrow ? (this.width - w * zoom) / 2 : this.width * 0.925 - w * zoom
+    const y = narrow && this.height > this.width ? this.height - h * zoom - 72 : (this.height - h * zoom) / 2
+    this.controls.panel = {
+      x: (left + 16 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
+      width: (w - 32) * zoom * this.scale, step: step * zoom * this.scale, count: items.length,
+    }
+    c.save()
+    c.translate(left, y)
+    c.scale(zoom, zoom)
+    c.shadowBlur = 28
+    c.shadowColor = '#06091266'
+    this.box(0, 0, w, h, '#0e131cf5', 19)
+    c.shadowBlur = 0
+    this.box(0, 0, w, 61, '#ffffff09', 19)
+    const logoHeight = 26
+    const logoWidth = logoHeight * this.devinLogo.naturalWidth / this.devinLogo.naturalHeight
+    c.drawImage(this.devinLogo, 20, 17, logoWidth, logoHeight)
+    this.text(repo, w - 21, 32, '500 15px ' + mono, '#b5c5d8', 'right', w - 157)
+    this.text(message[0], 21, 86, '600 19px ' + sans, white, 'left', w - 42)
+    this.text(message[1], 21, 114, '500 18px ' + sans, '#c9d6e9', 'left', w - 42)
+    if (patch) {
+      this.box(16, 140, w - 32, top - 153, '#15352e', 8)
+      patch.forEach((line, i) => {
+        this.text('+ ' + line, 30, 163 + i * 25, '500 16px ' + mono, '#a2f4c8', 'left', w - 60)
+      })
+    }
+    items.forEach((item, i) => {
+      const row = top + step * i
+      const active = selected === i
+      this.box(16, row, w - 32, step - 7, active ? '#223d64' : '#202735', 10)
+      if (active) {
+        c.lineWidth = 1.5
+        c.strokeStyle = '#79b4ff'
+        c.stroke()
+      }
+      this.box(32, row + 16, 15, 15, active ? '#82bbff' : '#586479', 8)
+      this.box(35, row + 19, 9, 9, active ? '#e2f2ff' : '#202735', 5)
+      this.text(item, 59, row + 24, '600 17px ' + sans, active ? white : '#cad2df', 'left', w - 89)
+    })
+    const last = top + items.length * step
+    this.box(16, last + 2, w - 32, 47, '#3271da', 10)
+    const hint = this.controls.touch ? action : 'E    ' + action
+    this.text(hint, w / 2, last + 26, '700 18px ' + sans, white, 'center')
+    if (!this.controls.touch) this.text('A / D   Select', 30, last + 26, '500 13px ' + mono, '#d9eaff')
+    c.restore()
+  }
+
+  private podcast(choices: NonNullable<Objective['choices']>, action: string) {
+    const { items, selected, recording } = choices
+    if (!recording) return
+    const { waveform, question } = recording
+    const c = this.c
+    const w = 480
+    const step = 49
+    const top = waveform ? 180 : 82
+    const confirm = top + items.length * step
+    const h = confirm + step + 12
+    const zoom = Math.min(Math.max(1, 0.84 / this.scale), (this.width - 36) / w, this.height * 0.46 / h)
+    const left = (this.width - w * zoom) / 2
+    const y = this.height - h * zoom - 27
+    this.controls.panel = {
+      x: (left + 14 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
+      width: (w - 28) * zoom * this.scale, step: step * zoom * this.scale, count: items.length,
+    }
+    c.save()
+    c.translate(left, y)
+    c.scale(zoom, zoom)
+    this.box(0, 0, w, h, '#101919f5', 14)
+    const live = action === 'Answer'
+    this.box(20, 19, 9, 9, live ? '#ff6951' : mint, 5)
+    this.text(live ? 'ON AIR' : 'EDIT', 38, 24, '500 14px ' + mono, live ? '#ff967e' : mint)
+    this.text('In Residence', w - 20, 24, 'italic 600 18px Georgia, serif', '#f7ba7b', 'right')
+    this.text(question, 20, 57, '600 20px ' + sans, white, 'left', w - 40)
+    if (waveform) {
+      const { cursor, peaks, start, end } = waveform
+      const span = w - 40
+      this.box(20, 79, span, 60, '#2a3939', 4)
+      this.box(20 + start * span, 79, (end - start) * span, 60, '#17624c', 2)
+      peaks.forEach((peak, i) => {
+        const t = i / peaks.length
+        const height = 2 + peak * 61
+        this.box(20 + t * span, 109 - height / 2, 2.4, height, t >= start && t <= end ? mint : '#93a6a6', 1)
+      })
+      this.box(18 + cursor * span, 75, 4, 68, white)
+      this.text('Our first customer is', 24, 157, '500 15px ' + mono, white, 'left', span * start - 10)
+      this.text('Parallax Research', 20 + (start + end) / 2 * span, 157, '600 15px ' + sans, mint,
+        'center', span * (end - start))
+    }
+    items.forEach((item, i) => {
+      const row = top + i * step
+      const active = selected === i
+      this.box(14, row, w - 28, step - 6, active ? '#315449' : '#23302f', 6)
+      this.box(26, row + 15, 12, 12, active ? mint : '#52625e', 7)
+      this.text(item, 51, row + 22, '600 18px ' + sans, active ? white : '#bbc4c4', 'left', w - 78)
+    })
+    this.box(14, confirm, w - 28, step - 5, mint, 7)
+    this.text(this.controls.touch ? action : 'E    ' + action, w / 2, confirm + 22, '700 18px ' + sans, '#132321', 'center')
+    if (!this.controls.touch && items.length) {
+      this.text('A / D   Select', 26, confirm + 22, '500 14px ' + mono, '#24403c')
+    }
+    c.restore()
+  }
+
+  private choicePanel(top: number, count: number) {
+    const c = this.c
+    const w = 476, step = 50
+    const bottom = top + count * step
+    const h = bottom + step + 14
+    const zoom = Math.min(Math.max(1, 0.86 / this.scale), (this.width - 32) / w, (this.height - 106) / h)
+    const portrait = this.height > this.width
+    const left = portrait ? (this.width - w * zoom) / 2 : this.width * 0.944 - w * zoom
+    const y = portrait ? this.height - h * zoom - 48 : (this.height - h * zoom) / 2 + 24
+    this.controls.panel = {
+      x: (left + 12 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
+      width: (w - 24) * zoom * this.scale, step: step * zoom * this.scale, count,
+    }
+    c.save()
+    c.translate(left, y)
+    c.scale(zoom, zoom)
+    c.shadowBlur = 26
+    c.shadowColor = '#0e15157a'
+    return { w, h, step, bottom }
+  }
+
+  private meetup(choices: NonNullable<Objective['choices']>, action: string) {
+    const { items, selected, meetup } = choices
+    if (!meetup) return
+    const { screen, question } = meetup
+    const post = screen === 'post', books = screen === 'books'
+    const top = post ? 216 : 119
+    const { w, h, step, bottom } = this.choicePanel(top, items.length)
+    const accent = post ? '#0a66c2' : books ? '#8d4726' : '#1c4a37'
+    const ink = '#17201e', paper = books ? '#fcf9ef' : '#fafbfc'
+    this.box(0, 0, w, h, paper, 15)
+    this.c.shadowBlur = 0
+    this.text(post ? 'LinkedIn' : books ? 'South Park Book Swap' : 'Personal account', 22, 32,
+      books ? 'bold 24px Georgia, serif' : '700 23px ' + sans, accent)
+    this.text(post ? 'DRAFT' : books ? 'SAT  /  11 AM' : 'PRE-SEED', w - 22, 32, '500 15px ' + mono, accent, 'right')
+    this.box(20, 55, w - 40, 1, '#192f3428')
+    this.text(question, 22, 79, '700 20px ' + sans, ink, 'left', w - 44)
+    if (post) {
+      this.text('Exited founder  ·  Angel investor', 22, 103, '500 16px ' + sans, '#59656b')
+      const copy = ['Humbled to announce that following my first', 'exit, I’m now writing small checks. Thrilled', 'to be backing @Isaac. My DMs are open.']
+      copy.forEach((line, i) => this.text(line, 22, 139 + i * 25, '500 19px ' + sans, ink, 'left', w - 44))
+    } else {
+      this.text(books ? 'Find the signed agreement in Zero to One.' : 'Extension sale    +$2,000.00', 22, 103,
+        '500 16px ' + sans, accent, 'left', w - 44)
+    }
+    items.forEach((item, i) => {
+      const y = top + step * i
+      this.box(12, y + 3, w - 24, step - 6, i === selected ? accent + '20' : '#1c313809', 6)
+      this.box(25, y + 17, 16, 16, i === selected ? accent : '#cad0d2', 8)
+      this.box(29, y + 21, 8, 8, paper, 4)
+      this.text(item, 54, y + 25, '600 19px ' + sans, ink, 'left', w - 76)
+    })
+    this.box(12, bottom + 4, w - 24, step - 4, accent, post ? 24 : 8)
+    const center = this.controls.touch || post
+    if (!center) this.text('A / D   Select', 26, bottom + 27, '500 14px ' + mono, paper)
+    this.text(this.controls.touch ? action : 'E    ' + action, center ? w / 2 : w - 30,
+      bottom + 27, '700 18px ' + sans, white, center ? 'center' : 'right')
+    this.c.restore()
+  }
+
+  private sheet(choices: NonNullable<Objective['choices']>, action: string) {
+    const { items, selected, sheet } = choices
+    if (!sheet) return
+    const { question, rows, shared } = sheet
+    const c = this.c
+    const top = rows ? 124 : 89
+    const { w, h, step, bottom } = this.choicePanel(top, items.length)
+    const paper = '#f8faf7', ink = '#163327', accent = '#087a51'
+    this.box(0, 0, w, h, paper, 17)
+    c.shadowBlur = 0
+    if (rows || shared) {
+      this.box(16, 15, 18, 21, accent, 3)
+      for (const offset of [22, 26, 30]) this.box(20, offset, 10, 1, paper)
+      this.text('Dating  /  San Francisco', 44, 26, '600 17px ' + sans, ink)
+      this.text(shared ? 'SHARED' : 'PRIVATE', w - 18, 26, '500 14px ' + mono, shared ? '#ab3730' : accent, 'right')
+    } else {
+      this.text('Trattoria Lina', 17, 26, 'italic 600 21px Georgia, serif', '#923633')
+      this.text('TABLE 6', w - 18, 26, '500 14px ' + mono, '#923633', 'right')
+    }
+    this.text(question, 16, 63, '700 20px ' + sans, ink, 'left', w - 32)
+    const x = [49, 129, 206, 326, w - 11]
+    if (rows) {
+      this.box(12, 87, w - 24, 37, '#e2e9e5', 3)
+      ;['Name', 'When', 'Place', 'Notes'].forEach((label, k) => {
+        this.text(label, x[k], 106, '600 15px ' + sans, '#465d54')
+      })
+    }
+    items.forEach((item, i) => {
+      const y = top + i * step
+      const active = i === selected
+      this.box(12, y, w - 24, step - 1, active ? '#cef0de' : '#edf1ef', rows ? 0 : 5)
+      if (active) this.box(12, y, 4, step - 1, accent)
+      this.text(String(i + 1), 30, y + 25, '500 13px ' + mono, '#677b72', 'center')
+      if (rows) {
+        const cells = [item, ...rows[i]]
+        cells.forEach((cell, k) => {
+          this.box(x[k] - 8, y, 1, step - 1, '#c8d4cc')
+          this.text(cell, x[k], y + 25, (active ? '600 ' : '500 ') + '17px ' + sans, ink, 'left', x[k + 1] - x[k] - 14)
+        })
+      } else {
+        this.text(item, x[0], y + 25, '600 18px ' + sans, ink)
+      }
+    })
+    this.box(12, bottom + 4, w - 24, step - 4, accent, 8)
+    if (!this.controls.touch) this.text('A / D   Select', 26, bottom + 27, '500 14px ' + mono, paper)
+    this.text(this.controls.touch ? action : 'E    ' + action, this.controls.touch ? w / 2 : w - 30,
+      bottom + 27, '700 18px ' + sans, white, this.controls.touch ? 'center' : 'right')
+    c.restore()
+  }
+
+  private challenge(task: Objective, bottom: number) {
+    const x = this.width / 2
+    const w = Math.min(385, this.width - 66)
+    if (task.cue) {
+      const y = this.width < 1200 ? 182 : 75
+      const font = 'italic 800 29px ' + condensed
+      this.c.font = font
+      const width = Math.min(w, this.c.measureText(task.cue.text).width + 44)
+      this.box(x - width / 2, y - 23, width, 46, task.cue.warning ? '#ff815e' : mint, 2)
+      this.text(task.cue.text, x, y, font, '#101515', 'center', width - 24)
+    }
+    if (task.timing) {
+      const { center, cursor, tolerance } = task.timing
+      const y = bottom - 66
+      const left = x - w / 2
+      this.box(left - 9, y - 10, w + 18, 40, black)
+      this.box(left, y, w, 20, '#4c5557')
+      this.box(left + (center - tolerance) * w, y, 2 * tolerance * w, 20, '#3ce8a4')
+      this.box(left + cursor * w - 3, y - 6, 6, 32, white, 1)
+    }
+    if (task.choices) {
+      const { items, selected } = task.choices
+      const edge = (this.width - w) / 2
+      const cell = w / items.length
+      const y = bottom - 99
+      this.box(edge - 6, y - 31, w + 12, 88, black)
+      this.text(this.controls.touch ? 'NEXT  to switch' : 'A  /  D    Switch choice', x, y - 16, '500 13px ' + mono, white, 'center')
+      for (const [i, value] of items.entries()) {
+        if (i === selected) this.box(edge + i * cell, y, cell, 52, mint)
+        this.text(value, edge + (i + 0.5) * cell, y + 26, '700 18px ' + sans,
+          i === selected ? '#101515' : white, 'center', cell - 16)
+      }
+    }
+  }
+
+  private telescope({ bearing, power }: NonNullable<Display['telescope']>) {
+    const c = this.c
+    const radius = Math.min(this.width * .605, this.height * .753)
+    c.save()
+    c.translate(this.width / 2, this.height / 2)
+    const vignette = c.createRadialGradient(0, 0, radius * .71, 0, 0, radius)
+    vignette.addColorStop(0, 'rgba(5,9,12,0)')
+    vignette.addColorStop(.84, 'rgba(5,9,12,.23)')
+    vignette.addColorStop(.97, 'rgba(13,24,30,.7)')
+    vignette.addColorStop(1, '#04080a')
+    c.fillStyle = vignette
+    c.fillRect(-this.width / 2, -this.height / 2, this.width, this.height)
+    const mark = 'rgba(22,29,25,.68)'
+    for (let i = -8; i <= 8; i++) {
+      if (Math.abs(i) < 2) continue
+      const size = i % 4 === 0 ? 15 : 7
+      this.box(i * 12, -size / 2, 1.4, size, mark, 0)
+    }
+    const base = this.height / 2 - 64
+    const compass = Math.round(bearing % 360) % 360
+    this.box(-102, -base - 16, 204, 32, black)
+    this.text(String(compass).padStart(3, '0') + '°   ' + power.toFixed(1) + '×', 0, -base, '500 18px ' + mono, white, 'center')
+    const guide = this.controls.touch ? 'Drag to pan   ·   Left stick to zoom   ·   ACT to exit' : 'Drag to pan   ·   W / S to zoom   ·   E to exit'
+    c.restore()
+    this.viewerGuide(guide)
+  }
+
+  private viewerGuide(guide: string) {
+    const bottom = this.height - (this.controls.touch && innerWidth < 500 ? 138 / this.scale : 64)
+    const width = Math.min(this.width - 32, 420)
+    this.box((this.width - width) / 2, bottom - 15, width, 30, black)
+    this.text(guide, this.width / 2, bottom, '600 15px ' + sans, white, 'center', width - 16)
+  }
+
+  private viewfinder() {
+    const c = this.c
+    const edge = Math.min(this.width * 0.3, this.height * 0.35)
+    c.save()
+    c.translate(this.width * 0.5, this.height * 0.465)
+    c.strokeStyle = white
+    c.shadowColor = '#0009'
+    c.shadowBlur = 4
+    c.lineWidth = 3
+    for (const x of [-1, 1]) {
+      for (const y of [-1, 1]) {
+        c.beginPath()
+        c.moveTo(x * (edge - 32), y * edge * 0.7)
+        c.lineTo(x * edge, y * edge * 0.7)
+        c.lineTo(x * edge, y * (edge * 0.7 - 32))
+        c.stroke()
+      }
+    }
+    this.box(-edge, -edge * 0.7 - 38, 190, 26, black)
+    this.text('AF-C   1/500   F4.0', 10 - edge, -edge * 0.7 - 25, '500 14px ' + mono)
+    c.restore()
+  }
+
+  private prompt(key: string, message: string, y: number) {
+    const c = this.c
+    c.font = '700 18px ' + sans
+    const w = Math.min(this.width - 40, c.measureText(message).width + 90)
+    const x = (this.width - w) / 2
+    this.box(x, y - 24, w, 48, black, 5)
+    this.box(x + 10, y - 15, 42, 30, yellow, 4)
+    this.text(key, x + 31, y + 1, '700 16px ' + sans, '#141611', 'center')
+    this.text(message, x + 65, y + 1, '700 18px ' + sans, white, 'left', w - 79)
+  }
+
+  private subtitle(line: Line) {
+    const c = this.c
+    const small = this.width < 1020
+    const max = Math.max(310, this.width - (small ? 250 : 498))
+    const font = '600 22px ' + sans
+    c.font = font
+    const lines: string[] = []
+    for (const word of line.text.split(' ')) {
+      const last = lines.at(-1)
+      if (!last || c.measureText(last + ' ' + word).width > max) lines.push(word)
+      else lines[lines.length - 1] += ' ' + word
+    }
+    const width = Math.max(...lines.map(s => c.measureText(s).width)) + 34
+    const x = this.width / 2 + (small && !this.controls.touch && !this.controls.dialogue ? 75 : 0)
+    const y = this.height - 56 - (lines.length - 1) * 30
+    const color = line.speaker === 'Priya' ? yellow : line.speaker === 'Miles' ? white : mint
+    this.box(x - width / 2, y - 23, width, 46 + (lines.length - 1) * 30, 'rgba(10,13,14,0.78)', 4)
+    this.box(x - 55, y - 47, 110, 24, color, 1)
+    this.text(line.speaker.toUpperCase(), x, y - 34, '700 16px ' + condensed, '#141917', 'center', 102)
+    lines.forEach((line, i) => this.text(line, x, y + i * 30, font, white, 'center'))
+  }
+
+  private speedometer(drive: NonNullable<Display['drive']>) {
+    const x = this.width - (this.controls.touch ? 189 / this.scale : 41)
+    const y = this.controls.touch ? 80 : this.height - 78
+    const speed = Math.round(Math.abs(drive.speed) * 2.23694)
+    const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
+    const c = this.c
+    c.save()
+    c.shadowColor = '#050510'
+    c.shadowBlur = 8
+    c.shadowOffsetY = 2
+    this.text(String(speed), x - 45, y, 'italic 800 70px ' + condensed, white, 'right')
+    this.text(gear, x, y - 10, '700 18px ' + condensed, yellow, 'right')
+    this.text('MPH', x, y + 13, '500 15px ' + mono, white, 'right')
+    this.text(drive.name.toUpperCase(), x, y + 47, '500 14px ' + mono, white, 'right')
+    c.restore()
+  }
+
+  draw(data: Display) {
+    const c = this.c
+    const button = this.soundButton
+    if (button.hidden) button.hidden = false
+    if (button.dataset.state !== data.sound) {
+      const labels = { ready: 'Enable sound', on: 'Mute', muted: 'Unmute', unavailable: 'Audio unavailable' }
+      const label = labels[data.sound]
+      button.dataset.state = data.sound
+      button.disabled = data.sound === 'unavailable'
+      button.setAttribute('aria-label', label)
+      button.title = label + ' (V)'
+    }
+    c.clearRect(0, 0, this.width, this.height)
+    this.controls.panel = undefined
+    if (data.telescope) this.telescope(data.telescope)
+    else if (data.obscura) {
+      this.viewerGuide(this.controls.touch ? 'Drag to pan   ·   Left stick to lean   ·   ACT to exit'
+        : 'Drag to pan   ·   W / S to lean   ·   E to exit')
+    } else if (!data.objective?.dialogue) {
+      if (data.objective) this.mission(data, data.objective)
+      if (data.objective?.viewfinder) this.viewfinder()
+      else this.radar(data)
+    }
+    if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
+    if (data.line) this.subtitle(data.line)
+    const touch = this.controls.touch
+    const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
+    const promptY = this.height - (aboveButtons ? 136 / this.scale : data.line ? 167 : 94)
+    if (data.objective?.choices?.devin) {
+      this.devin(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.choices?.recording) {
+      this.podcast(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.choices?.sheet) {
+      this.sheet(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.choices?.meetup) {
+      this.meetup(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective) {
+      this.challenge(data.objective, promptY)
+      if (data.objective.prompt) this.prompt(touch ? 'ACT' : 'E', data.objective.prompt, promptY)
+    }
+    if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', this.height - 89)
+    if (data.tip && !touch && this.width > 900) {
+      c.font = '600 16px ' + sans
+      const right = this.width - 58 - 32 / this.scale
+      const width = Math.min(c.measureText(data.tip).width + 40, right - 422)
+      this.box(right - width, 39, width, 43, black, 3)
+      this.text(data.tip, right - width / 2, 61, '600 16px ' + sans, white, 'center', width - 18)
+    }
+    if (data.completion || data.failure) {
+      this.box(0, this.height * 0.24, this.width, 112, 'rgba(11,14,13,0.75)', 0)
+      this.text(data.failure ? 'MISSION FAILED' : 'MISSION COMPLETE', this.width / 2, this.height * 0.24 + 41,
+        'italic 800 55px ' + condensed, data.failure ? '#ff8768' : yellow, 'center', this.width - 28)
+      this.text(data.failure || data.completion!, this.width / 2, this.height * 0.24 + 85, '600 21px ' + sans,
+        white, 'center', this.width - 36)
+    }
+    if (touch) {
+      c.save()
+      c.scale(1 / this.scale, 1 / this.scale)
+      for (const [, button] of this.controls.touchLayout()) {
+        const { x, y, radius, text } = button
+        this.box(x - radius, y - radius, radius * 2, radius * 2, 'rgba(10,16,19,0.54)', radius)
+        this.text(text, x, y, '700 12px ' + sans, white, 'center')
+      }
+      const stick = this.controls.stick
+      if (stick) {
+        this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
+        this.box(stick.x + 38 * stick.dx - 19, stick.y + 38 * stick.dy - 19, 38, 38, '#fffc', 19)
+      }
+      c.restore()
+    }
+  }
+}

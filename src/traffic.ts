@@ -1,0 +1,506 @@
+import type * as T from 'three'
+import { Vehicle } from './actors'
+import type { Assets, Car } from './assets'
+import { blockId, signalColor } from './city'
+import type { City, Intersection, Street } from './city'
+import { touches } from './collision'
+import type { Collision } from './collision'
+import { Directions, localStreet } from './directions'
+import { lane, approach } from './driving'
+import { angleDelta, bearing, clamp, distance, mix, offset, randomSource, smoothstep, turn } from './math'
+import { Motorist } from './motorist'
+import type { Point } from './math'
+import type { Sound } from './sound'
+import { orbitCycleway, roadPose } from './streets'
+import { Railcar } from './railcar'
+
+interface Lane {
+  street: Street
+  sign: number
+}
+
+export interface Crossing {
+  light: Intersection
+  position: Point
+}
+
+interface Driver extends Lane {
+  car: Vehicle
+  motorist?: Motorist
+  s: number
+  cruise: number
+  wait: number
+  cleared: boolean
+  next?: Lane
+  passed: boolean
+}
+
+export interface Trip extends Driver {
+  route: Lane[]
+  pickup: number
+  dropoff: number
+}
+
+const vehicles: Car[] = ['sedan', 'car', 'wagon', 'hatch', 'sedan', 'van', 'coupe', 'pickup', 'wagon', 'hatch', 'car', 'bus']
+const motorists = ['nik', 'kim', 'lou', 'carmen', 'asha', 'joy', 'otto', 'isaac'] as const
+const rentals: Car[] = ['hatch', 'wagon', 'pickup', 'coupe', 'sedan', 'car', 'van', 'hatch', 'sedan', 'wagon']
+
+function driveLane({ street, sign }: Lane, s: number) {
+  const edge = street.oneWay ? 0 : sign * lane(street.halfWidth)
+  const p = roadPose(street, s, edge)
+  return { x: p.x, z: p.z, yaw: sign < 0 ? p.yaw + Math.PI : p.yaw }
+}
+
+// Ease between the parking lane and traffic. The first and last curb
+// approach are on different blocks, away from crosswalks and turn arcs.
+export function tripPose(d: Trip, s: number) {
+  if (d.street !== d.route[0].street && d.street !== d.route.at(-1)!.street) return driveLane(d, s)
+  const at = d.street === d.route[0].street ? d.pickup : d.dropoff
+  const setback = d.street.id === orbitCycleway.street ? orbitCycleway.width : 0
+  const curb = d.street.halfWidth - d.car.radius - 0.23 - setback
+  const sample = (meters: number) => {
+    const shift = smoothstep(0, 21, Math.abs(meters - at))
+    return roadPose(d.street, meters, d.sign * mix(curb, lane(d.street.halfWidth), shift))
+  }
+  const p = sample(s)
+  return { x: p.x, z: p.z, yaw: bearing(sample(s - d.sign * 0.4), sample(s + d.sign * 0.4)) }
+}
+
+function interval(a: Lane, b: Lane) {
+  // The Embarcadero has separate carriageways. Survey lines meet at a
+  // single node on the median, so join the through lanes before that kink.
+  if (a.street.name === 'The Embarcadero' && b.street.name === a.street.name) {
+    return Math.min(42, a.street.length * 0.35, b.street.length * 0.35)
+  }
+  // The North Point to Kearny turn cuts the corner of a six-way junction
+  // before reaching the streetcar tracks on the far side.
+  if ((a.street.name === 'North Point St' && b.street.name === 'Kearny St')
+    || (a.street.name === 'Kearny St' && b.street.name === 'North Point St')) return 23
+  return Math.min(9.2, Math.max(a.street.halfWidth, b.street.halfWidth) + 1.75,
+    a.street.length * 0.29, b.street.length * 0.29)
+}
+
+// Connect offset lanes across each intersection with a cubic matching both road tangents.
+function cross(a: Lane, b: Lane, s: number) {
+  const span = interval(a, b)
+  if (s >= span) return driveLane(b, b.sign > 0 ? s : b.street.length - s)
+  const t = clamp(0.5 + 0.5 * s / span, 0, 1)
+  const p = driveLane(a, a.sign > 0 ? a.street.length - span : span)
+  const q = driveLane(b, b.sign > 0 ? span : b.street.length - span)
+  const r = offset(p, p.yaw, span * 0.62)
+  const u = offset(q, q.yaw, -span * 0.62)
+  const v = 1 - t
+  const x = v * v * v * p.x + 3 * v * v * t * r.x + 3 * v * t * t * u.x + t * t * t * q.x
+  const z = v * v * v * p.z + 3 * v * v * t * r.z + 3 * v * t * t * u.z + t * t * t * q.z
+  const dx = v * v * (r.x - p.x) + 2 * v * t * (u.x - r.x) + t * t * (q.x - u.x)
+  const dz = v * v * (r.z - p.z) + 2 * v * t * (u.z - r.z) + t * t * (q.z - u.z)
+  return { x, z, yaw: Math.atan2(dx, -dz) }
+}
+
+function end(d: Driver) {
+  return d.sign > 0 ? d.street.length : 0
+}
+
+function betweenCrosswalks(street: Street, car: Vehicle, s: number) {
+  const clearance = (i: number) => (street.controls[i]?.setback ?? street.halfWidth) + 5.4 + car.halfLength
+  const low = clearance(0)
+  const high = street.length - clearance(1)
+  if (low < high) return clamp(s, low, high)
+}
+
+export function streetSet(city: City, center: Point, radius: number) {
+  const streets = new Set(city.nearby(center, radius).flatMap(block => block.streets))
+  return Array.from(streets).filter(street => street.length >= 24 && street.closest(center).distance < radius)
+    .sort((a, b) => a.closest(center).distance - b.closest(center).distance)
+}
+
+export class Traffic {
+  closedStreet?: string
+  dropoff?: Point
+  parked: Vehicle[] = []
+  private moving: Driver[] = []
+  private crossing: readonly Crossing[] = []
+  private traversing = new Map<Vehicle, { node: Point, from: Street, into: Street }>()
+  private city: City
+  private collision: Collision
+  private sound: Sound
+  private directions: Directions
+  private seed = randomSource(406)
+  private last: Point = { x: Infinity, z: Infinity }
+  private cooldown = 0
+  private pass = 0
+  private streets: Street[] = []
+  private spaces: (Point & { yaw: number })[]
+
+  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, sound: Sound) {
+    this.city = city
+    this.collision = collision
+    this.sound = sound
+    this.directions = directions
+    this.spaces = city.sites.flatMap(site => (site.parking ?? []).map(([x, z, yaw]) => ({ x, z, yaw })))
+    const make = (kind: Car) => {
+      const car = new Vehicle(assets, kind)
+      car.root.visible = false
+      scene.add(car.root)
+      return car
+    }
+    for (let i = 0; i < 32; i++) this.parked.push(make(rentals[i % rentals.length]))
+    for (let i = 0; i < 21; i++) {
+      const kind = vehicles[i % vehicles.length]
+      this.moving.push({
+        car: make(kind), street: city.streets.get('19507000')!,
+        motorist: kind === 'car' ? undefined : new Motorist(assets, motorists[i % motorists.length]),
+        sign: 1, s: 0, cruise: 0, wait: 0, passed: false, cleared: false,
+      })
+    }
+  }
+
+  private show(car: Vehicle) {
+    car.root.visible = true
+    this.collision.objects.add(car)
+  }
+
+  private hide(car: Vehicle) {
+    car.root.visible = false
+    this.traversing.delete(car)
+    this.collision.objects.delete(car)
+  }
+
+  // A car already turning onto this block can reach the stripes before a
+  // pedestrian finishes crossing, even with a red light on this approach.
+  crossingBusy(street: Street, s: number) {
+    const node = street.sample(s < street.length / 2 ? 0 : street.length)
+    for (const turn of this.traversing.values()) {
+      if ((turn.from === street || turn.into === street) && distance(turn.node, node) < 2) return true
+    }
+    return false
+  }
+
+  clear() {
+    for (const car of this.parked) this.hide(car)
+    for (const d of this.moving) this.hide(d.car)
+    this.last = { x: Infinity, z: Infinity }
+    this.cooldown = 0
+  }
+
+  private park(center: Point, initial: boolean) {
+    // Fill marked bays from the same fleet as curbside parking. An occupied
+    // space fails the fit check, including after the player has parked here.
+    const minimum = initial ? 7 : 66
+    for (const space of this.spaces) {
+      const span = distance(center, space)
+      if (span < minimum || span > 151) continue
+      const parked = this.parked.find(car => !car.root.visible)
+      if (!parked) return
+      if (this.collision.fits(parked, space, space.yaw)) this.parkAt(parked, space, space.yaw, span)
+    }
+    let count = 0
+    for (const car of this.parked) {
+      if (car.root.visible) continue
+      const road = this.pickRoad(count++)
+      if (!road || road.id === this.closedStreet || road.halfWidth < 4.65 || road.name === 'Marine Dr') continue
+      if (road.reserved) continue
+      const near = road.closest(center)
+      const sign = this.seed() < 0.5 ? 1 : -1
+      if (road.name === 'The Embarcadero' && sign < 0) continue
+      if (road.id === orbitCycleway.street && sign > 0) continue
+      const s = betweenCrosswalks(road, car, near.s + (this.seed() - 0.5) * 213)
+      if (s === undefined) continue
+      const curb = road.halfWidth - car.radius - 0.13
+      const travelLane = road.oneWay ? 0 : lane(road.halfWidth)
+      // Leave space for a passing bus even on a narrow side street.
+      if (curb - car.radius < travelLane + 1.46) continue
+      const p = roadPose(road, s, sign * curb)
+      if (this.dropoff && distance(p, this.dropoff) < 23) continue
+      const yaw = p.yaw + (!road.oneWay && sign < 0 ? Math.PI : 0)
+      const span = distance(center, p)
+      if (span < minimum || span > 151) continue
+      if (this.overlapsRails(car, p, yaw, true) || !this.collision.fits(car, p, yaw)) continue
+      this.parkAt(car, p, yaw, span)
+    }
+  }
+
+  private parkAt(car: Vehicle, p: Point, yaw: number, span: number) {
+    // Parked cars can enter the close LOD without another position update.
+    car.detail(true)
+    car.place(this.city, p, yaw)
+    car.detail(span < 40)
+    this.show(car)
+  }
+
+  private pickRoad(index: number) {
+    if (index < 2) return this.streets[index]
+    const n = Math.floor(this.seed() ** 1.7 * this.streets.length)
+    return this.streets[n]
+  }
+
+  // Cars can cross the cable lines but never park with a bumper over the tracks.
+  // The F line's raised median stays clear even at street crossings.
+  private overlapsRails(car: Vehicle, p: Point, yaw: number, parking = false) {
+    const block = this.city.blocks.get(blockId(p.x, p.z))
+    if (!block?.tracks.length) return false
+    for (const line of this.city.lines) {
+      if ((!parking && !line.electric) || !block.tracks.includes(line.track)) continue
+      const near = line.track.closest(p)
+      if (near.distance > car.halfLength + 3.5) continue
+      const angle = yaw - roadPose(line.track, near.s).yaw
+      const across = car.radius * Math.abs(Math.cos(angle)) + car.halfLength * Math.abs(Math.sin(angle))
+      if (near.distance < across + (parking ? 1.95 : 1.76)) return true
+    }
+    return false
+  }
+
+  private spawn(driver: Driver, center: Point, street: Street, initial: boolean, opening: boolean) {
+    const car = driver.car
+    if (street.halfWidth < (car.kind === 'bus' ? 6.5 : 3.25)) return
+    const near = street.closest(center)
+    let sign = street.oneWay || this.seed() < 0.5 ? 1 : -1
+    if (opening && street.id === '19507000') sign = -1
+    const s = betweenCrosswalks(street, car, near.s + (this.seed() - 0.5) * 290)
+    if (s === undefined) return
+    const pose = driveLane({ street, sign }, s)
+    if (this.overlapsRails(car, pose, pose.yaw, true)) return
+    const span = distance(center, pose)
+    if (span < (initial ? 22 : 93) || span > 207) return
+    const ahead = offset(pose, pose.yaw, 5)
+    if (Math.abs(this.city.ground(ahead) - this.city.ground(pose)) > 1.99) return
+    if (!this.collision.fits(car, pose, pose.yaw)) return
+    for (const body of this.collision.objects) if (distance(body, pose) < 10) return
+    driver.s = s
+    driver.street = street
+    driver.sign = sign
+    driver.next = undefined
+    driver.passed = false
+    driver.cleared = false
+    driver.wait = 0
+    driver.cruise = (street.grade <= 4 ? 10.3 : 7) + 3.6 * this.seed()
+    car.speed = driver.cruise * 0.74
+    car.place(this.city, pose, pose.yaw)
+    car.detail(span < 40)
+    this.show(car)
+  }
+
+  private populate(center: Point, initial: boolean, opening: boolean) {
+    this.park(center, initial)
+    let count = 0
+    for (const driver of this.moving) {
+      if (driver.car.root.visible) continue
+      const road = this.pickRoad(count++)
+      if (road && !road.reserved && road.id !== this.closedStreet) this.spawn(driver, center, road, initial, opening)
+    }
+  }
+
+  private choose(d: Driver, opening: boolean) {
+    const choices = this.directions.exits(d.street, end(d)).filter(({ street, from }) =>
+      street !== d.street && !street.reserved && localStreet(street) && (!street.oneWay || from === 0)
+      && (street.name !== 'The Embarcadero' || d.street.name === street.name)
+      && street.length > 9 && (d.car.kind !== 'bus' || street.halfWidth >= 5.5)
+      && street.id !== this.closedStreet && (!opening || street.id !== '19507000'))
+    if (!choices.length) return
+    if (d.street.name === 'The Embarcadero') {
+      const junction = d.street.sample(end(d))
+      const from = d.street.sample(end(d) - d.sign * 48)
+      const across = choices.find(({ street, from: start }) => {
+        if (street.name !== d.street.name) return false
+        const to = street.sample(start + (start === 0 ? 1 : -1) * 48)
+        return Math.abs(angleDelta(bearing(from, junction), bearing(junction, to))) < 1.39
+      })
+      if (across) return { street: across.street, sign: across.from === 0 ? 1 : -1 }
+      return
+    }
+    const straight = choices.find(leg => leg.street.name === d.street.name)
+    const next = straight && this.seed() < 0.64 ? straight : choices[Math.floor(this.seed() * choices.length)]
+    return { street: next.street, sign: next.from === 0 ? 1 : -1 }
+  }
+
+  private passengerSafety(car: Vehicle, p: Point, speed: number) {
+    const dx = p.x - car.x
+    const dz = p.z - car.z
+    if (dx * dx + dz * dz > 28 ** 2) return speed
+    const along = dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw)
+    if (along < -0.25 || Math.abs(dx * Math.cos(car.yaw) + dz * Math.sin(car.yaw)) > car.radius + 0.58) return speed
+    return Math.min(speed, Math.max(0, along - 2.2 - car.halfLength) * 1.32)
+  }
+
+  private avoid(driver: Driver, player: Point | undefined, target: number) {
+    const { car, next } = driver
+    let speed = player ? this.passengerSafety(car, player, target) : target
+    for (const walker of this.crossing) speed = this.passengerSafety(car, walker.position, speed)
+    for (const other of this.collision.objects) {
+      if (car === other) continue
+      const dx = other.x - car.x
+      const dz = other.z - car.z
+      if (dx * dx + dz * dz > 30 ** 2) continue
+      const gap = dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw)
+      if (gap < 0 || Math.abs(dx * Math.cos(car.yaw) + dz * Math.sin(car.yaw)) > car.radius + other.radius + 0.06) continue
+      // Mid-turn the tangent can point at a parked car or a driver waiting
+      // in the opposing lane. Brake for stationary vehicles on the curve.
+      if (next && this.traversing.has(car) && other instanceof Vehicle && Math.abs(other.speed) < 0.05) {
+        const left = (end(driver) - driver.s) * driver.sign
+        if (!touches(cross(driver, next, gap - left), other, car.radius + 0.06)) continue
+      }
+      const angle = other.yaw - car.yaw
+      const extent = other.halfLength * Math.abs(Math.cos(angle)) + other.radius * Math.abs(Math.sin(angle))
+      const space = gap - car.halfLength - extent - 1.85
+      speed = Math.min(speed, Math.max(0, space) * 1.24)
+    }
+    return speed
+  }
+
+  // Own the turn until the rear wheels pass the far crosswalk. Intersecting
+  // approaches otherwise inch into the box and wait on one another's bumpers.
+  private yieldAtJunction(d: Driver, left: number, speed: number, time: number) {
+    if (!d.next || left > 24 || this.traversing.has(d.car) || d.street.name === 'The Embarcadero') return speed
+    const junction = d.street.sample(end(d))
+    const control = d.street.controls[d.sign > 0 ? 1 : 0]
+    const line = (control?.setback ?? d.street.halfWidth) + 4.35 + d.car.halfLength
+    const gap = Math.max(0, left - line)
+    const stop = Math.min(speed, Math.sqrt(7.2 * gap), gap * 1.85)
+    for (const occupied of this.traversing.values()) {
+      // A following car in the same lane can clear the light on this cycle.
+      // The normal following distance still applies.
+      if (occupied.from === d.street && occupied.into === d.next.street) continue
+      if (distance(occupied.node, junction) < 2) return stop
+    }
+    // Reserve both crosswalks for the whole walk, including the first steps
+    // off a wide sidewalk before a turning driver sees someone in the lane.
+    for (const leg of [d, d.next]) {
+      const atStart = leg === d ? leg.sign < 0 : leg.sign > 0
+      const light = leg.street.controls[atStart ? 0 : 1]
+      if (light && this.crossing.some(walker => walker.light === light)) return stop
+    }
+    if (gap < 1.5 && speed > 0.2 && (!control || d.cleared ||
+      (control.phase >= 0 && signalColor(control.phase, time) === 'green'))) {
+      this.traversing.set(d.car, { node: junction, from: d.street, into: d.next.street })
+    }
+    return speed
+  }
+
+  private approachSpeed(d: Driver, left: number, time: number, target: number) {
+    if (left < 38 && left > d.car.halfLength + 7 && d.street.name !== 'The Embarcadero') {
+      const junction = d.street.sample(end(d))
+      for (const body of this.collision.objects) {
+        if (!(body instanceof Railcar) || body.line.electric || distance(body, junction) > 48) continue
+        const cross = body.line.track.closest(junction)
+        const ahead = cross.s - body.s
+        if (cross.distance > 9 || ahead < -body.halfLength - 3 || ahead > body.halfLength + 15 + body.speed * 3) continue
+        // A long vehicle needs the entire crossing clear before it can enter.
+        const gap = Math.max(0, left - d.car.halfLength - 11)
+        return Math.min(target, Math.sqrt(7.2 * gap), gap * 1.9)
+      }
+    }
+    const control = d.street.controls[d.sign > 0 ? 1 : 0]
+    if (!control || d.cleared) return target
+    const gap = left - control.setback - 4.35 - d.car.halfLength
+    const stop = control.phase < 0
+    const color = signalColor(control.phase, time)
+    // Once committed, clear the crossing even when the signal changes.
+    if (gap < 0 || (stop && gap < 0.45 && d.wait >= 0.95)
+      || (!stop && color === 'amber' && gap < d.car.speed ** 2 / 9)) {
+      d.cleared = true
+      return target
+    }
+    if (!stop && color === 'green') return target
+    if (gap < 0.16) return 0
+    return Math.min(target, Math.sqrt(7.2 * gap), gap * 2)
+  }
+
+  carry(trip: Trip, dt: number, time: number) {
+    this.drive(trip, undefined, dt, time, false, trip)
+    return trip.street === trip.route.at(-1)!.street && Math.abs(trip.s - trip.dropoff) < 0.08 && trip.car.speed < 0.18
+  }
+
+  release(car: Vehicle) {
+    this.hide(car)
+    this.dropoff = undefined
+  }
+
+  private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip) {
+    const car = d.car
+    const left = (end(d) - d.s) * d.sign
+    const median = d.street.name === 'The Embarcadero'
+    if (left < (median ? 70 : 28) && !d.next) {
+      d.next = trip ? trip.route[trip.route.findIndex(leg => leg.street === d.street) + 1] : this.choose(d, opening)
+    }
+    let target = d.cruise
+    const finalBlock = trip && d.street === trip.route.at(-1)!.street
+    if (finalBlock) {
+      const gap = Math.max(0, (trip.dropoff - d.s) * d.sign)
+      target = Math.min(target, Math.sqrt(5 * gap), 1.7 * gap)
+    } else if (!d.next && left < (median ? 70 : 28) && (median || this.city.nearTracks(d.street.sample(end(d)), 11))) {
+      target *= clamp((left - (median ? 36 : 17)) / 11, 0, 1)
+    } else if (left < 23 && (!d.next || d.next.street.name !== d.street.name)) {
+      target = mix(d.next ? 4.4 : 0, target, clamp((left - 7) / 16, 0, 1))
+    }
+    const limit = this.approachSpeed(d, left, time, target)
+    const safe = this.yieldAtJunction(d, left, this.avoid(d, player, limit), time)
+    car.brake(car.speed > safe + 0.4 || safe < 0.8)
+    car.speed = approach(car.speed, safe, (safe < car.speed ? 10.8 : 2.6) * dt)
+    const step = car.speed * dt
+    const s = d.s + step * d.sign
+    const crossing = d.next && left - step < interval(d, d.next)
+    const pose = crossing ? cross(d, d.next!, step - left) : trip ? tripPose(trip, s) : driveLane(d, s)
+    const yaw = turn(car.yaw, pose.yaw, 15, dt)
+    const front = offset(pose, yaw, car.halfLength - car.radius)
+    const body = { ...pose, yaw, radius: car.radius, halfLength: car.halfLength }
+    if (this.overlapsRails(car, pose, yaw)
+      || (player && touches(player, body, 0.55)) || this.crossing.some(walker => touches(walker.position, body, 0.28))
+      || this.collision.blocked(front, car.radius * 0.94, car) || this.city.ground(pose) < 0.28) {
+      car.speed = 0
+      car.brake(true)
+    } else {
+      d.s = s
+      car.roll(distance(car, pose), clamp(angleDelta(car.yaw, pose.yaw) * 1.8, -0.41, 0.41))
+      car.place(this.city, pose, yaw)
+      if (d.next && step - left >= interval(d, d.next)) {
+        this.traversing.delete(car)
+        const next = d.next
+        d.street = next.street
+        d.sign = next.sign
+        d.s = (d.sign > 0 ? 0 : d.street.length) + (step - left) * d.sign
+        d.next = undefined
+        d.cleared = false
+      }
+    }
+    d.wait = car.speed < 0.05 ? d.wait + dt : 0
+  }
+
+  update(player: Point, yaw: number, dt: number, time: number, opening: boolean, active?: Vehicle, crossing: readonly Crossing[] = []) {
+    this.crossing = crossing
+    const initial = !Number.isFinite(this.last.x)
+    if (distance(player, this.last) > 48) {
+      this.last = { x: player.x, z: player.z }
+      this.streets = streetSet(this.city, player, 178).filter(localStreet)
+    }
+    this.cooldown -= dt
+    this.pass -= dt
+    if (this.cooldown <= 0) {
+      for (let i = 0; i < (initial ? 4 : 1); i++) this.populate(player, initial, opening)
+      this.cooldown = 0.81
+    }
+    for (const car of this.parked) {
+      if (active === car || !car.root.visible) continue
+      const span = distance(player, car)
+      if (span > 176) this.hide(car)
+      else car.detail(span < 44)
+    }
+    for (const d of this.moving) {
+      const car = d.car
+      if (!car.root.visible) continue
+      const span = distance(player, car)
+      if (span > 239 || (d.wait > 19 || d.wait > 1 && !d.next && Math.abs(end(d) - d.s) < 10) && span > 56) {
+        this.hide(car)
+        continue
+      }
+      car.detail(span < 48)
+      if (dt > 0) this.drive(d, player, dt, time, opening)
+      d.motorist?.update(span < 34 ? car : undefined, dt)
+      if (!d.passed && span < 8 && car.speed > 4 && this.pass < 0) {
+        this.pass = 1.7
+        d.passed = true
+        const pan = Math.sin(bearing(player, car) - yaw)
+        this.sound.play('passby', 0.23, 0.78 + car.speed * 0.024, false, pan * 0.78)
+      }
+    }
+  }
+}

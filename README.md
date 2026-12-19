@@ -1,0 +1,74 @@
+# Return Offer
+
+Play as Miles, a software engineering intern in San Francisco. Follow the nine story missions through the founder pitch, or open the map to explore the city.
+
+## Build and run
+
+Use Node.js 24 and npm. Run these commands from the repository root. If you use nvm, run `nvm install` first.
+
+```sh
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npm start
+```
+
+Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for your career, F to drive and B to change the camera.
+
+For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and the production build generate smaller mobile assets from the committed models and textures. The first run takes longer.
+
+The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.
+
+## Record gameplay
+
+Install Google Chrome with WebGL 2 and H.264 encoding support. Put FFmpeg on your PATH. The recorder uses Playwright Core from `npm ci`. It uses the local Chrome debugging service on port 29229 when available. Otherwise it starts installed Chrome in headless mode. Set `CDP_URL` to select a running browser.
+
+Keep `npm start` running on port 3000. In a second terminal, run one of these commands.
+
+```sh
+# Walk through the gate at Fort Point without the HUD.
+npm run record -- ultracinemafortwalk_gate 60 1920 10.5 3000
+
+# Chase the robotaxi with keyboard or emulated touch input.
+npm run record -- opening 60 1920 60 3000
+npm run record -- thumb 60 1920 60 3000
+
+# Capture one draft JPEG per second and the audio track.
+npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
+```
+
+The arguments are scene, frames per second, width in pixels, duration in seconds and server port. The recorder advances the simulation one frame at a time. Each full capture writes `shots/<scene>/gameplay.mp4` with stereo game audio. It also saves stills, `video.h264` and `audio.f32`. A new capture of the same scene replaces those outputs.
+
+For a 1080p60 edit, install Python 3 and FFprobe. Use seconds for the start and end of each segment.
+
+```sh
+python3 scripts/cut.py gate-short ultracinemafortwalk_gate,0.4,2.8 ultracinemafortwalk_gate,6.7,10.3
+```
+
+The editor writes `shots/gate-short.mp4` and decodes the result to catch errors. The optional contact sheet and model comparison scripts also use Pillow and NumPy.
+
+## Run gameplay tests
+
+Keep the production server running for these tests. The first two commands test map travel and model loading in mobile and desktop browser layouts. The campaign test plays through all nine missions, retries the pitch and opens the fundraising receipt in a second browser context.
+
+```sh
+npm run test:smoke
+npm run test:smoke -- desktop 3000 desktop steiner,hut,wharf,fort,obscura,steiner
+npm run test:campaign
+```
+
+For walking routes, collision tests and screenshots, run the development server on port 5181. Run these commands in another terminal.
+
+```sh
+npm run probe -- fort/walk all 896
+npm run probe -- wharfwalk all 896
+npm run probe -- steiner-steps test 896
+npm run probe -- cliff-scene test 896
+npm run probe -- gate all 896
+npm run probe -- fort/frames all 1280
+TOUCH=1 HEIGHT=393 npm run probe -- resident initial,steiner,hut,wharf,fort 852
+```
+
+The probes load the development modules through Vite. See `scripts/probes/` for more cases. The individual mission tests in `scripts/` also use the development server on port 5181.

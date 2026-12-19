@@ -1,0 +1,351 @@
+// Playwright installs this function in the page. Each mission gets its own
+// input state, shared between frames by the recording or campaign driver.
+export function installMissionInput() {
+  window.playMissionFrame = async ({
+    site,
+    cut,
+    i,
+    fps,
+    time,
+    labels,
+    down,
+    up,
+    press,
+    drag,
+    action,
+    approached,
+    verified,
+    taken,
+  }) => {
+    if (site === 'podcast') {
+      const at = (t) => i === Math.round(t * fps)
+      if (at(0.54)) {
+        down('KeyW')
+        down('KeyX')
+      }
+      if (at(4.98)) {
+        up('KeyW')
+        up('KeyX')
+      }
+      if (action === 0 && labels.includes('Sit down and record')) {
+        if (!verified) verified = time
+        if (time - verified > 0.9) {
+          press('KeyE')
+          verified = 0
+          action++
+        }
+      } else if ((action === 1 || action === 2) && labels.includes('ON AIR')) {
+        if (!verified) verified = time
+        if (time - verified > 0.74 && cut.includes('alt') && taken !== action) {
+          press('KeyD')
+          taken = action
+        }
+        if (time - verified > 2.1) {
+          press('KeyE')
+          verified = 0
+          action++
+        }
+      } else if (action === 3 && labels.includes('EDIT')) {
+        if (!verified) verified = time
+        if (time - verified > 2.29) {
+          press('KeyE')
+          verified = 0
+          action++
+        }
+      } else if (action === 4 && labels.includes('Publish and send to Mei')) {
+        if (!verified) verified = time
+        if (time - verified > 1.73) {
+          press('KeyE')
+          verified = 0
+          action++
+        }
+      }
+    } else if (site === 'pitch') {
+      const choice = (label, idx, next, key = true, delay = 1.53) => {
+        if (action === idx && labels.includes(label)) {
+          approached = time
+          action++
+        }
+        if (action === idx + 1 && time - approached > 0.68) {
+          if (key) press('KeyD')
+          action++
+        }
+        if (action === idx + 2 && time - approached > delay) {
+          press('KeyE')
+          action = next
+        }
+      }
+      if (!action && time > 0.22) {
+        down('KeyW')
+        action = 1
+      } else if (action === 1 && labels.includes('Start one-minute pitch')) {
+        up('KeyW')
+        approached = time
+        action++
+      } else if (action === 2 && time - approached > 0.33) {
+        press('KeyE')
+        action++
+      } else if (action === 3 && labels.includes('Share screen')) {
+        approached = time
+        action++
+      } else if (action === 4 && time - approached > 0.697 && !cut.includes('late')) {
+        press('KeyE')
+        action++
+      }
+      choice('Show traction', 5, 8, !cut.includes('small'))
+      choice('Pitch business model', 8, 11, !cut.includes('miss'))
+      choice('Start the bidding', 11, 14, false, 1.55)
+      const bids = labels.filter((label) => /^\$[0-9]+[kM] (GPU|in |of |cash|−)/.test(label))
+      const cash = (label) => {
+        if (!label.includes('cash') && !label.includes('fee')) return 0
+        const [gross, fee = 0] = Array.from(label.matchAll(/\$(\d+)k/g), (m) => +m[1])
+        return gross - fee
+      }
+      for (let j = 0; j < 4; j++) {
+        const idx = 14 + j * 3
+        if (action === idx && bids.length === 2) {
+          approached = time
+          action++
+        } else if (action === idx + 1 && time - approached > 0.71 && bids.length === 2) {
+          if (cash(bids[1]) > cash(bids[0])) press('KeyD')
+          console.log('bid', j, bids)
+          action++
+        } else if (action === idx + 2 && time - approached > 1.6 + j * 0.21) {
+          press('KeyE')
+          action++
+          break
+        }
+      }
+      choice('Sign term sheet', 26, 29, !cut.includes('small'), 2.36)
+    } else if (site === 'found') {
+      if (labels.includes('Resign from Parallax') && time > 1.31 && !action) {
+        press('KeyE')
+        action++
+        approached = time
+      } else if (labels.includes('File incorporation papers')) {
+        if (!verified) verified = time
+        if (time - verified > 0.57 && action === 1) {
+          press('KeyD')
+          action++
+        }
+        if (time - verified > 1.39 && action === 2) {
+          press('KeyE')
+          action++
+          verified = 0
+        }
+      } else if (labels.includes('Collect the production laptop.') && action === 3) {
+        down('KeyW')
+        action++
+      } else if (labels.includes('Take laptop') && action === 4) {
+        press('KeyE')
+        action++
+      } else if (labels.includes('Connect to robot') && action === 5) {
+        up('KeyW')
+        press('KeyE')
+        action++
+      } else if (labels.some((t) => t.endsWith('Send to Devin')) && action === 6) {
+        if (!verified) verified = time
+        if (time - verified > 0.9 && cut.includes('review') && !taken) {
+          press('KeyD')
+          taken = time
+        }
+        if (time - verified > 3.25) {
+          press('KeyE')
+          verified = 0
+        }
+      } else if (labels.includes('Merge and deploy') && action === 6) {
+        if (!verified) verified = time
+        if (time - verified > 3.2) {
+          press('KeyE')
+          verified = 0
+        }
+      } else if (labels.includes('Start field test') && action === 6) {
+        press('KeyE')
+        action++
+        down('KeyW')
+        approached = time
+      } else if (action === 7) {
+        const t = time - approached
+        if (!cut.includes('miss')) {
+          down('KeyA', (t > 0.4 && t < 1.05) || (t > 4.37 && t < 5.06))
+          down('KeyD', (t > 2.22 && t < 2.91) || (t > 6.21 && t < 6.56))
+        }
+        if (labels.includes('Unmute agent')) {
+          up('KeyW')
+          action++
+          approached = time
+        }
+      } else if (action === 8 && time - approached > 1.08) {
+        press('KeyE')
+        action++
+      }
+    } else if (site === 'alignment') {
+      if (i === Math.round(8.1 * fps)) down('KeyW')
+      if (labels.includes('Connect relay') && action % 2 === 0) {
+        press('KeyE')
+        action++
+        approached = time
+      } else if (
+        labels.includes('Sync') &&
+        action % 2 === 1 &&
+        time - approached > [0.67, 0.75, 0.425][(action - 1) / 2]
+      ) {
+        press('KeyE')
+        action++
+        if (action === 6) up('KeyW')
+      } else if (labels.includes('Confirm decision')) {
+        if (!verified) verified = time
+        if (cut.includes('safe') && action === 6 && time - verified > 0.65) {
+          press('KeyD')
+          action++
+        }
+        if (time - verified > 1.52) press('KeyE')
+      }
+    } else if (site === 'driver') {
+      if (labels.includes('Get behind the wheel') && !action) {
+        press('KeyE')
+        action++
+        down('KeyW')
+      } else if (labels.includes('Hold Space to stop in the box.') && action % 2 === 1) {
+        down('Space')
+        up('KeyW')
+        action++
+      } else if (labels.includes('Yield to the other autonomous vehicle.')) {
+        approached = time
+      } else if (labels.includes('W to drive. Stop in the green box.') && action === 2 && approached) {
+        up('Space')
+        down('KeyW')
+        action++
+      } else if (labels.includes('Sign Parallax offer') && action === 4) {
+        up('Space')
+        press('KeyE')
+        action++
+      }
+    } else if (site === 'labels') {
+      if (i === Math.round(8.8 * fps)) {
+        down('KeyW')
+        down('ShiftLeft')
+      }
+      if (labels.includes('Raise camera') && action % 2 === 0) {
+        press('KeyE')
+        action++
+        approached = time
+      } else if (action === 3 && time - approached > 0.65 && !verified) {
+        press('KeyD')
+        verified = time
+      } else if (labels.includes('Take photo') && time - approached > 1.37 && action % 2 === 1) {
+        press('KeyE')
+        action++
+        if (action === 6) {
+          up('KeyW')
+          up('ShiftLeft')
+        }
+      }
+    } else if (site === 'thermal') {
+      if (i === Math.round(7.1 * fps)) {
+        down('KeyW')
+        down('ShiftLeft')
+      }
+      if (labels.includes('Hold to throw breaker') && action % 2 === 0) {
+        down('KeyE')
+        action++
+      } else if (!labels.includes('Hold to throw breaker') && action % 2 === 1) {
+        up('KeyE')
+        action++
+      }
+    } else if (site === 'whiteboard') {
+      if (!cut.includes('miss')) {
+        if (i === Math.round(4.4 * fps)) {
+          down('KeyW')
+          down('ShiftLeft')
+        }
+        if (action === 0 && labels.includes('Grab the whiteboard')) {
+          up('KeyW')
+          up('ShiftLeft')
+          press('KeyE')
+          action = 1
+          approached = time
+        }
+        if (action === 1 && time - approached > 2.07 && labels.includes('Invert tree')) {
+          press('KeyE')
+          action = 2
+          verified = time
+        }
+      }
+    } else {
+      if (cut.includes('thumb')) {
+        if (i === Math.round(0.4 * fps)) await window.thumb('run')
+        if (action === 0 && labels.includes('Open trunk')) {
+          action = 1
+          approached = time
+          await window.thumb('stop')
+          await window.thumb('act')
+        } else if (action === 1 && time - approached > 2.14 && labels.some((t) => t.startsWith('Dance to'))) {
+          action = 2
+          verified = time
+          await window.thumb('act')
+        } else if (action === 2 && time - verified > 3.74 && labels.includes('Take laptop')) {
+          action = 3
+          taken = time
+          await window.thumb('act')
+        } else if (action === 3 && time - taken > 1.6) {
+          action = 4
+          await window.thumb('run')
+        } else if (action === 4 && labels.includes('Deliver laptop')) {
+          action = 5
+          await window.thumb('stop')
+          await window.thumb('act')
+        }
+      } else {
+        if (i === Math.round(0.4 * fps)) {
+          down('KeyW')
+          down('ShiftLeft')
+        }
+        if (action === 0 && labels.includes('Open trunk')) {
+          action = 1
+          approached = time
+          up('KeyW')
+          up('ShiftLeft')
+          press('KeyE')
+        } else if (action === 1 && time - approached > 2.14 && labels.some((t) => t.startsWith('Dance to'))) {
+          action = 2
+          verified = time
+          press('KeyE')
+        } else if (action === 2 && time - verified > 3.74 && labels.includes('Take laptop')) {
+          action = 3
+          taken = time
+          press('KeyE')
+        } else if (action === 3 && time - taken > 1.6) {
+          action = 4
+          down('KeyW')
+          down('ShiftLeft')
+        } else if (action === 4 && labels.includes('Deliver laptop')) {
+          action = 5
+          up('KeyW')
+          up('ShiftLeft')
+          press('KeyE')
+        }
+      }
+      if (cut.includes('carry') && action === 4) {
+        const at = (t) => i === Math.round(t * fps)
+        const ease = (a, b) => {
+          const t = Math.min(1, Math.max(0, (time - a) / (b - a)))
+          return t * t * (3 - 2 * t)
+        }
+        if (at(22.08)) {
+          press('KeyB')
+          up('ShiftLeft')
+          down('KeyX')
+        }
+        if (at(25.39)) {
+          up('KeyX')
+          down('ShiftLeft')
+        }
+        if (at(27.21)) press('KeyB')
+        drag(0, -0.87 * ease(22.33, 23.48) + 0.87 * ease(24.5, 25.66))
+        if (at(29.34)) press('Space')
+      }
+    }
+    return { action, approached, verified, taken }
+  }
+}

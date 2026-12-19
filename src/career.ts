@@ -1,0 +1,230 @@
+import type { Point } from './math'
+import { distance } from './math'
+import type { Place } from './locations'
+import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
+import { fundingPanel } from './fundraiser'
+
+export { companies, offers } from './fundraising'
+
+export interface Job extends Place {
+  type: 'story' | 'gig'
+  payout: number
+  promotion?: string
+  alternative?: string
+  result: string
+  brief: string
+}
+
+type Position = Point & { yaw: number, y?: number }
+
+export interface Venture {
+  company?: string
+  round?: number
+  raised?: number
+  receipt?: string
+}
+
+export interface Progress extends Venture {
+  best?: number
+  angel?: 500 | 2000
+  completed: string[]
+  discovered: string[]
+  position?: Position
+  assignment?: string
+  outfit?: 'chicago' | 'saltlake'
+  alternative?: string
+}
+
+const saveName = 'return-offer.progress.v1'
+const intern = 'Engineering intern'
+
+function strings(value: unknown) {
+  return Array.isArray(value) ? Array.from(new Set(value.filter(v => typeof v === 'string'))) : []
+}
+
+export function readProgress(raw: string | null): Progress {
+  try {
+    const data = JSON.parse(raw || '{}')
+    const result: Progress = {
+      completed: strings(data.completed),
+      discovered: strings(data.discovered),
+    }
+    if (typeof data.assignment === 'string') result.assignment = data.assignment
+    if (result.completed.includes('routine') && (data.outfit === 'chicago' || data.outfit === 'saltlake')) {
+      result.outfit = data.outfit
+    }
+    if (result.completed.includes('exit') && (data.angel === 500 || data.angel === 2000)) {
+      result.angel = data.angel
+    }
+    if (typeof data.alternative === 'string') result.alternative = data.alternative
+    if (result.completed.includes('found')) {
+      result.company = companies.includes(data.company) ? data.company : companies[0]
+      if (result.completed.includes('pitch')) {
+        const round = Number.isInteger(data.round) && offers[data.round] ? data.round : 0
+        result.round = round
+        const base = offers[round].cash
+        result.raised = Number.isSafeInteger(data.raised) && data.raised >= base &&
+          data.raised <= termSheet(round, maxExtra).cash ? data.raised : base
+        result.best = Number.isSafeInteger(data.best) && data.best > result.raised! &&
+          data.best <= termSheet(1, maxExtra).cash ? data.best : result.raised
+        if (typeof data.receipt === 'string' && /^[a-f0-9]{32}$/.test(data.receipt)) result.receipt = data.receipt
+      }
+    }
+    const p = data.position
+    if (p && [p.x, p.z, p.yaw].every(Number.isFinite) && Math.abs(p.x) < 8000 && p.z > -8050 && p.z < 5720) {
+      result.position = { x: p.x, z: p.z, yaw: p.yaw }
+      if (Number.isFinite(p.y)) result.position.y = p.y
+    }
+    return result
+  } catch {
+    return { completed: [], discovered: [] }
+  }
+}
+
+export class Career {
+  readonly jobs: Job[]
+  readonly places: Place[]
+  readonly state: Progress
+  stored = true
+
+  constructor(jobs: Job[], places: Place[]) {
+    this.jobs = jobs
+    this.places = places
+    try {
+      this.state = readProgress(localStorage.getItem(saveName))
+    } catch {
+      this.stored = false
+      this.state = readProgress(null)
+    }
+  }
+
+  get rank() {
+    const current = this.jobs.findLast(job => job.promotion && this.done(job))
+    return current ? this.role(current) : intern
+  }
+
+  role(job: Job) {
+    return (this.state.alternative === job.id ? job.alternative : job.promotion) ?? intern
+  }
+
+  get earnings() {
+    return this.jobs.reduce((total, job) => this.done(job) ? total + job.payout : total, 0)
+  }
+
+  done(job: Job) {
+    return this.state.completed.includes(job.id)
+  }
+
+  get next() {
+    return this.jobs.find(job => job.type === 'story' && !this.done(job))
+  }
+
+  get available() {
+    const next = this.next
+    // A story mission inserted before an existing save's last job must be
+    // playable before that job can be resumed or replayed. Keep earned rewards.
+    const through = next ? this.jobs.indexOf(next) : this.jobs.length
+    return this.jobs.filter((job, i) => job.type === 'gig' || i <= through)
+      .sort((a, b) => Number(a !== next) - Number(b !== next) || Number(this.done(a)) - Number(this.done(b)))
+  }
+
+  checkpoint(p: Point & { y?: number }, yaw: number) {
+    this.state.position = { x: p.x, z: p.z, yaw }
+    if (Number.isFinite(p.y)) this.state.position.y = p.y
+    try {
+      localStorage.setItem(saveName, JSON.stringify(this.state))
+      this.stored = true
+    } catch {
+      this.stored = false
+    }
+  }
+
+  complete(job: Job, p: Point, yaw: number, alternate = false, venture: Venture = {}) {
+    const first = !this.done(job)
+    if (first) this.state.completed.push(job.id)
+    if (job.alternative) this.state.alternative = alternate ? job.id : undefined
+    if (job.id === 'routine') this.state.outfit = alternate ? 'saltlake' : 'chicago'
+    if (job.id === 'exit') this.state.angel = alternate ? 2000 : 500
+    if (venture.company) this.state.company = venture.company
+    if (venture.round !== undefined) {
+      this.state.round = venture.round
+      this.state.raised = venture.raised ?? offers[venture.round].cash
+      this.state.receipt = venture.receipt
+      this.state.best = Math.max(this.state.best ?? 0, this.state.raised)
+    }
+    this.state.assignment = undefined
+    this.checkpoint(p, yaw)
+    return first
+  }
+
+  discover(p: Point, yaw: number) {
+    const place = this.places.find(place => !this.state.discovered.includes(place.id) && distance(place, p) < 36)
+    if (place) {
+      this.state.discovered.push(place.id)
+      this.checkpoint(p, yaw)
+      return place
+    }
+  }
+
+  profile(locate: (place: Place) => void) {
+    const profile = document.createElement('div')
+    profile.className = 'profile'
+    const subheading = document.createElement('small')
+    subheading.textContent = 'Miles Chen  /  San Francisco'
+    const title = document.createElement('h2')
+    title.textContent = this.rank
+    const details = document.createElement('p')
+    const count = this.places.filter(place => this.state.discovered.includes(place.id)).length
+    const saved = this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
+    details.textContent = '$' + this.earnings.toLocaleString('en-US') + ' earned    ·    ' +
+      count + ' / ' + this.places.length + ' places visited    ·    ' + saved
+    const history = document.createElement('div')
+    history.className = 'history'
+    const next = this.next
+    const unlocked = this.available
+    for (const job of this.jobs) {
+      const button = document.createElement('button')
+      const label = document.createElement('span')
+      const complete = this.done(job)
+      button.disabled = !unlocked.includes(job)
+      const summary = document.createElement('div')
+      const sub = document.createElement('small')
+      summary.textContent = job.name + '  /  ' + job.area
+      sub.textContent = job.brief
+      summary.appendChild(sub)
+      button.appendChild(summary)
+      if (button.disabled) label.textContent = complete ? 'Replay locked' : 'Locked'
+      else if (complete) {
+        button.className = 'complete'
+        label.textContent = (job.promotion ? this.role(job) : job.result) + '   ·   Replay'
+      } else {
+        if (job === next) button.className = 'next'
+        const type = job.type === 'gig' ? 'Side job' : 'Next mission'
+        const pay = job.payout ? '   ·   $' + job.payout.toLocaleString('en-US') : ''
+        label.textContent = type + pay
+      }
+      button.addEventListener('click', () => locate(job))
+      button.appendChild(label)
+      history.appendChild(button)
+    }
+    profile.append(subheading, title, details)
+    if (this.state.angel) {
+      const investment = document.createElement('p')
+      investment.className = 'company'
+      investment.textContent = 'Angel investor    ·    ' + dollars(this.state.angel) + ' invested in Isaac’s pre-seed'
+      profile.append(investment)
+    }
+    if (this.state.company) {
+      const company = document.createElement('p')
+      const offer = this.state.round === undefined ? undefined : offers[this.state.round]
+      const funding = offer ? dollars(this.state.raised!) + ' seed raised    ·    ' +
+        (100 - offer.equity) + '% founding team ownership' : 'Bootstrapped'
+      company.className = 'company'
+      company.textContent = this.state.company + ', Inc.    ·    $30 MRR    ·    ' + funding
+      profile.append(company)
+      if (this.state.best) profile.append(fundingPanel(this.state.best, this.state.receipt))
+    }
+    profile.append(history)
+    return profile
+  }
+}

@@ -1,0 +1,231 @@
+import * as T from 'three'
+import type { Assets } from './assets'
+import type { City, Block } from './city'
+import type { Collision } from './collision'
+import { Waterfront } from './waterfront'
+import { Landmarks } from './landmarks'
+import { rails } from './rails'
+import { Crossings } from './crossings'
+import type { Point } from './math'
+import { distance } from './math'
+import { buildings, facadeMaterial } from './buildings'
+import type { View } from './render'
+import { WindowReflection } from './reflection'
+import { RoadReflection } from './road-reflection'
+import { prepareVehicles } from './bodywork'
+import { addSky } from './sky'
+import { Terrain } from './terrain'
+import { goldenGate } from './golden-gate'
+import { sutroTower } from './sutro-tower'
+import { downtown } from './skyline'
+import { localRange, Neighborhoods } from './neighborhoods'
+import { Grove, foliageMaterial, prepareTrees, treeWells } from './groves'
+import { LeafFall } from './leaf-fall'
+import { presidio } from './presidio'
+import { sidewalk, streetDecor, streetMaterials } from './streets'
+import { curbMaterial, curbs } from './curbs'
+
+interface Detail {
+  close: boolean
+  nearTrees: boolean
+  streets: boolean
+  sidewalk: boolean
+}
+
+interface Tile {
+  detail: Detail
+  buildings?: T.Group
+  grove?: T.Group
+  roads?: T.Group
+  crossings?: Crossings
+  fixtures?: T.Group
+}
+
+function retire(root: T.Group) {
+  root.removeFromParent()
+  root.traverse(child => {
+    if (child instanceof T.InstancedMesh) child.dispose()
+    else if (child instanceof T.Mesh) child.geometry.dispose()
+  })
+}
+
+export class World {
+  private scene: T.Scene
+  private city: City
+  private assets: Assets
+  private collision: Collision
+  private skyline = new Map<number, T.Group>()
+  private distant = new T.Group()
+  private neighborhoods: Neighborhoods
+  private eye: T.Vector3
+  private sky: ReturnType<typeof addSky>
+  private buildings: ReturnType<typeof facadeMaterial>
+  private roadside: RoadReflection
+  private leaves: T.Material
+  private mulch: T.Material
+  private fallen: LeafFall
+  private streets: ReturnType<typeof streetMaterials>
+  private curb: T.Material
+  private time: { value: number }
+  private blocks = new Map<number, Tile>()
+  private pending: { block: Block, detail: Detail }[] = []
+  private last = { x: Infinity, z: Infinity }
+  private crossings = new Set<Crossings>()
+  private coast: T.Group
+  private waterfront: Waterfront
+  private landmarks: Landmarks
+  readonly terrain: Terrain
+
+  constructor(view: View, city: City, assets: Assets, collision: Collision) {
+    const { scene } = view
+    this.scene = scene
+    this.time = view.uniforms.time
+    view.uniforms.weather.value = assets.textures.noise
+    this.city = city
+    this.assets = assets
+    this.collision = collision
+    this.sky = addSky(scene, assets, city)
+    this.terrain = new Terrain(scene, city, assets, this.time, view.uniforms.detailed, this.sky)
+    this.eye = view.camera.position
+    this.neighborhoods = new Neighborhoods(city, assets)
+    this.distant.add(this.neighborhoods)
+    view.windows = new WindowReflection(city, this.distant)
+    this.buildings = facadeMaterial(assets, view.windows)
+    this.roadside = new RoadReflection(view.gl, city, assets)
+    prepareVehicles(assets, this.roadside)
+    this.leaves = foliageMaterial(assets.textures.grove, this.time)
+    this.mulch = prepareTrees(assets, this.time)
+    this.fallen = new LeafFall(assets.textures.planeleaf)
+    scene.add(this.fallen.mesh)
+    this.streets = streetMaterials(assets)
+    this.curb = curbMaterial(assets)
+    this.coast = presidio(city, assets, this.leaves)
+    this.waterfront = new Waterfront(assets, city, collision, this.leaves)
+    this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows)
+    scene.add(this.distant, this.coast, this.waterfront.root, goldenGate(), sutroTower(), downtown(city), rails(city, assets, collision))
+    // The skyline remains visible across the bay. Swap just the blocks we
+    // approach for full-height shadow casters with detailed lobbies.
+    for (const [id, towers] of city.towers) {
+      const skyline = buildings(city, this.buildings, towers)
+      this.skyline.set(id, skyline)
+      this.distant.add(skyline)
+    }
+  }
+
+  async prepare(p: Point) {
+    this.update(p, this.time.value)
+    await Promise.all([this.terrain.ready(p), this.landmarks.ready(p)])
+    while (this.pending.length) this.loadBlock()
+    this.roadside.update(p, this.blocks, this.buildings.walls)
+  }
+
+  private loadBlock() {
+    const tile = this.pending.pop()
+    if (!tile) return
+    const { block, detail } = tile
+    const { close, nearTrees, streets, sidewalk: fixtures } = detail
+    const previous = this.blocks.get(block.id)
+    const next: Tile = previous ?? { detail }
+    if (block.buildings.length && previous?.detail.close !== close) {
+      if (next.buildings) retire(next.buildings)
+      // Code 4 holds the ground-level solids of a separately rendered landmark.
+      const skyline = this.skyline.get(block.id)
+      if (skyline) skyline.visible = !close
+      const local = block.buildings.filter(b => (close || b.height <= 39) && b.code !== 4)
+      if (local.length) {
+        next.buildings = buildings(this.city, this.buildings, local, close ? this.collision : undefined)
+        const parent = close ? this.scene : this.distant
+        parent.add(next.buildings)
+      } else next.buildings = undefined
+    }
+    if ((block.trees.length || block.scrub) && previous?.detail.nearTrees !== nearTrees) {
+      if (next.grove) retire(next.grove)
+      const grove = new Grove()
+      for (const tree of block.trees) grove.tree(this.city, tree, nearTrees)
+      if (block.scrub) grove.brush(this.city, block.scrub, nearTrees)
+      next.grove = grove.build(this.assets, this.leaves, nearTrees)
+      if (nearTrees) {
+        const beds = treeWells(this.city, block.trees, this.mulch)
+        if (beds) next.grove.add(beds)
+      }
+      const parent = nearTrees ? this.scene : this.distant
+      parent.add(next.grove)
+    }
+    if (streets && !next.roads) {
+      next.roads = streetDecor(this.city, block.sections, this.streets)
+      const edges = curbs(this.city, block.sections, this.curb)
+      if (edges) next.roads.add(edges)
+      if (block.corners.length) {
+        next.crossings = new Crossings(this.city, block.corners, this.assets)
+        next.crossings.update(this.time.value)
+        next.roads.add(next.crossings)
+        this.crossings.add(next.crossings)
+      }
+      this.scene.add(next.roads)
+    } else if (!streets && next.roads) {
+      if (next.crossings) this.crossings.delete(next.crossings)
+      retire(next.roads)
+      next.roads = next.crossings = undefined
+    }
+    if (fixtures && !next.fixtures) {
+      next.fixtures = sidewalk(this.city, block.fixtures, this.assets)
+      this.scene.add(next.fixtures)
+    } else if (!fixtures && next.fixtures) {
+      retire(next.fixtures)
+      next.fixtures = undefined
+    }
+    next.detail = detail
+    this.blocks.set(block.id, next)
+  }
+
+  private queue(p: Point) {
+    this.last = { x: p.x, z: p.z }
+    const nearby = this.city.nearby(p, localRange).filter(b => distance(p, b) <= localRange)
+    nearby.sort((a, b) => distance(p, b) - distance(p, a))
+    this.pending = []
+    const visible = new Set<number>()
+    for (const block of nearby) {
+      const old = this.blocks.get(block.id)?.detail
+      const range = distance(p, block)
+      const streets = !!(block.sections.length || block.corners.length) && range < (old?.streets ? 424 : 374)
+      const sidewalk = block.fixtures.length > 0 && range < (old?.sidewalk ? 216 : 178)
+      if (!streets && !sidewalk && !block.trees.length && !block.scrub && !block.buildings.length) continue
+      visible.add(block.id)
+      const close = range < (old?.close ? 334 : 288)
+      const nearTrees = !!(block.trees.length || block.scrub) && range < (old?.nearTrees ? 207 : 166)
+      if (old?.close === close && old.nearTrees === nearTrees && old.streets === streets && old.sidewalk === sidewalk) continue
+      this.pending.push({ block, detail: { close, nearTrees, streets, sidewalk } })
+    }
+    for (const [id, entry] of this.blocks) {
+      if (visible.has(id)) continue
+      const skyline = this.skyline.get(id)
+      if (skyline) skyline.visible = true
+      if (entry.buildings) retire(entry.buildings)
+      if (entry.grove) retire(entry.grove)
+      if (entry.fixtures) retire(entry.fixtures)
+      if (entry.crossings) this.crossings.delete(entry.crossings)
+      if (entry.roads) retire(entry.roads)
+      this.blocks.delete(id)
+    }
+  }
+
+  update(p: Point, time: number) {
+    this.time.value = time
+    this.fallen.update(this.city, p, time)
+    this.sky.update(time, p)
+    this.terrain.tracks.update(p, time)
+    this.waterfront.update(p, time)
+    this.landmarks.update(p, time)
+    const start = performance.now()
+    this.terrain.update(p)
+    if (distance(p, this.last) > 33) {
+      this.queue(p)
+      this.coast.visible = distance(p, { x: -2100, z: -5440 }) < 980
+    }
+    while (this.pending.length && performance.now() - start < 2.5) this.loadBlock()
+    const next = this.pending.at(-1)
+    if (!next || distance(next.block, p) > 245) this.roadside.update(p, this.blocks, this.buildings.walls)
+    this.neighborhoods.update(this.last, this.eye.y)
+    for (const crossing of this.crossings) crossing.update(time)
+  }
+}

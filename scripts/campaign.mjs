@@ -1,0 +1,228 @@
+import { openBrowser } from './browser.mjs'
+import { installMissionInput } from './mission-input.mjs'
+import { mkdir } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+const [name = 'campaign', port = '3000', width = '896', fpsArg = '15'] = process.argv.slice(2)
+const out = 'shots/' + name
+await mkdir(out, { recursive: true })
+const b = await openBrowser()
+const ctx = await b.newContext({ viewport: { width: +width, height: Math.round((width * 9) / 16) } })
+const p = await ctx.newPage()
+const list = [
+  'localhost',
+  'whiteboard',
+  'thermal',
+  'labels',
+  'driver',
+  'alignment',
+  'found',
+  'podcast',
+  'pitch',
+]
+let errors = 0
+p.on('response', (r) => {
+  if (!r.ok() && r.status() != 304) {
+    console.log('HTTP error', r.url())
+    errors++
+  }
+})
+p.on('console', (m) => {
+  if (['log', 'error'].includes(m.type())) console.log(m.text().slice(-600))
+  if (m.type() === 'error') errors++
+})
+p.on('pageerror', (e) => {
+  console.log('ERROR', e.message, e.stack)
+  errors++
+})
+const get = () => p.evaluate(() => JSON.parse(localStorage.getItem('return-offer.progress.v1')))
+const shot = async (key) => p.screenshot({ path: out + '/' + key + '.jpg', type: 'jpeg', quality: 94 })
+const load = async () =>
+  p.waitForFunction(
+    () => !document.querySelector('#intro') || document.querySelector('#intro').classList.contains('ready'),
+    undefined,
+    { timeout: 60000, polling: 125 },
+  )
+const tick = async (n = 1) => p.evaluate((n) => window.step(n), n)
+const press = async (key) => {
+  await p.keyboard.press(key)
+  return tick(2)
+}
+const run = async (site, cut = 'ok') => p.evaluate(({ site, cut }) => window.run(site, cut), { site, cut })
+try {
+  await p.addInitScript(installMissionInput)
+  await p.addInitScript({
+    content: `
+ window.addEventListener('blur',e=>{if(e.target===window)e.stopImmediatePropagation()},true)
+ const queue=new Map()
+ let k=0, elapsed=0, labels=[]
+ const fps=${+fpsArg}
+ window.requestAnimationFrame=fn=>{queue.set(++k,fn);return k}
+ window.cancelAnimationFrame=id=>queue.delete(id)
+ const draw=CanvasRenderingContext2D.prototype.fillText
+ CanvasRenderingContext2D.prototype.fillText=function(str,...args){
+   if(this.canvas.id==='hud')labels.push(str)
+   return draw.call(this,str,...args)
+ }
+ const pause=()=>new Promise(r=>setTimeout(r,5))
+ async function ready(){
+   const deadline=performance.now()+30000
+   while(!document.getElementById('transit').hidden){
+     if(performance.now()>deadline)throw Error('transition timeout')
+     await pause()
+   }
+ }
+ window.step=async n=>{
+   for(let i=0;i<n;i++){
+     await ready()
+     labels=[]
+     const callbacks=Array.from(queue.values());queue.clear()
+     for(const fn of callbacks)fn(100+elapsed*1000/fps)
+     elapsed++
+     if(elapsed%32===0)await pause()
+   }
+   return labels.join(' ')
+ }
+ const down=(code,on=true)=>window.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code,key:code,bubbles:true}))
+ const up=code=>down(code,false)
+ const press=code=>{down(code);up(code)}
+ window.run=async(site,cut)=>{
+   let action=0,approached=0,verified=0,taken=0
+   let done=-1
+   const start=performance.now()
+   for(let i=0;i<fps*105;i++){
+     const time=i/fps
+     if(site==='pitch'&&time<61){
+       const wait=start+time*1000-performance.now()
+       if(wait>0)await new Promise(r=>setTimeout(r,wait))
+     }
+     if(done<0){
+       const state = await window.playMissionFrame({
+         site, cut, i, fps, time, labels, down, up, press,
+         action, approached, verified, taken,
+       })
+       ;({ action, approached, verified, taken } = state)
+     }
+     await window.step(1)
+     if(labels.includes('MISSION FAILED')){
+       if(cut.includes('miss')||cut.includes('late'))return labels.join(' ')
+       throw Error('unexpected failure '+site+' '+labels.join(' '))
+     }
+     if(labels.includes('MISSION COMPLETE')&&done<0){
+        done=time
+        console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
+        if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
+     }
+     if(done>=0 && time>done+5.4)return labels.join(' ')
+   }
+   throw Error('timeout '+site+' '+action+' '+labels.join(' '))
+ }`,
+  })
+  await p.goto('http://localhost:' + port + '/')
+  await load()
+  await tick(3)
+  for (const [i, site] of list.entries()) {
+    if (i) await press('Enter')
+    console.log('starting', site, await tick(1))
+    if (site === 'pitch') {
+      await p.reload()
+      await load()
+      const prompt = await tick(3)
+      console.log('reloaded at pitch:', prompt)
+      assert.match(prompt, /Resume from mission start/)
+      await press('e')
+      const declined = await run('pitch', 'miss')
+      assert.match(declined, /Retry mission/)
+      console.log('pass branch', declined)
+      await shot('declined')
+      assert.equal((await get()).round, undefined)
+      await press('e')
+    }
+    const next = await run(site, site === 'alignment' ? 'safe' : 'ok')
+    console.log('next', next)
+    assert.deepEqual((await get()).completed, list.slice(0, i + 1))
+  }
+  let saved = await get()
+  console.log('funded', saved)
+  assert.equal(saved.company, 'SyncHole')
+  assert.equal(saved.round, 1)
+  assert.ok(saved.receipt)
+  assert.ok(saved.raised <= 8000000 && saved.raised > 7800000)
+  const firstRaised = saved.raised
+  const firstReceipt = saved.receipt
+  assert.equal(saved.best, saved.raised)
+  assert.equal(saved.alternative, 'alignment')
+  await p.reload()
+  await load()
+  await tick(3)
+  await press('j')
+  await p.waitForSelector('.fundraising a', { timeout: 5000 })
+  const profile = await p.locator('.profile').innerText()
+  console.log('profile', profile.slice(0, 240))
+  assert.match(profile, /seed-funded founder/i)
+  assert.match(profile, /synchole/i)
+  assert.ok(profile.includes(saved.raised.toLocaleString('en-US')))
+  assert.ok(profile.match(/verified best/i))
+  const link = await p.locator('.fundraising a').getAttribute('href')
+  assert.ok(link.endsWith(firstReceipt))
+  assert.match(profile, /80%/)
+  await shot('funded')
+  await press('Escape')
+  assert.match(await tick(3), /Replay The Lead Investor/)
+  await press('e')
+  await run('pitch', 'small')
+  saved = await get()
+  assert.equal(saved.round, 0)
+  assert.ok(saved.receipt && saved.receipt !== firstReceipt)
+  assert.ok(saved.raised <= 3500000 && saved.raised > 3400000)
+  assert.equal(saved.best, firstRaised)
+  assert.deepEqual(saved.completed, list)
+  await press('j')
+  await p.waitForSelector('.fundraising a', { timeout: 5000 })
+  const replay = await p.locator('.profile').innerText()
+  assert.ok(replay.includes(saved.raised.toLocaleString('en-US')))
+  assert.ok(replay.includes(firstRaised.toLocaleString('en-US')))
+  assert.equal(await p.locator('.fundraising a').count(), 2)
+  assert.match(replay, /90%/)
+  await shot('replayed')
+  console.log('replay', replay.slice(0, 260))
+  const page = await ctx.newPage()
+  await page.goto('http://localhost:' + port + '/raise/' + firstReceipt)
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: out + '/owner.png' })
+  await page.locator('summary').click()
+  await page.locator('#issue').click()
+  await page.waitForFunction(() => document.querySelector('output')?.value?.length === 16)
+  const code = await page.locator('output').textContent()
+  const guest = await b.newContext({ viewport: { width: 1920, height: 1080 } })
+  try {
+    const visitor = await guest.newPage()
+    const response = await visitor.goto(page.url() + '?amount=123')
+    assert.equal(response.status(), 200)
+    assert.equal(await visitor.locator('#issue').count(), 0)
+    assert.equal(await visitor.locator('h1').textContent(), '$' + firstRaised.toLocaleString('en-US'))
+    await visitor.evaluate(() => document.fonts.ready)
+    await visitor.screenshot({ path: out + '/public.png' })
+    await visitor.locator('summary').click()
+    await visitor.locator('input').fill(code)
+    await visitor.locator('form button').click()
+    await visitor.waitForFunction(() => document.querySelector('output')?.value?.startsWith('Verified'))
+    console.log('Ownership code verified once')
+    await visitor.screenshot({ path: out + '/verified.png' })
+    await visitor.locator('input').fill(code)
+    await visitor.locator('form button').click()
+    await visitor.waitForFunction(() => document.querySelector('output')?.value?.startsWith('Code invalid'))
+    await visitor.reload()
+    await visitor.setViewportSize({ width: 390, height: 844 })
+    await visitor.evaluate(() => document.fonts.ready)
+    await visitor.screenshot({ path: out + '/mobile.png' })
+    console.log('Repeat rejected')
+  } finally {
+    await guest.close()
+  }
+  console.log('browser errors', errors)
+  assert.equal(errors, 0)
+} finally {
+  await ctx.close()
+  await b.close()
+}

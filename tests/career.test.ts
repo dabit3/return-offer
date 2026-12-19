@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Career, companies, offers, readProgress } from '../src/career'
+import type { Job } from '../src/career'
+
+const position = { x: 3454, z: -5421, yaw: 1.5 }
+const lab: Job = {
+  ...position, id: 'alignment', name: 'Alignment Problem', type: 'story', area: 'SoMa',
+  payout: 4500, promotion: 'Head of AI', alternative: 'Head of AI Safety', result: '', brief: '',
+}
+const found: Job = { ...lab, id: 'found', promotion: 'Startup founder', alternative: undefined, payout: 0 }
+const pitch: Job = { ...found, id: 'pitch', promotion: 'Seed-funded founder' }
+const gig: Job = { ...found, id: 'gig', type: 'gig', promotion: undefined, payout: 100 }
+const resume = () => new Career([lab, found, pitch, gig], [])
+
+describe('Career saves', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: store.get.bind(store), setItem: store.set.bind(store) })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([false, true])('requires a podcast before the pitch on older saves (funded = %s)', funded => {
+    const old = resume()
+    old.complete(lab, position, 0)
+    old.complete(found, position, 0, false, { company: companies[2] })
+    if (funded) old.complete(pitch, position, 0, false, { round: 1, receipt: 'c'.repeat(32) })
+    old.state.assignment = pitch.id
+    old.checkpoint(position, 0)
+
+    const episode: Job = { ...found, id: 'podcast', promotion: undefined }
+    const load = () => new Career([lab, found, episode, pitch, gig], [])
+    const updated = load()
+    expect(updated.next).toBe(episode)
+    expect(updated.available).toContain(gig)
+    expect(updated.available).not.toContain(pitch)
+    expect(updated.rank).toBe(funded ? pitch.promotion : found.promotion)
+    updated.complete(episode, position, 0)
+    const recorded = load()
+    expect(recorded.available).toContain(pitch)
+    expect(recorded.next).toBe(funded ? undefined : pitch)
+    expect(recorded.state.company).toBe(companies[2])
+    expect(recorded.state.assignment).toBeUndefined()
+    if (funded) expect(recorded.state).toMatchObject({ best: offers[1].cash, receipt: 'c'.repeat(32) })
+  })
+
+  it.each(offers.map((_, index) => index))('restores a company and signed offer %i after a reload', round => {
+    const career = resume()
+    expect(career.available).toEqual([lab, gig])
+    career.complete(lab, position, position.yaw, true)
+    expect(resume().rank).toBe(lab.alternative)
+    expect(career.next).toBe(found)
+    expect(career.available).not.toContain(pitch)
+    career.complete(found, position, position.yaw, false, { company: companies[1] })
+    career.state.assignment = pitch.id
+    career.checkpoint(position, position.yaw)
+
+    const founder = resume()
+    expect(founder.rank).toBe(found.promotion)
+    expect(founder.state).toMatchObject({ position, assignment: pitch.id, company: companies[1] })
+    expect(founder.state.round).toBeUndefined()
+    expect(founder.next).toBe(pitch)
+    founder.complete(pitch, position, position.yaw, false, { round })
+    const funded = resume()
+    expect(funded.state).toMatchObject({ company: companies[1], round })
+    expect(funded.state.assignment).toBeUndefined()
+    expect(funded.next).toBeUndefined()
+    expect(funded.rank).toBe(pitch.promotion)
+  })
+
+  it('allows new decisions on replay without paying twice or losing later promotions', () => {
+    const career = resume()
+    career.complete(lab, position, 0)
+    career.complete(found, position, 0, false, { company: companies[2] })
+    career.complete(pitch, position, 0, false, { round: 1 })
+    expect(career.complete(gig, position, 0)).toBe(true)
+    expect(career.complete(gig, position, 0)).toBe(false)
+    expect(career.complete(lab, position, 0, true)).toBe(false)
+    expect(career.complete(pitch, position, 0, false, { round: 0 })).toBe(false)
+    const restored = resume()
+    expect(restored.rank).toBe(pitch.promotion)
+    expect(restored.role(lab)).toBe(lab.alternative)
+    expect(restored.earnings).toBe(lab.payout + gig.payout)
+    expect(restored.state.completed).toHaveLength(4)
+    expect(restored.state.round).toBe(0)
+  })
+
+  it('keeps earlier saves playable and ignores unearned funding and invalid positions', () => {
+    expect(readProgress('broken')).toEqual({ completed: [], discovered: [] })
+    const data = readProgress(JSON.stringify({
+      completed: ['alignment', 'alignment', 3], company: companies[1], round: 0,
+      position: { x: 100000, z: -3, yaw: 0 }, discovered: ['hut'],
+    }))
+    expect(data).toEqual({ completed: ['alignment'], discovered: ['hut'] })
+    const missing = readProgress(JSON.stringify({ completed: ['found', 'pitch'], round: 27 }))
+    expect(missing.company).toBe(companies[0])
+    expect(missing.round).toBe(0)
+  })
+
+  it('keeps the angel check separate from fundraising across older saves and replays', () => {
+    const exit: Job = { ...gig, id: 'exit', payout: 2000 }
+    const routine: Job = { ...gig, id: 'routine', payout: 0 }
+    const dinner: Job = { ...gig, id: 'dinner', payout: 0 }
+    const load = () => new Career([lab, found, pitch, routine, dinner, exit], [])
+    const prior = resume()
+    prior.complete(lab, position, 0)
+    prior.complete(found, position, 0, false, { company: companies[1] })
+    const round = { round: 1, raised: 7_728_380, receipt: 'b'.repeat(32) }
+    prior.complete(pitch, position, 0, false, round)
+    expect(load().next).toBeUndefined()
+    expect(load().available).toEqual(expect.arrayContaining([routine, dinner, exit]))
+    load().complete(routine, position, 0, true)
+    load().complete(dinner, position, 0)
+    load().complete(exit, position, 0, true)
+    expect(load().state).toMatchObject({ ...round, best: round.raised, outfit: 'saltlake', angel: 2000 })
+    expect(load().complete(exit, position, 0)).toBe(false)
+    expect(load().state).toMatchObject({ ...round, best: round.raised, outfit: 'saltlake', angel: 500 })
+    expect(load().earnings).toBe(lab.payout + exit.payout)
+    expect(readProgress('{"angel":2000}').angel).toBeUndefined()
+    expect(readProgress('{"completed":["exit"],"angel":3000}').angel).toBeUndefined()
+  })
+
+  it('keeps progress in memory when local storage is unavailable', () => {
+    vi.stubGlobal('localStorage', undefined)
+    const career = resume()
+    career.complete(lab, position, 0)
+    expect(career.stored).toBe(false)
+    expect(career.next).toBe(found)
+  })
+
+  it('restores legacy rounds as local scores and preserves the high score after a replay', () => {
+    const legacy = { completed: ['found', 'pitch'], company: companies[1], round: 1 }
+    const saved = readProgress(JSON.stringify(legacy))
+    expect(saved).toMatchObject({ ...legacy, raised: 4_000_000, best: 4_000_000 })
+    expect(saved.receipt).toBeUndefined()
+    const career = resume()
+    career.complete(found, position, 0, false, { company: companies[1] })
+    const receipt = 'a'.repeat(32)
+    career.complete(pitch, position, 0, false, { round: 1, raised: 7_858_880, receipt })
+    expect(resume().state).toMatchObject({ raised: 7_858_880, best: 7_858_880, receipt })
+    career.complete(pitch, position, 0, false, { round: 0, raised: 3_310_220 })
+    expect(resume().state).toMatchObject({ raised: 3_310_220, best: 7_858_880 })
+    expect(resume().state.receipt).toBeUndefined()
+    const malformed = readProgress(JSON.stringify({ ...legacy, receipt: '../', raised: -10, best: 900_000_000 }))
+    expect(malformed).toEqual(saved)
+  })
+})

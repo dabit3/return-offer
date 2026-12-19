@@ -1,0 +1,333 @@
+import * as T from 'three'
+import { Actor, Vehicle } from './actors'
+import { frameShot } from './assignment'
+import type { Objective } from './assignment'
+import type { Runner } from './runner'
+import type { Assets } from './assets'
+import type { Street, City } from './city'
+import type { Collision } from './collision'
+import { Route } from './directions'
+import type { Line, Sound } from './sound'
+import { bearing, clamp, damp, distance, offset, smoothstep, turn } from './math'
+import { roadPose } from './streets'
+import { Scenery } from './scenery'
+import { Liftgate } from './liftgate'
+
+const dialogue: [string, string, number][] = [
+  ['Priya', 'Miles! The car just drove off with our demo laptop. Run!', 3.85],
+  ['Miles', 'Wait. Can we just pull it from Git?', 2.9],
+  ['Priya', 'That laptop is production.', 1.73],
+  ['Robotaxi', 'Please confirm that you are not a robot.', 2.2],
+  ['Miles', 'You are a robot!', 1.89],
+  ['Robotaxi', 'Thank you for your feedback.', 1.42],
+  ['Priya', 'Bring it back to the Warming Hut. The investors are here.', 3.1],
+  ['Priya', 'Great work. We just closed twelve million dollars.', 3.4],
+  ['Miles', 'So I got the job?', 1.8],
+  ['Priya', 'You got a second interview.', 2.2],
+]
+export const openingLines: Line[] = dialogue.map(([speaker, text, duration], i) => ({
+  speaker, text, duration, audio: 'cab' + String(i + 1).padStart(2, '0'),
+}))
+
+export type Stage = 'ready' | 'chase' | 'verify' | 'dance' | 'unlocked' | 'take' | 'return' | 'pitch' | 'done'
+
+export class Opening {
+  taxi: Vehicle
+  priya: Actor
+  gabe: Actor
+  stage: Stage = 'ready'
+  clock = 0
+  road: Street
+  private taxiAt = 47
+  private gate: Liftgate
+  private scanner: T.Mesh
+  private runner: Runner
+  private sound: Sound
+  private city: City
+  private drop
+  private approach: Route
+  private danceAngle = 0
+  private collision: Collision
+  private props = new T.Group()
+
+  constructor(scene: T.Scene, city: City, assets: Assets, runner: Runner, sound: Sound, collision: Collision) {
+    this.city = city
+    this.collision = collision
+    this.runner = runner
+    this.sound = sound
+    this.road = city.streets.get('19507000')!
+    const plaza = city.streets.get('hut-approach')!
+    const entrance = city.streets.get('park-store')!
+    this.drop = entrance.points.at(-1)!
+    this.approach = new Route([
+      { street: this.road, from: 30, to: 0 },
+      { street: plaza, from: 0, to: plaza.length },
+      { street: entrance, from: 0, to: entrance.length },
+    ], this.drop)
+    this.taxi = new Vehicle(assets, 'car', true)
+    this.gate = new Liftgate(this.taxi)
+    this.priya = new Actor(assets, 'priya')
+    this.gabe = new Actor(assets, 'gabe')
+    this.priya.place(city, this.drop, .92)
+    this.gabe.place(city, offset(this.drop, this.priya.yaw, .2, 1.89), -.79)
+    this.gabe.pose('call', 0)
+    this.scanner = new T.Mesh(new T.RingGeometry(0.91, 0.956, 72), new T.MeshBasicMaterial({
+      color: 0x68ffe0, transparent: true, opacity: 0.77, side: T.DoubleSide, depthWrite: false,
+    }))
+    this.scanner.rotation.x = -Math.PI / 2
+    this.scanner.visible = false
+    const cone = roadPose(this.road, 141, 1.92)
+    const stand = new Scenery()
+    stand.box([cone.x, city.ground(cone) + 0.042, cone.z], [0.52, 0.081, 0.52], 0x242323)
+    const obstacle = new T.Mesh(new T.CylinderGeometry(0.058, 0.22, 0.73, 18),
+      new T.MeshStandardMaterial({ color: 0xfd5426 }))
+    obstacle.position.set(cone.x, city.ground(cone) + 0.44, cone.z)
+    obstacle.castShadow = true
+    const stripe = new T.Mesh(new T.CylinderGeometry(0.1, 0.136, 0.16, 18), new T.MeshStandardMaterial({ color: 0xfcf3de }))
+    stripe.position.y = 0.11
+    obstacle.add(stripe)
+    this.props.add(this.taxi.root, this.priya.root, this.gabe.root, this.scanner, stand.build(), obstacle)
+    scene.add(this.props)
+    this.restart()
+  }
+
+  leave() {
+    this.collision.objects.delete(this.taxi)
+    this.props.visible = false
+    this.runner.carry(false)
+    this.runner.focusAhead = 0
+    this.sound.clear()
+    this.sound.loop('wind', 0)
+    this.sound.score('cruise')
+  }
+
+  private enter(stage: Stage) {
+    this.stage = stage
+    this.clock = 0
+  }
+
+  restart() {
+    this.props.visible = true
+    this.collision.objects.add(this.taxi)
+    this.gabe.pose('call')
+    this.priya.pose('idle')
+    this.sound.clear()
+    this.sound.score('chase')
+    this.taxiAt = 47
+    this.taxi.speed = 0
+    this.park()
+    this.gate.reset()
+    this.scanner.visible = false
+    const start = roadPose(this.road, 35, 1.77)
+    this.runner.focusAhead = 0
+    this.runner.travel(start, start.yaw)
+    this.runner.carry(false)
+    this.runner.pose('idle', 0.1)
+    this.enter('ready')
+  }
+
+  start() {
+    if (this.stage !== 'ready') return
+    this.sound.say(...openingLines.slice(0, 3))
+    this.sound.play('whoosh', 0.37)
+    this.enter('chase')
+  }
+
+  private park() {
+    const p = roadPose(this.road, this.taxiAt, 1.83)
+    this.taxi.place(this.city, p, p.yaw)
+    this.taxi.brake(this.taxi.speed < 1.5)
+  }
+
+  private get trunk() { return offset(this.taxi, this.taxi.yaw, -this.taxi.halfLength) }
+  private get nearTrunk() { return distance(this.runner.position, this.trunk) <= 2.9 }
+
+  get objective(): Objective {
+    const title = 'Localhost'
+    const target = { title, destination: this.taxi, lift: 2.42 }
+    switch (this.stage) {
+      case 'ready':
+      case 'chase':
+        return { ...target, goal: 'Catch the robotaxi.', prompt: this.nearTrunk ? 'Open trunk' : undefined }
+      case 'verify':
+        return { ...target, goal: 'Pass the human verification.', prompt: this.nearTrunk ? 'Dance to prove you’re human' : undefined }
+      case 'dance':
+        return { title, goal: 'Verifying humanity…', progress: clamp(this.clock / 3.36, 0, 1) }
+      case 'unlocked':
+        if (this.locked) return { title, goal: 'Recover the demo laptop.', dialogue: true }
+        return { ...target, goal: 'Recover the demo laptop.', prompt: this.nearTrunk ? 'Take laptop' : undefined }
+      case 'take':
+        return { title, goal: 'Recover the demo laptop.', dialogue: true }
+      case 'return':
+        return { title, goal: 'Bring the laptop to Priya.', destination: this.drop, lift: 2.24,
+          prompt: distance(this.drop, this.runner.position) < 3.3 ? 'Deliver laptop' : undefined }
+      case 'pitch': return { title, goal: 'Find out if you got the job.' }
+      case 'done': return { title, goal: 'Second interview secured.' }
+    }
+  }
+
+  get locked() {
+    return this.stage === 'dance' || this.stage === 'take' || this.stage === 'pitch'
+      || (this.stage === 'unlocked' && this.clock < 1.15)
+  }
+
+  guide() {
+    if (this.stage !== 'chase' && this.stage !== 'return') return
+    const nearest = this.road.closest(this.runner.position)
+    if (this.stage === 'return') {
+      if (nearest.s > 20) return nearest.distance < 7 ? roadPose(this.road, nearest.s - 14, 1.75) : undefined
+      const approach = this.approach.closest(this.runner.position)
+      if (approach.distance > 7) return
+      // Shorten the turn at walking speed to stay clear of the store sign.
+      const ahead = Math.min(10, 5.6 + this.runner.speed * .55)
+      return this.approach.sample(approach.s + ahead)
+    }
+    if (nearest.distance > 7) return
+    if (nearest.s > this.taxiAt - 16) return this.trunk
+    return roadPose(this.road, nearest.s + 13, 1.83)
+  }
+
+  private interact() {
+    const runner = this.runner
+    if (!this.objective.prompt) return
+    switch (this.stage) {
+      case 'chase':
+        this.taxi.speed = 0
+        this.taxi.brake(true)
+        this.sound.play('pager', 0.65)
+        this.sound.say(...openingLines.slice(3, 6))
+        this.enter('verify')
+        break
+      case 'verify':
+        this.danceAngle = runner.yawView
+        runner.pose('dance', 0.16)
+        this.sound.play('whoosh', 0.5)
+        this.enter('dance')
+        break
+      case 'unlocked':
+        // Cut to a consistent footing behind the bumper from either side.
+        runner.travel(offset(this.taxi, this.taxi.yaw, -2.91, -.04), this.taxi.yaw)
+        runner.pose('pick', 0, 0, .52)
+        runner.carry(true)
+        this.gate.take()
+        runner.rightGrip = () => runner.tuckLaptop(this.gate.device,
+          smoothstep(.53, 1.38, this.clock), smoothstep(.11, .51, this.clock))
+        this.enter('take')
+        break
+      case 'return':
+        runner.carry(false)
+        // Cut to the same stretch of clear pavement from any approach.
+        runner.travel(offset(this.drop, this.priya.yaw, 1.95), this.priya.yaw + Math.PI)
+        runner.pose('listen', 0)
+        this.sound.play('take')
+        this.sound.say(...openingLines.slice(7))
+        this.priya.pose('explain', 0)
+        this.gabe.pose('hip')
+        this.enter('pitch')
+        break
+    }
+  }
+
+  update(dt: number, use: boolean) {
+    const runner = this.runner
+    this.clock += dt
+    if (use) this.interact()
+    this.scanner.visible = this.stage === 'dance'
+    switch (this.stage) {
+      case 'chase': {
+        const before = this.taxiAt
+        const speed = 7.63 * smoothstep(0, 0.79, this.clock) * smoothstep(0, 5, 136 - this.taxiAt)
+        this.taxiAt = Math.min(136, this.taxiAt + dt * speed)
+        if (this.taxiAt > 135.88) this.taxiAt = 136
+        if (before <= 130 && this.taxiAt > 130) {
+          this.sound.play('screech', 0.4)
+          this.sound.play('horn', 0.33)
+        }
+        this.taxi.speed = speed
+        this.taxi.roll(this.taxiAt - before)
+        this.park()
+        break
+      }
+      case 'dance': {
+        runner.freeze(bearing(runner.position, this.taxi), dt)
+        const q = this.clock / 3.36
+        const angle = 1.46 * smoothstep(0, 0.37, q) * (1 - smoothstep(0.69, 1, q))
+        runner.focusAhead = 1.94 * smoothstep(0, 0.35, q) * (1 - smoothstep(0.69, 1, q))
+        runner.yawView = this.danceAngle + angle
+        this.scanner.position.copy(runner.position)
+        this.scanner.position.y += 0.08 + 1.62 * Math.sin(q * Math.PI) ** 2
+        if (q >= 1) {
+          this.sound.play('unlock', 0.74)
+          runner.pose('idle')
+          // Clear the arc of the powered hatch and its reveal camera.
+          runner.travel(offset(this.taxi, this.taxi.yaw, -4.82), this.taxi.yaw)
+          this.enter('unlocked')
+        }
+        break
+      }
+      case 'unlocked':
+        this.gate.open(this.clock)
+        if (this.locked) runner.freeze(bearing(runner.position, this.taxi), dt)
+        break
+      case 'take': {
+        runner.freeze(this.taxi.yaw, dt)
+        const bend = smoothstep(0, .54, this.clock) * (1 - smoothstep(.65, 1.36, this.clock))
+        runner.current!.time = .52 + .458 * bend
+        runner.attention = this.gate.device.getWorldPosition(this.scanner.position)
+        runner.yawView = turn(runner.yawView, bearing(runner.position, this.drop), 3.5, dt)
+        if (this.clock >= .53 && this.clock - dt < .53) this.sound.play('take')
+        if (this.clock > 1.54) {
+          runner.carry(true)
+          this.sound.say(openingLines[6])
+          this.sound.score('cruise')
+          this.enter('return')
+        }
+        break
+      }
+      case 'return':
+        if (distance(runner.position, this.trunk) > 1.25 && this.gate.close(dt)) this.sound.play('door', .46, 1.12)
+        if (distance(runner.position, this.drop) < 30) this.priya.pose('wave')
+        break
+      case 'pitch':
+        runner.freeze(bearing(runner.position, this.drop), dt)
+        runner.attention = this.priya
+        runner.pose(this.sound.line?.speaker === 'Miles' ? 'talk' : 'listen', 0.2)
+        if (this.sound.line?.speaker === 'Miles') this.priya.pose('talk', 0.3)
+        runner.yawView = turn(runner.yawView, runner.yaw + 0.42, 3, dt)
+        runner.pitch = damp(runner.pitch, -0.11, 3, dt)
+        if (!this.sound.speaking) {
+          this.enter('done')
+          this.sound.play('sting', 0.71)
+          this.gabe.pose('talk')
+        }
+        break
+    }
+    this.sound.loop('wind', this.taxi.speed * 0.022 / (1 + 0.035 * distance(this.taxi, runner.position)), 0.94)
+    this.priya.animate(dt, this.sound, runner)
+    this.gabe.animate(dt, this.sound, this.sound.line?.speaker === 'Priya' ? this.priya : runner)
+  }
+
+  camera(cam: T.PerspectiveCamera) {
+    if (this.stage === 'take' || (this.stage === 'unlocked' && this.locked)) {
+      const taking = this.stage === 'take'
+      const move = smoothstep(0, taking ? 1.54 : 1.15, this.clock)
+      const { taxi } = this
+      const eye = offset(taxi, taxi.yaw, taking ? -3.06 - move * .24 : -4.56 + move * .46,
+        taking ? 1.15 + .16 * move : -1.56 + move * .7)
+      const focus = offset(taxi, taxi.yaw, taking ? -2.42 - .12 * move : -2.17, taking ? .13 : 0)
+      const y = taxi.root.position.y
+      return frameShot(cam, eye, y + (taking ? 1.36 : 1.18 + move * .27), focus,
+        y + (taking ? 1.025 + .12 * move : 1.259 + .12 * move), (taking ? 37 : 49) * clamp(1.17 / cam.aspect, 1, 1.95))
+    }
+    if (this.stage !== 'pitch') return false
+    const miles = this.sound.line?.speaker === 'Miles'
+    const actor = miles ? this.runner : this.priya
+    const side = miles ? -1 : 1
+    const move = smoothstep(0, 8, this.clock)
+    const eye = offset(actor.position, actor.yaw, 1.35 - 0.19 * move, side * (0.48 - 0.08 * move))
+    const focus = offset(actor.position, actor.yaw, miles ? 0.13 : 0.02, -side * Math.min(0.12, cam.aspect * 0.073))
+    const height = actor.position.y + (miles ? 1.62 : 1.49)
+    const fov = (miles ? 26 : 28) * clamp(1.08 / cam.aspect, 1, 1.86)
+    return frameShot(cam, eye, actor.position.y + 1.56, focus, height - 0.1, fov)
+  }
+}

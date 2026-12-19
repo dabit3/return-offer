@@ -1,0 +1,634 @@
+import { modelNames } from './actors'
+import type { Assets } from './assets'
+import type { Assignment, Objective } from './assignment'
+import { Atlas } from './atlas'
+import type { MenuAction, Page } from './atlas'
+import { Attendance } from './attendance'
+import { CameraObscura } from './camera-obscura'
+import { Career } from './career'
+import type { Job } from './career'
+import { ChairRace } from './chair-race'
+import { Checkout } from './checkout'
+import type { City } from './city'
+import { Collision } from './collision'
+import type { Controls } from './controls'
+import { Delivery } from './delivery'
+import { Dinner } from './dinner'
+import { Angel } from './angel'
+import { Directions, Guidance } from './directions'
+import { Driving } from './driving'
+import { dollars } from './fundraising'
+import { BoulderingGym } from './gym'
+import { Routine } from './routine'
+import { Hud } from './hud'
+import { Incident } from './incident'
+import { Labeling } from './labeling'
+import { Marina } from './marina'
+import { Interview } from './interview'
+import { arrival, neighborhoods } from './locations'
+import type { Place } from './locations'
+import { LocalChanges } from './local-changes'
+import { distance } from './math'
+import { Opening } from './opening'
+import { Pedestrians } from './pedestrians'
+import { Pitch } from './pitch'
+import { Podcast } from './podcast'
+import { Railway } from './railway'
+import type { View } from './render'
+import { Runner } from './runner'
+import { RoadTest } from './road-test'
+import { Release } from './release'
+import { Residence } from './residence'
+import { Startup } from './startup'
+import type { Sound } from './sound'
+import { Traffic } from './traffic'
+import { TwinPeaks } from './twin-peaks'
+import { World } from './world'
+
+const presets: [string, number][] = [['Performance', 0.7], ['High', 1], ['Ultra', 1.26]]
+
+export class Game {
+  private controls: Controls
+  private view: View
+  private city: City
+  private sound: Sound
+  private world: World
+  private marina: Marina
+  private runner: Runner
+  private opening: Opening
+  private collision: Collision
+  private traffic: Traffic
+  private railway: Railway
+  private pedestrians: Pedestrians
+  private driving: Driving
+  private hud: Hud
+  private atlas: Atlas
+  private route: Guidance
+  private career: Career
+  private firstJob: Job
+  private assignments: Assignment[]
+  private house: Residence
+  private gym: BoulderingGym
+  private twinPeaks: TwinPeaks
+  private obscura: CameraObscura
+  private viewer?: TwinPeaks | CameraObscura
+  private active?: Assignment
+  private award?: string
+  private inOpening = true
+  private target?: Place
+  private tip = ''
+  private tipTime = 0
+  private time = 0
+  private last = 0
+  private quality = 1
+  private busy = true
+  private started = false
+  private lastSave = 0
+  private transit = document.querySelector<HTMLElement>('#transit')!
+  private shortcut = document.querySelector<HTMLButtonElement>('#fast-travel')!
+  private shortcutLabel = this.shortcut.querySelector('span')!
+  private fundraise = document.querySelector<HTMLButtonElement>('#fundraise')!
+
+  constructor(city: City, assets: Assets, controls: Controls, view: View, sound: Sound, canvas: HTMLCanvasElement) {
+    this.controls = controls
+    this.city = city
+    this.view = view
+    this.sound = sound
+    const scene = view.scene
+    const directions = new Directions(city)
+    this.collision = new Collision(city)
+    this.world = new World(view, city, assets, this.collision)
+    this.twinPeaks = new TwinPeaks(city, assets, this.collision)
+    this.obscura = new CameraObscura(assets)
+    scene.add(this.twinPeaks.root)
+    this.marina = new Marina(assets, city, this.collision)
+    scene.add(this.marina.root)
+    this.runner = new Runner(assets, city, this.collision, sound, this.world.terrain.tracks)
+    this.opening = new Opening(scene, city, assets, this.runner, sound, this.collision)
+    scene.add(this.runner.root)
+    this.firstJob = {
+      id: 'localhost', name: 'Localhost', type: 'story', area: 'Presidio',
+      x: this.runner.position.x, z: this.runner.position.z, yaw: this.runner.yaw,
+      payout: 0, result: 'Second interview secured',
+      brief: 'Recover the only copy of the company’s demo.',
+    }
+    this.route = new Guidance(directions)
+    this.traffic = new Traffic(scene, assets, city, directions, this.collision, sound)
+    this.railway = new Railway(assets, city, this.collision, sound, this.runner)
+    scene.add(this.railway.root)
+    this.pedestrians = new Pedestrians(scene, assets, city, this.collision, this.traffic)
+    this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
+    const groundContacts = this.world.terrain.lawn.contacts
+    for (const toe of this.runner.toes) groundContacts.set(toe, 0.155)
+    const crew = {
+      scene, assets, city, controls, sound, groundContacts,
+      runner: this.runner, collision: this.collision, driving: this.driving,
+    }
+    this.house = new Residence(crew)
+    this.gym = new BoulderingGym(crew)
+    this.assignments = [
+      new Interview(crew), new Incident(crew), new Labeling(crew, this.marina), new RoadTest(crew),
+      new Release(crew), new Startup(crew), new Podcast(crew, this.house), new Pitch(crew, this.marina),
+      new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
+      new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
+    ]
+    this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], neighborhoods(city))
+    this.runner.wear(this.career.state.outfit)
+    this.hud = new Hud(canvas, assets, city, controls)
+    this.atlas = new Atlas(city, assets.map, directions, (action, place) => this.menuAction(action, place))
+    this.fundraise.onclick = () => this.pause('career')
+    this.hud.soundButton.addEventListener('click', () => {
+      sound.switchPlayback()
+      canvas.focus({ preventScroll: true })
+    })
+    this.shortcut.addEventListener('click', () => {
+      const target = this.fastTravelTarget
+      if (!target || this.busy || this.atlas.visible) return
+      sound.start()
+      this.started = true
+      void this.travel(target)
+    })
+    controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible) this.pause('map') }
+  }
+
+  async prepare() {
+    const saved = this.career.state.position
+    if (saved) {
+      const resume = this.career.available.find(job => job.id === this.career.state.assignment)
+      this.roam()
+      this.runner.travel(this.collision.safePoint(saved, .32, saved.y), saved.yaw, saved.y)
+      this.target = resume ?? this.career.next
+      if (resume) this.career.state.assignment = resume.id
+      if (!resume) this.notify('Welcome back   ·   M  map    J  career', 4)
+    }
+    if (this.controls.touch) {
+      this.quality = 0
+      this.view.resize(presets[this.quality][1])
+    }
+    await this.world.prepare(this.runner.position)
+    this.populate(0)
+    this.runner.camera(this.view.camera, 1)
+    await this.view.warmup()
+    this.view.render(this.runner.firstPerson ? this.runner.model : undefined)
+    this.busy = false
+  }
+
+  private get locked() {
+    return this.inOpening && this.opening.locked
+  }
+
+  private notify(message: string, seconds = 2.7) {
+    this.tipTime = seconds
+    this.tip = message
+  }
+
+  private pause(page: Page) {
+    const { runner, sound, career } = this
+    this.shortcut.hidden = true
+    this.fundraise.hidden = true
+    this.hud.soundButton.hidden = true
+    this.controls.reset()
+    sound.pause(true)
+    this.atlas.open(page, {
+      player: runner.position, yaw: runner.yawView, driving: !!this.driving.active,
+      activities: career.available, locked: this.locked,
+      target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
+      quality: presets[this.quality][0], muted: sound.muted,
+      career: career.profile(place => this.atlas.locate(place)),
+    })
+  }
+
+  private menuAction(action: MenuAction, place: Place) {
+    const { atlas, sound } = this
+    if (action === 'sound' || action === 'quality') {
+      if (action === 'sound') sound.toggle()
+      else {
+        this.quality = (this.quality + 1) % presets.length
+        this.view.resize(presets[this.quality][1])
+      }
+      atlas.setOptions(presets[this.quality][0], sound.muted)
+      return
+    }
+    atlas.close()
+    this.controls.reset()
+    this.last = 0
+    sound.pause(false)
+    sound.start()
+    if (action === 'close') return
+    this.started = true
+    if (action === 'restart') return void this.restart()
+    if (action === 'travel') return void this.travel(place)
+    this.roam()
+    if (action === 'route') {
+      this.target = place
+      this.sound.play('turn')
+      this.notify('GPS   /   ' + place.name)
+    } else this.notify('Free roam   ·   F  car    M  map    J  career', 5)
+    this.career.checkpoint(this.runner.position, this.runner.yawView)
+  }
+
+  private roam() {
+    if (this.viewer) this.leaveViewer()
+    this.fundraise.hidden = true
+    if (this.inOpening) {
+      this.inOpening = false
+      this.opening.leave()
+    }
+    if (this.active) {
+      this.active.leave()
+      this.active = undefined
+      this.traffic.closedStreet = undefined
+    }
+    this.career.state.assignment = undefined
+    this.award = undefined
+    this.target = undefined
+    this.route.reset()
+    this.tipTime = 0
+  }
+
+  private restart() {
+    const selected = this.career.available.find(job => job.id === this.target?.id)
+    return this.travel(this.inOpening ? this.firstJob : this.active?.job ?? selected ?? this.career.next ?? this.firstJob)
+  }
+
+  private nextMission() {
+    const story = this.inOpening || this.active?.job.type === 'story'
+    const funded = this.active?.venture.raised
+    this.roam()
+    if (story) this.target = this.career.next
+    if (funded) this.notify('J   /   Fundraise results    ·    Replay to beat your best', 14)
+    else if (!this.target) this.notify('Free roam   ·   F  car    M  map    J  career', 8)
+  }
+
+  private get fastTravelTarget() {
+    if (this.viewer) return
+    if (this.inOpening) return this.opening.stage === 'done' ? this.career.next : undefined
+    if (this.active) {
+      if (this.active.status === 'done' && this.active.job.type === 'story') return this.career.next
+      return
+    }
+    if (this.career.state.assignment) return
+    if (this.target?.type === 'story' || this.target?.type === 'gig') return this.target
+  }
+
+  private async travel(place: Place, waitForCar = false) {
+    if (this.busy) return
+    const waypoint = waitForCar ? this.target : undefined
+    this.busy = true
+    this.shortcut.hidden = true
+    const { collision, runner, sound, transit } = this
+    this.controls.reset()
+    this.traffic.clear()
+    this.railway.reset(place.platform)
+    this.pedestrians.clear()
+    this.driving.clear()
+    this.roam()
+    sound.play('map', 0.54)
+    sound.clear()
+    const mission = this.assignments.find(item => item.job.id === place.id)
+    transit.textContent = place.name
+    transit.hidden = false
+    if (place.id === this.firstJob.id) {
+      this.inOpening = true
+      this.opening.restart()
+    } else {
+      const p = mission?.spawn ?? arrival(place, this.city)
+      const spot = collision.safePoint(p)
+      runner.travel(spot, p.yaw ?? runner.yawView)
+      if (place.pitch !== undefined) runner.pitch = place.pitch
+      runner.pose('idle')
+    }
+    try {
+      await Promise.all([
+        this.world.prepare(runner.position), mission?.preload(),
+        waitForCar && new Promise(resolve => setTimeout(resolve, 640)),
+      ])
+      if (waypoint && distance(waypoint, runner.position) > 6) this.target = waypoint
+      if (mission) {
+        this.active = mission
+        this.career.state.assignment = mission.job.id
+        this.traffic.closedStreet = mission.closedStreet
+        mission.start(this.career.state)
+      }
+      this.populate(0)
+      const eyes = runner.camera(this.view.camera, 1)
+      this.view.render(eyes ? runner.model : undefined)
+      if (this.inOpening) this.career.state.assignment = this.firstJob.id
+      this.career.checkpoint(runner.position, runner.yawView)
+      if (!mission && !this.inOpening && !place.platform) this.notify(place.name + '   ·   F  car    M  map', 4)
+    } finally {
+      transit.hidden = true
+      this.busy = false
+      this.last = 0
+      this.controls.reset()
+    }
+  }
+
+  private updateOpening(dt: number) {
+    const { controls, opening, runner } = this
+    if (opening.stage === 'ready' && (controls.forward || controls.side || controls.pressed('Space', 'KeyE', 'Enter'))) {
+      this.sound.start()
+      opening.start()
+      this.started = true
+    }
+    const before = opening.stage
+    if (!opening.locked) runner.look(dt, controls)
+    opening.update(dt, controls.pressed('KeyE'))
+    if (!opening.locked) runner.move(dt, controls, opening.guide())
+    if (opening.stage === 'done') {
+      if (before !== 'done') this.career.complete(this.firstJob, runner.position, runner.yawView)
+      if (opening.clock > 4.8) this.nextMission()
+    }
+  }
+
+  private updateAssignment(dt: number, assignment: Assignment) {
+    const { controls, career, runner } = this
+    if (assignment.status === 'failed' && controls.pressed('KeyE', 'Enter')) return void this.restart()
+    const before = assignment.status
+    assignment.step(dt, this.time)
+    if (assignment.status !== 'done') return
+    if (before !== 'done') {
+      const { job } = assignment
+      const best = career.state.best ?? 0
+      const first = career.complete(job, runner.position, runner.yawView, assignment.alternate, assignment.venture)
+      const reward = first && job.payout && job.id !== 'exit' ? '   +$' + job.payout.toLocaleString('en-US') : ''
+      this.award = (job.promotion ? career.role(job) : assignment.result) + reward
+      const { raised, receipt } = assignment.venture
+      if (raised) {
+        this.award = dollars(raised) + ' raised   ·   ' + (raised > best ? 'New personal best' : 'Best ' + dollars(best))
+        this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
+      }
+    }
+    if (assignment.clock > 4.4) this.nextMission()
+  }
+
+  private nearJob() {
+    if (this.inOpening || this.driving.active || this.railway.aboard || this.active) return
+    const target = this.fastTravelTarget
+    return this.career.available.find(place => distance(place, this.runner.position) < 5 &&
+      (!target || place === target || !this.career.done(place)))
+  }
+
+  private updateRoam(dt: number) {
+    const { runner, controls, driving, career } = this
+    const useViewer = controls.pressed('KeyE') && (this.viewer || this.nearViewer)
+    if (useViewer) {
+      if (this.viewer) this.leaveViewer()
+      else {
+        this.viewer = useViewer
+        this.viewer.reset()
+      }
+      this.tipTime = 0
+      this.sound.play(useViewer === this.obscura ? 'door' : 'turn', .56)
+    }
+    if (this.viewer || useViewer) {
+      runner.freeze(runner.yawView, dt)
+      runner.pose('idle')
+      return
+    }
+    if (career.state.assignment && this.target && controls.pressed('KeyE', 'Enter')) {
+      this.started = true
+      return void this.travel(this.target)
+    }
+    if (controls.forward || controls.side) this.started = true
+    if (driving.active) driving.update(dt, controls)
+    else {
+      const job = this.nearJob()
+      if (job && controls.pressed('KeyE', 'Enter')) {
+        this.started = true
+        return void this.travel(job)
+      }
+      if (controls.pressed('KeyE') && (this.railway.aboard || this.railway.nearby)) {
+        this.started = true
+        this.railway.interact()
+        this.tipTime = 0
+        this.lastSave = this.time
+        career.checkpoint(runner.position, runner.yawView)
+      } else if (controls.pressed('KeyE') && this.railway.stop) {
+        this.started = true
+        return void this.travel(this.railway.stop, true)
+      } else if (controls.pressed('Space') && this.railway.aboard) this.railway.ring()
+      else if (controls.pressed('KeyF') && this.railway.aboard) this.railway.changeSeat()
+      runner.look(dt, controls)
+      if (!this.railway.aboard) runner.move(dt, controls)
+    }
+    if (this.target && (this.target.type === 'place' || this.target.type === 'pin')
+      && distance(this.target, runner.position) < (driving.active ? 17 : 6)) {
+      this.notify(this.target.name)
+      this.sound.play('bell', 0.49)
+      this.target = undefined
+    }
+    const place = career.discover(runner.position, runner.yawView)
+    if (place && this.tipTime <= 0) this.notify(place.name)
+    if (this.started && this.time - this.lastSave > 12) {
+      career.checkpoint(runner.position, runner.yawView)
+      this.lastSave = this.time
+    }
+  }
+
+  private populate(dt: number) {
+    const { runner, inOpening } = this
+    this.house.update(runner.position)
+    this.gym.update(runner.position, dt)
+    const available = this.career.available
+    this.pedestrians.reserved.clear()
+    for (const assignment of this.assignments) {
+      assignment.show(!inOpening && !this.active && available.includes(assignment.job), dt)
+      assignment.reserveCast(this.pedestrians.reserved)
+    }
+    this.railway.update(dt, this.time)
+    if (!this.driving.active && !this.active?.ride && !this.railway.aboard) {
+      this.pedestrians.reserveCrosswalk(runner, this.time)
+    }
+    this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active, this.pedestrians.inRoad)
+    this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
+      this.driving.active, this.active)
+  }
+
+  private simulate(dt: number) {
+    const { controls, opening, runner, driving } = this
+    this.time += dt
+    this.tipTime -= dt
+    if (controls.pressed('Enter', 'NumpadEnter') && this.fastTravelTarget) {
+      this.started = true
+      return void this.travel(this.fastTravelTarget)
+    }
+    if (this.career.state.assignment && !this.active && !this.inOpening &&
+      (controls.forward || controls.side || controls.pressed('KeyF'))) {
+      this.career.state.assignment = undefined
+    }
+    if (controls.pressed('KeyR')) return void this.restart()
+    if (controls.pressed('KeyB') && !this.viewer) {
+      runner.firstPerson = !runner.firstPerson
+      runner.zoom = 0
+      if (driving.active || this.active?.ride || this.railway.aboard) {
+        const train = this.railway.aboard
+        runner.yawView = train && runner.firstPerson ? this.railway.passengerFacing(train) : runner.yaw
+        runner.pitch = runner.firstPerson ? -0.08 : -0.21
+        runner.lastLook = 0
+      }
+    }
+    if (controls.pressed('KeyF') && !this.locked && !this.active && !this.railway.aboard && !this.viewer) {
+      if (this.inOpening && opening.stage !== 'ready' && opening.stage !== 'done') {
+        this.notify('Chase on foot   ·   M  for free roam')
+      } else {
+        if (this.inOpening) this.roam()
+        this.started = true
+        const tip = driving.toggle(this.traffic.parked)
+        if (tip) this.notify(tip, 3.8)
+      }
+    }
+    if (this.inOpening) this.updateOpening(dt)
+    else if (this.active) this.updateAssignment(dt, this.active)
+    else this.updateRoam(dt)
+    if (this.busy) return
+    this.view.uniforms.flash.value = this.active?.objective?.flash ?? 0
+    // Resolve the speaker before posing the cast and choosing the camera.
+    this.sound.update(dt, runner.position, this.viewer === this.obscura)
+    this.populate(dt)
+    controls.driving = !!driving.active
+    controls.onFootMission = !!this.active && !driving.active
+    controls.passenger = !!this.active?.ride
+    controls.riding = !!this.railway.aboard
+    controls.seat = this.railway.aboard?.line.electric === false ? this.railway.seated ? 'RAIL' : 'SEAT' : undefined
+    const car = driving.active ?? this.active?.ride
+    driving.rider.update(car, dt, !!this.active?.ride && !driving.active)
+    if (!car && !this.railway.aboard) runner.animate(dt)
+    const cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
+    this.view.uniforms.focus.value = cutaway ? this.view.camera.focus : 0
+    let eyes = runner.firstPerson && !cutaway && !this.locked && !this.viewer
+    if (this.viewer) this.viewer.aim(this.view.camera, controls, dt)
+    else if (!cutaway) {
+      if (car) driving.camera(this.view.camera, dt, car)
+      else if (this.railway.aboard) this.railway.camera(this.view.camera, dt)
+      else eyes = runner.camera(this.view.camera, dt, eyes)
+    }
+    this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
+    this.world.update(runner.position, this.time)
+    this.marina.update(runner.position, this.time)
+    if (this.viewer === this.obscura) this.obscura.render(this.view)
+    else if (eyes && car) driving.cockpit.render(this.view, car, this.time)
+    else if (eyes) this.view.render(this.railway.aboard ? this.railway.passenger : runner.model)
+    else this.view.render()
+    this.display(dt, eyes)
+  }
+
+  private leaveViewer() {
+    this.viewer = undefined
+    this.view.camera.fov = 51.5
+  }
+
+  private get nearViewer() {
+    const p = this.runner.position
+    if (this.driving.active || this.railway.aboard || this.career.state.assignment) return
+    if (this.twinPeaks.near(p)) return this.twinPeaks
+    if (this.obscura.near(p)) return this.obscura
+  }
+
+  private get objective(): Objective | undefined {
+    if (this.inOpening) return this.opening.objective
+    if (this.active) return this.active.objective
+    if (this.viewer) return { title: '', goal: '', actionOnly: true }
+    if (this.career.state.assignment && this.target) {
+      return { title: this.target.name, goal: 'Move to explore instead.', prompt: 'Resume from mission start' }
+    }
+    const job = this.nearJob()
+    if (job) return {
+      title: job.name, goal: job.area, prompt: (this.career.done(job) ? 'Replay ' : 'Start ') + job.name,
+    }
+    const viewer = this.nearViewer
+    if (viewer === this.obscura) {
+      return { title: 'Cliff House', goal: 'Giant Camera', prompt: 'Enter camera obscura' }
+    }
+    if (viewer === this.twinPeaks) {
+      return { title: 'Twin Peaks', goal: 'Christmas Tree Point', prompt: 'Look through telescope' }
+    }
+    const train = this.railway.aboard ?? this.railway.nearby
+    if (train && !this.driving.active) {
+      const title = train.line.electric ? 'F Streetcar' : train.line.name + ' Cable Car'
+      if (this.railway.aboard) {
+        if (train.requested) return { title, goal: 'Getting off   ·   ' + train.nextStop, prompt: 'Step off now' }
+        const goal = train.currentStop ? 'At   ·   ' + train.currentStop : 'Next stop   ·   ' + train.nextStop
+        return { title, goal, prompt: 'Step off' }
+      }
+      return { title, goal: 'To ' + train.line.towards, prompt: 'Hop on' }
+    }
+    const stop = this.railway.stop
+    if (stop && !this.driving.active) return { title: stop.name, goal: stop.area, prompt: 'Wait for next car' }
+    const place = this.target
+    if (place) return {
+      title: place.name, goal: this.driving.active && distance(this.runner.position, place) < 20
+        ? 'Stop and exit the car with F.' : 'Follow the route to ' + place.area + '.', destination: place,
+    }
+  }
+
+  private get hint() {
+    if (this.viewer) return
+    if (this.tipTime > 0) return this.tip
+    if (this.inOpening) {
+      if (this.opening.stage === 'ready') return 'M  map & free roam    ·    F  drive    ·    B  view'
+      if (this.opening.stage === 'chase' && !this.controls.sprint && distance(this.runner.position, this.opening.taxi) > 10) {
+        return 'Hold Shift to sprint'
+      }
+    } else if (this.active) {
+      if (this.active.status === 'failed') return 'M  map    ·    R  retry'
+    } else if (this.railway.aboard) {
+      const next = this.railway.aboard.requested ? 'Space  cancel stop' : 'Space  next stop'
+      const seat = this.railway.seated ? 'F  ride outside' : 'F  sit inside'
+      return next + '    ·    B  view' + (this.railway.aboard.line.electric ? '' : '    ·    ' + seat)
+    } else if (!this.driving.active) {
+      const car = this.driving.nearest(this.traffic.parked)
+      if (car) return 'F   /   Drive ' + modelNames[car.kind]
+    }
+  }
+
+  private display(dt: number, eyes: boolean) {
+    const { runner, route, opening, driving } = this
+    const objective = this.objective
+    this.controls.choosing = !!objective?.choices
+    this.controls.actionOnly = !!(objective?.actionOnly || objective?.timing)
+    this.controls.dialogue = !!objective?.dialogue
+    const target = this.fastTravelTarget
+    const complete = this.inOpening || !!this.active
+    this.fundraise.hidden = !(this.active?.status === 'done' && this.active.venture.raised)
+    this.shortcut.hidden = !target || (!complete && !this.driving.active && distance(runner.position, target) < 5)
+    if (target && !this.shortcut.hidden) {
+      this.shortcut.classList.toggle('next', complete)
+      const label = complete ? 'Fast travel to ' + target.name : 'Fast travel'
+      if (this.shortcutLabel.textContent !== label) this.shortcutLabel.textContent = label
+    }
+    const player = objective?.tracking ?? runner.position
+    const line = this.railway.aboard?.line
+    const road = this.city.closestStreet(player, street => {
+      if (!line) return !street.name.endsWith(' Tunl')
+      return line.electric ? street.name === 'The Embarcadero' : street.reserved
+    }, 155)
+    const car = driving.active
+    route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
+    this.hud.draw({
+      telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading : undefined,
+      obscura: this.viewer === this.obscura,
+      camera: this.view.camera, person: player, yaw: objective?.tracking?.yaw ?? runner.yawView,
+      objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
+      remaining: route.remaining, turn: route.turn,
+      drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
+      time: this.time, line: this.sound.line, ready: this.inOpening && opening.stage === 'ready',
+      title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
+      completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal : this.award,
+      failure: this.active?.status === 'failed' ? this.active.failure : undefined,
+      tip: this.hint, sound: this.sound.state,
+    })
+  }
+
+  frame = (now: number) => {
+    const dt = Math.min(0.084, Math.max(0, (now - (this.last || now)) / 1000))
+    this.last = now
+    if (!this.busy && !this.atlas.visible) {
+      if (this.controls.pressed('Escape', 'KeyM', 'KeyP', 'KeyJ')) {
+        this.pause(this.controls.pressed('KeyJ') ? 'career' : 'map')
+      } else this.simulate(dt)
+    }
+    this.controls.endFrame()
+    requestAnimationFrame(this.frame)
+  }
+}

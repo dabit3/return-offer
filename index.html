@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <title>Return Offer — San Francisco</title>
+  <meta name="theme-color" content="#151711">
+  <link rel="icon" href="data:,">
+  <link rel="preload" href="./art/cover.webp" as="image">
+</head>
+<body>
+  <main>
+    <canvas id="world" aria-label="San Francisco"></canvas>
+    <canvas id="hud" tabindex="0" aria-label="Return Offer. Move with WASD, sprint with Shift, interact with E, drag to look."></canvas>
+    <button id="fast-travel" hidden><kbd>Enter</kbd><span>Fast travel</span></button>
+    <button id="fundraise" hidden><kbd>J</kbd><span>Share fundraise</span></button>
+    <button id="sound" hidden aria-keyshortcuts="V">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke-width="1.5"/>
+        <path class="waves" d="M15.7 8.6a5 5 0 0 1 0 6.8M18.6 5.8a9 9 0 0 1 0 12.4"/>
+        <path class="silent" d="m16 9.5 5 5m0-5-5 5"/>
+      </svg>
+    </button>
+    <section id="menu" aria-label="Pause menu" hidden>
+      <header>
+        <strong>RETURN <i>OFFER</i></strong>
+        <nav aria-label="Game">
+          <button data-page="map">Map</button>
+          <button data-page="career">Career</button>
+          <button data-page="help">Controls</button>
+        </nav>
+        <button data-action="close" aria-label="Resume"><kbd>Esc</kbd> Resume</button>
+      </header>
+      <div id="map">
+        <aside>
+          <div class="section">
+            <h2>San Francisco</h2>
+            <button data-action="roam">Free roam</button>
+          </div>
+          <input id="search" type="search" aria-label="Search the map" placeholder="Search places and jobs" autocomplete="off">
+          <div id="stops"></div>
+        </aside>
+        <div id="chart">
+          <canvas id="streets" aria-label="Map. Drag to pan, scroll to zoom, click to set a pin."></canvas>
+          <div id="magnify">
+            <button data-action="home" aria-label="Center on player">◎</button>
+            <button data-action="in" aria-label="Zoom in">+</button>
+            <button data-action="out" aria-label="Zoom out">−</button>
+          </div>
+          <div id="destination">
+            <div>
+              <span id="county"></span>
+              <h3 id="place"></h3>
+              <select id="boarding" aria-label="Boarding stop and direction" hidden></select>
+            </div>
+            <button data-action="route"><kbd>G</kbd> Set GPS</button>
+            <button data-action="travel" class="primary"><kbd>Enter</kbd> Fast travel</button>
+          </div>
+        </div>
+      </div>
+      <article id="career" hidden></article>
+      <article id="help" hidden>
+        <h2>Controls</h2>
+        <div class="manual">
+          <section>
+            <h3>On foot</h3>
+            <dl>
+              <dt>Move</dt><dd>W A S D</dd>
+              <dt>Sprint / walk</dt><dd>Shift / X</dd>
+              <dt>Jump</dt><dd>Space</dd>
+              <dt>Interact</dt><dd>E</dd>
+              <dt>Call or enter a car</dt><dd>F</dd>
+            </dl>
+          </section>
+          <section>
+            <h3>Driving</h3>
+            <dl>
+              <dt>Accelerate / reverse</dt><dd>W / S</dd>
+              <dt>Steer</dt><dd>A / D</dd>
+              <dt>Handbrake</dt><dd>Space</dd>
+              <dt>Horn</dt><dd>H</dd>
+              <dt>Pull over and exit</dt><dd>F</dd>
+            </dl>
+          </section>
+          <section>
+            <h3>City</h3>
+            <dl>
+              <dt>Look / zoom</dt><dd>Drag / wheel</dd>
+              <dt>First / third person</dt><dd>B</dd>
+              <dt>Request / cancel next stop</dt><dd>Space</dd>
+              <dt>Cable car seat / rail</dt><dd>F</dd>
+              <dt>Turn / recenter</dt><dd>← → / C</dd>
+              <dt>Pause / map</dt><dd>Esc / M</dd>
+              <dt>Career</dt><dd>J</dd>
+              <dt>Fast travel to mission</dt><dd>Enter</dd>
+              <dt>Restart mission</dt><dd>R</dd>
+              <dt>Sound on / off</dt><dd>V</dd>
+            </dl>
+          </section>
+        </div>
+        <p>Drag on the left to move or steer. On the right, drag to look around or pinch to zoom. Tap a place on the map to set a route or travel there.</p>
+        <div class="settings">
+          <button data-action="sound"></button>
+          <button data-action="quality"></button>
+          <button data-action="restart">Restart mission</button>
+        </div>
+      </article>
+    </section>
+    <section id="transit" hidden aria-live="polite"></section>
+    <section id="intro" aria-live="polite">
+      <div id="logo">
+        <h1>RETURN<br><em>OFFER</em></h1>
+        <div id="progress"><div id="bar"></div></div>
+        <div id="status">Loading the Presidio</div>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
