@@ -12,7 +12,7 @@ import type { Point } from './math'
 import type { Sound } from './sound'
 import { orbitCycleway, roadPose } from './streets'
 import { Railcar } from './railcar'
-import { lane, lidarDistance, pathGap, robotaxiYieldSpeed } from './vehicle-motion'
+import { lane, lidarDistance, pathGap, robotaxiYieldSpeed, updateLidarYield, type LidarYield } from './vehicle-motion'
 
 interface Lane {
   street: Street
@@ -33,7 +33,7 @@ interface Driver extends Lane {
   cleared: boolean
   next?: Lane
   passed: boolean
-  scan?: { hold: number, seen: boolean, yielding: boolean }
+  scan?: LidarYield
   nextHorn?: number
 }
 
@@ -447,15 +447,7 @@ export class Traffic {
       early = robotaxiYieldSpeed(lidarDistance(car, other, car.radius + other.radius + 0.3),
         car.halfLength + other.halfLength, early)
     }
-    if (!scan.seen && early < speed - 1.5) {
-      scan.seen = true
-      scan.hold = 2.15
-    } else if (early >= speed && scan.hold <= 0) {
-      scan.seen = false
-    }
-    scan.yielding = scan.hold > 0 && early < speed
-    scan.hold -= dt
-    return scan.yielding ? early : speed
+    return updateLidarYield(scan, early, speed, car.speed, dt)
   }
 
   private trafficHorn(d: Driver, player: Point, yaw: number, time: number, active?: Vehicle, honked = false) {
