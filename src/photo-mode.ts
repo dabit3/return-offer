@@ -83,20 +83,27 @@ export class PhotoMode {
   private preset = 0
   private caption = 0
   private restoreCamera?: PerspectiveCamera
-  private drag?: number
+  private drag?: { id: number, x: number, y: number }
   private pendingSave = false
 
   constructor(private view: View, private ground: (p: Vector3) => number, exit: () => void) {
     this.lens.addEventListener('pointerdown', e => {
-      this.drag = e.pointerId
+      if (this.drag) return
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
       this.lens.setPointerCapture(e.pointerId)
     })
     this.lens.addEventListener('pointermove', e => {
-      if (this.drag !== e.pointerId) return
-      if (e.shiftKey || e.buttons & 2) this.camera.pan(e.movementX, e.movementY)
-      else this.camera.orbit(e.movementX, e.movementY)
+      const drag = this.drag
+      if (drag?.id !== e.pointerId) return
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y
+      drag.x = e.clientX
+      drag.y = e.clientY
+      if (e.shiftKey || e.buttons & 2) this.camera.pan(dx, dy)
+      else this.camera.orbit(dx, dy)
     })
-    this.lens.addEventListener('lostpointercapture', () => { this.drag = undefined })
+    this.lens.addEventListener('lostpointercapture', e => {
+      if (this.drag?.id === e.pointerId) this.drag = undefined
+    })
     this.lens.addEventListener('contextmenu', e => e.preventDefault())
     this.lens.addEventListener('wheel', e => {
       e.preventDefault()
