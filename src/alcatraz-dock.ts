@@ -137,21 +137,9 @@ function buildIsland(root: T.Group) {
   return beam
 }
 
-export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, collision: Collision, encounter: AlcatrazDock) {
-  const stage = new T.Group()
+export function alcatrazWalk(city: City, collision: Collision, encounter: AlcatrazDock) {
   const deck = city.ground(dock) + 0.08
   encounter.deck = deck
-  stage.position.set(dock.x, deck, dock.z)
-  stage.rotation.y = -dockYaw
-  root.add(stage)
-  const beam = buildIsland(root)
-  const timber = new Scenery()
-  const rail = '#21434b', brass = '#ba873d'
-  const random = randomSource(493)
-  for (let along = 0.15; along < deckLength; along += 0.3) {
-    timber.box([0, -0.09, -along], [deckHalfWidth * 2, 0.18, 0.293],
-      new T.Color('#9c7958').multiplyScalar(0.76 + random() * 0.38))
-  }
   const corners = [at(-approachLength, -deckHalfWidth), at(-approachLength, deckHalfWidth),
     at(deckLength, -deckHalfWidth), at(deckLength, deckHalfWidth)]
   city.addSurface(Math.min(...corners.map(p => p.x)), Math.min(...corners.map(p => p.z)),
@@ -164,19 +152,37 @@ export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, col
         return (deck - terrain) * Math.min(1, 1 + along / approachLength)
       },
     })
-  for (const side of [-1, 1]) {
-    const x = side * 2.7
+  for (const x of [-2.7, 2.7]) {
+    collision.objects.add({ ...at(5.55, x), yaw: dockYaw, radius: 0.11, halfLength: 5.1, height: 1.12 })
+  }
+  collision.objects.add({ ...at(10.55), yaw: dockYaw + Math.PI / 2, radius: 0.11, halfLength: 2.7, height: 1.12 })
+  collision.objects.add({ ...scope, yaw: viewYaw, radius: 0.31, halfLength: 0.31, height: 1.65 })
+}
+
+export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, encounter: AlcatrazDock) {
+  const stage = new T.Group()
+  const deck = encounter.deck!
+  stage.position.set(dock.x, deck, dock.z)
+  stage.rotation.y = -dockYaw
+  root.add(stage)
+  const beam = buildIsland(root)
+  const timber = new Scenery()
+  const rail = '#21434b', brass = '#ba873d'
+  const random = randomSource(493)
+  for (let along = 0.15; along < deckLength; along += 0.3) {
+    timber.box([0, -0.09, -along], [deckHalfWidth * 2, 0.18, 0.293],
+      new T.Color('#9c7958').multiplyScalar(0.76 + random() * 0.38))
+  }
+  for (const x of [-2.7, 2.7]) {
     for (const along of [0.55, 3.75, 7.1, 10.55]) {
       timber.box([x, -2.45, -along], [0.28, 6.95, 0.28], '#594638')
       timber.box([x, 1.035, -along], [0.32, 0.08, 0.32], brass)
     }
     timber.box([x, 0.93, -5.55], [0.14, 0.12, 10.2], rail)
     timber.box([x, 0.48, -5.55], [0.08, 0.075, 10.2], rail)
-    collision.objects.add({ ...at(5.55, x), yaw: dockYaw, radius: 0.11, halfLength: 5.1, height: 1.12 })
   }
   timber.box([0, 0.93, -10.55], [5.4, 0.12, 0.15], rail)
   timber.box([0, 0.48, -10.55], [5.4, 0.075, 0.08], rail)
-  collision.objects.add({ ...at(10.55), yaw: dockYaw + Math.PI / 2, radius: 0.11, halfLength: 2.7, height: 1.12 })
 
   const pedestal = new Scenery()
   pedestal.cylinder([0, 0.07, 0], 0.34, 0.14, '#6c5635')
@@ -192,7 +198,6 @@ export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, col
   viewer.position.set(scope.x, deck, scope.z)
   viewer.rotation.y = -viewYaw
   root.add(viewer)
-  collision.objects.add({ ...scope, yaw: viewYaw, radius: 0.31, halfLength: 0.31, height: 1.65 })
 
   timber.box([-2.17, 1.1, -6.95], [0.115, 2.2, 0.115], rail)
   timber.box([-1.42, 2.02, -6.95], [1.63, 0.84, 0.11], rail)

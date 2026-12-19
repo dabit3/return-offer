@@ -1,12 +1,14 @@
 import { readFile } from 'node:fs/promises'
-import { Group, Mesh, PerspectiveCamera, Vector3 } from 'three'
+import { Group, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
-import { AlcatrazDock, buildAlcatrazDock } from '../src/alcatraz-dock'
+import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-dock'
 import type { Assets } from '../src/assets'
 import { City } from '../src/city'
 import { Collision } from '../src/collision'
+import { Landmarks } from '../src/landmarks'
 import { distance, offset } from '../src/math'
 import { buildRedwoodPark, redwoodBirdMix, RedwoodPark, redwoodPark } from '../src/redwood-park'
+import type { World } from '../src/world'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -23,6 +25,11 @@ vi.mock('../src/scenery', async importOriginal => ({
   label: () => new Mesh(),
 }))
 
+vi.mock('../src/baths', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/baths')>(),
+  buildBaths: () => new Group(),
+}))
+
 let city: City
 beforeAll(async () => {
   vi.stubGlobal('fetch', async (url: string) => new Response(await readFile(new URL('../public' + url, import.meta.url))))
@@ -33,11 +40,25 @@ beforeAll(async () => {
   }
 }, 15000)
 
+it('keeps a saved binoculars position valid before landmark geometry streams in', () => {
+  const dock = new AlcatrazDock()
+  const savedCity = new City(city.heights, city.bay)
+  const collision = new Collision(savedCity)
+  const yaw = dock.place.yaw! - 0.15
+  const position = offset(dock.place, yaw, 7.7, -1.1)
+  const floor = 2.12
+  expect(savedCity.ground(position)).toBeLessThan(0.24)
+  new Landmarks(new Scene(), {} as Assets, savedCity, null!, collision, null!, null!, null!, null!,
+    { alcatraz: dock } as World['optionalEncounters'], null!, null!)
+  expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
+})
+
 it('puts the pier pitch and binocular view on a walkable optional dock beside the Bay', () => {
   const dock = new AlcatrazDock()
   const collision = new Collision(city)
   const root = new Group()
-  const animate = buildAlcatrazDock(root, {} as Assets, city, collision, dock)
+  alcatrazWalk(city, collision, dock)
+  const animate = buildAlcatrazDock(root, {} as Assets, city, dock)
   const start = dock.place
   expect(start).toMatchObject({ id: 'alcatraz-dock', type: 'place' })
   const yaw = start.yaw! - 0.15
@@ -67,14 +88,15 @@ it('puts the pier pitch and binocular view on a walkable optional dock beside th
 
 it('can walk onto the dock from shore at 60 FPS in slow walk mode', () => {
   const dock = new AlcatrazDock()
-  const collision = new Collision(city)
-  buildAlcatrazDock(new Group(), {} as Assets, city, collision, dock)
+  const shore = new City(city.heights, city.bay)
+  const collision = new Collision(shore)
+  alcatrazWalk(shore, collision, dock)
   const yaw = dock.place.yaw! - 0.15
   const start = offset(dock.place, yaw, -0.8)
   const step = offset({ x: 0, z: 0 }, yaw, 1.46 / 60)
   let point = start
   for (let frame = 0; frame < 60; frame++) {
-    point = collision.move(point, step.x, step.z, false, city.ground(point))
+    point = collision.move(point, step.x, step.z, false, shore.ground(point))
   }
   expect(distance(point, offset(start, yaw, 1.46))).toBeLessThan(0.01)
 })
