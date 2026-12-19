@@ -35,6 +35,7 @@ import { Opening } from './opening'
 import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
 import { Pitch } from './pitch'
+import { playaArtCar } from './playa-art-car'
 import { Podcast } from './podcast'
 import { Railway } from './railway'
 import type { View } from './render'
@@ -155,7 +156,7 @@ export class Game {
     ]
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
-      this.world.palaceLongevity.place,
+      this.world.palaceLongevity.place, this.world.optionalEncounters.playa.place, this.world.optionalEncounters.coit.place,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -468,6 +469,13 @@ export class Game {
       const surf = surfFounderEncounter(point, this.city)
       if (surf) return { ...surf, interact: () => this.sound.say(...surfFounderLines) }
     }
+    const { playa, coit } = this.world.optionalEncounters
+    const playaApproach = playa.near(point)
+    const optional = playaApproach ?? coit.near(point)
+    if (optional) return { ...optional, interact: () => {
+      this.sound.play('bell', 0.42)
+      this.sound.say(...(playaApproach ? playa : coit).interact(point))
+    } }
   }
 
   private updateRoam(dt: number) {
@@ -662,10 +670,15 @@ export class Game {
     this.radio.update(dt, !!driving.active, radioInterrupted)
     this.displayRadio(radioAvailable, radioInterrupted)
     // Resolve the speaker before posing the cast and choosing the camera.
-    this.sound.update(dt, runner.position, !!this.viewer, runner.yawView, this.view.weather.fog.value)
+    const roaming = !this.active && !this.inOpening
+    this.sound.update(dt, runner.position, !!this.viewer, runner.yawView,
+      roaming ? playaArtCar : undefined, this.view.weather.fog.value)
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
-    if (!this.active && !this.inOpening) this.world.palaceLongevity.update(runner.position, this.sound.line)
+    if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
+    const { playa, coit } = this.world.optionalEncounters
+    playa.update(this.sound.line)
+    coit.update(this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active

@@ -1,10 +1,12 @@
 import { expect, it, vi } from 'vitest'
+import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
 import { Guidance, type Directions } from '../src/directions'
 import type { Place } from '../src/locations'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { PalaceLongevity } from '../src/palace-longevity'
+import { PlayaArtCar } from '../src/playa-art-car'
 import { parkPoint } from '../src/south-park'
 import { StreetBanter } from '../src/street-banter'
 import { satireApproach, satireSites } from '../src/tech-satire'
@@ -14,6 +16,8 @@ vi.mock('../src/scenery', async importOriginal => ({
   contactTexture: () => null,
 }))
 vi.mock('../src/world', () => ({ World: vi.fn() }))
+
+const optionalEncounters = () => ({ playa: new PlayaArtCar(), coit: new CoitParrots() })
 
 it('keeps map guidance visible while showing a nearby pop-up prompt', async () => {
   const { Game } = await import('../src/game')
@@ -28,6 +32,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     view: { weather: { mood: 'golden-hour' } }, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
+      optionalEncounters: optionalEncounters(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
@@ -58,6 +63,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
+      optionalEncounters: optionalEncounters(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -89,6 +95,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
+      optionalEncounters: optionalEncounters(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -103,4 +110,38 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
   expect(game.objective.title).toBe('VC Coffee Run')
   game.updateRoam(1 / 30)
   expect(say).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['playa', 'Hear the playa pitch', 'Onewheel Founder'],
+  ['coit', 'Ask for an aura grade', 'Angel Investor'],
+] as const)('dispatches %s through E in free roam without taking precedence over a story job', async (key, prompt, speaker) => {
+  const { Game } = await import('../src/game')
+  const encounters = optionalEncounters()
+  const place = encounters[key].place
+  const story = { ...place, id: 'story', type: 'story' }
+  const career = { available: [], state: {}, discover: vi.fn() }
+  const say = vi.fn(), travel = vi.fn()
+  const game = Object.assign(Object.create(Game.prototype), {
+    coffee: new CoffeeRun(), deckDrop: new DeckDrop(), sound: { say, play: vi.fn() },
+    driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
+    runner: { position: place, look: vi.fn(), move: vi.fn() }, career, travel,
+    world: {
+      missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
+      optionalEncounters: encounters,
+    },
+    twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
+  })
+
+  expect(game.objective.prompt).toBe(prompt)
+  game.updateRoam(1 / 30)
+  expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker }), expect.objectContaining({ speaker }))
+  expect(career.state).toEqual({})
+  expect(travel).not.toHaveBeenCalled()
+
+  Object.assign(career, { available: [story], done: () => false })
+  expect(game.objective.prompt).toBe('Start ' + story.name)
+  game.updateRoam(1 / 30)
+  expect(travel).toHaveBeenCalledWith(story)
+  expect(say).toHaveBeenCalledOnce()
 })

@@ -20,6 +20,8 @@ import { chinatown } from './chinatown'
 import { stealthDemo } from './stealth-demo'
 import { buildPalaceLongevity, palaceLongevity, type PalaceLongevity } from './palace-longevity'
 import { buildSurfFounder, surfFounder } from './surf-founder'
+import { buildPlayaArtCar, playaArtCar, type PlayaArtCar } from './playa-art-car'
+import { buildCoitParrots, coitParrots, type CoitParrots } from './coit-parrots'
 import type { WindowReflection } from './reflection'
 
 // Full extents measured along the asset's local axes. Y is the base of the
@@ -76,7 +78,9 @@ export class Landmarks {
   private neighborhoodSatire: NeighborhoodSatire
   private palaceLongevity: PalaceLongevity
 
-  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision, windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire, protocol: PalaceLongevity) {
+  constructor(scene: T.Scene, assets: Assets, city: City, leaves: T.Material, collision: Collision,
+    windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire,
+    protocol: PalaceLongevity, private optionalEncounters: { playa: PlayaArtCar, coit: CoitParrots }) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
@@ -88,7 +92,8 @@ export class Landmarks {
     plantPark(city)
     cliffWalk(city, collision)
     wharfWalk(city, collision)
-    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo, palaceLongevity, surfFounder, baths, cliffHouse, crissyField, ...satireSites].map(site => {
+    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
+      palaceLongevity, surfFounder, playaArtCar, coitParrots, baths, cliffHouse, crissyField, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -130,6 +135,8 @@ export class Landmarks {
       if (site === stealthDemo) district.animate = this.neighborhoodSatire.buildDemo(site, group, this.assets, this.city, this.collision)
       if (site === palaceLongevity) district.animate = buildPalaceLongevity(group, this.assets, this.city, this.collision, this.palaceLongevity)
       if (site === surfFounder) district.animate = buildSurfFounder(group, this.assets, this.city, this.collision)
+      if (site === playaArtCar) district.animate = buildPlayaArtCar(group, this.assets, this.city, this.collision, this.optionalEncounters.playa)
+      if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
       const satire = satireSites.find(candidate => candidate === site)
       if (satire) district.animate = buildSatire(group, this.assets, this.city, satire)
       if (site === baths) district.animate = await shoreline(group, this.assets, this.city)
