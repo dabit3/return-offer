@@ -38,6 +38,7 @@ export function slalomCourse(city: City) {
 export class ScooterSlalom {
   readonly place: Place
   private scores: number[] = []
+  private unsaved: number[] = []
   private run?: { elapsed: number, gate: number, cue: string }
   result?: { text: string, failed: boolean, remaining: number }
 
@@ -46,9 +47,15 @@ export class ScooterSlalom {
       ...start, id: 'scooter-slalom', name: title, area: 'Valencia St · Side hustle', type: 'place',
       keywords: 'Mission District Valencia Street e-scooter race leaderboard', pitch: -0.16,
     }
+    this.scores = this.readScores() ?? []
+  }
+
+  private readScores() {
     try {
-      const saved: unknown = JSON.parse(storage?.getItem(slalomKey) ?? '[]')
-      if (Array.isArray(saved)) this.scores = bestTimes(saved)
+      const text = this.storage?.getItem(slalomKey)
+      if (text == null) return
+      const saved: unknown = JSON.parse(text)
+      if (Array.isArray(saved)) return bestTimes(saved)
     } catch {
       // Storage may be unavailable; scores still work for this visit.
     }
@@ -85,12 +92,15 @@ export class ScooterSlalom {
       return 'gate'
     }
     const elapsed = run.elapsed
-    const record = this.scores[0] === undefined || elapsed < this.scores[0]
-    this.scores = bestTimes([...this.scores, elapsed])
+    const saved = this.readScores()
+    const scores = saved ? bestTimes([...saved, ...this.unsaved]) : this.scores
+    const record = scores[0] === undefined || elapsed < scores[0]
+    this.scores = bestTimes([...scores, elapsed])
     try {
       this.storage?.setItem(slalomKey, JSON.stringify(this.scores))
+      this.unsaved = []
     } catch {
-      // Keep the in-memory scores if the write is blocked.
+      this.unsaved = bestTimes([...this.unsaved, elapsed])
     }
     this.cancel()
     this.result = {

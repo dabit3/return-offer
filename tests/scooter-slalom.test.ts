@@ -67,4 +67,16 @@ describe('E-Scooter Slalom', () => {
     finish(slalom, 3)
     expect(slalom.objective(start, true, false)?.goal).toBe('Best times · 1. 3.00s')
   })
+
+  it('ranks against another tab’s results saved during the run', () => {
+    const { slalom, storage } = fixture('[8,9,10]')
+    const otherTab = new ScooterSlalom(start, gates, storage)
+    expect(slalom.start(start)).toBe(true)
+    expect(slalom.tick(1, gates[0])).toBe('gate')
+    finish(otherTab, 4)
+    expect(slalom.tick(5, gates[1])).toBe('finished')
+    expect(slalom.result?.text).not.toContain('New best')
+    expect(storage.getItem(slalomKey)).toBe('[4,6,8]')
+    expect(slalom.objective(start, true, false)?.goal).toBe('Best times · 1. 4.00s   /   2. 6.00s   /   3. 8.00s')
+  })
 })
