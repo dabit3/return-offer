@@ -527,6 +527,9 @@ export class Game {
       if (driving.active) {
         if (this.deckDrop.deliver(driving.active)) this.sound.play('bell', 0.58)
         if (controls.pressed('KeyE') && this.world.lombardTrial.interact(driving.active) === 'start') {
+          this.coffee.cancel()
+          this.deckDrop.cancel()
+          this.slalom.cancel()
           if (this.target?.id === lombardTrialId) this.target = undefined
           this.notify('SF Tech Radio  /  ' + this.world.lombardTrial.startCallout, 5)
           this.sound.play('take', 0.54)
@@ -549,10 +552,14 @@ export class Game {
       const lombard = interact && !this.railway.aboard ? this.world.lombardTrial.interact(runner.position) : undefined
       const deck = !lombard && interact && !this.railway.aboard ? this.deckDrop.interact(runner.position) : undefined
       if (lombard === 'start') {
+        this.coffee.cancel()
+        this.deckDrop.cancel()
+        this.slalom.cancel()
         if (this.target?.id === lombardTrialId) this.target = undefined
         this.notify('SF Tech Radio  /  ' + this.world.lombardTrial.startCallout, 5)
         this.sound.play('take', 0.54)
       } else if (deck === 'pickup') {
+        this.world.lombardTrial.cancel()
         if (this.target?.id === deckDropId) this.target = undefined
         this.notify('SF Tech Radio  /  ' + this.deckDrop.pickupCallout, 5)
         this.sound.play('take', 0.54)
@@ -573,11 +580,12 @@ export class Game {
       else if (interact && !this.railway.aboard && !this.sound.speaking) {
         const coffee = this.coffee.interact(runner.position)
         if (coffee === 'pickup') {
+          this.world.lombardTrial.cancel()
           this.notify('Shift  /  Sprint to Ferry Plaza', 4)
           this.sound.play('take', 0.54)
         } else if (coffee) {
           this.sound.play('bell', 0.58)
-        } else if (this.coffee.seconds === undefined && this.deckDrop.seconds === undefined && this.slalom.start(runner.position)) {
+        } else if (this.coffee.seconds === undefined && this.deckDrop.seconds === undefined && this.world.lombardTrial.seconds === undefined && this.slalom.start(runner.position)) {
           this.sound.play('take', 0.54)
         } else {
           this.nearEncounter?.interact()
