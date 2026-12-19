@@ -27,7 +27,6 @@ export const lombardTrialSite: Site = {
 
 const startRadius = 8.5
 const ringRadius = 6.8
-const finishRadius = 7.8
 const limit = 25
 const saveKey = 'return-offer.lombard-trial.best.v1'
 const leaderboard = [
@@ -118,7 +117,15 @@ export class LombardTrial {
     if (this.seconds === undefined) return
     const target = lombardCheckpoints[this.checkpoint]
     const isFinish = this.checkpoint === lombardCheckpoints.length - 1
-    if (distance(player, target) >= (isFinish ? finishRadius : ringRadius)) return
+    if (isFinish) {
+      const dx = player.x - target.x
+      const dz = player.z - target.z
+      const along = dx * Math.sin(target.yaw) + dz * Math.cos(target.yaw)
+      const across = dx * Math.cos(target.yaw) - dz * Math.sin(target.yaw)
+      if (along < -1.4 || along > 4.5 || Math.abs(across) > 4.2) return
+    } else if (distance(player, target) >= ringRadius) {
+      return
+    }
     if (!isFinish) {
       const callout = ringCallouts[this.checkpoint]
       this.checkpoint++
