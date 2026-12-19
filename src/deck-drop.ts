@@ -21,7 +21,7 @@ const checkpoints = [
   { seconds: 5, text: '5s · If anyone asks, the USB is air-gapped by gravity.' },
 ]
 
-function readBest() {
+function loadBest() {
   try {
     const raw = localStorage.getItem(saveKey)
     const best = raw === null ? NaN : Number(raw)
@@ -33,7 +33,7 @@ function readBest() {
 
 export class DeckDrop {
   seconds?: number
-  best = readBest()
+  best = loadBest()
   result?: { text: string, failed: boolean, remaining: number }
 
   get rank() {
@@ -85,6 +85,8 @@ export class DeckDrop {
   deliver(player: Point) {
     if (this.seconds === undefined || distance(player, deckHandoff) >= dropRadius) return
     const elapsed = limit - this.seconds
+    const saved = loadBest()
+    if (saved !== undefined && (this.best === undefined || saved < this.best)) this.best = saved
     const record = this.best === undefined || elapsed < this.best
     if (record) {
       this.best = elapsed

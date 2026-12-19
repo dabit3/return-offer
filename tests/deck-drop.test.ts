@@ -89,6 +89,22 @@ describe('Stealth Deck Drop', () => {
     expect(run.result).toBeUndefined()
   })
 
+  it('keeps a faster record saved by another tab during a run', () => {
+    let stored = '24'
+    const setItem = vi.fn((_key: string, value: string) => { stored = value })
+    vi.stubGlobal('localStorage', { getItem: () => stored, setItem })
+    const run = new DeckDrop()
+    expect(run.best).toBe(24)
+    run.interact(deckPickup)
+    run.tick(20, () => {})
+    stored = '18'
+    expect(run.deliver(deckHandoff)).toEqual({ elapsed: 20, record: false })
+    expect(setItem).not.toHaveBeenCalled()
+    expect(stored).toBe('18')
+    expect(run.best).toBe(18)
+    expect(run.result?.text).toBe('Deck dropped  ·  20.0 s  ·  Best 18.0 s  ·  #1/4')
+  })
+
   it('reloads the best time and preserves in-memory results if storage fails', () => {
     let stored: string | null = 'garbage'
     const setItem = vi.fn((_key: string, value: string) => { stored = value })
