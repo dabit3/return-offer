@@ -56,6 +56,7 @@ export function chinatown(site: Site, city: City) {
       const leftY = city.ground(a), rightY = city.ground(b)
       const cable = (t: number): XYZ => [mix(a.x, b.x, t), mix(leftY, rightY, t) + 8.25 - 1.05 * 4 * t * (1 - t), mix(a.z, b.z, t)]
       for (const [p, y] of [[a, leftY], [b, rightY]] as const) {
+        city.addPole(p)
         fixtures.cylinder([p.x, y + 4.1, p.z], 0.073, 8.2, blackenedSteel)
         fixtures.cylinder([p.x, y + 0.49, p.z], 0.112, 0.98, '#444142')
         fixtures.cylinder([p.x, y + 0.07, p.z], 0.184, 0.14, '#514b47')
