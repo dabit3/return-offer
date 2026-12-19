@@ -157,7 +157,7 @@ export class Game {
     this.hud = new Hud(canvas, assets, city, controls)
     this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
     this.photo = new PhotoMode(view, p => city.ground(p),
-      (p, height) => this.collision.cameraBlocked(p, height), () => this.closePhoto())
+      (p, height) => !!this.collision.cameraBlocked(p, height), () => this.closePhoto())
     this.fundraise.onclick = () => this.pause('career')
     this.hud.soundButton.addEventListener('click', () => {
       sound.switchPlayback()

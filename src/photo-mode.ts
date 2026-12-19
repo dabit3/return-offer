@@ -246,7 +246,7 @@ export class PhotoMode {
     frame.height = world.height
     const context = frame.getContext('2d')!
     const filter = photoPresets[this.preset][1]
-    const nativeFilter = 'filter' in context
+    const nativeFilter = typeof context.filter === 'string'
     if (nativeFilter) context.filter = filter
     context.drawImage(world, 0, 0)
     if (nativeFilter) context.filter = 'none'
