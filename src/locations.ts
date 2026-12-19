@@ -3,6 +3,7 @@ import type { Point } from './math'
 import { bearing, offset } from './math'
 import { roadPose } from './city'
 import { coffeePickup, coffeeYaw } from './coffee-run'
+import { deckDropId, deckDropTitle, deckPickup, deckYaw } from './deck-drop'
 import { satireApproach, satireSites } from './tech-satire'
 
 export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
@@ -92,6 +93,9 @@ export function neighborhoods(city: City): Place[] {
   places.push({
     id: 'coffeerun', name: 'VC Coffee Run', area: 'Ferry Plaza · Side hustle', type: 'place',
     keywords: 'coffee delivery timer repeatable', ...coffeePickup, yaw: coffeeYaw, pitch: -0.12,
+  }, {
+    id: deckDropId, name: deckDropTitle, area: 'Russian Hill', type: 'gig',
+    keywords: 'hyde lombard delivery usb pitch deck race repeatable', ...deckPickup, yaw: deckYaw, pitch: -0.12,
   })
   places.push({
     id: 'twin', name: 'Twin Peaks', type: 'place', area: 'Christmas Tree Point',
@@ -133,7 +137,7 @@ export function atStop(line: RailLine, [s, stop]: [number, string]): Place {
 }
 
 export function arrival(goal: Place, city: City) {
-  if (goal.type === 'place' || goal.type === 'pin') return goal
+  if (goal.type === 'place' || goal.type === 'pin' || goal.id === deckDropId) return goal
   const road = city.closestStreet(goal, undefined, 110)
   if (road) {
     const p = roadPose(road.street, road.s + (road.s > 18 ? -15 : 15))

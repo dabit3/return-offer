@@ -13,6 +13,7 @@ import { CoffeeRun } from './coffee-run'
 import type { City } from './city'
 import { Collision } from './collision'
 import type { Controls } from './controls'
+import { DeckDrop, deckDropId } from './deck-drop'
 import { Delivery } from './delivery'
 import { Dinner } from './dinner'
 import { Angel } from './angel'
@@ -86,6 +87,7 @@ export class Game {
   private obscura: CameraObscura
   private viewer?: TwinPeaks | CameraObscura
   private coffee = new CoffeeRun()
+  private deckDrop = new DeckDrop()
   private active?: Assignment
   private award?: string
   private inOpening = true
@@ -150,6 +152,7 @@ export class Game {
     ]
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
+      this.world.palaceLongevity.place,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -253,9 +256,12 @@ export class Game {
     this.career.checkpoint(this.runner.position, this.runner.yawView)
   }
 
-  private roam(cancelCoffee = true) {
+  private roam(cancelHustles = true) {
     if (this.viewer) this.leaveViewer()
-    if (cancelCoffee) this.coffee.cancel()
+    if (cancelHustles) {
+      this.coffee.cancel()
+      this.deckDrop.cancel()
+    }
     this.fundraise.hidden = true
     if (this.inOpening) {
       this.inOpening = false
@@ -421,6 +427,12 @@ export class Game {
       this.sound.play('bell', 0.42)
       this.sound.say(...neighborhood.demo.interact(point, this.time))
     } }
+    const protocol = this.world.palaceLongevity
+    const plunge = protocol.near(point)
+    if (plunge) return { ...plunge, interact: () => {
+      this.sound.play('bell', 0.42)
+      this.sound.say(...protocol.interact(point))
+    } }
     if (this.coffee.seconds === undefined) {
       const satire = satireEncounter(point)
       if (satire) return { ...satire, interact: () => this.sound.say(...satireDialogue(satire)) }
@@ -430,6 +442,7 @@ export class Game {
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
     if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
+    if (this.deckDrop.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
     const useViewer = controls.pressed('KeyE') && (this.viewer || this.nearViewer)
     if (useViewer) {
       if (this.viewer) this.leaveViewer()
@@ -450,26 +463,36 @@ export class Game {
       return void this.travel(this.target)
     }
     if (controls.forward || controls.side) this.started = true
-    if (driving.active) driving.update(dt, controls)
-    else {
+    if (driving.active) {
+      driving.update(dt, controls)
+      if (driving.active && this.deckDrop.deliver(driving.active)) this.sound.play('bell', 0.58)
+    } else {
       const job = this.nearJob()
       if (job && controls.pressed('KeyE', 'Enter')) {
         this.started = true
         return void this.travel(job)
       }
-      if (controls.pressed('KeyE') && (this.railway.aboard || this.railway.nearby)) {
+      const interact = controls.pressed('KeyE')
+      const deck = interact && !this.railway.aboard ? this.deckDrop.interact(runner.position) : undefined
+      if (deck === 'pickup') {
+        if (this.target?.id === deckDropId) this.target = undefined
+        this.notify('SF Tech Radio  /  ' + this.deckDrop.pickupCallout, 5)
+        this.sound.play('take', 0.54)
+      } else if (deck) {
+        this.sound.play('bell', 0.58)
+      } else if (interact && (this.railway.aboard || this.railway.nearby)) {
         this.started = true
         this.railway.interact()
         this.tipTime = 0
         this.lastSave = this.time
         career.checkpoint(runner.position, runner.yawView)
-      } else if (controls.pressed('KeyE') && this.railway.stop) {
+      } else if (interact && this.railway.stop) {
         this.started = true
         return void this.travel(this.railway.stop, true)
       } else if (controls.pressed('Space') && this.railway.aboard) this.railway.ring()
       else if (controls.pressed('KeyH') && this.railway.aboard) this.railway.clang()
       else if (controls.pressed('KeyF') && this.railway.aboard) this.railway.changeSeat()
-      else if (controls.pressed('KeyE') && !this.railway.aboard && !this.sound.speaking) {
+      else if (interact && !this.railway.aboard && !this.sound.speaking) {
         const coffee = this.coffee.interact(runner.position)
         if (coffee === 'pickup') {
           this.notify('Shift  /  Sprint to Ferry Plaza', 4)
@@ -483,7 +506,7 @@ export class Game {
       runner.look(dt, controls)
       if (!this.railway.aboard) runner.move(dt, controls)
     }
-    if (this.target && (this.target.type === 'place' || this.target.type === 'pin')
+    if (this.target && (this.target.type === 'place' || this.target.type === 'pin' || this.target.id === deckDropId)
       && distance(this.target, runner.position) < (driving.active ? 17 : 6)) {
       this.notify(this.target.name)
       this.sound.play('bell', 0.49)
@@ -609,6 +632,7 @@ export class Game {
     // Resolve the speaker before posing the cast and choosing the camera.
     this.sound.update(dt, runner.position, !!this.viewer, runner.yawView)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
+    if (!this.active && !this.inOpening) this.world.palaceLongevity.update(runner.position, this.sound.line)
     this.populate(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
@@ -684,6 +708,9 @@ export class Game {
     if (viewer === this.twinPeaks) {
       return { title: 'Twin Peaks', goal: 'Christmas Tree Point', prompt: 'Look through telescope' }
     }
+    const onFoot = !this.driving.active && !this.railway.aboard
+    const deck = this.deckDrop.objective(this.runner.position, onFoot)
+    if (deck?.prompt) return deck
     const train = this.railway.aboard ?? this.railway.nearby
     if (train && !this.driving.active) {
       const title = train.line.electric ? 'F Streetcar' : train.line.name + ' Cable Car'
@@ -696,8 +723,9 @@ export class Game {
     }
     const stop = this.railway.stop
     if (stop && !this.driving.active) return { title: stop.name, goal: stop.area, prompt: 'Wait for next car' }
-    const coffee = this.coffee.objective(this.runner.position, !this.driving.active && !this.railway.aboard)
+    const coffee = this.coffee.objective(this.runner.position, onFoot)
     if (coffee) return coffee
+    if (deck) return deck
     const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
       const encounter = this.nearEncounter
@@ -754,7 +782,7 @@ export class Game {
       return line.electric ? street.name === 'The Embarcadero' : street.reserved
     }, 155)
     const car = driving.active
-    const coffee = this.coffee.result
+    const sideHustle = this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
@@ -771,8 +799,8 @@ export class Game {
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
         : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',
       completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal
-        : this.award ?? (coffee && !coffee.failed ? coffee.text : undefined),
-      failure: this.active?.status === 'failed' ? this.active.failure : coffee?.failed ? coffee.text : undefined,
+        : this.award ?? (sideHustle && !sideHustle.failed ? sideHustle.text : undefined),
+      failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
       tip: this.hint, sound: this.sound.state,
     })
   }
