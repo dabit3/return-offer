@@ -560,13 +560,14 @@ export class Game {
     }
     const stop = this.railway.stop
     if (stop && !this.driving.active) return { title: stop.name, goal: stop.area, prompt: 'Wait for next car' }
+    const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
       const encounter = parkEncounter(this.runner.position)
       if (encounter) return {
         title: encounter.title, goal: encounter.goal, prompt: this.sound.speaking ? undefined : encounter.prompt,
+        destination: place,
       }
     }
-    const place = this.target
     if (place) return {
       title: place.name, goal: this.driving.active && distance(this.runner.position, place) < 20
         ? 'Stop and exit the car with F.' : 'Follow the route to ' + place.area + '.', destination: place,
