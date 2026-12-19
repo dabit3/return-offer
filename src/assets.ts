@@ -152,11 +152,50 @@ const art = [
 ] as const
 type Art = typeof art[number]
 
+export function releaseBitmap(tex: T.Texture) {
+  const image = tex.image
+  if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) image.close()
+}
+
+export async function runPool<Item>(
+  items: readonly Item[],
+  concurrency: number,
+  worker: (item: Item) => Promise<void>,
+) {
+  let cursor = 0
+  const runners = Math.max(1, Math.min(concurrency, items.length))
+  await Promise.all(Array.from({ length: runners }, async () => {
+    while (cursor < items.length) {
+      const next = items[cursor++]
+      await worker(next)
+    }
+  }))
+}
+
+function collectMaterialTextures(material: T.Material, out: Set<T.Texture>) {
+  const record = material as unknown as Record<string, unknown>
+  for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap']) {
+    const tex = record[key]
+    if (tex instanceof T.Texture) out.add(tex)
+  }
+}
+
+function uploadAndRelease(textures: Iterable<T.Texture>, upload: (map: T.Texture) => void) {
+  const bitmaps = new Set<ImageBitmap>()
+  for (const tex of textures) {
+    upload(tex)
+    const image = tex.image
+    if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) bitmaps.add(image)
+  }
+  for (const bitmap of bitmaps) bitmap.close()
+}
+
 export class Assets {
   static readonly total = models.length + art.length
   textures = {} as Record<Art, T.Texture>
   models = {} as Record<Asset, GLTF>
   private loading = new Map<Asset, Promise<void>>()
+  private upload?: (map: T.Texture) => void
   region!: T.Texture
   peninsula!: T.Texture
   map = new Image()
@@ -176,6 +215,7 @@ export class Assets {
     const pending = this.loading.get(name)
     if (pending) return pending
     const request = formats.loadAsync(import.meta.env.BASE_URL + this.prefix + 'models/' + name + '.glb').then(model => {
+      const textures = new Set<T.Texture>()
       model.scene.updateMatrixWorld(true)
       model.scene.traverse(node => {
         if (!(node instanceof T.Mesh)) return
@@ -188,8 +228,17 @@ export class Assets {
           node.boundingSphere = new T.Sphere(new T.Vector3(0, 0.92, 0), name === 'miles' ? 2.2 : 1.55)
             .applyMatrix4(node.matrixWorld.clone().invert())
         }
-        if (node.material.map) node.material.map.anisotropy = 4
+        if (Array.isArray(node.material)) {
+          for (const mat of node.material) {
+            if ('map' in mat && mat.map) mat.map.anisotropy = 4
+            collectMaterialTextures(mat, textures)
+          }
+        } else {
+          if (node.material.map) node.material.map.anisotropy = 4
+          collectMaterialTextures(node.material, textures)
+        }
       })
+      if (this.upload && textures.size) uploadAndRelease(textures, this.upload)
       this.models[name] = model
     }).finally(() => this.loading.delete(name))
     this.loading.set(name, request)
@@ -197,34 +246,42 @@ export class Assets {
   }
 
   async load(onProgress: () => void, upload: (map: T.Texture) => void) {
+    this.upload = upload
     this.map.src = import.meta.env.BASE_URL + this.prefix + 'city/map.png'
     this.devinLogo.src = import.meta.env.BASE_URL + 'art/devin.svg'
-    await Promise.all([
-      ...models.map(async name => {
-        await this.loadModel(name)
-        // These textures otherwise upload together when the piers first come
-        // into view or when switching to the driver's seat.
-        if (['ferry', 'bike', 'hydrant', 'meter', 'canopystop', 'steering', 'driverduck', 'pccchair', 'farebox'].includes(name)) {
-          this.models[name].scene.traverse(node => {
-            if (!(node instanceof T.Mesh)) return
-            const { map, normalMap, roughnessMap, metalnessMap } = node.material
-            for (const image of new Set([map, normalMap, roughnessMap, metalnessMap])) if (image) upload(image)
-          })
-        }
-        onProgress()
-      }),
-      ...art.map(async name => {
+    // Bound concurrent image and GLB decoding so peak startup RAM stays low,
+    // and close decoded ImageBitmaps immediately after uploading to WebGL.
+    const artTasks: (() => Promise<void>)[] = [
+      ...art.map(name => async () => {
         const srgb = !['noise', 'grit', 'pacific', 'swell', 'vinyl', 'relief', 'foam', 'pits', 'reef',
           'patina', 'groundgrain', 'textiles', 'tread'].includes(name)
         const repeat = !['grove', 'blocks', 'strands', 'foundations', 'branches', 'mulch', 'planeleaf',
           'curbstone', 'interiors', 'concern', 'offices', 'foyers', 'shops', 'patina', 'apartments',
           'groundgrain', 'utilities', 'textiles', 'tread', 'reef'].includes(name)
-        this.textures[name] = await this.artTexture(name, repeat, srgb, srgb ? 8 : 2)
-        upload(this.textures[name])
+        const tex = await this.artTexture(name, repeat, srgb, srgb ? 8 : 2)
+        upload(tex)
+        if (name !== 'pacific') releaseBitmap(tex)
+        this.textures[name] = tex
         onProgress()
       }),
-      texture('city/region.png').then(map => { this.region = map }),
-      texture(this.prefix + 'city/peninsula.webp', false, true, 4).then(map => { this.peninsula = map }),
+      async () => {
+        this.region = await texture('city/region.png')
+        upload(this.region)
+        releaseBitmap(this.region)
+      },
+      async () => {
+        this.peninsula = await texture(this.prefix + 'city/peninsula.webp', false, true, 4)
+        upload(this.peninsula)
+        releaseBitmap(this.peninsula)
+      },
+    ]
+    const modelTasks: (() => Promise<void>)[] = models.map(name => async () => {
+      await this.loadModel(name)
+      onProgress()
+    })
+    await Promise.all([
+      runPool(artTasks, 5, task => task()),
+      runPool(modelTasks, 10, task => task()),
       this.map.decode(),
       this.devinLogo.decode(),
     ])
