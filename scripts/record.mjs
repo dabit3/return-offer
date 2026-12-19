@@ -768,6 +768,7 @@ await p.addInitScript(
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
       const marinaHayesTour = cut === 'marinahayes' || cut === 'checkmarinahayes'
+      const lanternDemoTour = cut === 'lanterndemo'
       const satireTour = cut === 'waterfrontsatire'
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
@@ -803,6 +804,10 @@ await p.addInitScript(
       if (parkTour) await atlas('south-park')
       if (missionTour) await atlas('series-picnic')
       if (marinaHayesTour) await atlas('founder-run-club')
+      if (lanternDemoTour) {
+        await atlas('dragon')
+        press('KeyL')
+      }
       if (satireTour) await atlas('founder-content')
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
@@ -812,6 +817,7 @@ await p.addInitScript(
         sound = document.getElementById('sound'),
         fund = document.getElementById('fundraise')
       const startWall = performance.now()
+      let lanternDemoRoast = false
       const shots = [
         0, 2.7, 3.45, 4.35, 5.7, 7.2, 9.8, 11.5, 12.9, 14.7, 16.9, 18.5, 20.5, 22.5, 23.5, 25.5, 27.3, 30,
         32.8, 35, 37, 40, 41.5, 43, 44.25, 46.85, 48, 50.6, 52, 56.8, 60, 63, 65, 68, 71, 75,
@@ -857,6 +863,7 @@ await p.addInitScript(
       if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
       const marinaHayesLines = new Set()
       if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
+      if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
       if (satireTour)
         for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
@@ -1802,6 +1809,24 @@ await p.addInitScript(
             down('KeyW')
           }
           if (time > 22.46) drag(-0.32 + 0.44 * amp(22.46, 26.84), -0.16 + 0.15 * amp(22.46, 25.64))
+        } else if (lanternDemoTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(1.7)) {
+            down('KeyX')
+            down('KeyW')
+          }
+          if (time > 2.5 && time < 8.7) drag(-0.23 * Math.min(1, (time - 2.5) / 5), 0.04)
+          if (at(8.7)) {
+            up('KeyW')
+            up('KeyX')
+          }
+          if (at(9.5)) {
+            await atlas('stealth-demo')
+            arcX = arcY = 0
+          }
+          if (at(10.2)) press('KeyB')
+          if (time > 10.2) drag(0, 0.14)
+          if (at(11.6) || at(19.7)) press('KeyE')
         } else if (cut.includes('postcard')) {
           const tour = [
             [0, 'palace'],
@@ -2314,6 +2339,7 @@ await p.addInitScript(
           if (state.includes('AGI wrapper')) marinaHayesLines.add('vibe-cafe-1')
           if (state.includes('raising at eighty post')) marinaHayesLines.add('vibe-cafe-3')
         }
+        if (lanternDemoTour && /down round|FAQ back on|wrapped the NDA/.test(state)) lanternDemoRoast = true
         if (satireTour) {
           if (state.includes('about founder resilience')) satireLines.add('thought leader')
           if (state.includes('second two percent')) satireLines.add('fractional CTO')
@@ -2385,6 +2411,8 @@ await p.addInitScript(
         throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
       if (marinaHayesTour && duration >= 28 && marinaHayesLines.size !== 4)
         throw Error('Marina/Hayes capture missed a conversation: ' + [...marinaHayesLines].join(', '))
+      if (lanternDemoTour && duration >= 17 && !lanternDemoRoast)
+        throw Error('Demo Day capture missed the pitch roast')
       if (encoder) {
         await encoder.flush()
         encoder.close()

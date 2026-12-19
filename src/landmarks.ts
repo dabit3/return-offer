@@ -16,6 +16,8 @@ import { buildCliffHouse, cliffHouse, cliffWalk } from './cliff-house'
 import { buildStore, crissyField, wharfWalk } from './warming-hut'
 import { buildFort, fortWalk, type FortPlan } from './fort-point'
 import { frontSteps, paintedLadies } from './steiner'
+import { chinatown } from './chinatown'
+import { stealthDemo } from './stealth-demo'
 import type { WindowReflection } from './reflection'
 
 // Full extents measured along the asset's local axes. Y is the base of the
@@ -56,7 +58,7 @@ interface District {
   site: Site
   root: T.Group
   loading?: Promise<void>
-  animate?: (time: number) => void
+  animate?: (time: number, point: Point) => void
   built: boolean
   retry: number
 }
@@ -82,7 +84,7 @@ export class Landmarks {
     plantPark(city)
     cliffWalk(city, collision)
     wharfWalk(city, collision)
-    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, baths, cliffHouse, crissyField, ...satireSites].map(site => {
+    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo, baths, cliffHouse, crissyField, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -116,10 +118,12 @@ export class Landmarks {
       if (site.name === 'Lagoon') district.animate = lagoon(group, this.assets, this.city, this.leaves)
       if (site.name === 'Ferry Building') district.animate = ferryClock(group, site)
       if (site.name === 'Painted Ladies') group.add(paintedLadies(site, this.assets, this.windows))
+      if (site.name === 'Dragon Gate') group.add(chinatown(site, this.city))
       if (site.name === 'Farmers Market') district.animate = market(group, site, this.assets, this.city)
       if (site === southPark) district.animate = buildPark(group, this.assets, this.city, this.collision)
       if (site === doloresPark || site === valenciaStreet) district.animate = this.missionDistrict.build(site, group, this.assets, this.city, this.collision)
       if (site === marinaRunClub || site === hayesCafe) district.animate = this.neighborhoodSatire.build(site, group, this.assets, this.city, this.collision)
+      if (site === stealthDemo) district.animate = this.neighborhoodSatire.buildDemo(site, group, this.assets, this.city, this.collision)
       const satire = satireSites.find(candidate => candidate === site)
       if (satire) district.animate = buildSatire(group, this.assets, this.city, satire)
       if (site === baths) district.animate = await shoreline(group, this.assets, this.city)
@@ -149,13 +153,14 @@ export class Landmarks {
   }
 
   update(p: Point, time: number) {
+    this.neighborhoodSatire.demo.leave(p)
     for (const district of this.districts) {
       const { site, root } = district
       const range = distance(p, site)
       if (!district.built && range < site.range + 160) void this.load(district)
       root.visible = range < site.range
       root.matrixWorldAutoUpdate = root.visible && !!district.animate
-      if (root.visible) district.animate?.(time)
+      if (root.visible) district.animate?.(time, p)
     }
   }
 }

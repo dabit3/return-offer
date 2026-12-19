@@ -142,7 +142,7 @@ export class Game {
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
-      ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places,
+      ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
     ])
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
@@ -400,6 +400,11 @@ export class Game {
     } }
     const park = parkEncounter(point)
     if (park) return { ...park, interact: () => this.sound.say(...parkDialogue(park)) }
+    const demo = neighborhood.demo.near(point)
+    if (demo) return { ...demo, interact: () => {
+      this.sound.play('bell', 0.42)
+      this.sound.say(...neighborhood.demo.interact(point, this.time))
+    } }
     if (this.coffee.seconds === undefined) {
       const satire = satireEncounter(point)
       if (satire) return { ...satire, interact: () => this.sound.say(...satireDialogue(satire)) }
