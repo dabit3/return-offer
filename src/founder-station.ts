@@ -1,0 +1,131 @@
+import * as T from 'three'
+import { Assignment, type Crew, type Objective } from './assignment'
+import type { Character } from './assets'
+import type { Job, Progress } from './career'
+import { bearing, distance, offset } from './math'
+import type { Music } from './sound'
+
+export abstract class FounderStation extends Assignment {
+  private station = new T.Group()
+  private display = document.createElement('canvas')
+  private screen = new T.CanvasTexture(this.display)
+  private phase: 'walk' | 'work' | 'outro' = 'walk'
+  private company = ''
+  protected hint = ''
+
+  constructor(crew: Crew, job: Job, private host: Character, music: Music, private ink: string, private banner: string) {
+    super(crew, job, host, [], music, ['click', 'ding', 'decline'])
+    const target = this.consolePoint
+    this.display.width = 768
+    this.display.height = 384
+    this.screen.colorSpace = T.SRGBColorSpace
+    const base = new T.Mesh(new T.BoxGeometry(2.32, 0.15, 0.79), new T.MeshStandardMaterial({ color: 0x203039 }))
+    base.position.y = 0.88
+    this.station.add(base)
+    for (const x of [-0.88, 0.88]) {
+      const leg = new T.Mesh(new T.BoxGeometry(0.13, 0.88, 0.61), base.material)
+      leg.position.set(x, 0.44, 0)
+      this.station.add(leg)
+    }
+    const panel = new T.Mesh(new T.PlaneGeometry(2.2, 1.1), new T.MeshBasicMaterial({
+      map: this.screen, side: T.DoubleSide, toneMapped: false,
+    }))
+    panel.position.set(0, 1.52, 0.22)
+    this.station.add(panel)
+    this.station.position.set(target.x, crew.city.ground(target), target.z)
+    this.station.rotation.y = -(job.yaw ?? 0)
+    this.set.add(this.station)
+  }
+
+  private get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
+  private get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
+
+  override get spawn() {
+    const from = offset(this.approach, this.job.yaw ?? 0, -3.6)
+    return { ...from, yaw: bearing(from, this.approach) }
+  }
+
+  protected begin(progress: Progress) {
+    this.phase = 'walk'
+    this.company = progress.company ?? 'Your startup'
+    this.hint = ''
+    this.reset()
+    this.updateScreen('READY')
+    this.block(this.consolePoint, 0.36, 1.1, (this.job.yaw ?? 0) + Math.PI / 2)
+    this.block(this.job, 0.36)
+    this.talk(this.intro)
+  }
+
+  private get near() { return distance(this.crew.runner.position, this.approach) < 0.84 }
+
+  protected get task(): Objective {
+    const title = this.job.name
+    if (this.phase === 'walk') return {
+      title, goal: this.job.brief, destination: this.approach, direct: true, lift: 1,
+      prompt: this.near ? 'Use workstation' : undefined,
+    }
+    if (this.phase === 'outro' || this.crew.sound.speaking) return { title, goal: '', dialogue: true }
+    return { title, ...this.work }
+  }
+
+  protected play(dt: number) {
+    const { runner, sound } = this.crew
+    if (this.phase === 'walk') {
+      this.walk(dt, this.approach)
+      if (this.near && this.use) {
+        this.phase = 'work'
+        runner.travel(this.approach, bearing(this.approach, this.consolePoint))
+        sound.play('click')
+        this.clock = 0
+        this.open()
+      }
+      return
+    }
+    this.face(dt, this.consolePoint, 'idle')
+    if (!sound.speaking) {
+      if (this.phase === 'outro') this.finish()
+      else this.interact(dt)
+    }
+  }
+
+  protected updateScreen(status: string) {
+    const ctx = this.display.getContext('2d')!
+    ctx.fillStyle = '#111b24'
+    ctx.fillRect(0, 0, 768, 384)
+    ctx.fillStyle = this.ink
+    ctx.fillRect(0, 0, 768, 12)
+    ctx.font = 'bold 30px monospace'
+    ctx.fillText(this.company.toUpperCase(), 43, 75, 676)
+    ctx.fillStyle = '#f5f5f2'
+    ctx.font = 'bold 68px sans-serif'
+    ctx.fillText(this.banner, 39, 181, 685)
+    ctx.fillStyle = this.ink
+    ctx.fillRect(43, 222, 682, 2)
+    ctx.font = 'bold 37px monospace'
+    ctx.fillText(status, 43, 298, 682)
+    this.screen.needsUpdate = true
+  }
+
+  protected talk(line: string) {
+    const speaker = this.host[0].toUpperCase() + this.host.slice(1)
+    this.crew.sound.say({ speaker, text: line, audio: '', duration: Math.max(2, line.length / 24) })
+  }
+
+  protected reject(hint: string) {
+    this.hint = hint
+    this.crew.sound.play('decline', 0.68)
+  }
+
+  protected succeed(status: string, line: string) {
+    this.phase = 'outro'
+    this.updateScreen(status)
+    this.crew.sound.play('ding')
+    this.talk(line)
+  }
+
+  protected abstract get intro(): string
+  protected abstract get work(): Omit<Objective, 'title'>
+  protected abstract reset(): void
+  protected abstract open(): void
+  protected abstract interact(dt: number): void
+}

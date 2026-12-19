@@ -119,6 +119,34 @@ describe('Career saves', () => {
     expect(readProgress('{"completed":["exit"],"angel":3000}').angel).toBeUndefined()
   })
 
+  it('continues a funded Act I save through all four new story jobs without counting old gigs', () => {
+    const actOne = ['localhost', 'whiteboard', 'thermal', 'labels', 'driver', 'alignment', 'found', 'podcast', 'pitch']
+    const actTwo = ['firsthire', 'publicbeta', 'boardbudget', 'incidentreview']
+    const pastGigs = ['routine', 'dinner', 'exit', 'theft']
+    const jobs = [
+      ...actOne.map(id => ({ ...found, id })),
+      ...actTwo.map(id => ({ ...found, id })),
+      ...pastGigs.map(id => ({ ...gig, id })),
+    ]
+    const previous = {
+      completed: [...actOne, ...pastGigs], discovered: [], position,
+      company: companies[1], round: 1, receipt: 'b'.repeat(32), outfit: 'saltlake', angel: 2000,
+    }
+    localStorage.setItem('return-offer.progress.v1', JSON.stringify(previous))
+
+    for (const [index, id] of actTwo.entries()) {
+      const career = new Career(jobs, [])
+      expect(career.next?.id).toBe(id)
+      expect(career.available.map(job => job.id)).toEqual(expect.arrayContaining([id, ...pastGigs]))
+      expect(career.available.some(job => actTwo.slice(index + 1).includes(job.id))).toBe(false)
+      expect(career.complete(career.next!, position, position.yaw)).toBe(true)
+    }
+    const finished = new Career(jobs, [])
+    expect(finished.next).toBeUndefined()
+    expect(finished.state).toMatchObject({ ...previous, completed: [...previous.completed, ...actTwo] })
+    expect(finished.earnings).toBe(pastGigs.length * gig.payout)
+  })
+
   it('keeps progress in memory when local storage is unavailable', () => {
     vi.stubGlobal('localStorage', undefined)
     const career = resume()

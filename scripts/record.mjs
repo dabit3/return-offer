@@ -1,5 +1,5 @@
 import { openBrowser, useCompactAssets } from './browser.mjs'
-import { installMissionInput } from './mission-input.mjs'
+import { actTwo, installMissionInput } from './mission-input.mjs'
 import { execFileSync } from 'node:child_process'
 import { finished } from 'node:stream/promises'
 import { writeFile, mkdir } from 'node:fs/promises'
@@ -36,8 +36,9 @@ const ready = [
   'found',
   'podcast',
   'pitch',
+  ...actTwo,
 ]
-const before = ready.indexOf(cut.split('-')[1])
+const before = ready.indexOf(cut === 'actii' ? actTwo[0] : cut.split('-')[1])
 await mkdir(out, { recursive: true })
 const b = await openBrowser()
 const phone = cut.includes('thumb')
@@ -96,7 +97,7 @@ await p.exposeFunction('buttons', async () => {
 })
 await p.addInitScript(installMissionInput)
 await p.addInitScript(
-  ({ duration, completed, cut }) => {
+  ({ duration, completed, cut, actTwo }) => {
     window.addEventListener(
       'blur',
       (e) => {
@@ -777,8 +778,10 @@ await p.addInitScript(
         document.querySelector('[data-action="' + action + '"]').click()
         while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
       }
-      const site = cut.split('-')[1],
-        destination = cut.split('-')[2]
+      const reel = cut === 'actii'
+      let site = reel ? actTwo[0] : cut.split('-')[1]
+      const destination = cut.split('-')[2]
+      const reelScreens = new Set()
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
       const marinaHayesTour = cut === 'marinahayes' || cut === 'checkmarinahayes'
@@ -948,8 +951,17 @@ await p.addInitScript(
         ])
           shots.push(Math.round(t * fps))
       if (cut.includes('carry')) for (let t = 18; t < duration; t += 0.23) shots.push(Math.round(t * fps))
+      let reelIndex = 0
+      let reelStart = 0
       for (let i = 0; i < duration * fps; i++) {
         time = i / fps
+        if (reel && reelIndex < actTwo.length - 1 && labels.includes('MISSION COMPLETE') && time - reelStart >= 13) {
+          reelStart = time
+          site = actTwo[++reelIndex]
+          await atlas(site)
+          action = approached = verified = taken = 0
+          labels = []
+        }
         if (site === 'pitch' && i % 4 === 0) {
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
@@ -2528,6 +2540,10 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
+        if (reel && action === 1 && labels.includes('E') && !reelScreens.has(site)) {
+          await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
+          reelScreens.add(site)
+        }
         if (draft && i % fps === 0)
           await window.storeData(
             'img' + String(i / fps).padStart(3, '0') + '.jpg',
@@ -2566,6 +2582,12 @@ await p.addInitScript(
       if (satireTour && duration >= 31 && satireLines.size !== 2)
         throw Error('Waterfront capture missed a conversation: ' + [...satireLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
+      if (reel) {
+        const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+        if (actTwo.some(id => !saved.completed.includes(id) || !reelScreens.has(id))) {
+          throw Error('Act II reel did not capture all four missions')
+        }
+      }
       if (missionTour && duration >= 30 && missionLines.size !== 3)
         throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
       if (marinaHayesTour && duration >= 28 && marinaHayesLines.size !== 4)
@@ -2595,7 +2617,7 @@ await p.addInitScript(
       return { action, approached, verified, taken, save: localStorage.getItem('return-offer.progress.v1') }
     }
   },
-  { duration, completed: ready.slice(0, Math.max(0, before)), cut },
+  { duration, completed: ready.slice(0, Math.max(0, before)), cut, actTwo },
 )
 try {
   await p.goto('http://localhost:' + port + '/', { waitUntil: 'load' })
