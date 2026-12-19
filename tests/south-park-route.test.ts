@@ -29,7 +29,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
     },
-    twinPeaks: { near: () => false }, obscura: { near: () => false },
+    twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
     streetBanter: new StreetBanter(),
   })
@@ -59,7 +59,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
     },
-    twinPeaks: { near: () => false }, obscura: { near: () => false },
+    twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
 
   game.updateRoam(1 / 30)
@@ -90,7 +90,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
     },
-    twinPeaks: { near: () => false }, obscura: { near: () => false },
+    twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
 
   expect(game.objective.prompt).toBe('Interrupt the take')

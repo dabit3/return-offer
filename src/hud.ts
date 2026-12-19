@@ -522,6 +522,19 @@ export class Hud {
     const radius = Math.min(this.width * .605, this.height * .753)
     c.save()
     c.translate(this.width / 2, this.height / 2)
+    const aperture = radius * .89
+    const halfSpan = Math.min(this.width * .24, aperture * .74)
+    const join = Math.acos(halfSpan / aperture)
+    c.save()
+    c.scale(1, .78)
+    c.beginPath()
+    c.arc(-halfSpan, 0, aperture, join, Math.PI * 2 - join)
+    c.arc(halfSpan, 0, aperture, Math.PI + join, Math.PI * 3 - join)
+    c.closePath()
+    c.rect(-this.width, -this.height, this.width * 2, this.height * 2)
+    c.fillStyle = '#04080a'
+    c.fill('evenodd')
+    c.restore()
     const vignette = c.createRadialGradient(0, 0, radius * .71, 0, 0, radius)
     vignette.addColorStop(0, 'rgba(5,9,12,0)')
     vignette.addColorStop(.84, 'rgba(5,9,12,.23)')
@@ -537,8 +550,9 @@ export class Hud {
     }
     const base = this.height / 2 - 64
     const compass = Math.round(bearing % 360) % 360
-    this.box(-102, -base - 16, 204, 32, black)
-    this.text(String(compass).padStart(3, '0') + '°   ' + power.toFixed(1) + '×', 0, -base, '500 18px ' + mono, white, 'center')
+    this.box(-142, -base - 16, 284, 32, black)
+    this.text('TWIN PEAKS  /  ' + String(compass).padStart(3, '0') + '°  ' + power.toFixed(1) + '×',
+      0, -base, '500 15px ' + mono, white, 'center')
     const guide = this.controls.touch ? 'Drag to pan   ·   Left stick to zoom   ·   ACT to exit' : 'Drag to pan   ·   W / S to zoom   ·   E to exit'
     c.restore()
     this.viewerGuide(guide)
