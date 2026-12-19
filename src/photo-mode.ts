@@ -2,6 +2,7 @@ import './photo-mode.css'
 import { Vector3 } from 'three'
 import type { PerspectiveCamera } from 'three'
 import { clamp } from './math'
+import { gradePhotoPixels } from './photo-grade'
 import type { Controls } from './controls'
 import type { View } from './render'
 
@@ -229,9 +230,16 @@ export class PhotoMode {
     frame.width = world.width
     frame.height = world.height
     const context = frame.getContext('2d')!
-    context.filter = photoPresets[this.preset][1]
+    const filter = photoPresets[this.preset][1]
+    const nativeFilter = 'filter' in context
+    if (nativeFilter) context.filter = filter
     context.drawImage(world, 0, 0)
-    context.filter = 'none'
+    if (nativeFilter) context.filter = 'none'
+    else {
+      const pixels = context.getImageData(0, 0, frame.width, frame.height)
+      gradePhotoPixels(pixels.data, filter)
+      context.putImageData(pixels, 0, 0)
+    }
     context.drawImage(this.captionCanvas, 0, 0)
     const filename = `return-offer-${photoPresets[this.preset][0].toLowerCase().replaceAll(' ', '-')}-${Date.now()}.png`
     frame.toBlob(blob => {
