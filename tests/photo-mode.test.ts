@@ -41,4 +41,15 @@ describe('photo mode camera', () => {
     expect(cyclePhotoOption(3, 1, photoPresets.length)).toBe(0)
     expect(cyclePhotoOption(0, -1, photoPresets.length)).toBe(3)
   })
+
+  it('stays on the subject side of an indoor wall even when the requested camera would clear it', () => {
+    const orbit = new PhotoCamera()
+    const camera = new PerspectiveCamera()
+    orbit.reset(new Vector3(), 0, false)
+    orbit.aim(camera, () => 0)
+    expect(camera.position.z).toBeGreaterThan(4)
+    orbit.aim(camera, () => 0, p => p.z >= 1.8 && p.z <= 2.2)
+    expect(camera.position.z).toBeLessThan(1.8)
+    expect(camera.position.z).toBeGreaterThan(1.5)
+  })
 })

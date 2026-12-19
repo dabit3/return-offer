@@ -26,6 +26,7 @@ export function cyclePhotoOption(index: number, delta: number, count: number) {
 export class PhotoCamera {
   readonly target = new Vector3()
   private origin = new Vector3()
+  private eye = new Vector3()
   private yaw = 0
   private pitch = .24
   private distance = 6
@@ -58,14 +59,25 @@ export class PhotoCamera {
     this.distance = clamp(this.distance * Math.exp(delta * .12), .8, 28)
   }
 
-  aim(camera: PerspectiveCamera, ground: (p: Vector3) => number) {
+  aim(camera: PerspectiveCamera, ground: (p: Vector3) => number, blocked?: (p: Vector3, height: number) => boolean) {
     const radial = this.distance * Math.cos(this.pitch)
-    camera.position.set(
+    const eye = this.eye.set(
       this.target.x + Math.sin(this.yaw) * radial,
       this.target.y + Math.sin(this.pitch) * this.distance,
       this.target.z - Math.cos(this.yaw) * radial,
     )
-    camera.position.y = Math.max(camera.position.y, ground(camera.position) + .27)
+    eye.y = Math.max(eye.y, ground(eye) + .27)
+    camera.position.copy(eye)
+    if (blocked) {
+      const steps = Math.ceil(this.target.distanceTo(eye) / .24)
+      for (let i = 1; i <= steps; i++) {
+        const point = camera.position.lerpVectors(this.target, eye, i / steps)
+        if (blocked(point, point.y - ground(point))) {
+          camera.position.lerpVectors(this.target, eye, (i - 1) / steps)
+          break
+        }
+      }
+    }
     camera.lookAt(this.target)
     camera.fov = 51.5
     camera.updateProjectionMatrix()
@@ -87,7 +99,10 @@ export class PhotoMode {
   private drag?: { id: number, x: number, y: number }
   private pendingSave = false
 
-  constructor(private view: View, private ground: (p: Vector3) => number, exit: () => void) {
+  constructor(
+    private view: View, private ground: (p: Vector3) => number,
+    private blocked: (p: Vector3, height: number) => boolean, exit: () => void,
+  ) {
     this.lens.addEventListener('pointerdown', e => {
       if (this.drag) return
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
@@ -210,7 +225,7 @@ export class PhotoMode {
     if (controls.pressed('Minus')) this.camera.zoom(1)
     const world = this.view.gl.domElement
     if (world.width !== this.captionCanvas.width || world.height !== this.captionCanvas.height) this.paintCaption()
-    this.camera.aim(this.view.camera, this.ground)
+    this.camera.aim(this.view.camera, this.ground, this.blocked)
     const { speed, focus, flash } = this.view.uniforms
     const saved = [speed.value, focus.value, flash.value]
     speed.value = focus.value = flash.value = 0
