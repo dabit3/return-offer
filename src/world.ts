@@ -8,6 +8,8 @@ import { Landmarks } from './landmarks'
 import { MissionDistrict } from './mission-district'
 import { NeighborhoodSatire } from './neighborhood-satire'
 import { PalaceLongevity } from './palace-longevity'
+import { PlayaArtCar } from './playa-art-car'
+import { CoitParrots } from './coit-parrots'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
@@ -90,6 +92,7 @@ export class World {
   readonly missionDistrict: MissionDistrict
   readonly neighborhoodSatire: NeighborhoodSatire
   readonly palaceLongevity = new PalaceLongevity()
+  readonly optionalEncounters = { playa: new PlayaArtCar(), coit: new CoitParrots() }
   readonly terrain: Terrain
 
   constructor(view: View, city: City, assets: Assets, collision: Collision) {
@@ -121,7 +124,8 @@ export class World {
     this.northBeach = new NorthBeach(city)
     this.missionDistrict = new MissionDistrict(city)
     this.neighborhoodSatire = new NeighborhoodSatire()
-    this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows, this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity)
+    this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
+      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters)
     const bridge = goldenGate()
     const tower = sutroTower()
     const cityCore = downtown(city, dusk)

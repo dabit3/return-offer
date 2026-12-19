@@ -779,6 +779,7 @@ await p.addInitScript(
       const marinaHayesTour = cut === 'marinahayes' || cut === 'checkmarinahayes'
       const lanternDemoTour = cut === 'lanterndemo'
       const satireTour = cut === 'waterfrontsatire'
+      const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
         arcY = 0
@@ -818,6 +819,10 @@ await p.addInitScript(
         press('KeyL')
       }
       if (satireTour) await atlas('founder-content')
+      if (playaCoitTour) {
+        await atlas('playa-art-car')
+        press('KeyL')
+      }
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
       let log = ''
@@ -832,6 +837,8 @@ await p.addInitScript(
         0, 2.7, 3.45, 4.35, 5.7, 7.2, 9.8, 11.5, 12.9, 14.7, 16.9, 18.5, 20.5, 22.5, 23.5, 25.5, 27.3, 30,
         32.8, 35, 37, 40, 41.5, 43, 44.25, 46.85, 48, 50.6, 52, 56.8, 60, 63, 65, 68, 71, 75,
       ].map((t) => Math.round(t * fps))
+      if (playaCoitTour)
+        for (const t of [1.2, 3.2, 7, 11, 13.2, 17.1]) shots.push(Math.round(t * fps))
       if (cut.includes('duskride'))
         for (const t of [3.55, 6.1, 9.1, 10.85, 12.2, 14.2]) shots.push(Math.round(t * fps))
       if (streetTour)
@@ -875,6 +882,7 @@ await p.addInitScript(
       if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
       const satireLines = new Set()
+      const playaCoitLines = new Set()
       if (satireTour)
         for (const t of [1, 2.2, 6, 12, 13.2, 17, 21.2, 23, 27])
           shots.push(Math.round(t * fps))
@@ -1833,6 +1841,17 @@ await p.addInitScript(
             down('KeyW')
           }
           if (time > 22.46) drag(-0.32 + 0.44 * amp(22.46, 26.84), -0.16 + 0.15 * amp(22.46, 25.64))
+        } else if (playaCoitTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0.3)) press('KeyB')
+          if (time > 0.6 && time < 8.8) drag(-0.11 * Math.min(1, (time - 0.6) / 5), 0.075)
+          if (at(1.6) || at(11.6)) press('KeyE')
+          if (at(9.5)) {
+            await atlas('coit-parrots')
+            press('KeyL')
+            arcX = arcY = 0
+          }
+          if (time > 10.3) drag(0.12 * Math.min(1, (time - 10.3) / 5), 0.11)
         } else if (lanternDemoTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(1.7)) {
@@ -2368,6 +2387,10 @@ await p.addInitScript(
           if (state.includes('about founder resilience')) satireLines.add('thought leader')
           if (state.includes('second two percent')) satireLines.add('fractional CTO')
         }
+        if (playaCoitTour) {
+          if (state.includes('post-playa existential dread')) playaCoitLines.add('playa')
+          if (state.includes('founder aura')) playaCoitLines.add('coit')
+        }
         if (state !== log) {
           console.log(time.toFixed(2), state)
           log = state
@@ -2438,6 +2461,8 @@ await p.addInitScript(
         throw Error('Marina/Hayes capture missed a conversation: ' + [...marinaHayesLines].join(', '))
       if (lanternDemoTour && duration >= 17 && !lanternDemoRoast)
         throw Error('Demo Day capture missed the pitch roast')
+      if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
+        throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
       if (encoder) {
         await encoder.flush()
         encoder.close()
