@@ -43,6 +43,8 @@ npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
 
 The arguments are scene, frames per second, width in pixels, duration in seconds and server port. The recorder advances the simulation one frame at a time. Each full capture writes `shots/<scene>/gameplay.mp4` with stereo game audio. It also saves stills, `video.h264` and `audio.f32`. A new capture of the same scene replaces those outputs.
 
+If Chrome runs out of memory loading desktop assets, prefix the recorder or campaign command with `COMPACT_ASSETS=1`. It uses the existing mobile art and models without switching the viewport or input mode.
+
 For a 1080p60 edit, install Python 3 and FFprobe. Use seconds for the start and end of each segment.
 
 ```sh
