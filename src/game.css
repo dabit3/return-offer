@@ -30,7 +30,7 @@ canvas {
 #hud:active { cursor: grabbing; }
 #tech-radio:not([hidden]) {
   position: absolute;
-  top: max(16px, env(safe-area-inset-top));
+  top: calc(max(var(--hud-tip-bottom, 0px), env(safe-area-inset-top)) + 10px);
   left: 50%;
   width: min(365px, calc(100vw - 170px));
   transform: translateX(-50%);
