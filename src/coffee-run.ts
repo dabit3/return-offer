@@ -10,22 +10,27 @@ export const coffeeYaw = bearing(coffeePickup, handoff)
 export class CoffeeRun {
   seconds?: number
   best?: number
+  result?: { text: string, failed: boolean, remaining: number }
 
   cancel() {
     this.seconds = undefined
+    this.result = undefined
   }
 
   tick(dt: number) {
+    if (this.result && (this.result.remaining -= dt) <= 0) this.result = undefined
     if (this.seconds === undefined) return false
     this.seconds -= dt
     if (this.seconds > 0) return false
     this.cancel()
+    this.result = { text: 'Coffee went cold  ·  Try again at the pickup', failed: true, remaining: 6 }
     return true
   }
 
   interact(player: Point) {
     if (this.seconds === undefined) {
       if (distance(player, coffeePickup) >= radius) return
+      this.result = undefined
       this.seconds = limit
       return 'pickup'
     }
@@ -34,6 +39,10 @@ export class CoffeeRun {
     const record = this.best === undefined || elapsed < this.best
     if (record) this.best = elapsed
     this.cancel()
+    this.result = {
+      text: 'Coffee delivered  ·  ' + elapsed.toFixed(1) + ' s' + (record ? '  ·  New best' : ''),
+      failed: false, remaining: 8,
+    }
     return { elapsed, record }
   }
 

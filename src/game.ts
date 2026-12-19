@@ -375,10 +375,7 @@ export class Game {
 
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
-    if (this.coffee.tick(dt)) {
-      this.notify('Coffee went cold  ·  Try again at the pickup', 6)
-      this.sound.play('fail', 0.42)
-    }
+    if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
     const useViewer = controls.pressed('KeyE') && (this.viewer || this.nearViewer)
     if (useViewer) {
       if (this.viewer) this.leaveViewer()
@@ -423,7 +420,6 @@ export class Game {
           this.notify('Shift  /  Sprint to Ferry Plaza', 4)
           this.sound.play('take', 0.54)
         } else if (coffee) {
-          this.notify('Coffee delivered  ·  ' + coffee.elapsed.toFixed(1) + ' s' + (coffee.record ? '  ·  New best' : ''), 8)
           this.sound.play('bell', 0.58)
         } else {
           const encounter = parkEncounter(runner.position)
@@ -638,6 +634,7 @@ export class Game {
       return line.electric ? street.name === 'The Embarcadero' : street.reserved
     }, 155)
     const car = driving.active
+    const coffee = this.coffee.result
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
     this.hud.draw({
       telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading : undefined,
@@ -648,8 +645,9 @@ export class Game {
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
-      completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal : this.award,
-      failure: this.active?.status === 'failed' ? this.active.failure : undefined,
+      completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal
+        : this.award ?? (coffee && !coffee.failed ? coffee.text : undefined),
+      failure: this.active?.status === 'failed' ? this.active.failure : coffee?.failed ? coffee.text : undefined,
       tip: this.hint, sound: this.sound.state,
     })
   }

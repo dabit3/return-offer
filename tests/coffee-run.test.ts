@@ -34,3 +34,19 @@ it('expires and can be left behind without locking further attempts', () => {
   expect(run.objective(handoff, true)).toBeUndefined()
   expect(run.interact(coffeePickup)).toBe('pickup')
 })
+
+it('keeps a result available for the HUD until it expires or a new attempt begins', () => {
+  const run = new CoffeeRun()
+  run.interact(coffeePickup)
+  const handoff = run.objective(coffeePickup, true)!.destination!
+  run.tick(9.5)
+  run.interact(handoff)
+  expect(run.result).toMatchObject({ text: 'Coffee delivered  ·  9.5 s  ·  New best', failed: false })
+  run.tick(8)
+  expect(run.result).toBeUndefined()
+  run.interact(coffeePickup)
+  run.tick(24)
+  expect(run.result).toMatchObject({ text: 'Coffee went cold  ·  Try again at the pickup', failed: true })
+  run.interact(coffeePickup)
+  expect(run.result).toBeUndefined()
+})
