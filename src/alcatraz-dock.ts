@@ -5,7 +5,7 @@ import type { City } from './city'
 import type { Collision } from './collision'
 import type { Site } from './landmarks'
 import type { Place } from './locations'
-import { bearing, distance, offset, randomSource, type Point } from './math'
+import { bearing, clamp, distance, offset, randomSource, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
 
@@ -22,8 +22,7 @@ const audience = at(2.8, -0.1)
 const viewYaw = bearing(scope, island)
 const deckLength = 10.8
 const deckHalfWidth = 2.85
-const approachLength = 0.5
-const approachSideBlend = 2
+const approachGrade = 0.8
 
 export const alcatrazDock: Site = { name: title, ...dock, range: 115, models: [] }
 
@@ -141,20 +140,27 @@ function buildIsland(root: T.Group) {
 export function alcatrazWalk(city: City, collision: Collision, encounter: AlcatrazDock) {
   const deck = city.ground(dock) + 0.08
   encounter.deck = deck
-  const corners = [at(-approachLength, -deckHalfWidth), at(-approachLength, deckHalfWidth),
-    at(deckLength, -deckHalfWidth), at(deckLength, deckHalfWidth)]
-  city.addSurface(Math.min(...corners.map(p => p.x)), Math.min(...corners.map(p => p.z)),
-    Math.max(...corners.map(p => p.x)), Math.max(...corners.map(p => p.z)), {
-      height(x, z, terrain) {
-        const dx = x - dock.x, dz = z - dock.z
-        const along = dx * Math.sin(dockYaw) - dz * Math.cos(dockYaw)
-        const across = dx * Math.cos(dockYaw) + dz * Math.sin(dockYaw)
-        const inside = deckHalfWidth - Math.abs(across)
-        if (along < -approachLength || along > deckLength || inside < 0) return 0
-        if (along >= 0) return deck - terrain
-        return (deck - terrain) * Math.min(1 + along / approachLength, inside / approachSideBlend)
-      },
-    })
+  const taperEnd = (deck + 1) / approachGrade
+  const corners = [at(0, -deckHalfWidth), at(0, deckHalfWidth), at(deckLength, -deckHalfWidth), at(deckLength, deckHalfWidth)]
+  const left = Math.min(...corners.map(p => p.x)) - taperEnd, right = Math.max(...corners.map(p => p.x)) + taperEnd
+  const top = Math.min(...corners.map(p => p.z)) - taperEnd, bottom = Math.max(...corners.map(p => p.z)) + taperEnd
+  const s = Math.sin(dockYaw), c = Math.cos(dockYaw)
+  function deckDistance(x: number, z: number) {
+    const dx = x - dock.x, dz = z - dock.z
+    const along = dx * s - dz * c, across = dx * c + dz * s
+    return Math.hypot(Math.max(0, -along, along - deckLength), Math.max(0, Math.abs(across) - deckHalfWidth))
+  }
+  city.addSurface(left, top, right, bottom, {
+    height(x, z, terrain) {
+      const span = deckDistance(x, z)
+      return Math.max(0, deck - span * approachGrade - terrain) * clamp(taperEnd - span, 0, 1)
+    },
+  })
+  collision.walkingRestrictions.push(({ x, z }, minimumFloor) => {
+    if (x < left || x > right || z < top || z > bottom) return true
+    const span = deckDistance(x, z)
+    return span === 0 || span >= taperEnd || city.terrainHeight(x, z) >= minimumFloor
+  })
   for (const x of [-2.7, 2.7]) {
     collision.objects.add({ ...at(5.55, x), yaw: dockYaw, radius: 0.11, halfLength: 5.1, height: 1.12 })
   }

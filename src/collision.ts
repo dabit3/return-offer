@@ -57,6 +57,7 @@ export function touches(p: Point, obstacle: Obstacle, radius: number) {
 export class Collision {
   private city: City
   objects = new Set<Obstacle>()
+  readonly walkingRestrictions: ((p: Point, minimumFloor: number) => boolean)[] = []
   readonly crowd: Point[] = []
   interiors: Interior[] = []
   private structures = new Map<number, Building[]>()
@@ -141,7 +142,9 @@ export class Collision {
 
   blocked(p: Point, radius = 0.32, ignore?: Obstacle, jumping = false, floor?: number) {
     if (Math.abs(p.x) > 8000 || p.z > 5720 || p.z < -8050) return true
-    if ((floor ?? this.city.ground(p)) < Math.max(0.24, this.city.waterLevel(p) + 0.055) || this.building(p, radius)) return true
+    const minimumFloor = Math.max(0.24, this.city.waterLevel(p) + 0.055)
+    if ((floor ?? this.city.ground(p)) < minimumFloor || this.building(p, radius)) return true
+    for (const allows of this.walkingRestrictions) if (!allows(p, minimumFloor)) return true
     for (const body of this.objects) {
       if (body !== ignore && touches(p, body, radius)) return true
     }

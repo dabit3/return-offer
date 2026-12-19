@@ -121,6 +121,40 @@ it('can cross the shore laterally in front of the dock without an invisible step
   expect(walk()).toBeLessThan(0.01)
 })
 
+it.each([1.46, 4.32])('keeps the dock walkable in both directions at %s m/s and 60 FPS', pace => {
+  const dock = new AlcatrazDock()
+  const shore = new City(city.heights, city.bay)
+  const collision = new Collision(shore)
+  alcatrazWalk(shore, collision, dock)
+  const yaw = dock.place.yaw! - 0.15
+  for (const across of [-3.35, 3.35]) {
+    const water = offset(dock.place, yaw, 5, across)
+    expect(shore.terrainHeight(water.x, water.z)).toBeLessThan(0.24)
+    expect(collision.blocked(water)).toBe(true)
+  }
+  const paths = {
+    center: [[-2, 0], [7, 0]],
+    leftEdge: [[-2, -2.2], [7, -2.2]],
+    rightEdge: [[-2, 2.2], [7, 2.2]],
+    leftDiagonal: [[-2.3, -3.4], [1.7, -1.25]],
+    rightDiagonal: [[-2.3, 3.4], [1.7, 1.25]],
+    shoreEdge: [[-1, -3.35], [-1, 3.35]],
+  }
+  for (const [name, [a, b]] of Object.entries(paths)) {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      let point = offset(dock.place, yaw, from[0], from[1])
+      const end = offset(dock.place, yaw, to[0], to[1])
+      const frames = Math.ceil(distance(point, end) / (pace / 60))
+      const dx = (end.x - point.x) / frames, dz = (end.z - point.z) / frames
+      for (let frame = 0; frame < frames; frame++) {
+        const next = collision.move(point, dx, dz, false, shore.ground(point))
+        expect(distance(next, { x: point.x + dx, z: point.z + dz }), name + ' at frame ' + frame).toBeLessThan(1e-6)
+        point = next
+      }
+    }
+  }
+})
+
 it('paces on a clear park path and cycles exactly three VC lines', () => {
   const park = new RedwoodPark()
   const collision = new Collision(city)
