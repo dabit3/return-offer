@@ -1,5 +1,6 @@
 import type { Crew, Objective } from './assignment'
 import { FounderStation } from './founder-station'
+import { parkPoint } from './south-park'
 
 const windows = [0.34, 0.63, 0.48]
 const tolerance = 0.115
@@ -12,7 +13,7 @@ export class PublicBeta extends FounderStation {
   constructor(crew: Crew) {
     super(crew, {
       id: 'publicbeta', name: 'Controlled Launch', area: 'South Park', type: 'story',
-      x: 4934.13, z: -2398, yaw: 0.96, payout: 0, result: 'Public beta live',
+      ...parkPoint(-11, 0), yaw: 0.96, payout: 0, result: 'Public beta live',
       brief: 'Meet Toni in South Park and release the waitlist in three batches.',
     }, 'toni', 'launch', '#8fc9ff', 'BETA QUEUE')
   }

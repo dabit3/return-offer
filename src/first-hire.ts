@@ -21,7 +21,7 @@ export class FirstHire extends FounderStation {
   constructor(crew: Crew) {
     super(crew, {
       id: 'firsthire', name: 'Headcount of One', area: 'Ferry Plaza', type: 'story',
-      x: 4942.45, z: -3940.1, yaw: 0.85, payout: 0, result: 'First engineer hired',
+      x: 4935, z: -3935, yaw: 0.85, payout: 0, result: 'First engineer hired',
       brief: 'Meet Kim at Ferry Plaza and make your first hire.',
     }, 'kim', 'valley', '#83e7bb', 'FIRST HIRE')
   }

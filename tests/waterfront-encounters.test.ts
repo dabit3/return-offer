@@ -2,13 +2,28 @@ import { readFile } from 'node:fs/promises'
 import { Group, Mesh, MeshStandardMaterial } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import type { Assets } from '../src/assets'
+import type { Crew } from '../src/assignment'
+import { Atlas } from '../src/atlas'
+import { BoardBudget } from '../src/board-budget'
 import { City } from '../src/city'
 import { CoffeeRun, coffeePickup } from '../src/coffee-run'
 import { Collision } from '../src/collision'
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
+import { FirstHire } from '../src/first-hire'
+import { IncidentReview } from '../src/incident-review'
+import { neighborhoods } from '../src/locations'
 import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '../src/mccovey-cove'
 import { distance } from '../src/math'
+import { PublicBeta } from '../src/public-beta'
 import { bayLapMix } from '../src/sound'
+import { parkPoint } from '../src/south-park'
+import { StealthDemo } from '../src/stealth-demo'
+
+vi.mock('../src/founder-station', () => ({
+  FounderStation: class {
+    constructor(_crew: Crew, readonly job: BoardBudget['job']) {}
+  },
+}))
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -43,6 +58,39 @@ beforeAll(async () => {
     vi.unstubAllGlobals()
   }
 }, 15000)
+
+it('can pick each Act II mission and its nearby landmark independently on the atlas', () => {
+  const landmarks = neighborhoods(city)
+  const crew = {} as Crew
+  const pairs = [
+    [new FirstHire(crew).job, 'market'],
+    [new PublicBeta(crew).job, 'south-park'],
+    [new BoardBudget(crew).job, 'palace'],
+    [new IncidentReview(crew).job, 'hut'],
+  ] as const
+  const select = vi.fn()
+  for (const [mission, id] of pairs) {
+    const landmark = landmarks.find(place => place.id === id)!
+    const atlas = Object.assign(Object.create(Atlas.prototype), {
+      list: [mission, ...landmarks], scale: 4.6, selected: mission, select,
+    })
+    atlas.pick(landmark)
+    expect(select).toHaveBeenLastCalledWith(landmark, false)
+    atlas.pick(mission)
+    expect(select).toHaveBeenLastCalledWith(mission, false)
+  }
+})
+
+it('keeps the public beta and first hire clear of the nearby free-roam encounters', () => {
+  const crew = {} as Crew
+  const beta = new PublicBeta(crew).job
+  const hire = new FirstHire(crew).job
+  for (const popup of [parkPoint(2.4, -2.9), parkPoint(17.8, 2.25)]) {
+    expect(distance(beta, popup)).toBeGreaterThanOrEqual(5 + 4)
+  }
+  expect(distance(beta, new StealthDemo().place)).toBeGreaterThanOrEqual(5 + 3.15)
+  expect(distance(hire, new FerrySourdough().place)).toBeGreaterThanOrEqual(5 + 2.35)
+})
 
 it.each([
   { encounter: new McCoveyCove(), speaker: 'Splash Hit Founder', copy: ['IPO Splash Hit', 'Public markets', 'down round'] },

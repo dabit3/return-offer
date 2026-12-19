@@ -15,7 +15,7 @@ export class IncidentReview extends FounderStation {
   constructor(crew: Crew) {
     super(crew, {
       id: 'incidentreview', name: 'Everything Is Fine', area: 'Crissy Field', type: 'story',
-      x: -1801.75, z: -5371, yaw: -1.66, payout: 0, result: 'Beta service restored',
+      x: -1806, z: -5362, yaw: -1.66, payout: 0, result: 'Beta service restored',
       brief: 'Meet Priya at the Warming Hut and get the service back online.',
     }, 'priya', 'incident', '#ff9c83', 'INCIDENT DESK')
   }
