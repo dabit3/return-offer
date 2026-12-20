@@ -200,7 +200,10 @@ Keep the production server running for these tests. The first two commands test 
 npm run test:smoke
 npm run test:smoke -- desktop 3000 desktop steiner,hut,wharf,fort,obscura,steiner
 npm run test:campaign
+npm run test:campaign -- --branches
 ```
+
+The branch check starts both renewal routes from the same test progress, defers shift coverage, then reloads the sprint before playing Runway Weather. It also signs both deals and reloads each before ringing the bell. The screenshots go in `shots/branches`.
 
 For walking routes, collision tests and screenshots, run the development server on port 5181. Run these commands in another terminal.
 
