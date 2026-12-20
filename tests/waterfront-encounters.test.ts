@@ -8,7 +8,7 @@ import { Atlas } from '../src/atlas'
 import { BoardBudget } from '../src/board-budget'
 import { Career, type Job } from '../src/career'
 import { dimSumFounder } from '../src/chinatown'
-import { City } from '../src/city'
+import { City, roadPose } from '../src/city'
 import { cityHallSteps, govTechFounder } from '../src/city-hall'
 import { muralFounder } from '../src/clarion-alley'
 import { CoffeeRun, coffeePickup, coffeeRunId } from '../src/coffee-run'
@@ -46,7 +46,7 @@ import { mindfulnessFounder } from '../src/park-and-haight'
 import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
 import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
-import { ReturnOffer } from '../src/return-offer'
+import { returnOfferRoute } from '../src/return-offer'
 import { brakeX, rollbackX } from '../src/rollback'
 import { RunwayWeather } from '../src/runway-weather'
 import { rooftopFounder } from '../src/salesforce-park'
@@ -210,7 +210,7 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
 })
 
 const growthMissions = [RunwayWeather, SecondShift, ShowYourWork, SeriesARoom]
-const finaleMissions = [TheKeynote, TermSheetWar, ReturnOffer]
+const finaleMissions = [TheKeynote, TermSheetWar]
 const laterMissions = [...growthMissions, ...finaleMissions]
 
 it('starts the shuttle chase on clear parkland with a clear run to 20th Street', () => {
@@ -240,6 +240,7 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
       ...laterMissions.filter(Other => Other !== Mission)]
     const pins = [
       ...neighborhoods(city), firstHire, morningAfterJob, paidPilotJob, acquiHireJob(city), ...stations.map(Station => new Station(crew).job),
+      returnOfferRoute(city).job,
       new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
     ]
     const avocado = stalls(city)[0]
@@ -286,6 +287,21 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
     expect(distance(player, approach)).toBeLessThan(0.8)
   },
 )
+
+it('keeps the Return Offer bell, spawn and overtaking lane dry and unobstructed on Marine Drive', () => {
+  const { road, job, pier, spawn, escape } = returnOfferRoute(city)
+  const collision = new Collision(city)
+  wharfWalk(city, collision)
+  const pins = [...neighborhoods(city), new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place]
+  for (const pin of pins) expect(distance(pin, job), pin.name).toBeGreaterThan(10)
+  const route = [job, pier, spawn, offset(pier, pier.yaw, -.65, -.46), offset(pier, pier.yaw, -.65, .46)]
+  for (let s = road.closest(spawn).s; s <= escape; s++) route.push(roadPose(road, s, 4.05))
+  for (const point of route) {
+    expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + .3)
+    expect(collision.blocked(point), JSON.stringify(point)).toBe(false)
+    for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+  }
+})
 
 it.each([
   { encounter: new McCoveyCove(), speaker: 'Splash Hit Founder', copy: ['IPO Splash Hit', 'Public markets', 'down round'] },

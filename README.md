@@ -36,7 +36,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
 | 23 · The Keynote | Hit four live cues at Civic Center in green. Play one backup tape (Space, gamepad X or TAPE) to cover the latest miss on this cue, or save it for the fastest cue. Three misses drop the stream. |
 | 24 · Term Sheet War | Use one extension for a bigger founder payout or an immediate team wire. Compare both cash splits at the Palace of Fine Arts, then stay independent or sell to Apex. |
-| 25 · Return Offer | Close out the founder arc near the Golden Gate, ring the ceremonial bell, and unlock free roam and replay across the city. |
+| 25 · Return Offer | Outrun the robotaxi on Marine Drive, dance through its human check, return Asha’s laptop and ring the bell together. Both deals lead to free roam and replay. |
 
 Existing Act I, Act II, Act III and Act IV saves continue at Missions 10, 14, 18 and 22 respectively; side gigs remain optional.
 
@@ -173,6 +173,8 @@ npm run record -- save-thekeynote 30 1280 32 3000
 # Compare the immediate team wire (independent) and founder premium (Apex).
 npm run record -- mission-termsheetwar 30 1280 27 3000
 npm run record -- acquired-termsheetwar 30 1280 27 3000
+npm run record -- mission-returnoffer 30 1280 43 3000
+npm run record -- acquired-returnoffer 30 1280 43 3000
 
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000

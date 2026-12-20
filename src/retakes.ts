@@ -241,10 +241,11 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1kom7w': ['Clean Series B. You keep the company and the team. Go see Priya by the Golden Gate.', 'You’re still independent. Everyone’s staying. Priya asked to meet back at the Golden Gate.'],
 
   // returnoffer
-  'vo-8zu10e': ['Last time we were here you were chasing a laptop. Now you’ve sold the company and everyone’s vested. Ring the bell, Miles.', 'Back at the Golden Gate. The exit’s signed, the whole team’s vested, and this time I’m offering you the bell.'],
-  'vo-bqvsox': ['Remember running after that cab? Now you run your own company. Still independent. Go ring the bell.', 'Back at the Golden Gate, Miles. You kept the team and the company. That’s worth a ring.'],
-  'vo-1x10f4t': ['You sold the company, Miles. Everybody vested. Take the afternoon off. The whole city’s yours to explore or replay.', 'One intern, one runaway cab, one very good exit. Everyone’s vested. Go see the city. You can replay any job.'],
-  'vo-1eu8q41': ['Still your company, still your call. Go explore San Francisco. Any job you want to do again is yours.', 'You went from intern to independent founder. No meetings today. Explore the city or replay a mission.'],
+  finale01: ['Wait! That robotaxi’s got my laptop!', 'First day, and my laptop’s getting away!'],
+  finale02: ['Does that mean I get another interview?', 'So, when’s round two?'],
+  finale03: ['Even better. You’re hired. With equity.', 'No round two. You get the job, and a stake in it.'],
+  finale04: ['One big exit, one new hire. You did good, Miles.', 'They bought the company. Guess they got a pretty great intern, too.'],
+  finale05: ['Still your company, Miles. That’s one way to grow the team.', 'Your own company, your own hires. Same old cab.'],
 
   // Stealth AI Demo Day
   'vo-9x28b': ['One $10,000 sale today. Multiply by 365 and we’re at $3.65M ARR.', 'Our first customer paid $10,000 this morning. Times 365, that’s $3.65M ARR.'],

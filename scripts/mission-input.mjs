@@ -34,9 +34,28 @@ export function installMissionInput() {
       termsheetwar: cut.startsWith('acquired')
         ? [['Spend extension'], ['Sign final deal', 'KeyD']]
         : [['Spend extension', 'KeyD'], ['Sign final deal']],
-      returnoffer: [['Sign the plaque'], ['Issue return offer'], ['Ring ceremonial bell']],
     }
-    if (site === 'firsthire') {
+    if (site === 'returnoffer') {
+      if (action === 0 && time > .55 && cut !== 'miss') {
+        down('KeyW')
+        down('ShiftLeft')
+        action++
+      } else if (action === 1 && labels.includes('Flag down robotaxi')) {
+        up('KeyW')
+        up('ShiftLeft')
+        press('KeyE')
+        action++
+      } else if (labels.includes('Dance now') && time - verified > .25) {
+        press('KeyE')
+        verified = time
+      } else if (labels.includes('Recover the demo laptop.') || labels.includes('Give the laptop to the new intern.') ||
+          labels.includes('Meet Asha at the bell.')) {
+        if (labels.includes('Take laptop') || labels.includes('Hand laptop to Asha') || labels.includes('Ring together')) {
+          up('KeyW')
+          press('KeyE')
+        } else down('KeyW')
+      }
+    } else if (site === 'firsthire') {
       const count = labels.find(label => /^\d \/ 3 muted/.test(label))
       if (count && cut !== 'miss') {
         const muted = Number(count[0])

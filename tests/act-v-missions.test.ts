@@ -4,7 +4,6 @@ import type { Assignment, Crew } from '../src/assignment'
 import type { Progress } from '../src/career'
 import type { Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
-import { ReturnOffer } from '../src/return-offer'
 import { TermSheetWar } from '../src/term-sheet-war'
 import { TheKeynote } from '../src/the-keynote'
 
@@ -302,25 +301,4 @@ it('restores the extension on abort and replay without carrying over a signature
   finish()
   expect(mission.venture.terms).toBe('team')
   expect(mission.alternate).toBe(false)
-})
-
-it('closes out the founder arc in Return Offer, reflects the Term Sheet War outcome, and rings the ceremonial bell', () => {
-  const { mission, sound, open, input, finish } = station(ReturnOffer, {
-    completed: ['termsheetwar'], discovered: [], outcome: 'acquired',
-  })
-  expect(sound.say).toHaveBeenCalledWith(expect.objectContaining({
-    text: expect.stringContaining('strategic exit'),
-  }))
-  open()
-  input(1)
-  expect(mission.objective?.goal).toContain('real users')
-  input(0)
-  input(2)
-  expect(mission.objective?.goal).toContain('real ownership')
-  input(0)
-  expect(mission.objective?.prompt).toBe('Ring ceremonial bell')
-  input(0)
-  expect(sound.play).toHaveBeenCalledWith('ipoBell', 0.85)
-  finish()
-  expect(mission.result).toBe('Return offer delivered')
 })

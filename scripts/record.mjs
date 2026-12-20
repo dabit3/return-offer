@@ -129,6 +129,8 @@ await p.addInitScript(
         JSON.stringify({
           completed, discovered: [], company: 'SyncHole',
           sprint: cut.endsWith('buyer-runwayweather') ? { buyer: true, deferred: 'shift', crews: 28 } : undefined,
+          ...(completed.includes('termsheetwar') && (cut.includes('acquired')
+            ? { outcome: 'acquired', terms: 'founder' } : { outcome: 'independent', terms: 'team' })),
         }),
       )
     if (twinDrift || stunt || cut === 'clarionglove' || cut === 'checkclarionglove' || cut.endsWith('dragontea'))
