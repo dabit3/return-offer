@@ -65,6 +65,9 @@ export class ScooterSlalom {
     this.run = this.result = undefined
   }
 
+  get best() { return this.scores[0] }
+  get running() { return !!this.run }
+
   start(point: Point) {
     if (this.run || distance(point, this.place) >= startRadius) return false
     this.result = undefined

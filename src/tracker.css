@@ -1,0 +1,106 @@
+#menu #tracker {
+  padding: clamp(16px,3.5vh,42px) var(--pad);
+  overscroll-behavior: contain;
+  background: linear-gradient(155deg, #182124f2, #0f1417f2 70%);
+}
+
+.tracker-shell { max-width: 1520px; margin: auto; }
+.tracker-intro { border-left: 4px solid var(--gold); padding-left: 0.9rem; }
+.tracker-intro .tracker-kicker {
+  color: var(--gold);
+  font: var(--mono);
+  letter-spacing: 0.2em;
+}
+#menu .tracker-intro h2 {
+  font: italic 800 clamp(30px,5.2vw,76px)/1.03 'Barlow Condensed', sans-serif;
+  text-transform: uppercase;
+}
+
+.tracker-tabs { display: flex; border-bottom: var(--rule); margin: 1em 0; gap: 0.3em; }
+#menu .tracker-tabs button {
+  min-height: 44px;
+  font: 700 clamp(15px,1.6vw,24px) 'Barlow Condensed', sans-serif;
+  text-transform: uppercase;
+}
+#menu .tracker-tabs button[aria-pressed="true"] { color: var(--gold); box-shadow: inset 0 -3px var(--gold); }
+.tracker-tabs small { color: var(--dim); font: var(--mono); }
+#menu .tracker-note { color: var(--dim); margin: 0 0 1em; }
+
+.tracker-acts {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-rows: repeat(2,auto);
+  gap: 12px;
+  align-items: start;
+}
+.tracker-card:first-child { grid-row: span 2; }
+.tracker-card, .tracker-board { border: var(--rule); background: #0d1519; }
+.tracker-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  padding: 0.46em 0.7em;
+  background: #202a2c;
+  border-top: 2px solid var(--gold);
+}
+#menu .tracker-card-title h3 { margin-right: auto; color: var(--gold); font-size: 1.65em; }
+.tracker-tally { color: var(--dim); font: var(--mono); }
+.tracker-badge {
+  font: var(--mono);
+  text-transform: uppercase;
+  color: var(--mint);
+  border: 1px solid currentColor;
+  padding: 0.27em 0.5em;
+}
+.tracker-list { list-style: none; padding: 0; margin: 0; }
+.tracker-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  min-height: 45px;
+  padding: 0.22em 0.45em 0.22em 0.68em;
+  border-top: var(--rule);
+}
+.tracker-row:is(.tracker-active,.tracker-next) { background: #302716; box-shadow: inset 3px 0 var(--gold); }
+.tracker-number { font: var(--mono); color: var(--gold); }
+.tracker-detail { min-width: 0; flex: 1; }
+.tracker-detail b { display: block; font: 700 clamp(15px,1.48vw,22px)/1 'Barlow Condensed', sans-serif; }
+.tracker-detail small { display: block; margin-top: 0.24em; color: var(--dim); font: var(--mono); }
+.tracker-mark { min-width: 0.95em; color: var(--dim); }
+.tracker-mark[aria-label="Completed"], .tracker-checklist .tracker-mark { color: var(--mint); }
+#menu button.tracker-travel {
+  padding: 0.35em 0.55em;
+  border: 1px solid #ffffff2b;
+  min-height: 36px;
+  color: var(--gold);
+  font: 700 0.95em 'Barlow Condensed', sans-serif;
+  text-transform: uppercase;
+}
+#menu button.tracker-travel:disabled { color: var(--dim); }
+.tracker-board .tracker-row { padding: 0.6em 0.75em; gap: 0.8em; }
+.tracker-board .tracker-row:first-child { border-top: 0; }
+.tracker-checklist { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.tracker-checklist .tracker-row:nth-child(2) { border-top: 0; }
+.tracker-checklist .tracker-row:nth-child(even) { border-left: var(--rule); }
+
+@media (max-width: 1040px) {
+  .tracker-acts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .tracker-card:first-child { grid-row: auto; }
+}
+@media (max-width: 640px) {
+  .tracker-acts, .tracker-checklist { display: block; }
+  .tracker-card + .tracker-card { margin-top: 12px; }
+  .tracker-checklist .tracker-row:nth-child(2) { border-top: var(--rule); }
+  .tracker-checklist .tracker-row:nth-child(even) { border-left: 0; }
+}
+@media (max-width: 360px) {
+  #menu header { padding: 0 4px; }
+  #menu header button { padding-inline: 0.35em; }
+  #menu header [data-action="photo"] span { display: none; }
+  #menu header [data-action="photo"]::after { content: 'Photo'; }
+  #menu .tracker-tabs { gap: 0; }
+  #menu .tracker-tabs button { padding-inline: 0.45em; }
+}
+@media (pointer: coarse) {
+  #menu button.tracker-travel { min-height: 44px; }
+}

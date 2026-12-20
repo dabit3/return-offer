@@ -53,7 +53,7 @@ npm run build
 npm start
 ```
 
-Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for your career, F to drive and B to change the camera.
+Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for the Campaign & SF Discovery Tracker, F to drive and B to change the camera. Career remains available from the pause menu.
 
 Press V (or use Weather under Controls in the pause menu) to cycle Golden Hour, Karl the Fog Roll-In, and Neon Dusk. The game remembers your selection; L still toggles dusk. To ride a cable car, use the map to travel to a line and board with E. On board, F switches between the cabin and running board, H rings the bell without changing your stop, and Space requests or cancels an automatic exit at the next stop.
 

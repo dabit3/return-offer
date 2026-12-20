@@ -4,6 +4,11 @@ type Finger = { id: number, x: number, y: number, dx: number, dy: number }
 
 const padButtons = [[0, 'KeyE'], [1, 'KeyB'], [2, 'Space'], [3, 'KeyF'], [4, 'KeyH'], [5, 'ShiftLeft'], [9, 'KeyM']] as const
 
+export function isTyping(target: EventTarget | null) {
+  return typeof HTMLElement !== 'undefined' && target instanceof HTMLElement
+    && (target.matches('input, textarea, select') || target.isContentEditable)
+}
+
 export function stickInput(x: number, y: number, deadZone: number) {
   const length = Math.hypot(x, y)
   if (length <= deadZone) return [0, 0] as const
@@ -47,6 +52,7 @@ export class Controls {
     this.touch = matchMedia('(pointer: coarse)').matches
     window.addEventListener('keydown', e => {
       if (e.altKey && e.code !== 'AltLeft' || e.metaKey || e.ctrlKey) return
+      if (isTyping(e.target)) return
       if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
       if (e.repeat) return

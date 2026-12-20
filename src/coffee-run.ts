@@ -1,6 +1,7 @@
 import type { Objective } from './assignment'
 import { bearing, distance, type Point } from './math'
 
+export const coffeeRunId = 'coffeerun'
 export const coffeePickup = { x: 4978.3, z: -3893.3 }
 const handoff = { x: 4936.3, z: -3951.3 }
 const radius = 4.5

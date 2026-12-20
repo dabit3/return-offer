@@ -1,5 +1,6 @@
 import './atlas.css'
 import type { City, RailLine } from './city'
+import { isTyping } from './controls'
 import { clamp, distance } from './math'
 import type { Point } from './math'
 import type { Place } from './locations'
@@ -7,7 +8,7 @@ import { atStop, metric } from './locations'
 import { Directions, Route } from './directions'
 import { moodNames, type Mood } from './weather'
 
-export type Page = 'map' | 'career' | 'help'
+export type Page = 'map' | 'tracker' | 'career' | 'help'
 
 export type MenuAction = 'close' | 'travel' | 'route' | 'restart' | 'roam' | 'quality' | 'sound' | 'lighting' | 'weather' | 'photo'
 
@@ -19,6 +20,7 @@ export interface SessionMap {
   target?: Place
   locked: boolean
   career: HTMLElement
+  tracker: (travel: (place: Place) => void) => HTMLElement
   quality: string
   muted: boolean
   mood: Mood
@@ -153,9 +155,11 @@ export class Atlas {
         }
         return
       }
+      if (isTyping(e.target) && e.code !== 'Escape') return
       if (e.code === 'Enter' && document.activeElement?.matches('button, a')) return
       if (e.code === 'Space' && document.activeElement instanceof HTMLButtonElement) return
       if (e.ctrlKey || e.metaKey) return
+      if (this.page === 'tracker' && /^(Arrow|Page|Home|End|Space)/.test(e.code)) return
       e.preventDefault()
       if (e.repeat && !e.code.startsWith('Arrow')) return
       if (e.code === 'Escape') this.selectAction('close')
@@ -165,8 +169,8 @@ export class Atlas {
         else this.show('map')
       }
       if (e.code === 'KeyJ') {
-        if (this.page === 'career') this.selectAction('close')
-        else this.show('career')
+        if (this.page === 'tracker') this.selectAction('close')
+        else this.show('tracker')
       }
       if (e.code === 'KeyL') this.selectAction('lighting')
       if (e.code === 'KeyV') this.selectAction('weather')
@@ -198,6 +202,8 @@ export class Atlas {
     this.buildList()
     element('#career').replaceChildren(options.career)
     element('#career').scrollTop = 0
+    element('#tracker').replaceChildren()
+    element('#tracker').scrollTop = 0
     this.setOptions(options.quality, options.muted, options.mood)
     for (const name of ['route', 'travel', 'roam']) {
       element<HTMLButtonElement>('[data-action="' + name + '"]').disabled = options.locked
@@ -242,11 +248,20 @@ export class Atlas {
 
   private show(page: Page) {
     this.page = page
+    const tracker = element('#tracker')
+    if (page === 'tracker' && !tracker.firstChild) {
+      tracker.append(this.options.tracker(place => {
+        if (!this.options.locked) this.action('travel', place)
+      }))
+    }
     for (const tab of this.menu.querySelectorAll<HTMLElement>('[data-page]')) {
       const active = tab.dataset.page === page
       tab.classList.toggle('active', active)
+      if (active) tab.setAttribute('aria-current', 'page')
+      else tab.removeAttribute('aria-current')
       element('#' + tab.dataset.page).hidden = !active
     }
+    if (page === 'tracker') tracker.focus({ preventScroll: true })
     this.resize()
   }
 

@@ -2,7 +2,7 @@ import type { City, RailLine } from './city'
 import type { Point } from './math'
 import { bearing, offset } from './math'
 import { roadPose } from './city'
-import { coffeePickup, coffeeYaw } from './coffee-run'
+import { coffeePickup, coffeeRunId, coffeeYaw } from './coffee-run'
 import { deckDropId, deckDropTitle, deckPickup, deckYaw } from './deck-drop'
 import { lombardStart, lombardStartYaw, lombardTrialId, lombardTrialTitle } from './lombard-trial'
 import { satireApproach, satireSites } from './tech-satire'
@@ -93,7 +93,7 @@ export function neighborhoods(city: City): Place[] {
     return { id, name, type: 'place', area: road.area, ...p }
   })
   places.push({
-    id: 'coffeerun', name: 'VC Coffee Run', area: 'Ferry Plaza · Side hustle', type: 'place',
+    id: coffeeRunId, name: 'VC Coffee Run', area: 'Ferry Plaza · Side hustle', type: 'place',
     keywords: 'coffee delivery timer repeatable', ...coffeePickup, yaw: coffeeYaw, pitch: -0.12,
   }, {
     id: deckDropId, name: deckDropTitle, area: 'Russian Hill', type: 'gig',
