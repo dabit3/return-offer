@@ -86,12 +86,14 @@ export function buildFort(site: Point, assets: Assets, dusk: { value: number }) 
   const brick = fort.getObjectByName('shell_redbrick')
   if (brick instanceof Mesh && brick.material instanceof MeshStandardMaterial) {
     const material = brick.material.clone()
+    brick.updateWorldMatrix(true, false)
+    const brickToFort = fort.matrixWorld.clone().invert().multiply(brick.matrixWorld)
     // Bake the wash into the brick draw instead of adding realtime point lights.
     material.onBeforeCompile = shader => {
       shader.uniforms.fortDusk = dusk
-      shader.uniforms.fortBrickOrigin = { value: brick.position }
-      shader.vertexShader = 'uniform vec3 fortBrickOrigin; varying vec3 fortMasonry;\n' +
-        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfortMasonry = position + fortBrickOrigin;')
+      shader.uniforms.fortBrickToFort = { value: brickToFort }
+      shader.vertexShader = 'uniform mat4 fortBrickToFort; varying vec3 fortMasonry;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfortMasonry = (fortBrickToFort * vec4(position, 1.0)).xyz;')
       shader.fragmentShader = 'uniform float fortDusk; varying vec3 fortMasonry;\n' +
         shader.fragmentShader.replace('#include <emissivemap_fragment>', `
           #include <emissivemap_fragment>

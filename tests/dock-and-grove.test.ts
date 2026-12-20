@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { Group, Mesh, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three'
+import { Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-dock'
 import type { Assets } from '../src/assets'
@@ -8,7 +8,7 @@ import { City, roadPose } from '../src/city'
 import { govTechFounder, isCityHall } from '../src/city-hall'
 import { clarionAlley, clarionObstacles, muralFounder } from '../src/clarion-alley'
 import { Collision, touches } from '../src/collision'
-import { defenseTechFounder, fortPointAt, fortWalk } from '../src/fort-point'
+import { buildFort, defenseTechFounder, fortPointAt, fortWalk } from '../src/fort-point'
 import { cathedralObstacles, philanthropyFounder } from '../src/grace-cathedral'
 import { verticalFarmingFounder } from '../src/conservatory'
 import { hydrofoilFounder } from '../src/crissy-kites'
@@ -113,6 +113,29 @@ it.each([
   expect(lines[0].text).toContain(pitch)
   expect(new Set(lines.map(line => line.text)).size).toBe(3)
   expect(lines[3]).toEqual(lines[0])
+})
+
+it('places the Fort Point gate uplight in fort-local coordinates despite the brick mesh scale', () => {
+  const scene = new Group()
+  const shell = new Group()
+  const brick = new Mesh(undefined, new MeshStandardMaterial())
+  brick.name = 'shell_redbrick'
+  brick.position.set(10.574, 7.2585, -28.0125)
+  brick.scale.setScalar(48.71)
+  shell.add(brick)
+  scene.add(shell)
+  const assets = { models: { fortpoint: { scene } } } as unknown as Assets
+  const fort = buildFort(fortPointAt(0, 0), assets, { value: 1 })
+  const material = (fort.getObjectByName(brick.name) as typeof brick).material
+  const shader = {
+    uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <emissivemap_fragment>',
+  } as Parameters<typeof material.onBeforeCompile>[0]
+  material.onBeforeCompile(shader, {} as Parameters<typeof material.onBeforeCompile>[1])
+  const gateJamb = new Vector3(5.3, 2, -.25)
+  const raw = gateJamb.clone().sub(brick.position).divideScalar(brick.scale.x)
+  const transformed = raw.applyMatrix4(shader.uniforms.fortBrickToFort.value)
+  expect(transformed.distanceTo(gateJamb)).toBeLessThan(1e-9)
+  expect(shader.vertexShader).toContain('fortBrickToFort * vec4(position, 1.0)')
 })
 
 it('keeps the landmark solids off the Nob Hill street and Fort Point walking routes', () => {
