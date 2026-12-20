@@ -118,6 +118,21 @@ it('leaves Beach Street pavement open and stops walkers at the rotated brick fac
   expect(collision.blocked({ x: 2325.1, z: -5126.1 })).toBe(true)
 })
 
+it.each([
+  ['mural wall', clarionAlley, clarionObstacles, .08, [5.8, 0], [5.8, .9]],
+  ['glove pedestal', giantGlove, gloveObstacles, -2.28, [3.3, 0], [.2, 1.6]],
+] as const)('blocks the visible %s without blocking the adjacent pavement',
+  (_name, site, addObstacles, meshYaw, inside, outside) => {
+    const collision = new Collision(city)
+    addObstacles(collision)
+    const worldPoint = ([x, z]: readonly [number, number]) => {
+      const local = new Vector3(x, 0, z).applyAxisAngle(new Vector3(0, 1, 0), meshYaw)
+      return { x: site.x + local.x, z: site.z + local.z }
+    }
+    expect(collision.blocked(worldPoint(inside))).toBe(true)
+    expect(collision.blocked(worldPoint(outside))).toBe(false)
+  })
+
 it('blocks the Salesforce plaza planters and posts without blocking its entrance', () => {
   const collision = new Collision(city)
   const rooftop = rooftopFounder()

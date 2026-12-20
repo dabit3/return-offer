@@ -23,11 +23,11 @@ export function moneyballFounder() {
 }
 
 export function gloveObstacles(collision: Collision) {
-  collision.objects.add(base)
+  collision.objects.add({ ...base, yaw: -base.yaw })
   for (const [left, right, height] of [[-3.01, -.9, 4.02], [-.9, 1.66, 5.62], [1.66, 3.25, 4.72]]) {
     collision.objects.add({
       ...offset(base, -base.yaw, -.33, (left + right) / 2),
-      yaw: base.yaw, radius: (right - left) / 2, halfLength: .91, height,
+      yaw: -base.yaw, radius: (right - left) / 2, halfLength: .91, height,
     })
   }
 }

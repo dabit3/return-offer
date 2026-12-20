@@ -23,7 +23,7 @@ export function muralFounder() {
 }
 
 export function clarionObstacles(collision: Collision) {
-  collision.objects.add(wall)
+  collision.objects.add({ ...wall, yaw: -wall.yaw })
   collision.objects.add(tripod)
 }
 
