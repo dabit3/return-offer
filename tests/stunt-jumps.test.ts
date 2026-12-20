@@ -1,7 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { Group, Vector3 } from 'three'
+import { describe, expect, it, vi } from 'vitest'
+import type { City } from '../src/city'
+import { Collision } from '../src/collision'
+import type { Controls } from '../src/controls'
+import { Driving } from '../src/driving'
 import type { StuntCrest } from '../src/locations'
 import { crossedCrest, StuntFlight, StuntProgress, stuntSaveKey } from '../src/stunt-jumps'
 import { ViralityHeat } from '../src/virality-heat'
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  contactTexture: () => null,
+}))
 
 const crest: StuntCrest = {
   x: 0, z: 0, yaw: 0, halfWidth: 4, markerOffset: 2, subtitle: 'FOUNDER MODE GRAVITY',
@@ -83,6 +93,51 @@ describe('stunt jumps', () => {
     expect(loaded.total).toBe(4)
     expect(loaded.best(crest.approach.id)).toBe(23)
     expect(loaded.best(other.approach.id)).toBe(12)
+  })
+
+  it.each([
+    { launch: true, height: 1.56, clean: true },
+    { launch: true, height: 5, clean: false },
+    { launch: false, height: 1.56, clean: false },
+  ])('checks traffic clearance with launch=$launch and obstacle height=$height', ({ launch, height, clean }) => {
+    const city = {
+      blocks: new Map(), ground: ({ z }: { z: number }) => 88 + Math.max(-9, Math.min(0, z * .27)),
+      waterLevel: () => 0, nearby: () => [], closestStreet: () => undefined,
+    } as unknown as City
+    const collision = new Collision(city)
+    collision.objects.add({ x: 2, z: -11, yaw: 0, halfLength: 2.2, radius: .92, height })
+    const root = new Group()
+    root.position.set(before.x, before.y, before.z)
+    const driving: Driving = Object.assign(Object.create(Driving.prototype), {
+      city, collision, sound: { play() {}, loop() {} }, motion: 0, manual: 0, horn: 0, gear: 1,
+      steer: 0, acceleration: 0, jolt: 0, rpm: 0, lastShift: 0,
+      runner: { look() {}, position: new Vector3() },
+      active: {
+        kind: 'coupe', root, body: new Group(), speed: 30, yaw: 0, radius: .92, halfLength: 2.2,
+        get x() { return root.position.x },
+        get z() { return root.position.z },
+        brake() {}, roll() {},
+        place(_: City, p: { x: number, z: number }, yaw: number) {
+          this.yaw = yaw
+          root.position.set(p.x, city.ground(p), p.z)
+          root.rotation.x = 0
+        },
+        airborne(y: number, pitch: number) {
+          root.position.y = y
+          root.rotation.x = pitch
+        },
+      },
+    })
+    const controls = { pressed: () => false, down: () => false, forward: 1, steering: 0 } as unknown as Controls
+    let airborne = false
+    for (let step = 0; step < 250; step++) {
+      driving.update(.01, controls, launch ? [crest] : undefined)
+      airborne ||= !!driving.stuntTelemetry
+      if (driving.bumped || driving.stuntLanding) break
+    }
+    expect(airborne).toBe(launch)
+    expect(driving.bumped).toBe(!clean)
+    expect(!!driving.stuntLanding).toBe(clean)
   })
 
   it('scales press heat with distance and awards five stars for a huge jump', () => {

@@ -172,7 +172,10 @@ export class Driving {
     this.motion = turn(this.motion, heading, grip, dt)
     const step = car.speed * dt
     const target = offset(car, this.motion, step)
-    if (this.collision.fits(car, target, heading)) {
+    const airborneY = this.stuntFlight?.airborne
+      ? car.root.position.y - car.halfLength * Math.abs(Math.sin(car.root.rotation.x))
+      : undefined
+    if (this.collision.fits(car, target, heading, airborneY)) {
       car.place(this.city, target, heading)
       car.roll(step, this.steer)
       return
@@ -183,7 +186,7 @@ export class Driving {
     for (const sign of [-1, 1]) {
       const escape = offset(car, heading, step * 0.63, Math.abs(step) * sign * 0.67)
       const yaw = heading + Math.sign(step) * sign * dt * 0.78
-      if (!this.collision.fits(car, escape, yaw)) continue
+      if (!this.collision.fits(car, escape, yaw, airborneY)) continue
       car.place(this.city, escape, yaw)
       car.speed *= Math.exp(-dt * 3.3)
       this.motion = yaw

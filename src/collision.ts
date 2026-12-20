@@ -139,11 +139,14 @@ export class Collision {
     return this.building(p, 0.23, height) || this.scenery(p, 0.18, height - 0.08)
   }
 
-  blocked(p: Point, radius = 0.32, ignore?: Obstacle, jumping = false, floor?: number) {
+  blocked(p: Point, radius = 0.32, ignore?: Obstacle, jumping = false, floor?: number, airborneY?: number) {
     if (Math.abs(p.x) > 8000 || p.z > 5720 || p.z < -8050) return true
     if ((floor ?? this.city.ground(p)) < Math.max(0.24, this.city.waterLevel(p) + 0.055) || this.building(p, radius)) return true
     for (const body of this.objects) {
-      if (body !== ignore && touches(p, body, radius)) return true
+      if (body === ignore || !touches(p, body, radius)) continue
+      if (airborneY !== undefined && body.height !== undefined &&
+        airborneY > this.city.ground(body) + body.height + 0.15) continue
+      return true
     }
     if (this.scenery(p, radius, jumping ? 0.92 : 0, floor ?? this.city.ground(p))) return true
     if (!jumping && p.x < -1880 && p.x > -2370 && p.z < -5370) {
@@ -158,14 +161,14 @@ export class Collision {
     return false
   }
 
-  fits(body: Obstacle, p: Point, yaw: number) {
+  fits(body: Obstacle, p: Point, yaw: number, airborneY?: number) {
     const length = body.halfLength - body.radius
     const radius = body.radius * 0.97
     const steps = Math.max(2, Math.ceil(length * 2 / radius))
     const ground = this.city.ground(p)
     for (let i = 0; i <= steps; i++) {
       const q = offset(p, yaw, length * (2 * i / steps - 1))
-      if (this.blocked(q, radius, body)) return false
+      if (this.blocked(q, radius, body, false, undefined, airborneY)) return false
       if (Math.abs(this.city.ground(q) - ground) > length * 0.53 + 0.12) return false
     }
     return true
