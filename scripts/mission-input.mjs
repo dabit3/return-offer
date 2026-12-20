@@ -3,6 +3,7 @@
 export const actTwo = ['firsthire', 'publicbeta', 'boardbudget', 'incidentreview']
 export const actThree = ['morningafter', 'paidpilot', 'renewal', 'notafeature']
 export const actFour = ['runwayweather', 'secondshift', 'showyourwork', 'seriesaroom']
+export const actFive = ['acquihirerumor', 'thekeynote', 'termsheetwar', 'returnoffer']
 
 export function installMissionInput() {
   window.playMissionFrame = async ({
@@ -34,6 +35,10 @@ export function installMissionInput() {
       secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
       showyourwork: [['Submit evidence', 'KeyD'], ['Submit evidence'], ['Submit evidence', 'KeyA']],
       seriesaroom: [['Answer investors', 'KeyD'], ['Answer investors', 'KeyA'], ['Answer investors'], ['Sign term sheet']],
+      acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
+      thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
+      termsheetwar: [['Counter terms'], ['Counter terms', 'KeyD'], ['Counter terms', 'KeyA'], ['Sign final deal']],
+      returnoffer: [['Sign the plaque'], ['Issue return offer'], ['Ring ceremonial bell']],
     }
     if (site in founderChoices) {
       if (action === 0) {
@@ -53,7 +58,7 @@ export function installMissionInput() {
         const choice = choices[action - 1]
         if (choice && labels.includes(choice[0])) {
           if (!verified) verified = time
-          const delay = site === 'publicbeta' ? 0 : 0.75
+          const delay = site === 'publicbeta' || site === 'thekeynote' ? 0 : 0.75
           if (time - verified >= delay) {
             if (choice[1] && !taken) {
               press(choice[1])

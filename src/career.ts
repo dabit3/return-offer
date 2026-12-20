@@ -33,6 +33,7 @@ export interface Progress extends Venture {
   assignment?: string
   outfit?: 'chicago' | 'saltlake'
   alternative?: string
+  outcome?: 'independent' | 'acquired'
 }
 
 const saveName = 'return-offer.progress.v1'
@@ -42,6 +43,7 @@ const acts = [
   { last: 13, label: 'Act II' },
   { last: 17, label: 'Act III' },
   { last: 21, label: 'Act IV' },
+  { last: 25, label: 'Act V' },
 ]
 
 function strings(value: unknown) {
@@ -63,6 +65,9 @@ export function readProgress(raw: string | null): Progress {
       result.angel = data.angel
     }
     if (typeof data.alternative === 'string') result.alternative = data.alternative
+    if (result.completed.includes('termsheetwar') && (data.outcome === 'independent' || data.outcome === 'acquired')) {
+      result.outcome = data.outcome
+    }
     if (result.completed.includes('found')) {
       result.company = companies.includes(data.company) ? data.company : companies[0]
       if (result.completed.includes('pitch')) {
@@ -164,6 +169,7 @@ export class Career {
     if (job.alternative) this.state.alternative = alternate ? job.id : undefined
     if (job.id === 'routine') this.state.outfit = alternate ? 'saltlake' : 'chicago'
     if (job.id === 'exit') this.state.angel = alternate ? 2000 : 500
+    if (job.id === 'termsheetwar') this.state.outcome = alternate ? 'acquired' : 'independent'
     if (venture.company) this.state.company = venture.company
     if (venture.round !== undefined) {
       this.state.round = venture.round
@@ -241,7 +247,9 @@ export class Career {
       const funding = offer ? dollars(this.state.raised!) + ' seed raised    ·    ' +
         (100 - offer.equity) + '% founding team ownership' : 'Bootstrapped'
       company.className = 'company'
-      company.textContent = this.state.company + ', Inc.    ·    $30 MRR    ·    ' + funding
+      const outcome = this.state.outcome === 'acquired' ? '    ·    Strategic exit signed'
+        : this.state.outcome === 'independent' ? '    ·    Independent Series B' : ''
+      company.textContent = this.state.company + ', Inc.    ·    $30 MRR    ·    ' + funding + outcome
       profile.append(company)
       if (this.state.best) profile.append(fundingPanel(this.state.best, this.state.receipt))
     }
