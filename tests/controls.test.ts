@@ -50,6 +50,32 @@ it('follows the last deliberate input and labels the corresponding bindings', ()
   expect(controls.label('KeyF')).toBe('EXIT')
 })
 
+it('pans from a hidden EXIT button after gamepad use and can tap EXIT once touch is active', () => {
+  const handlers = new Map<string, (event: object) => void>()
+  const controls = input(handlers, true)
+  vi.stubGlobal('innerWidth', 960)
+  vi.stubGlobal('innerHeight', 540)
+  vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, mapping: 'standard', axes: [0.7], buttons: [] }] })
+  controls.driving = true
+  const { x, y } = controls.touchLayout().get('KeyF')!
+  controls.pollGamepad(0.016)
+  expect(controls.gamepad).toBe(true)
+  expect(controls.touch).toBe(false)
+
+  const pointer = { pointerType: 'touch', clientX: x, clientY: y, pointerId: 1 }
+  handlers.get('pointerdown')!(pointer)
+  expect(controls.touch).toBe(true)
+  expect(controls.pressed('KeyF')).toBe(false)
+  expect(controls.down('KeyF')).toBe(false)
+  handlers.get('pointermove')!({ ...pointer, clientX: x - 20 })
+  expect(controls.lookX).toBeCloseTo(-0.1)
+  handlers.get('pointerup')!(pointer)
+
+  handlers.get('pointerdown')!({ ...pointer, pointerId: 2 })
+  expect(controls.pressed('KeyF')).toBe(true)
+  expect(controls.down('KeyF')).toBe(true)
+})
+
 it('steers with the arrows when driving without changing on-foot look', () => {
   const controls = input()
   controls.held.add('ArrowRight')

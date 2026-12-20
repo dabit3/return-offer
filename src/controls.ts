@@ -88,6 +88,7 @@ export class Controls {
     }, { passive: false })
     canvas.addEventListener('pointerdown', e => {
       if (this.phoneOpen) return
+      const touchButtonsVisible = this.touch
       this.setDevice(e.pointerType === 'mouse' ? 'keyboard' : 'touch')
       this.onAction?.()
       canvas.setPointerCapture(e.pointerId)
@@ -108,12 +109,14 @@ export class Controls {
         this.drag = true
         return
       }
-      for (const [code, button] of this.touchLayout()) {
-        if (Math.hypot(button.x - x, button.y - y) > button.radius * 1.25) continue
-        this.buttons.set(id, code)
-        this.touchKeys.add(code)
-        this.presses.add(code)
-        return
+      if (touchButtonsVisible) {
+        for (const [code, button] of this.touchLayout()) {
+          if (Math.hypot(button.x - x, button.y - y) > button.radius * 1.25) continue
+          this.buttons.set(id, code)
+          this.touchKeys.add(code)
+          this.presses.add(code)
+          return
+        }
       }
       const finger = { id, x, y, dx: 0, dy: 0 }
       if (x < innerWidth * 0.45 && !this.stick) this.stick = finger
