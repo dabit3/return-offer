@@ -141,9 +141,9 @@ npm run record -- castroslalom 30 1280 30 3000
 npm run record -- actii 30 1280 95 3000
 npm run record -- mission-firsthire 30 1280 28 3000
 npm run record -- mission-publicbeta 30 1280 22 3000
-npm run record -- mission-boardbudget 30 1280 28 3000
+npm run record -- mission-boardbudget 30 1280 31 3000
 # Same dispatches, but split the credits between Support and Growth.
-npm run record -- split-boardbudget 30 1280 28 3000
+npm run record -- split-boardbudget 30 1280 31 3000
 npm run record -- mission-incidentreview 30 1280 23 3000
 
 # Record Act III gameplay with one named screenshot per mission.
