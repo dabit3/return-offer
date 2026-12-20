@@ -25,6 +25,8 @@ import { buildPalaceLongevity, palaceLongevity, type PalaceLongevity } from './p
 import { buildSurfFounder, surfFounder } from './surf-founder'
 import { buildPlayaArtCar, playaArtCar } from './playa-art-car'
 import { buildMcCoveyCove, mccoveyCove, mccoveyObstacles } from './mccovey-cove'
+import { buildClarionAlley, clarionAlley, clarionObstacles, warmMissionFacade } from './clarion-alley'
+import { buildGiantGlove, giantGlove, gloveObstacles } from './giant-glove'
 import { buildFerrySourdough, ferrySourdough, sourdoughObstacles } from './ferry-sourdough'
 import { buildTransitFounder, transitFounderObstacles, transitFounderSite } from './transit-founder'
 import { buildPier14, pier14Site, pier14Walk } from './pier-14'
@@ -74,6 +76,7 @@ function architecture(assets: Assets, site: Site) {
     const model = assets.object(name, 1, true)
     const size = new T.Box3().setFromObject(model).getSize(new T.Vector3())
     model.scale.set(1 / size.x, 1, 1 / size.z)
+    if (site.name === 'Mission Dolores' && name === 'mission') warmMissionFacade(model)
     placeBatch(group, model, transforms, true)
   }
   return group
@@ -118,6 +121,8 @@ export class Landmarks {
     wharfWalk(city, collision)
     alcatrazWalk(city, collision, this.optionalEncounters.alcatraz)
     mccoveyObstacles(collision)
+    clarionObstacles(collision)
+    gloveObstacles(collision)
     sourdoughObstacles(collision)
     transitFounderObstacles(collision)
     pier14Walk(city, collision, this.optionalEncounters.pier14)
@@ -126,11 +131,13 @@ export class Landmarks {
     salesforceParkObstacles(collision)
     this.optionalEncounters.dessert.obstacle(collision)
     this.optionalEncounters.rooftop.obstacle(collision)
+    this.optionalEncounters.mural.obstacle(collision)
+    this.optionalEncounters.moneyball.obstacle(collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite, twinPeaksDriftSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
-      ghirardelliSquare, salesforcePark, ...satireSites].map(site => {
+      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -175,6 +182,8 @@ export class Landmarks {
       if (site === surfFounder) district.animate = buildSurfFounder(group, this.assets, this.city, this.collision)
       if (site === playaArtCar) district.animate = buildPlayaArtCar(group, this.assets, this.city, this.collision, this.optionalEncounters.playa)
       if (site === mccoveyCove) district.animate = buildMcCoveyCove(group, this.assets, this.city, this.optionalEncounters.mccovey)
+      if (site === clarionAlley) district.animate = buildClarionAlley(group, this.assets, this.city, this.optionalEncounters.mural)
+      if (site === giantGlove) district.animate = buildGiantGlove(group, this.assets, this.city, this.optionalEncounters.moneyball)
       if (site === ferrySourdough) district.animate = buildFerrySourdough(group, this.assets, this.city, this.optionalEncounters.sourdough)
       if (site === transitFounderSite) district.animate = buildTransitFounder(group, this.assets, this.city, this.optionalEncounters.transitFounder)
       if (site === pier14Site) district.animate = buildPier14(group, this.assets, this.city, this.optionalEncounters.pier14)

@@ -17,6 +17,8 @@ import { FerrySourdough } from './ferry-sourdough'
 import { barkFounder, hardwareFounder } from './overlook-founders'
 import { Pier14Founder } from './pier-14'
 import { dessertFounder } from './ghirardelli-square'
+import { muralFounder } from './clarion-alley'
+import { moneyballFounder } from './giant-glove'
 import { rooftopFounder } from './salesforce-park'
 import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
@@ -127,6 +129,7 @@ export class World {
     pier14: new Pier14Founder(),
     bark: barkFounder(), hardware: hardwareFounder(),
     dessert: dessertFounder(), rooftop: rooftopFounder(),
+    mural: muralFounder(), moneyball: moneyballFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain

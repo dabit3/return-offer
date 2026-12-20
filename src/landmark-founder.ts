@@ -36,9 +36,10 @@ export class LandmarkFounder {
     collision.objects.add({ ...this.spot, yaw: 0, radius: .29, halfLength: .23, height: 1.7 })
   }
 
-  build(root: Group, assets: Assets, city: City, character: Character, color: number) {
+  build(root: Group, assets: Assets, city: City, character: Character, color: number, decorate?: (actor: Actor) => void) {
     const actor = new Actor(assets, character, color)
     actor.place(city, this.spot, bearing(this.spot, this.place))
+    decorate?.(actor)
     actor.animate(.03)
     root.add(actor.root)
     let last = 0
