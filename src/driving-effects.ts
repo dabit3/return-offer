@@ -3,7 +3,7 @@ import type { Vehicle } from './actors'
 import { frontLens } from './bodywork'
 import { clamp } from './math'
 
-type PlayerCar = Pick<Vehicle, 'model' | 'body' | 'kind' | 'yaw'>
+type PlayerCar = Pick<Vehicle, 'root' | 'model' | 'body' | 'kind' | 'yaw'>
 
 export function driftIntensity(speed: number, slip: number, yawRate: number, handbrake: boolean, airborne: boolean) {
   if (airborne || speed <= 6) return 0
@@ -188,13 +188,18 @@ export class DrivingEffects {
         this.beams.children[1].position.set(x, y, z)
         this.beams.children[0].rotation.y = .065
         this.beams.children[1].rotation.y = -.065
-        car.body.add(this.beams)
+        car.root.add(this.beams)
         this.rearLeft = car.model.getObjectByName('axleRL')
         this.rearRight = car.model.getObjectByName('axleRR')
       }
     }
     this.intensity.value = headlightIntensity(dusk, fog)
     this.beams.visible = this.intensity.value > .002
+    if (car && this.beams.visible) {
+      this.beams.position.copy(car.body.position)
+      this.beams.quaternion.copy(car.body.quaternion)
+      this.beams.scale.copy(car.body.scale)
+    }
   }
 
   update(dt: number, car: PlayerCar | undefined, strength: number, landed: boolean) {
