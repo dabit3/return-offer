@@ -33,6 +33,22 @@ describe('SF neighborhood lookup', () => {
     expect(neighborhoodAt({ x: 2251, z: -1818 })?.name).toBe('HAYES VALLEY')
     expect(neighborhoodAt({ x: 7800, z: -7500 })).toBeUndefined()
   })
+
+  it('does not enter Golden Gate Park until south of Fulton Street at 9th Avenue', () => {
+    const ninth = new Street(rows.find(row => row[0] === '429000')!)
+    const [cabrillo, fulton] = ninth.points
+    const northOfFulton = { x: fulton.x, z: fulton.z - 15 }
+    const insidePark = { x: fulton.x, z: fulton.z + 20 }
+    const name = 'GOLDEN GATE PARK'
+    const banner = new NeighborhoodBanner()
+
+    expect(neighborhoodAt(cabrillo)?.name).not.toBe(name)
+    expect(neighborhoodAt(northOfFulton)?.name).not.toBe(name)
+    expect(neighborhoodAt(insidePark)?.name).toBe(name)
+    banner.update(cabrillo, 0, false)
+    expect(banner.update(northOfFulton, 1, false)).toBeUndefined()
+    expect(banner.update(insidePark, 0.5, false)?.name).toBe(name)
+  })
 })
 
 const fiDi = places.get('pyramid')!
