@@ -74,15 +74,19 @@ export class StuntProgress {
   private bests = new Map<string, number>()
   private completed = 0
 
-  constructor(private readonly storage: JumpStorage, crests: readonly StuntCrest[]) {
+  constructor(private readonly storage: JumpStorage, private readonly crests: readonly StuntCrest[]) {
+    this.mergeSaved()
+  }
+
+  private mergeSaved() {
     try {
-      const saved = JSON.parse(storage.getItem(stuntSaveKey) ?? 'null')
+      const saved = JSON.parse(this.storage.getItem(stuntSaveKey) ?? 'null')
       if (!saved) return
-      for (const { approach } of crests) {
+      for (const { approach } of this.crests) {
         const best = saved.bests?.[approach.id]
-        if (Number.isFinite(best) && best > 0) this.bests.set(approach.id, best)
+        if (Number.isFinite(best) && best > (this.best(approach.id) ?? 0)) this.bests.set(approach.id, best)
       }
-      this.completed = Number.isSafeInteger(saved.total) ? Math.max(this.bests.size, saved.total) : this.bests.size
+      this.completed = Math.max(this.completed, this.bests.size, Number.isSafeInteger(saved.total) ? saved.total : 0)
     } catch {
       // Storage can be unavailable or contain an invalid save.
     }
@@ -93,6 +97,7 @@ export class StuntProgress {
   best(id: string) { return this.bests.get(id) }
 
   record(jump: JumpTelemetry) {
+    this.mergeSaved()
     const id = jump.crest.approach.id
     this.bests.set(id, Math.max(this.best(id) ?? 0, jump.meters))
     this.completed++

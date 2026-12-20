@@ -64,6 +64,27 @@ describe('stunt jumps', () => {
     expect(loaded.best(other.approach.id)).toBe(14)
   })
 
+  it('keeps both tabs’ completions and the longest distance when stale tabs save', () => {
+    const data = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => { data.set(key, value) },
+    }
+    const other = { ...crest, approach: { ...crest.approach, id: 'other' } }
+    const sites = [crest, other]
+    const firstTab = new StuntProgress(storage, sites)
+    firstTab.record({ crest, seconds: .7, meters: 17 })
+    const secondTab = new StuntProgress(storage, sites)
+    firstTab.record({ crest, seconds: .9, meters: 23 })
+    secondTab.record({ crest: other, seconds: .5, meters: 12 })
+    expect(secondTab.total).toBe(3)
+    firstTab.record({ crest, seconds: .4, meters: 8 })
+    const loaded = new StuntProgress(storage, sites)
+    expect(loaded.total).toBe(4)
+    expect(loaded.best(crest.approach.id)).toBe(23)
+    expect(loaded.best(other.approach.id)).toBe(12)
+  })
+
   it('scales press heat with distance and awards five stars for a huge jump', () => {
     const heat = new ViralityHeat()
     heat.stuntJump(11)
