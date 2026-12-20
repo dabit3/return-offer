@@ -75,6 +75,7 @@ import { trackerPanel } from './tracker'
 import { SutroOverlook, sutroBridgeOverlook, sutroOverlook } from './sutro-detox'
 import { overhearDistance, reactionDistance, StreetBanter } from './street-banter'
 import { StreetRiders } from './street-riders'
+import { StuntProgress, type JumpTelemetry } from './stunt-jumps'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
 import { outsideDriftRoad, twinPeaksDriftId } from './twin-peaks-drift'
@@ -107,6 +108,8 @@ export class Game {
   private streetBanter = new StreetBanter()
   private virality = new ViralityHeat()
   private neighborhoodBanner = new NeighborhoodBanner()
+  private stuntProgress: StuntProgress
+  private stuntBanner?: { jump: JumpTelemetry, until: number }
   private peakCarPitch?: number
   private scooterHits = new Map<number, number>()
   private driving: Driving
@@ -153,6 +156,10 @@ export class Game {
     const directions = new Directions(city)
     this.collision = new Collision(city)
     this.world = new World(view, city, assets, this.collision)
+    this.stuntProgress = new StuntProgress({
+      getItem: key => localStorage.getItem(key),
+      setItem: (key, value) => localStorage.setItem(key, value),
+    }, this.world.stuntCrests)
     this.slalom = new ScooterSlalom(this.world.slalomCourse.start, this.world.slalomCourse.gates, {
       getItem: key => localStorage.getItem(key),
       setItem: (key, value) => localStorage.setItem(key, value),
@@ -268,6 +275,7 @@ export class Game {
     const { runner, sound, career } = this
     this.neighborhoodBanner.suppress()
     this.hud.clearNeighborhoodBanner()
+    this.clearStuntBanner()
     this.shortcut.hidden = true
     this.fundraise.hidden = true
     this.hud.soundButton.hidden = true
@@ -299,7 +307,9 @@ export class Game {
           verticalFarming, coldPlunge } = this.world.optionalEncounters
         return trackerPanel(career, current, hustles, this.encounterPlaces, this.locked, travel,
           new Set([dessert, rooftop, mural, moneyball, marine, spatial, govTech, hydrofoil, dimSum, mindfulness,
-            verticalFarming, coldPlunge].map(encounter => encounter.place.id)))
+            verticalFarming, coldPlunge].map(encounter => encounter.place.id)),
+          this.world.stuntCrests.map(({ approach }) => ({ place: approach, best: this.stuntProgress.best(approach.id) })),
+          this.stuntProgress.total)
       },
     })
   }
@@ -340,6 +350,7 @@ export class Game {
     if (this.busy || this.view.contextLost) return
     this.neighborhoodBanner.suppress()
     this.hud.clearNeighborhoodBanner()
+    this.clearStuntBanner()
     if (this.atlas.visible) this.atlas.close()
     this.controls.reset()
     this.sound.pause(true)
@@ -417,6 +428,7 @@ export class Game {
     const waypoint = waitForCar ? this.target : undefined
     this.busy = true
     this.hud.clearNeighborhoodBanner()
+    this.clearStuntBanner()
     this.shortcut.hidden = true
     this.radioPanel.hidden = true
     this.radio.clear()
@@ -585,6 +597,11 @@ export class Game {
     if (stars > 0) this.sound.playNewsSting?.(stars)
   }
 
+  private clearStuntBanner() {
+    this.stuntBanner = undefined
+    this.hud.clearStunt()
+  }
+
   private checkHeatAntics(dt: number) {
     if (this.heatSuppressed) {
       this.peakCarPitch = undefined
@@ -595,7 +612,7 @@ export class Game {
       const speed = Math.abs(car.speed)
       const pitch = car.root.rotation.x
       this.peakCarPitch = this.peakCarPitch === undefined ? pitch : Math.max(pitch, this.peakCarPitch - dt * 0.25)
-      if (speed > 15 && this.peakCarPitch - pitch > 0.08) {
+      if (!this.driving.stuntTelemetry && !this.driving.stuntLanding && speed > 15 && this.peakCarPitch - pitch > 0.08) {
         this.triggerHeat('hill-jump')
         this.peakCarPitch = pitch
       }
@@ -662,7 +679,10 @@ export class Game {
     if (driving.active) {
       const demoFrom = demo.seconds !== undefined ? { x: driving.active.x, z: driving.active.z } : undefined
       const driftFrom = driftRunning ? { x: driving.active.x, z: driving.active.z, yaw: driving.active.yaw } : undefined
-      driving.update(dt, controls)
+      const stuntAvailable = !this.sound.speaking && !driftRunning && demo.seconds === undefined &&
+        this.world.lombardTrial.seconds === undefined && this.deckDrop.seconds === undefined &&
+        this.coffee.seconds === undefined && !this.slalom.running
+      driving.update(dt, controls, stuntAvailable ? this.world.stuntCrests : undefined)
       if (driving.active) {
         if (this.deckDrop.deliver(driving.active)) {
           this.sound.play('bell', 0.58)
@@ -1144,6 +1164,18 @@ export class Game {
     const neighborhoodBanner = this.neighborhoodBanner.update(player, dt,
       this.inOpening || cutaway || !!(objective?.dialogue || objective?.viewfinder || storySpeaking ||
         this.viewer || this.photo.active || this.atlas.visible))
+    const stuntSuppressed = this.heatSuppressed || cutaway || !!(this.sound.speaking || objective?.dialogue ||
+      objective?.viewfinder || this.photo.active || this.atlas.visible)
+    if (stuntSuppressed || (this.stuntBanner && this.time >= this.stuntBanner.until)) this.stuntBanner = undefined
+    const jump = driving.stuntLanding
+    const flight = stuntSuppressed ? undefined : driving.stuntTelemetry
+    driving.stuntLanding = undefined
+    if (!stuntSuppressed && jump) {
+      this.stuntProgress.record(jump)
+      this.stuntBanner = { jump, until: this.time + 4.3 }
+      this.sound.play('stuntFanfare', 0.56)
+      this.virality.stuntJump(jump.meters)
+    }
     const line = this.railway.aboard?.line
     const road = this.city.closestStreet(player, street => {
       if (!line) return !street.name.endsWith(' Tunl')
@@ -1180,6 +1212,8 @@ export class Game {
       failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
       heat: this.virality?.display(this.heatSuppressed || !!objective?.dialogue),
       neighborhoodBanner,
+      stunt: flight ?? this.stuntBanner?.jump,
+      stuntCompleted: !flight && !!this.stuntBanner,
       tip: this.hint, sound: this.sound.state,
     })
   }

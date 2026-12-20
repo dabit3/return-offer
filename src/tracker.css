@@ -16,7 +16,7 @@
   text-transform: uppercase;
 }
 
-.tracker-tabs { display: flex; border-bottom: var(--rule); margin: 1em 0; gap: 0.3em; }
+.tracker-tabs { display: flex; flex-wrap: wrap; border-bottom: var(--rule); margin: 1em 0; gap: 0.3em; }
 #menu .tracker-tabs button {
   min-height: 44px;
   font: 700 clamp(15px,1.6vw,24px) 'Barlow Condensed', sans-serif;

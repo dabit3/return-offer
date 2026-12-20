@@ -63,6 +63,8 @@ Press T or tap **SF Tech Radio** while driving to tune in or switch off. Leaving
 
 In free roam, search the map for **AI Indie Film Premiere** to meet the Prompt Auteur outside the Castro Theatre. At **E-Scooter Slalom** on Valencia Street, press E to start, then sprint through the green markers in order. You have 20 seconds; your three fastest finishes are saved in this browser.
 
+Open **Stunt Jumps** in the Tracker to fast travel to five SF hill approaches. Press F for a car and accelerate through the amber chevrons. Clear the landing without a collision to log your distance and raise your Virality Heat.
+
 For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and the production build generate smaller mobile assets from the committed models and textures. The first run takes longer.
 
 The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.
@@ -89,6 +91,9 @@ npm run record -- duskride-california 60 1920 15 3000
 
 # Walk on Folsom Street and take a car out near the bike lane.
 npm run record -- streetlife 60 1920 25 3000
+
+# Record a hill launch, clean landing, and Tracker evidence (Vite dev server).
+npm run record -- stunt 30 1280 8 5181
 
 # Visit the Castro premiere and race the Valencia slalom.
 npm run record -- castroslalom 30 1280 30 3000

@@ -14,16 +14,18 @@ it('passes the boarded railcar as the photo subject and collision exclusion', as
   const { Game } = await import('../src/game')
   const open = vi.fn()
   const clearNeighborhoodBanner = vi.fn()
+  const clearStunt = vi.fn()
   const train = { root: { position: new Vector3(2, 3, 4) }, yaw: .7 }
   const game = Object.assign(Object.create(Game.prototype), {
     neighborhoodBanner: new NeighborhoodBanner(),
-    hud: { clearNeighborhoodBanner },
+    hud: { clearNeighborhoodBanner, clearStunt },
     controls: { reset: vi.fn() },
     atlas: {}, view: { updateDusk: vi.fn() }, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })
   game.openPhoto()
   expect(clearNeighborhoodBanner).toHaveBeenCalledOnce()
+  expect(clearStunt).toHaveBeenCalledOnce()
   expect(open).toHaveBeenCalledWith(train.root.position, train.yaw + .55, train, undefined)
 })
 
@@ -42,7 +44,7 @@ it.each([
   })
   const game = Object.assign(Object.create(Game.prototype), {
     neighborhoodBanner: new NeighborhoodBanner(),
-    hud: { clearNeighborhoodBanner: vi.fn() },
+    hud: { clearNeighborhoodBanner: vi.fn(), clearStunt: vi.fn() },
     quality: 1, controls: { reset: vi.fn() },
     atlas: { visible: true, setOptions: vi.fn(), close: vi.fn() },
     view: { weather, updateDusk: (dt: number) => weather.update(dt) },

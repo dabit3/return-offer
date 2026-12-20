@@ -22,7 +22,7 @@ import { FirstHire } from '../src/first-hire'
 import { dessertFounder } from '../src/ghirardelli-square'
 import { moneyballFounder } from '../src/giant-glove'
 import { IncidentReview } from '../src/incident-review'
-import { arrival, neighborhoods } from '../src/locations'
+import { arrival, neighborhoods, stuntCrests } from '../src/locations'
 import { lombardTrialId } from '../src/lombard-trial'
 import { stalls } from '../src/market'
 import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '../src/mccovey-cove'
@@ -381,10 +381,11 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
   const game = Object.assign(Object.create(Game.prototype), {
     atlas, career, encounterPlaces: places, controls: { reset: vi.fn() }, quality: 0,
     runner: { position: govTech.place }, sound: { pause: vi.fn() }, driving: {}, view: { weather: {} },
-    neighborhoodBanner: { suppress: vi.fn() }, hud: { clearNeighborhoodBanner: vi.fn(), soundButton: {} },
+    neighborhoodBanner: { suppress: vi.fn() }, hud: { clearNeighborhoodBanner: vi.fn(), clearStunt: vi.fn(), soundButton: {} },
+    stuntProgress: { best: () => undefined, total: 0 },
     shortcut: {}, fundraise: {}, radioPanel: {},
     world: {
-      lombardTrial: {}, zeroDisengagement: {}, twinPeaksDrift: {},
+      lombardTrial: {}, zeroDisengagement: {}, twinPeaksDrift: {}, stuntCrests: stuntCrests(city),
       optionalEncounters: {
         dessert: dessertFounder(), rooftop: rooftopFounder(), marine: marineFounder(), spatial: spatialFounder(),
         mural: muralFounder(), moneyball: moneyballFounder(),

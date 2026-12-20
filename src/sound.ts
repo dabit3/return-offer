@@ -181,6 +181,20 @@ export class Sound {
       sting[i] = sample * 0.72
     }
     this.buffers.set('newsSting', news)
+
+    const fanfare = context.createBuffer(1, Math.round(rate * 0.78), rate)
+    const finale = fanfare.getChannelData(0)
+    for (const [start, freq, duration] of [[0, 523.25, .2], [.095, 659.25, .22], [.19, 783.99, .24],
+      [.30, 1046.5, .47], [.30, 659.25, .44]]) {
+      const first = Math.round(start * rate)
+      for (let i = 0; i < Math.round(duration * rate); i++) {
+        const t = i / rate
+        const phase = 2 * Math.PI * freq * t
+        const env = Math.min(1, t * 205, (duration - t) * 30) * Math.exp(-t * 7)
+        finale[first + i] += env * (.42 * Math.sin(phase) + .12 * Math.sin(phase * 2) + .04 * Math.sin(phase * 3))
+      }
+    }
+    this.buffers.set('stuntFanfare', fanfare)
   }
 
   private playaThump(point: Point, source: Point | undefined, indoors: boolean, yaw: number) {
