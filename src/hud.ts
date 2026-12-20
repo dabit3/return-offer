@@ -939,6 +939,8 @@ export class Hud {
     const c = this.c
     const button = this.soundButton
     if (button.hidden) button.hidden = false
+    const layout = this.controls.touch ? 'touch' : 'desktop'
+    if (button.dataset.layout !== layout) button.dataset.layout = layout
     if (button.dataset.state !== data.sound) {
       const labels = { ready: 'Enable sound', on: 'Mute', muted: 'Unmute', unavailable: 'Audio unavailable' }
       const label = labels[data.sound]
