@@ -120,6 +120,16 @@ await p.addInitScript(
         'return-offer.progress.v1',
         JSON.stringify({ completed: ['localhost'], position: { x: 4014.98, z: -5411.74, yaw: -0.57 } }),
       )
+    if (cut.endsWith('baytraffic') || cut.endsWith('bayfog')) {
+      localStorage.setItem(
+        'return-offer.progress.v1',
+        JSON.stringify({
+          completed: ['localhost'],
+          position: { x: -1986, z: -5443, yaw: -.43 },
+        }),
+      )
+      localStorage.setItem('return-offer-weather', cut.endsWith('bayfog') ? 'karl-fog' : 'neon-dusk')
+    }
     if (cut === 'shortcut')
       localStorage.setItem(
         'return-offer.progress.v1',
@@ -784,6 +794,8 @@ await p.addInitScript(
         while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
       }
       const alcatrazRedwoodTour = cut.endsWith('alcatrazredwood')
+      const bayTour = cut.endsWith('baytraffic')
+      const bayFog = cut.endsWith('bayfog')
       const reel = cut === 'actii'
       const [, requestedSite, destination] = alcatrazRedwoodTour ? [] : cut.split('-')
       let site = reel ? actTwo[0] : requestedSite
@@ -855,11 +867,11 @@ await p.addInitScript(
         press('KeyB')
       }
       if (lombardYachtTour) await atlas('lombard-trial')
-      if (castroSlalomTour) {
+      if (castroSlalomTour || bayTour || bayFog) {
         press('KeyM')
         runframe()
         document.querySelector('[data-action="roam"]').click()
-        press('KeyL')
+        if (castroSlalomTour) press('KeyL')
       }
       if (destination) await atlas(destination, 'route')
       if (site) await new Promise((r) => setTimeout(r, 250))
@@ -926,6 +938,8 @@ await p.addInitScript(
       if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
       if (lanternDemoTour) for (const t of [2.5, 7.35, 11.5, 16.2, 20.2]) shots.push(Math.round(t * fps))
       if (alcatrazRedwoodTour) for (const t of [0.45, 2.5, 9.55, 14.75]) shots.push(Math.round(t * fps))
+      if (bayTour) for (const t of [0.2, 1.8, 3.4, 5, 6.6, 8.2, 9.7, 11, 15.8]) shots.push(Math.round(t * fps))
+      let bayPitch = false
       const satireLines = new Set()
       const playaCoitLines = new Set()
       const dockGroveScenes = new Set()
@@ -995,7 +1009,18 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (alcatrazRedwoodTour) {
+        if (bayTour || bayFog) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0)) press('KeyB')
+          if (!bayTour || time < 8.5) {
+            const t = Math.min(1, time / 8)
+            drag(-.035 + .075 * t * t * (3 - 2 * t), .085)
+          } else {
+            if (at(8.55)) await atlas('bay-swimmer')
+            if (at(8.75)) press('KeyL')
+            if (at(9.7) || at(14.7)) press('KeyE')
+          }
+        } else if (alcatrazRedwoodTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) {
             press('KeyB')
@@ -2543,6 +2568,7 @@ await p.addInitScript(
             (action === 3 && time - taken < 1.61))
         if (!handoff && blankFrames > 0.28 * fps + 2) throw Error('Game paused at ' + time)
         const state = labels.filter((s) => !/^\d+ m$/.test(s) && !/^\d+:\d+\.\d$/.test(s)).join(' ')
+        if (bayTour && state.includes('that’s retention')) bayPitch = true
         if (sutroTour) {
           if (state.includes('Leave the view')) approached |= time < 2.7 ? 1 : 2
           if (state.includes('Starlink Wi-Fi')) action |= 1
@@ -2666,6 +2692,7 @@ await p.addInitScript(
       }
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
+      if (bayTour && duration >= 11 && !bayPitch) throw Error('Bay capture missed the swimmer’s pitch')
       if (cut.includes('duskride') && (!approached || duration >= 11 && !verified || duration >= 14 && !taken))
         throw Error('Dusk ride missed boarding, ringing the bell, or requesting a stop')
       if (satireTour && duration >= 31 && satireLines.size !== 2)
