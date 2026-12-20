@@ -13,6 +13,7 @@ import { cityHallSteps, govTechFounder } from '../src/city-hall'
 import { muralFounder } from '../src/clarion-alley'
 import { CoffeeRun, coffeePickup, coffeeRunId } from '../src/coffee-run'
 import { Collision } from '../src/collision'
+import { verticalFarmingFounder } from '../src/conservatory'
 import { buildKiteboarders, hydrofoilFounder } from '../src/crissy-kites'
 import { deckDropId } from '../src/deck-drop'
 import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza'
@@ -28,6 +29,7 @@ import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '..
 import { distance, offset } from '../src/math'
 import { MorningAfter } from '../src/morning-after'
 import { NotAFeature } from '../src/not-a-feature'
+import { coldPlungeFounder } from '../src/ocean-bonfire'
 import { PaidPilot } from '../src/paid-pilot'
 import { mindfulnessFounder } from '../src/park-and-haight'
 import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
@@ -388,6 +390,7 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
         dessert: dessertFounder(), rooftop: rooftopFounder(), marine: marineFounder(), spatial: spatialFounder(),
         mural: muralFounder(), moneyball: moneyballFounder(),
         govTech, hydrofoil, dimSum, mindfulness,
+        verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
       },
     },
     coffee: {}, deckDrop: {}, slalom: { place: slalom },

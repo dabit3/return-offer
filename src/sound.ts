@@ -49,6 +49,10 @@ export function bayLapMix(point: Point, source: Point | undefined, indoors: bool
   return source && !indoors ? 0.16 * (1 - smoothstep(6, 28, distance(point, source))) : 0
 }
 
+export function bonfireMix(point: Point, source: Point | undefined, indoors: boolean) {
+  return source && !indoors ? .115 * (1 - smoothstep(2.4, 15, distance(point, source))) : 0
+}
+
 export function seaLionMix(point: Point, indoors: boolean) {
   return indoors ? 0 : 0.14 * (1 - smoothstep(13, 37, distance(point, seaLionRaft)))
 }
@@ -256,6 +260,33 @@ export class Sound {
       this.buffers.set('bayLap', buffer)
     }
     this.loop('bayLap', volume, 1, source ? Math.sin(bearing(point, source) - yaw) * 0.6 : 0)
+  }
+
+  private bonfire(point: Point, source: Point | undefined, indoors: boolean, yaw: number) {
+    const context = this.context
+    if (!this.playing || this.pauses.size || context?.state !== 'running') return
+    const volume = this.muted ? 0 : bonfireMix(point, source, indoors)
+    if (volume > .003 && !this.buffers.has('bonfire')) {
+      const rate = 16000, length = rate * 9
+      const buffer = context.createBuffer(1, length, rate)
+      const samples = buffer.getChannelData(0)
+      const random = randomSource(4023)
+      let low = 0, hiss = 0, pop = 0, popIn = 0
+      for (let i = 0; i < length; i++) {
+        const noise = random() * 2 - 1
+        low += (noise - low) * .04
+        hiss += (noise - hiss) * .27
+        if (--popIn <= 0) {
+          pop = .18 + .68 * random() ** 2
+          popIn = rate * (.026 + .44 * random() ** 2)
+        }
+        const envelope = Math.min(1, i / 400, (length - i - 1) / 400)
+        samples[i] = envelope * (low * .22 + (hiss - low) * .11 + pop * (.58 * noise + .42 * hiss))
+        pop *= .979
+      }
+      this.buffers.set('bonfire', buffer)
+    }
+    this.loop('bonfire', volume, 1, source ? Math.sin(bearing(point, source) - yaw) * .62 : 0)
   }
 
   private songbird(dt: number, mix: number) {
@@ -496,7 +527,7 @@ export class Sound {
     return mouthTracks[this.line.audio]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
   }
 
-  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point, baySource?: Point) {
+  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point, baySource?: Point, bonfireSource?: Point) {
     // Subtitles can advance while muted audio is still suspended.
     if (this.muted && this.context?.state !== 'running') {
       this.voice?.source.stop()
@@ -548,6 +579,7 @@ export class Sound {
     this.loop('cafe', 0.16 * clamp(1 - Math.min(pier, market) / 95, 0, 1))
     this.playaThump(point, playaSource, indoors, yaw)
     this.bayLap(point, baySource, indoors, yaw)
+    this.bonfire(point, bonfireSource, indoors, yaw)
     for (const track of tracks) this.loop(track, this.music === track ? this.line ? 0.23 : this.radio ? 0.095 : 0.42 : 0)
   }
 

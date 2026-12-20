@@ -25,6 +25,8 @@ import { spatialFounder } from './dewey-plaza'
 import { govTechFounder } from './city-hall'
 import { hydrofoilFounder } from './crissy-kites'
 import { dimSumFounder } from './chinatown'
+import { verticalFarmingFounder } from './conservatory'
+import { coldPlungeFounder } from './ocean-bonfire'
 import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
@@ -161,6 +163,7 @@ export class World {
     marine: marineFounder(), spatial: spatialFounder(),
     govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
     dimSum: dimSumFounder(),
+    verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
