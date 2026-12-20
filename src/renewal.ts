@@ -1,66 +1,216 @@
-import type { Crew, Objective } from './assignment'
+import type { PerspectiveCamera } from 'three'
+import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
+import { clamp, offset, smoothstep } from './math'
 import { spoken } from './voice'
 
-const calls = [
-  { request: 'The outgoing shift never got a receipt. We’re about to send the same job twice.', route: 1, outcome: 'Duplicate stopped' },
-  { request: 'I got a receipt, but it has nobody on it. The next shift starts in five minutes.', route: 2, outcome: 'Owner assigned' },
-  { request: 'The handoff worked. I just need a copy of last month’s pilot invoice.', route: 0, outcome: 'Invoice sent' },
-]
-const routes = ['Send billing copy', 'Verify delivery', 'Confirm next owner']
-const terms = ['30-day bridge', 'Annual lock-in', 'Quarterly renewal']
+const terms = ['Lock in 30 days', 'Risk it for 90 days']
+
+function caller(id: 'dispatch' | 'shift' | 'billing', label: string, fixed: string,
+  band: number, seconds: number, work: number) {
+  return { id, label, fixed, band, seconds, work, progress: 0, hold: 0 }
+}
+
+export class Switchboard {
+  readonly calls = [
+    caller('dispatch', 'Duplicate dispatch', 'Duplicate stopped', .18, 8, 3.2),
+    caller('shift', 'Unstaffed shift', 'Shift covered', .50, 9, 3.6),
+    caller('billing', 'Send invoice', 'Invoice sent', .82, 6.5, 1.05),
+  ]
+  readonly tolerance = .12
+  readonly bonus = 3
+  readonly courtesy = 4
+  phase: 'ready' | 'live' | 'offer' | 'risk' = 'ready'
+  signal = 0
+  holdUsed = false
+  first?: 'dispatch' | 'shift'
+
+  get connected() {
+    return this.calls.find(call => call.seconds > 0 && call.progress < 1 &&
+      Math.abs(this.signal - call.band) <= this.tolerance)
+  }
+
+  get pending() {
+    return this.calls[this.first === 'dispatch' ? 1 : 0]
+  }
+
+  tune(dt: number, raise: boolean, hold: boolean) {
+    if (this.phase === 'offer') return
+    if (this.phase === 'ready') {
+      if (!raise) return
+      this.phase = 'live'
+    }
+    const held = hold && !this.holdUsed && this.connected
+    if (held) {
+      held.hold = this.courtesy
+      this.holdUsed = true
+    }
+    this.signal = clamp(this.signal + (raise ? 1 : -1) * dt * .37, 0, 1)
+    const active = this.connected
+    let dropped = false
+    for (const call of this.calls) {
+      if (call.seconds <= 0 || call.progress === 1) continue
+      if (call === active) {
+        const available = Math.min(dt, call.seconds + call.hold)
+        call.progress = Math.min(1, call.progress + available / call.work)
+      }
+      call.seconds = Math.max(0, call.seconds - Math.max(0, dt - call.hold))
+      call.hold = Math.max(0, call.hold - dt)
+      if (!call.seconds && call.progress < 1) dropped = true
+    }
+
+    if (active?.progress === 1 && active.id !== 'billing') {
+      if (this.first) return 'quarter'
+      this.first = active.id
+      if (!this.pending.seconds) return 'bridge'
+      this.phase = 'offer'
+      return 'offer'
+    }
+    if (!this.calls.some(call => call.id !== 'billing' && call.seconds && call.progress < 1)) return 'lost'
+    if (active?.progress === 1) {
+      for (const call of this.calls) {
+        if (call.seconds && call.progress < 1) call.seconds += this.bonus
+      }
+      return 'invoice'
+    }
+    if (dropped) return 'dropped'
+    if (held) return 'held'
+  }
+}
 
 export class Renewal extends FounderStation {
-  private call = 0
-  private resolved = 0
-  protected get intro() { return 'The pilot ends today. Take the next three calls, then offer terms the crew can justify from the support log.' }
-  override get result() { return this.resolved >= 2 ? 'Quarterly renewal agreed' : '30-day bridge agreed' }
+  private board = new Switchboard()
+  protected get intro() { return 'Three callers, one line. Keep the signal on either crew to earn a month. Billing buys you time.' }
+  override get result() {
+    if (!this.venture.renewal) return super.result
+    return this.venture.renewal.days === 90 ? 'Quarterly renewal agreed' : '30-day bridge agreed'
+  }
+  protected override get approach() { return offset(this.consolePoint, this.job.yaw!, -1.5, -.1) }
+  protected override get stationPose() { return this.board.phase === 'offer' ? 'text' : 'phone' }
+
+  override get objective() {
+    const task = super.objective
+    if (this.status !== 'failed' || !task) return task
+    const goal = this.board.first ? 'The second crew hung up.' : 'Both crews hung up.'
+    const detail = this.board.holdUsed ? 'Sign for 30 days if time is tight.' : 'Use the courtesy hold to buy time.'
+    return { ...task, goal, detail }
+  }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'renewal', name: 'The Renewal', area: 'McCovey Cove', type: 'story',
-      x: 5403, z: -1979, yaw: 1.6, payout: 0, result: 'Pilot renewal negotiated',
-      brief: 'Triage the pilot’s support calls with Toni and negotiate a renewal.',
+      x: 5403, z: -1980.5, yaw: 1.6, payout: 0, result: 'Pilot renewal negotiated',
+      brief: 'Tune the support line. Save one crew or risk the deal for both.',
     }, 'toni', 'incident', '#92d7ff', 'SUPPORT LINE')
   }
 
-  protected reset() { this.call = this.resolved = 0 }
-  protected open() { this.connect() }
+  protected reset() { this.board = new Switchboard() }
+  protected open() {
+    this.updateScreen('3 CALLERS  /  1 LINE')
+    this.crew.sound.play('pager')
+  }
 
-  private connect() {
-    this.updateScreen('CALL  ' + (this.call + 1) + '  /  ' + calls.length)
-    this.crew.sound.say(spoken('Pilot support line', calls[this.call].request))
+  override camera(cam: PerspectiveCamera) {
+    if (this.phase === 'walk') return false
+    const screen = this.consolePoint, yaw = this.job.yaw!
+    const ground = this.crew.runner.position.y
+    const working = this.phase === 'work' && this.status === 'running'
+    const portrait = cam.aspect < 1
+    const shift = working && !portrait ? 1.31 : .4
+    const eye = offset(screen, yaw, -4.24 + .24 * smoothstep(0, 6, this.elapsed), 3.18)
+    const focus = offset(screen, yaw, 0, shift)
+    return frameShot(cam, eye, ground + 2.22, focus, ground + (portrait && working ? .25 : 1.34),
+      portrait ? 80 : clamp(69 / cam.aspect, 34, 60))
+  }
+
+  protected override drawScreen(ctx: CanvasRenderingContext2D, status: string) {
+    const [dispatch, shift] = this.board.calls
+    const ink = '#101c28', alert = '#ff8569', ok = '#83f5c0'
+    ctx.fillStyle = ink
+    ctx.fillRect(0, 0, 768, 384)
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 43px monospace'
+    ctx.fillStyle = '#f8faf6'
+    ctx.fillText(status, 384, 68, 706)
+    const truck = dispatch.progress === 1 ? ok : alert
+    for (const x of dispatch.progress === 1 ? [206] : [126, 286]) {
+      ctx.fillStyle = truck
+      ctx.fillRect(x - 65, 143, 130, 79)
+      ctx.fillRect(x - 59, 128, 118, 10)
+      ctx.fillRect(x - 49, 224, 26, 18)
+      ctx.fillRect(x + 23, 224, 26, 18)
+      ctx.fillStyle = ink
+      ctx.fillText('#17', x, 197)
+    }
+    ctx.fillStyle = truck
+    ctx.fillText(dispatch.progress === 1 ? 'ONE JOB' : 'DUPLICATE', 206, 320)
+    ctx.fillStyle = shift.progress === 1 ? ok : alert
+    ctx.beginPath()
+    ctx.arc(574, 151, 38, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.beginPath()
+    ctx.roundRect(500, 197, 148, 56, [45, 45, 6, 6])
+    ctx.fill()
+    ctx.fillText(shift.progress === 1 ? 'STAFFED' : 'NO OWNER', 574, 320)
+    if (shift.progress < 1) {
+      ctx.fillStyle = ink
+      ctx.fillText('?', 574, 168)
+    }
   }
 
   protected get work(): Omit<Objective, 'title'> {
-    if (this.call === calls.length) return {
-      goal: this.hint || this.resolved + '/3 resolved live · At least 2 earns a quarter; otherwise offer 30 days.',
-      choices: { items: terms, selected: this.selected }, prompt: 'Offer renewal',
+    const board = this.board
+    if (board.phase === 'offer') return {
+      goal: 'One crew saved. The clock is paused.',
+      detail: 'Take the month or gamble on both crews.',
+      choices: { items: terms, selected: this.selected }, switchboard: board,
+      prompt: this.selected ? 'Give up the guarantee' : 'Sign for 30 days',
     }
+    const risk = board.phase === 'risk'
     return {
-      goal: calls[this.call].request, progress: this.call / calls.length,
-      choices: { items: routes, selected: this.selected }, prompt: 'Route call',
+      goal: risk ? 'Save the other crew or lose the deal.' : 'Keep the signal on either crew.',
+      detail: risk ? 'No 30-day fallback.' : 'Fill one crew’s bar to secure 30 days.',
+      prompt: 'Raise signal', switchboard: board, actionOnly: true,
     }
   }
 
-  protected interact() {
-    if (this.call === calls.length) {
-      if (!this.select(terms.length)) return
-      const quarter = this.resolved >= 2
-      if (this.selected !== (quarter ? 2 : 0)) return this.reject(quarter
-        ? 'They earned a quarter, not an annual commitment.'
-        : 'Unresolved calls need follow-up. Offer 30 days to prove we can do it.')
-      return this.succeed(quarter ? 'RENEWED  /  ONE QUARTER' : '30-DAY BRIDGE AGREED',
-        'They signed. Now a much bigger check is on the table, if we build exactly what one buyer wants.')
+  private sign(days: 30 | 90) {
+    this.venture.renewal = { days, first: this.board.first! }
+    this.succeed(days === 90 ? 'RENEWED  /  ONE QUARTER' : '30-DAY BRIDGE AGREED',
+      'They signed. Now a much bigger check is on the table, if we build exactly what one buyer wants.')
+  }
+
+  protected interact(dt: number) {
+    const { controls, sound } = this.crew
+    if (this.board.phase === 'offer') {
+      if (!this.select(2) || this.clock < .4) return
+      if (!this.selected) return this.sign(30)
+      this.board.phase = 'risk'
+      this.updateScreen('90 DAYS OR NOTHING')
+      sound.play('pager')
+      return
     }
-    if (!this.select(routes.length)) return
-    const { route, outcome } = calls[this.call++]
-    const resolved = this.selected === route
-    if (resolved) this.resolved++
-    this.selected = 0
-    this.crew.sound.play(resolved ? 'ding' : 'decline')
-    this.talk(resolved ? outcome + '. Mark it resolved.' : 'Wrong queue. Log a follow-up instead of calling it resolved.')
-    if (this.call < calls.length) this.connect()
-    else this.updateScreen(this.resolved + ' / ' + calls.length + ' RESOLVED LIVE')
+
+    const event = this.board.tune(dt, controls.down('KeyE', 'Enter'), controls.pressed('Space'))
+    switch (event) {
+      case 'offer':
+        this.clock = 0
+        this.updateScreen('30 DAYS  /  GUARANTEED')
+        sound.play('ding')
+        break
+      case 'bridge': return this.sign(30)
+      case 'quarter': return this.sign(90)
+      case 'invoice':
+        this.updateScreen('INVOICE SENT  /  +' + this.board.bonus + 's')
+        sound.play('ding')
+        break
+      case 'held': sound.play('click'); break
+      case 'dropped': sound.play('decline'); break
+      case 'lost':
+        this.updateScreen('AVG HANDLE TIME  /  DOWN')
+        this.fail('Customer lost. Average handle time improved.')
+        sound.say(spoken('Pilot support line', 'We’re done waiting. Cancel the renewal.'),
+          spoken('Toni', 'Good news. Our average handle time just went down.'))
+    }
   }
 }

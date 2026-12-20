@@ -4,7 +4,6 @@ import type { Assignment, Crew } from '../src/assignment'
 import type { Progress } from '../src/career'
 import { Controls } from '../src/controls'
 import { NotAFeature } from '../src/not-a-feature'
-import { Renewal } from '../src/renewal'
 import { retakes } from '../src/retakes'
 import type { Line } from '../src/sound'
 
@@ -63,27 +62,6 @@ function station<T extends Assignment>(Mission: new (crew: Crew) => T) {
   start()
   return { mission, start, input, endDialogue, sound }
 }
-
-it.each([
-  [[1, 2, 0], 2, 'Quarterly renewal agreed'],
-  [[0, 0, 1], 0, '30-day bridge agreed'],
-] as const)('negotiates from the call outcomes %j', (answers, offer, result) => {
-  const { mission, input, endDialogue } = station(Renewal)
-  for (const answer of answers) {
-    expect(mission.objective?.dialogue).toBe(true)
-    endDialogue()
-    expect(mission.objective?.prompt).toBe('Route call')
-    input(answer)
-  }
-  endDialogue()
-  expect(mission.objective?.goal).toContain(offer ? '3/3 resolved live' : '0/3 resolved live')
-  input(offer === 2 ? 0 : 2)
-  expect(mission.objective?.prompt).toBe('Offer renewal')
-  input(offer)
-  endDialogue()
-  expect(mission.result).toBe(result)
-  expect(mission.status).toBe('done')
-})
 
 it('requires two different cards, lets the player swap one and resets the sprint on replay', () => {
   const { mission, input, endDialogue, start } = station(NotAFeature)

@@ -1,0 +1,192 @@
+import { Group } from 'three'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Crew } from '../src/assignment'
+import { Controls } from '../src/controls'
+import { Hud } from '../src/hud'
+import { Renewal, Switchboard } from '../src/renewal'
+import type { Line } from '../src/sound'
+import { mouthTracks } from '../src/voice'
+
+vi.mock('../src/actors', () => ({
+  Actor: class {
+    root = new Group()
+    place() {}
+    pose() {}
+  },
+}))
+afterEach(() => vi.unstubAllGlobals())
+
+function play(device: 'keyboard' | 'gamepad' | 'touch') {
+  const canvas = Object.assign(new EventTarget(), { setPointerCapture() {} })
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
+  const ctx = { fillRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, roundRect() {} }
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) })
+  vi.stubGlobal('window', canvas)
+  vi.stubGlobal('innerWidth', 390)
+  vi.stubGlobal('innerHeight', 844)
+  vi.stubGlobal('HTMLButtonElement', class {})
+  vi.stubGlobal('matchMedia', () => ({ matches: device === 'touch' }))
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
+  const controls = new Controls(canvas as unknown as HTMLCanvasElement)
+  const sound = {
+    speaking: false, play() {}, score() {}, loop() {},
+    clear() { this.speaking = false },
+    say(...lines: Line[]) {
+      for (const line of lines) expect(mouthTracks[line.audio], line.text).toBeTruthy()
+      this.speaking = true
+    },
+  }
+  const runner = {
+    position: { x: 0, z: 0 }, travel(point: typeof this.position) { this.position = point },
+    pose() {}, freeze() {}, move() {}, look() {}, carry() {},
+  }
+  const mission = new Renewal({
+    runner, controls, sound, city: { ground: () => 0 }, collision: { objects: new Set() }, scene: new Group(),
+  } as unknown as Crew)
+  function pointer(down: boolean, x: number, y: number, id = 1) {
+    canvas.dispatchEvent(Object.assign(new Event(down ? 'pointerdown' : 'pointerup'), {
+      pointerType: 'touch', pointerId: id, clientX: x, clientY: y,
+    }))
+  }
+  function key(code: 'KeyE' | 'Space', down: boolean) {
+    const index = code === 'KeyE' ? 0 : 2
+    if (device === 'gamepad') buttons[index].pressed = down
+    else if (device === 'touch') {
+      const { x, y } = controls.touchLayout().get(code)!
+      pointer(down, x, y, index + 1)
+    } else canvas.dispatchEvent(Object.assign(new Event(down ? 'keydown' : 'keyup'), { code }))
+  }
+  function tick(raise = false, secondary = false, dt = .05) {
+    if (raise !== controls.down('KeyE')) key('KeyE', raise)
+    if (secondary !== controls.down('Space')) key('Space', secondary)
+    controls.pollGamepad(dt)
+    mission.step(dt, 0)
+    controls.endFrame()
+    controls.switchboard = !!mission.objective?.switchboard
+    controls.choosing = !!mission.objective?.choices
+  }
+  function start(retry = false) {
+    mission.start({ completed: [], discovered: [], failed: retry ? ['renewal'] : [] })
+    if (retry) {
+      expect(mission.objective?.prompt).toBe('Skip intro')
+      tick(true)
+      tick()
+    } else sound.clear()
+    runner.position = mission.objective!.destination!
+    tick(true)
+    tick()
+    return mission.objective!.switchboard!
+  }
+  return { mission, sound, start, tick, controls, pointer }
+}
+
+for (const device of ['keyboard', 'gamepad', 'touch'] as const) {
+  it.each(['bridge', 'quarter', 'lost'])('plays the same first fix to %s with ' + device, outcome => {
+    const { mission, sound, start, tick } = play(device)
+    const board = start()
+    const [dispatch, shift, billing] = board.calls
+    tick(false, false, 20)
+    expect(board.phase).toBe('ready')
+    for (let i = 0; i < 100 && billing.progress < 1; i++) {
+      tick(board.signal < billing.band, i === 10)
+    }
+    expect(board.holdUsed).toBe(true)
+    expect(billing.progress).toBe(1)
+    expect(dispatch.hold).toBeGreaterThan(0)
+    expect(dispatch.seconds).toBeGreaterThan(8)
+    expect(shift.seconds).toBeGreaterThan(9)
+    expect(shift.progress).toBeGreaterThan(0)
+    expect(mission.objective?.choices).toBeUndefined()
+    for (let i = 0; i < 150 && board.phase === 'live'; i++) tick(board.signal < dispatch.band)
+    expect(board.phase).toBe('offer')
+    expect(board.first).toBe('dispatch')
+    const frozen = structuredClone(board.calls)
+    tick(false, false, 30)
+    expect(board.calls).toEqual(frozen)
+    if (outcome !== 'bridge') tick(false, true)
+    tick(true)
+    if (outcome !== 'bridge') {
+      expect(board.phase).toBe('risk')
+      expect(mission.objective?.choices).toBeUndefined()
+      for (let i = 0; i < 300 && !sound.speaking; i++) tick(outcome === 'quarter' && board.signal < shift.band)
+    }
+    sound.clear()
+    tick()
+    if (outcome === 'lost') {
+      expect(mission.status).toBe('failed')
+      expect(mission.failure).toMatch(/Customer lost.*handle time/)
+      expect(mission.venture.renewal).toBeUndefined()
+      mission.leave()
+      const retry = start(true)
+      expect(retry).toEqual(new Switchboard())
+    } else {
+      expect(mission.status).toBe('done')
+      expect(mission.venture.renewal).toEqual({ days: outcome === 'quarter' ? 90 : 30, first: 'dispatch' })
+      expect(mission.result).toBe(outcome === 'quarter' ? 'Quarterly renewal agreed' : '30-day bridge agreed')
+    }
+  })
+}
+
+it.each([[390, 844], [568, 320], [844, 390]])('requires an explicit tap on the contract at %i×%i', (width, height) => {
+  const { mission, start, tick, controls, pointer } = play('touch')
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
+  vi.stubGlobal('devicePixelRatio', 1)
+  const board = start()
+  for (let i = 0; i < 120 && board.phase !== 'offer'; i++) tick(board.signal < .5)
+  tick(false, false, 1)
+  expect(board.first).toBe('shift')
+  const hud: Hud = Object.assign(Object.create(Hud.prototype), {
+    controls, box() {}, text() {},
+    c: { setTransform() {}, save() {}, translate() {}, scale() {}, restore() {} },
+    canvas: { parentElement: { style: { setProperty() {} } } },
+  })
+  hud['resize']()
+  hud['switchboard'](mission.objective!, 0)
+  const panel = controls.panel!
+  const confirm = panel.confirm!
+  expect(panel.y).toBeGreaterThan(0)
+  expect(confirm.y + confirm.h).toBeLessThan(height)
+  const x = panel.x + panel.width / 2
+  function tap(y: number) {
+    pointer(true, x, y)
+    pointer(false, x, y)
+    tick()
+  }
+  tap(panel.y + 1.5 * panel.step)
+  expect(mission.objective?.choices?.selected).toBe(1)
+  tap(confirm.y - 10)
+  expect(board.phase).toBe('offer')
+  tap(confirm.y + confirm.h - 1)
+  expect(board.phase).toBe('risk')
+})
+
+it('can rescue the shift first without billing, and never grants a second hold', () => {
+  const board = new Switchboard()
+  const [dispatch, shift, billing] = board.calls
+  for (let i = 0; i < 120 && board.phase !== 'offer'; i++) {
+    board.tune(.05, board.signal < shift.band, i === 10 || i === 38)
+  }
+  expect(board.first).toBe('shift')
+  expect(board.pending).toBe(dispatch)
+  expect(shift.hold).toBe(0)
+  expect(billing.progress).toBe(0)
+})
+
+it('loses the customer if neither crew is saved, even with a cleared invoice', () => {
+  const board = new Switchboard()
+  for (let i = 0; i < 70; i++) board.tune(.05, board.signal < .82, false)
+  expect(board.calls[2].progress).toBe(1)
+  expect(board.tune(18, false, false)).toBe('lost')
+})
+
+it('does not offer the quarter if the other crew already hung up', () => {
+  const board = new Switchboard()
+  const [dispatch, shift] = board.calls
+  for (let i = 0; i < 100; i++) board.tune(.05, board.signal < .34, false)
+  let event
+  for (let i = 0; i < 90 && !board.first; i++) event = board.tune(.05, board.signal < shift.band, false)
+  expect(dispatch.seconds).toBe(0)
+  expect(board.first).toBe('shift')
+  expect(event).toBe('bridge')
+})

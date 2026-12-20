@@ -4,7 +4,7 @@ import type { Place } from './locations'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
-import { readSprint, sprintResult, type Sprint } from './sprint'
+import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
 export { companies, offers } from './fundraising'
 
@@ -26,6 +26,7 @@ export interface Venture {
   raised?: number
   receipt?: string
   terms?: DealTerms
+  renewal?: RenewalDeal
 }
 
 export interface Progress extends Venture {
@@ -76,6 +77,11 @@ export function readProgress(raw: string | null): Progress {
       result.angel = data.angel
     }
     if (typeof data.alternative === 'string') result.alternative = data.alternative
+    const renewal = data.renewal
+    if (result.completed.includes('renewal') && (renewal?.days === 30 || renewal?.days === 90) &&
+      (renewal.first === 'dispatch' || renewal.first === 'shift')) {
+      result.renewal = { days: renewal.days, first: renewal.first }
+    }
     if (result.completed.includes('termsheetwar') && (data.outcome === 'independent' || data.outcome === 'acquired')) {
       result.outcome = data.outcome
       if (data.terms === 'founder' || data.terms === 'team') result.terms = data.terms
@@ -198,6 +204,7 @@ export class Career {
     if (job.alternative) this.state.alternative = alternate ? job.id : undefined
     if (job.id === 'routine') this.state.outfit = alternate ? 'saltlake' : 'chicago'
     if (job.id === 'exit') this.state.angel = alternate ? 2000 : 500
+    if (job.id === 'renewal' && venture.renewal) this.state.renewal = venture.renewal
     if (job.id === 'termsheetwar') {
       this.state.outcome = alternate ? 'acquired' : 'independent'
       this.state.terms = venture.terms

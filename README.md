@@ -17,7 +17,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 14 · The Morning After | Find the lie in the recovery dashboard. Photograph the dispatch dates, robot job numbers and owner board at Ferry Plaza in any order. |
 | 15 · Paid Pilot | Catch Kim in South Park, match her stride while she signs, then beat a duplicate delivery through or around the coffee line. |
-| 16 · The Renewal | Triage support calls at McCovey Cove and negotiate terms based on the outcomes. |
+| 16 · The Renewal | Tune a single line between three callers. Save a crew and sign for 30 days, or risk the deal for a quarter. |
 | 17 · Not a Feature | Fill two sprint slots at Crissy Field. Ship both fixes or take the buyer’s $120k and leave one queue waiting. |
 
 **Act IV: Grow without breaking it (18–21)** follows the sprint at Crissy Field:
@@ -151,6 +151,11 @@ npm run record -- actiii 30 1280 130 3000
 npm run record -- mission-paidpilot 30 1280 23 3000
 npm run record -- retry-paidpilot 30 1280 32 3000
 npm run record -- mission-notafeature 30 1280 26 3000
+
+# Mission 16: the same switchboard, three different outcomes
+npm run record -- mission-renewal 30 1280 28 3000
+npm run record -- bridge-renewal 30 1280 25 3000
+npm run record -- miss-renewal 30 1280 34 3000
 
 # Record Act IV gameplay with one named screenshot per mission.
 npm run record -- activ 30 1280 110 3000

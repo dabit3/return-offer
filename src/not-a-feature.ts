@@ -1,7 +1,7 @@
 import type { Crew, Objective } from './assignment'
 import type { Progress } from './career'
 import { FounderStation } from './founder-station'
-import { sprintDemand, sprintResult, type RenewalDeal } from './sprint'
+import { sprintDemand, sprintResult } from './sprint'
 
 const fixes = ['dispatch', 'shift'] as const
 const cards = ['Dispatch receipts', 'Shift backup', 'Buyer dashboard']
@@ -28,7 +28,7 @@ export class NotAFeature extends FounderStation {
     }, 'mei', 'equity', '#e6b0ff', 'SPRINT PLANNING')
   }
 
-  protected reset(progress: Progress & { renewal?: RenewalDeal }) {
+  protected reset(progress: Progress) {
     this.demand = sprintDemand(progress.renewal)
     this.slots = []
   }

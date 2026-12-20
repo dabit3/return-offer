@@ -242,12 +242,20 @@ try {
       await shot('duplicate-dispatch')
       assert.match(await press('e'), /Sprint to Carmen/)
     }
+    if (site === 'renewal') {
+      assert.match(await run(site, 'miss'), /Customer lost/)
+      assert.equal((await get()).renewal, undefined)
+      assert.deepEqual((await get()).completed, list.slice(0, i))
+      assert.match(await press('e'), /Skip intro/)
+      assert.doesNotMatch(await press('e'), /Skip intro/)
+    }
     const next = await run(site, site === 'alignment' ? 'safe' : 'ok')
     console.log('next', next)
     await sampleMemory('end:' + site)
     assert.deepEqual((await get()).completed, list.slice(0, i + 1))
     if (site === 'pitch') beforeActTwo = await get()
     if (site === 'incidentreview') beforeActThree = await get()
+    if (site === 'renewal') assert.deepEqual((await get()).renewal, { days: 90, first: 'dispatch' })
     if (site === 'notafeature') beforeActFour = await get()
     if (site === 'seriesaroom') beforeActFive = await get()
   }

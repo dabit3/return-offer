@@ -741,6 +741,105 @@ export class Hud {
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
   }
 
+  private switchboard(task: Objective, time: number) {
+    const line = task.switchboard!
+    const { choices } = task
+    const { touch } = this.controls
+    const c = this.c
+    const w = 510, h = 460
+    const portrait = this.height > this.width
+    const edge = touch && !portrait ? 110 / this.scale : 32
+    const space = this.height - (portrait && touch ? 140 / this.scale : 32)
+    const narrow = !portrait && this.width - edge - w * 1.26 < 433
+    const headroom = portrait || narrow ? 168 : 0
+    const zoom = Math.min(1.26, (this.width - edge * 2) / w, (space - headroom) / h)
+    const x = portrait ? (this.width - w * zoom) / 2 : this.width - edge - w * zoom
+    const y = portrait ? space - h * zoom : (this.height + headroom - h * zoom) / 2
+    const red = '#ff896e', blue = '#8bd8ff', ink = '#101d26'
+    const risk = line.phase === 'risk'
+    const accent = risk ? red : blue
+    c.save()
+    c.translate(x, y)
+    c.scale(zoom, zoom)
+    c.shadowColor = '#050b16aa'
+    c.shadowBlur = 24
+    this.box(0, 0, w, h, '#0c1720f7', 18)
+    c.shadowBlur = 0
+    for (let i = 0; i < 5; i++) {
+      const bar = 6 + 16 * Math.abs(Math.cos(i * .9 + (choices ? 0 : time * 6)))
+      this.box(23 + 6 * i, 34 - bar / 2, 4, bar, accent)
+    }
+    this.text('PILOT SUPPORT', 64, 34, 'italic 800 29px ' + condensed)
+    const status = choices ? 'CLOCK PAUSED' : risk ? '90 DAYS OR NOTHING' : line.phase === 'ready' ? 'STANDBY' : 'LIVE  /  1 LINE'
+    this.text(status, w - 24, 34, '600 17px ' + mono, accent, 'right')
+    this.box(22, 61, w - 44, 1, '#38515e')
+
+    if (choices) {
+      const pending = line.pending
+      const seconds = (pending.seconds + pending.hold).toFixed(1)
+      const work = (pending.work * (1 - pending.progress)).toFixed(1)
+      this.text(line.calls.find(call => call.id === line.first)!.fixed, 24, 95,
+        '800 33px ' + condensed, mint)
+      this.text(pending.label + '  /  ' + seconds + 's left  ·  ' + work + 's to fix', 24, 131,
+        '500 18px ' + sans, white, 'left', w - 48)
+      const top = 164, step = 90
+      this.controls.panel = {
+        x: (x + 20 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
+        width: (w - 40) * zoom * this.scale, step: step * zoom * this.scale, count: 2,
+        confirm: { y: (y + (h - 67) * zoom) * this.scale, h: 46 * zoom * this.scale },
+      }
+      choices.items.forEach((item, i) => {
+        const row = top + step * i
+        const selected = i === choices.selected
+        this.box(20, row, w - 40, step - 8, selected ? (i ? red : mint) : '#213442', 10)
+        this.text(item, 39, row + 26, '700 23px ' + sans, selected ? ink : white)
+        this.text(i ? 'Save both crews or lose the customer.' : 'One crew. Guaranteed. No more calls.',
+          39, row + 56, '500 17px ' + sans, selected ? ink : '#c0d4df')
+      })
+      this.text(touch ? 'Tap a deal to select' : 'A / D   or   PAD X    ·    Select deal', w / 2, 368,
+        '500 16px ' + mono, blue, 'center')
+      this.box(20, h - 67, w - 40, 46, '#e8f7ff', 7)
+      this.text((touch ? '' : 'E  /  PAD A     ') + task.prompt, w / 2, h - 44,
+        '700 18px ' + sans, ink, 'center')
+    } else {
+      const top = 74, span = 273
+      const connected = line.connected
+      const track = (value: number) => top + span * (1 - value)
+      this.box(33, top, 5, span, '#3a4b5b')
+      for (const call of line.calls) {
+        const active = call === connected
+        const done = call.progress === 1
+        const out = !done && !call.seconds
+        const row = track(call.band), half = span * line.tolerance
+        const color = done ? mint : out ? red : call.id === 'billing' ? yellow : blue
+        this.box(28, row - half, 15, 2 * half, active ? mint : '#537081', 4)
+        this.box(58, row - half - 5, w - 78, 2 * half + 10, active ? '#214c44' : '#1b2e3c', 9)
+        if (active) this.box(58, row - half, 5, 2 * half, mint)
+        const name = done ? call.fixed : call.label
+        const bonus = call.id === 'billing' && !out ? '  +' + line.bonus + 's' : ''
+        this.text(name + bonus, 76, row - 10, '700 21px ' + sans, done || out ? color : white, 'left', 265)
+        const clock = done ? 'FIXED' : out ? 'HUNG UP' : call.hold > 0
+          ? 'HOLD ' + call.hold.toFixed(1) + 's' : call.seconds.toFixed(1) + 's'
+        this.text(clock, w - 38, row - 10, '600 19px ' + mono,
+          done || out ? color : call.hold ? yellow : call.seconds < 4 ? red : white, 'right')
+        this.box(76, row + 12, w - 114, 8, '#08151e')
+        if (call.progress) this.box(76, row + 12, (w - 114) * call.progress, 8, active ? mint : color)
+      }
+      const signal = track(line.signal)
+      this.box(13, signal - 6, 46, 12, yellow, 5)
+      this.box(22, 360, w - 44, 1, '#38515e')
+      this.text('SIGNAL ' + Math.round(line.signal * 100), w - 24, 390, '600 16px ' + mono, yellow, 'right')
+      this.box(22, 375, touch ? 73 : 33, 29, yellow, 5)
+      this.text(touch ? 'RAISE' : 'E', touch ? 58 : 38, 390, '700 17px ' + sans, ink, 'center')
+      this.text((touch ? '' : '/ PAD A   ') + 'Hold to rise, release to fall', touch ? 107 : 63, 390,
+        '600 17px ' + sans, white, 'left', touch ? 260 : 300)
+      this.text(line.holdUsed ? 'Courtesy hold used' :
+        (touch ? 'FREEZE' : 'SPACE / PAD X') + '   Pause the lit timer for ' + line.courtesy + 's  ·  1 use',
+        22, 429, '600 17px ' + sans, line.holdUsed ? '#9fb7c5' : blue, 'left', w - 44)
+    }
+    c.restore()
+  }
+
   private choiceRow({ items, selected }: NonNullable<Objective['choices']>, bottom: number) {
     const rowBottom = bottom - 47
     const radius = this.radarRadius
@@ -1165,7 +1264,7 @@ export class Hud {
     } else if (!data.objective?.dialogue) {
       if (data.objective) this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
-      else this.radar(data)
+      else if (!data.objective?.switchboard) this.radar(data)
     }
     if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
         (!data.objective || data.objective.dialogue)) {
@@ -1202,7 +1301,9 @@ export class Hud {
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
     const promptY = Math.min(bannerBottom - 24,
       this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94))
-    if (data.objective?.receipt) {
+    if (data.objective?.switchboard) {
+      this.switchboard(data.objective, data.time)
+    } else if (data.objective?.receipt) {
       drawReceipt(c, this.controls, data.camera, this.scale, data.objective)
     } else if (data.objective?.choices?.deal) {
       this.deal(data.objective.choices, data.objective.prompt!)

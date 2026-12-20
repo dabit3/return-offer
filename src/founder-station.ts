@@ -39,7 +39,8 @@ export abstract class FounderStation extends Assignment {
   }
 
   protected get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
-  private get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
+  protected get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
+  protected get stationPose() { return 'idle' }
 
   override get spawn() {
     const from = offset(this.approach, this.job.yaw ?? 0, -3.6)
@@ -91,7 +92,7 @@ export abstract class FounderStation extends Assignment {
       }
       return
     }
-    this.face(dt, this.consolePoint, 'idle')
+    this.face(dt, this.consolePoint, this.stationPose)
     if (!sound.speaking) {
       if (this.phase === 'brief') this.phase = 'work'
       if (this.phase === 'outro') this.finish()
@@ -105,10 +106,10 @@ export abstract class FounderStation extends Assignment {
   }
 
   protected updateScreen(status: string) {
-    this.paintScreen(ctx => this.drawStatus(ctx, status))
+    this.paintScreen(ctx => this.drawScreen(ctx, status))
   }
 
-  private drawStatus(ctx: CanvasRenderingContext2D, status: string) {
+  protected drawScreen(ctx: CanvasRenderingContext2D, status: string) {
     ctx.fillStyle = '#111b24'
     ctx.fillRect(0, 0, 768, 384)
     ctx.fillStyle = this.ink
