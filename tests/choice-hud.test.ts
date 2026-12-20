@@ -180,7 +180,7 @@ it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i�
 })
 
 it.each([
-  [390, 844], [768, 432], [560, 380], [430, 380], [480, 320],
+  [390, 844], [844, 390], [768, 432], [560, 380], [430, 380], [480, 320], [480, 176],
 ])('selects a plan and holds the boost on touch at %i×%i', (width, height) => {
   const { controls, canvas, fillText, hud } = touchHud(width, height)
   const run = new RunwayForecast({ buyer: true, deferred: 'shift', crews: 28 })
@@ -194,6 +194,8 @@ it.each([
   hud['runway'](run, 'Start quarter')
   expect(fillText.mock.calls.map(([text]) => text)).toContain('Buyer +$120k · 28 crews waiting on shift coverage')
   const { x, y, width: w, step } = controls.panel!
+  expect(step).toBeGreaterThanOrEqual(32)
+  expect(y + 3 * step).toBeLessThan(height)
   const buttons = controls.touchLayout()
   const next = buttons.get('Space')!
   canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
@@ -222,6 +224,11 @@ it.each([
   controls.choosing = false
   controls.actionOnly = true
   hud['runway'](run, 'Hold to boost')
+  const boost = controls.panel!
+  expect(boost.step).toBeGreaterThanOrEqual(32)
+  expect(boost.y + boost.step).toBeLessThan(height)
+  const act = controls.touchLayout().get('KeyE')!
+  expect(boost.y + boost.step < act.y - act.radius || boost.x + boost.width < act.x - act.radius).toBe(true)
   for (const end of ['pointerup', 'pointercancel']) {
     tap('pointerdown', 0)
     controls.endFrame()
@@ -229,6 +236,35 @@ it.each([
     tap(end, 2)
     expect(controls.down('KeyE')).toBe(false)
   }
+})
+
+it.each([
+  [480, 176], [480, 320], [667, 300], [844, 390], [390, 844], [1280, 720],
+])('keeps the live queue and reserve readable above the boost button at %i×%i', (width, height) => {
+  const { hud, controls, fillText } = touchHud(width, height)
+  const run = new RunwayForecast({ buyer: true, deferred: 'shift', crews: 28 })
+  run.plan = plans[1]
+  run.advance(.5, true)
+  controls.actionOnly = true
+  const rows = new Map<string, number>()
+  fillText.mockImplementation((text, x, y) => {
+    if (text !== '20 / 36 waiting' && text !== '$480k reserve') return
+    const [left, top] = vi.mocked(hud.c.translate).mock.lastCall!
+    const [zoom] = vi.mocked(hud.c.scale).mock.lastCall!
+    const size = parseFloat(hud.c.font.match(/[\d.]+px/)![0]) * zoom * hud['scale']
+    const center = (top + y * zoom) * hud['scale']
+    expect(size).toBeGreaterThanOrEqual(12)
+    expect((left + x * zoom) * hud['scale']).toBeGreaterThan(0)
+    expect((left + x * zoom) * hud['scale']).toBeLessThan(width)
+    expect(center - size / 2).toBeGreaterThan(0)
+    expect(center + size / 2).toBeLessThan(controls.panel!.y)
+    rows.set(text, center)
+  })
+  hud['runway'](run, 'Release to save')
+  expect(rows.get('$480k reserve')! - rows.get('20 / 36 waiting')!).toBeGreaterThan(16)
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
+    '$712k', '15.5s boost left', 'BOOST ON  ·  $15k/s', 'Release to save',
+  ]))
 })
 
 function layout(width: number, height: number, touch: boolean) {

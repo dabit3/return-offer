@@ -1,14 +1,52 @@
 import { expect, it } from 'vitest'
 import { brakeX, lastGoodX, Rollback, rollbackX } from '../src/rollback'
 
-function run(rig: Rollback, seconds: number, side = 0, hold = false) {
+function run(rig: Rollback, seconds: number, side = 0, hold = false, fps = 60) {
   const events = []
-  for (let frame = 0; frame < seconds * 60; frame++) {
-    const event = rig.step(1 / 60, side, hold)
+  for (let frame = 0; frame < seconds * fps; frame++) {
+    const event = rig.step(Math.min(1 / fps, seconds - frame / fps), side, hold)
     if (event) events.push(event)
   }
   return events
 }
+
+it.each([15, 16, 30, 60])('honors the full-speed grab cue up to the burst at %i fps', fps => {
+  // A full tray needs 0.68 s to sweep and 1.8 s to pull before the 4.6 s burst.
+  for (const start of [2, 2.12, 2.121]) {
+    const rig = new Rollback()
+    run(rig, start, 1, false, fps)
+    const safe = start <= 2.12
+    expect(rig.atSwitch).toBe(true)
+    expect(rig.clearRun).toBe(safe)
+    const events = []
+    for (let frame = 0; frame < 3 * fps && !rig.recovered && !rig.jammed; frame++) {
+      expect(rig.clearRun).toBe(safe)
+      const event = rig.step(1 / fps, -1, true)
+      if (event) events.push(event)
+    }
+    expect(events).toEqual(['sweep', 'grip', safe ? 'recovered' : 'jam'])
+    expect(rig.jammed).toBe(!safe)
+  }
+})
+
+it('also accepts moving left on the first pull prompt after a 2 s grab at 15 fps', () => {
+  const rig = new Rollback()
+  run(rig, 2, 1, false, 15)
+  expect(run(rig, 11 / 15, 0, true, 15)).toEqual(['sweep', 'grip'])
+  expect(rig.clearRun).toBe(true)
+  expect(run(rig, 2, -1, true, 15)).toEqual(['recovered'])
+})
+
+it('still jams if the player slows down after a safe cue', () => {
+  const rig = new Rollback()
+  run(rig, 2, 1, false, 15)
+  expect(rig.clearRun).toBe(true)
+  expect(run(rig, 3, -0.9, true, 15)).toEqual(['sweep', 'grip', 'jam'])
+  run(rig, 1.5, 1, false, 15)
+  expect(rig.jammed).toBe(false)
+  expect(rig.clearRun).toBe(true)
+  expect(run(rig, 3, -1, true, 15)).toEqual(['sweep', 'grip', 'recovered'])
+})
 
 it('can clear and pull live before the first burst, but holding alone does not move the switch', () => {
   const rig = new Rollback()
