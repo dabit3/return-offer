@@ -33,7 +33,7 @@ export class Controls {
   secondary?: string
   passenger = false
   choice?: number
-  panel?: { x: number, y: number, width: number, step: number, count: number, embeddedActions?: boolean }
+  panel?: { x: number, y: number, width: number, step: number, count: number, direct?: boolean, embeddedActions?: boolean }
   dialogue = false
   stick?: Finger
   private eye?: Finger
@@ -87,12 +87,9 @@ export class Controls {
       const panel = this.panel
       if (panel && x >= panel.x && x <= panel.x + panel.width) {
         const row = Math.floor((y - panel.y) / panel.step)
-        if (row >= 0 && row < panel.count) {
-          this.choice = row
-          return
-        }
-        if (row === panel.count) {
-          this.presses.add('KeyE')
+        if (row >= 0 && row <= panel.count) {
+          if (row < panel.count || panel.direct) this.choice = row
+          if (row === panel.count || panel.direct) this.presses.add('KeyE')
           return
         }
       }

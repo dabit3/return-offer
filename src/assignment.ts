@@ -34,6 +34,7 @@ export interface Objective {
     selected: number
     budget?: BudgetBoard
     deal?: { terms: DealTerms, locked: boolean }
+    sprint?: { note: string, slots: number[], crews: [number, number] }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }

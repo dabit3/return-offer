@@ -32,7 +32,7 @@ export function installMissionInput() {
       incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
       paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
       renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
-      notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
+      notafeature: [['0 / 2 SLOTS'], ['1 / 2 SLOTS', 'KeyD'], ['2 / 2 SLOTS']],
       runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
       secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
       showyourwork: [['Submit evidence', 'KeyD'], ['Submit evidence'], ['Submit evidence', 'KeyA']],
@@ -94,6 +94,16 @@ export function installMissionInput() {
             action++
             verified = 0
           }
+        }
+      } else if (site === 'notafeature' && cut.endsWith('-notafeature') && labels.includes('SPRINT BOARD')) {
+        // Preview both fixes, then trade shift backup for the buyer.
+        const steps = ['KeyE', 'KeyD', 'KeyE', 'KeyA', 'KeyA', 'KeyE', 'KeyD', 'KeyE', 'KeyE']
+        if (!verified) verified = time
+        const delay = action === 4 || action === 9 ? 2 : 0.68
+        if (time - verified >= delay && steps[action - 1]) {
+          press(steps[action - 1])
+          action++
+          verified = time
         }
       } else {
         const choices = cut === 'miss' && site === 'publicbeta'

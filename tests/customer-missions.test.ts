@@ -1,9 +1,13 @@
 import { Group } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
+import type { Progress } from '../src/career'
+import { Controls } from '../src/controls'
 import { NotAFeature } from '../src/not-a-feature'
 import { PaidPilot } from '../src/paid-pilot'
 import { Renewal } from '../src/renewal'
+import { retakes } from '../src/retakes'
+import type { Line } from '../src/sound'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -23,7 +27,7 @@ afterEach(() => vi.unstubAllGlobals())
 function station<T extends Assignment>(Mission: new (crew: Crew) => T) {
   const sound = {
     speaking: false,
-    say: vi.fn(() => { sound.speaking = true }),
+    say: vi.fn((..._lines: Line[]) => { sound.speaking = true }),
     clear: vi.fn(() => { sound.speaking = false }),
     score: vi.fn(),
     play: vi.fn(),
@@ -39,8 +43,8 @@ function station<T extends Assignment>(Mission: new (crew: Crew) => T) {
     sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: new Set() },
   } as unknown as Crew
   const mission = new Mission(crew)
-  const start = () => {
-    mission.start({ completed: [], discovered: [] })
+  const start = (progress: Progress = { completed: [], discovered: [] }) => {
+    mission.start(progress)
     expect(mission.objective?.prompt).toBeUndefined()
     runner.position = mission.objective!.destination!
     sound.clear()
@@ -104,23 +108,76 @@ it.each([
   expect(mission.status).toBe('done')
 })
 
-it('requires ranking the shrinking backlog before countering and resets on replay', () => {
+it('requires two different cards, lets the player swap one and resets the sprint on replay', () => {
   const { mission, input, endDialogue, start } = station(NotAFeature)
+  input(3)
+  expect(mission.objective?.feedback).toMatch(/Fill both/)
   input(0)
-  expect(mission.objective?.goal).toContain('most crews')
-  expect(mission.objective?.choices?.items).toHaveLength(3)
+  input(3)
+  expect(mission.venture.sprint).toBeUndefined()
+  input(2)
+  expect(mission.objective?.detail).toContain('16 crews waiting')
   input(1)
-  expect(mission.objective?.choices?.items).toHaveLength(2)
-  input(0)
-  expect(mission.objective?.choices?.items).toHaveLength(1)
-  input(0)
-  expect(mission.objective?.prompt).toBe('Counter deal')
-  input(0)
-  expect(mission.objective?.prompt).toBe('Counter deal')
+  expect(mission.objective?.feedback).toMatch(/Remove a card/)
+  expect(mission.objective?.choices?.sprint?.slots).toEqual([0, 2])
+  input(2)
+  expect(mission.objective?.progress).toBe(0.5)
   input(1)
+  expect(mission.objective?.detail).toMatch(/No crews waiting/)
+  expect(mission.objective?.prompt).toBe('Ship sprint')
+  expect(mission.venture.sprint).toBeUndefined()
+  input()
   endDialogue()
   expect(mission.status).toBe('done')
+  expect(mission.venture.sprint).toEqual({ buyer: false })
+  expect(mission.result).toContain('Buyer passed')
   mission.leave()
   start()
-  expect(mission.objective?.choices?.items).toHaveLength(3)
+  expect(mission.objective?.choices?.sprint?.slots).toEqual([])
+  expect(mission.venture.sprint).toBeUndefined()
+})
+
+it.each([
+  [undefined, 0, 'shift', 16],
+  [{ days: 30, first: 'dispatch' }, 0, 'shift', 28],
+  [{ days: 30, first: 'shift' }, 1, 'dispatch', 20],
+  [{ days: 30, first: 'dispatch' }, 1, 'dispatch', 8],
+  [{ days: 90, first: 'shift' }, 0, 'shift', 16],
+] as const)('defers the remaining queue after renewal %j and fix %i', (renewal, fix, deferred, crews) => {
+  const { mission, start, input, endDialogue, sound } = station(NotAFeature)
+  mission.leave()
+  const progress = { completed: ['renewal'], discovered: [], renewal }
+  start(progress)
+  const board = mission.objective!.choices!.sprint!
+  expect(board.crews[1 - fix]).toBe(crews)
+  if (renewal) expect(board.note).toContain(renewal.days + '-day')
+  input(2)
+  input(fix)
+  expect(mission.objective?.detail).toContain(crews + ' crews waiting on ' + deferred)
+  input(3)
+  endDialogue()
+  expect(mission.status).toBe('done')
+  expect(mission.venture.sprint).toEqual({ buyer: true, deferred, crews })
+  expect(mission.result).toContain('+$120k')
+  for (const [line] of sound.say.mock.calls) expect(retakes[line.audio]).toHaveLength(2)
+})
+
+it('can ship an entire sprint with gamepad X to cycle and A to confirm', () => {
+  const { mission, endDialogue } = station(NotAFeature)
+  const listener = { addEventListener: vi.fn() }
+  vi.stubGlobal('window', listener)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
+  const controls = mission['crew'].controls = new Controls(listener as unknown as HTMLCanvasElement)
+  for (const index of [0, 2, 2, 0, 0]) {
+    buttons[index].pressed = true
+    controls.pollGamepad(0.016)
+    mission.step(0.016, 0)
+    controls.endFrame()
+    buttons[index].pressed = false
+    controls.pollGamepad(0.016)
+  }
+  endDialogue()
+  expect(mission.venture.sprint).toEqual({ buyer: true, deferred: 'shift', crews: 16 })
 })

@@ -2845,7 +2845,8 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
-        if (reel && action === 1 && labels.includes('E') && !reelScreens.has(site)) {
+        const captureChoice = site === 'notafeature' ? labels.includes('2 / 2 SLOTS') : action === 1 && labels.includes('E')
+        if (reel && captureChoice && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }
@@ -2910,6 +2911,12 @@ await p.addInitScript(
       if (satireTour && duration >= 31 && satireLines.size !== 2)
         throw Error('Waterfront capture missed a conversation: ' + [...satireLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
+      if (cut.endsWith('-notafeature') && duration >= 26) {
+        const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+        if (!saved.completed.includes('notafeature') || !saved.sprint?.buyer ||
+            saved.sprint.deferred !== 'shift' || saved.sprint.crews !== 16)
+          throw Error('Sprint capture did not save the buyer and deferred shift backup')
+      }
       if (reel) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         if (reel.some(id => !saved.completed.includes(id) || !reelScreens.has(id))) {

@@ -37,6 +37,43 @@ it.each([[390, 844], [568, 320]])('previews both offers above tappable controls 
   expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
 })
 
+it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i×%i', (width, height) => {
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
+  vi.stubGlobal('devicePixelRatio', 1)
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  const canvas = Object.assign(new EventTarget(), {
+    setPointerCapture: vi.fn(), parentElement: { style: { setProperty: vi.fn() } },
+  })
+  const controls = new Controls(canvas as unknown as HTMLCanvasElement)
+  const fillText = vi.fn<CanvasRenderingContext2D['fillText']>()
+  const hud: Hud = Object.assign(Object.create(Hud.prototype), {
+    controls, canvas, box: vi.fn(),
+    c: { setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(), restore: vi.fn(), fillText },
+  })
+  hud['resize']()
+  hud['sprintBoard']({
+    items: ['Dispatch receipts', 'Shift backup', 'Buyer dashboard', 'Ship sprint'],
+    selected: 3, sprint: { note: '30-day bridge', slots: [0, 2], crews: [8, 28] },
+  }, 'Ship sprint')
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
+    '8 crews covered', '28 waiting', '+$120k', 'DEFERRED', 'Ship sprint',
+  ]))
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  const panel = controls.panel!
+  expect(panel.x).toBeGreaterThan(0)
+  expect(panel.x + panel.width).toBeLessThan(width)
+  expect(panel.y + 4 * panel.step).toBeLessThan(height)
+  for (const row of [0, 1, 2, 3]) {
+    canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
+      pointerType: 'touch', pointerId: 1, clientX: panel.x + panel.width / 2, clientY: panel.y + (row + 0.5) * panel.step,
+    }))
+    expect(controls.choice).toBe(row)
+    expect(controls.pressed('KeyE')).toBe(true)
+    controls.endFrame()
+  }
+})
 it.each([
   [1280, 720, false],
   [560, 380, false],

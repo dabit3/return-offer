@@ -114,6 +114,36 @@ describe('Career saves', () => {
     expect(restored.state.round).toBe(0)
   })
 
+  it('keeps the shipped sprint through reload and abandoned replays without awarding founder cash', () => {
+    const job = { ...found, id: 'notafeature', promotion: undefined }
+    const next = { ...job, id: 'runwayweather' }
+    const load = () => new Career([job, next], [])
+    const sprint = { buyer: true, deferred: 'dispatch', crews: 20 } as const
+    const run = load()
+    run.complete(job, position, 0, false, { sprint })
+    expect(load().state.sprint).toEqual(sprint)
+    expect(load().next).toBe(next)
+    expect(load().earnings).toBe(0)
+    expect(load().state.raised).toBeUndefined()
+    load().recordFailure(job)
+    expect(load().state.sprint).toEqual(sprint)
+    load().complete(next, position, 0, false, { sprint: { buyer: false } })
+    expect(load().state.sprint).toEqual(sprint)
+    expect(load().complete(job, position, 0, false, { sprint: { buyer: false } })).toBe(false)
+    expect(load().state).toMatchObject({ sprint: { buyer: false }, completed: [job.id, next.id] })
+  })
+
+  it('ignores missing, unearned and impossible sprint results without dropping old saves', () => {
+    const completed = ['renewal', 'notafeature']
+    const valid = { buyer: true, deferred: 'shift', crews: 28 }
+    expect(readProgress(JSON.stringify({ sprint: valid }))).not.toHaveProperty('sprint')
+    for (const sprint of [undefined, null, true, {}, { buyer: false, crews: 8 }, { buyer: true },
+      { ...valid, buyer: 1 }, { ...valid, deferred: 'buyer' }, { ...valid, crews: 8 }, { ...valid, crews: '28' }]) {
+      expect(readProgress(JSON.stringify({ completed, sprint }))).toEqual({ completed, discovered: [] })
+    }
+    expect(readProgress(JSON.stringify({ completed, sprint: valid })).sprint).toEqual(valid)
+  })
+
   it('keeps earlier saves playable and ignores unearned funding and invalid positions', () => {
     expect(readProgress('broken')).toEqual({ completed: [], discovered: [] })
     const data = readProgress(JSON.stringify({

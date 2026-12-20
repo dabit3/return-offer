@@ -50,7 +50,7 @@ export abstract class FounderStation extends Assignment {
     this.phase = 'walk'
     this.company = progress.company ?? 'Your startup'
     this.hint = ''
-    this.reset()
+    this.reset(progress)
     this.updateScreen('READY')
     this.block(this.consolePoint, 0.36, 1.1, (this.job.yaw ?? 0) + Math.PI / 2)
     this.block(this.job, 0.36)
@@ -143,7 +143,7 @@ export abstract class FounderStation extends Assignment {
 
   protected abstract get intro(): string
   protected abstract get work(): Omit<Objective, 'title'>
-  protected abstract reset(): void
+  protected abstract reset(progress: Progress): void
   protected abstract open(): void
   protected abstract interact(dt: number): void
 }
