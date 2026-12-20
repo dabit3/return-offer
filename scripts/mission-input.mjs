@@ -32,7 +32,6 @@ export function installMissionInput() {
       renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
       notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
       runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
-      secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
       showyourwork: [['Submit evidence', 'KeyD'], ['Submit evidence'], ['Submit evidence', 'KeyA']],
       seriesaroom: [['Answer investors', 'KeyD'], ['Answer investors', 'KeyA'], ['Answer investors'], ['Sign term sheet']],
       acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
@@ -232,6 +231,34 @@ export function installMissionInput() {
       } else if (action === 8 && time - approached > 1.08) {
         press('KeyE')
         action++
+      }
+    } else if (site === 'secondshift') {
+      const route = [
+        ['Unplug Kim', 'KeyW'], ['Take Jobs lead', 'KeyS', 1],
+        ['Patch Jobs to Toni', 'KeyW'], ['Unplug Toni'],
+        ['Take Audit lead', 'KeyS', 1], ['Patch Audit to Dev', 'KeyW'], ['Unplug Dev'],
+        ['Take Outage lead', 'KeyS', -2], ['Patch Outage to Kim', 'KeyW'],
+      ]
+      const move = route[action]
+      if (move && (action || labels.includes('Unplug an amber post.'))) {
+        const [prompt, rail, columns = 0] = move
+        const t = time - approached - 0.35
+        if (t >= 0 && !verified) {
+          // Cut diagonally across the deck, then finish the run along the rail.
+          const crossing = columns && t < Math.abs(columns) * 3.6 / 4.32 + 0.2
+          if (!crossing && labels.includes(prompt)) {
+            for (const key of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) up(key)
+            verified = time
+          } else {
+            if (columns) down(columns > 0 ? 'KeyD' : 'KeyA', !!crossing)
+            if (rail) down(rail, !crossing || t < 0.64)
+          }
+        } else if (verified && time - verified > 0.55) {
+          press('KeyE')
+          action++
+          approached = time
+          verified = 0
+        }
       }
     } else if (site === 'alignment') {
       if (i === Math.round(8.1 * fps)) down('KeyW')

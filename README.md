@@ -25,7 +25,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | Mission | What you do |
 | --- | --- |
 | 18 · Runway Weather | Rebalance hiring and cloud capacity as demand forecasts shift. |
-| 19 · The Second Shift | Assign alerts, owners and escalation routes before the outgoing on-call shift signs off. |
+| 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
 | 20 · Show Your Work | Trace a sample handoff record and show evidence that access and retention controls work. |
 | 21 · Series A Room | Defend unit economics, retention and the roadmap to close the Series A term sheet. |
 

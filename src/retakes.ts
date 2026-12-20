@@ -232,7 +232,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-objt1f': ['We can cover the spikes without hiring for every Tuesday. Go assign the pager.', 'Capacity’s covered. Now make sure a human being actually gets each alert.'],
 
   // secondshift
-  'vo-1o3hn55': ['Forty-five seconds after the briefing. Stuck jobs go to Kim, audit failures to Toni, outages to Dev. Check the backups too.', 'Kim takes stuck jobs. Toni takes audit failures. Dev takes outages. You’ve got forty-five seconds to route them, including escalations.'],
+  'vo-ctdq5b': ['First plug you pull starts the clock. Follow the red pulse and wire that box to a different post. Three backups, forty-five seconds.', 'Nobody sleeps through another outage. Pull a plug, trace the red pulse, and patch in a different post. Forty-five seconds for all three.'],
   'vo-1ief780': ['Everyone has backup. Our buyer wants the same paper trail for an actual handoff.', 'The pager has somewhere to go. Now show the buyer who touched a real record.'],
 
   // showyourwork

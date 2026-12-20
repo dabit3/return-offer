@@ -1,6 +1,9 @@
 import { Group } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
+import { Controls } from '../src/controls'
+import { offset } from '../src/math'
+import { circuits } from '../src/pager-deck'
 import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
@@ -63,7 +66,7 @@ function station(Mission: new (crew: Crew) => Assignment) {
     expect(mission.objective).toBeUndefined()
   }
   start()
-  return { mission, start, open, input, finish, obstacles, clearDialogue }
+  return { mission, start, open, input, finish, obstacles, clearDialogue, runner, crew }
 }
 
 it('balances hiring and infrastructure through three changing forecasts', () => {
@@ -87,46 +90,118 @@ it('balances hiring and infrastructure through three changing forecasts', () => 
   expect(mission.result).toBe('Growth plan approved')
 })
 
-it('gives players a full 45 seconds even when the desk opens during the briefing', () => {
-  const { mission, open, input, clearDialogue } = station(SecondShift)
-  open(false)
-  expect(mission.objective).toMatchObject({ dialogue: true })
-  input(2, 5)
+function handoff() {
+  const drill = station(SecondShift)
+  const { runner, mission, input } = drill
+  const { spawn } = mission
+  const approach = (x: number, nearRail: boolean) => {
+    runner.position = offset(spawn, spawn.yaw, nearRail ? -1 : 1, x - circuits[0].post)
+  }
+  const post = (i: number) => approach(circuits[i].post, false)
+  const box = (i: number) => approach(circuits[i].box, true)
+  const take = (i: number) => {
+    post(i)
+    expect(mission.objective?.prompt).toBe('Unplug ' + circuits[i].owner)
+    input()
+    box(i)
+    expect(mission.objective?.prompt).toBe('Take ' + circuits[i].alert + ' lead')
+    input()
+  }
+  const patch = (i: number) => { post(i); input() }
+  return { ...drill, post, box, take, patch }
+}
+
+it('starts the clock at the first unplug, expires before a late patch, and resets the deck on retry', () => {
+  const { mission, input, clearDialogue, obstacles, take, patch, post, finish } = handoff()
+  mission.step(60, 0)
   expect(mission.objective?.seconds).toBeUndefined()
   clearDialogue()
-  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0, prompt: 'Assign alert' })
-  mission.step(2, 0)
-  expect(mission.objective?.seconds).toBe(43)
-})
-
-it('starts the handoff clock at the desk, expires before accepting a late alert, and resets on retry', () => {
-  const { mission, start, open, input, finish, obstacles } = station(SecondShift)
-  mission.step(60, 0)
-  expect(mission.status).toBe('running')
-  expect(mission.objective?.seconds).toBeUndefined()
-  open()
-  expect(mission.objective?.seconds).toBe(45)
-  mission.step(2, 0)
-  expect(mission.objective?.progress).toBe(0)
-  expect(mission.objective?.seconds).toBe(43)
-  input(1)
-  expect(mission.objective?.goal).toContain('Wrong owner or escalation')
-  expect(mission.objective?.progress).toBe(0)
-  input(2)
+  mission.step(1, 0)
+  input(0, 60)
+  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0 })
+  expect(mission.objective?.choices).toBeUndefined()
+  take(0)
+  patch(1)
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  input(0, 43)
+  take(1)
+  post(2)
+  input(undefined, 45)
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry mission')
-  expect(mission.objective?.seconds).toBeUndefined()
+  expect(mission.objective?.goal).toContain('1 of 3')
   mission.leave()
   expect(obstacles.size).toBe(0)
-  start()
-  open()
-  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0, choices: { selected: 0 } })
-  input(2)
-  input(0)
-  input(1)
+  mission.start({ completed: [], discovered: [], failed: ['secondshift'] })
+  expect(mission.objective?.prompt).toBe('Skip intro')
+  input()
+  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0 })
+  for (const i of [2, 1, 0]) {
+    take(i)
+    patch((i + 2) % 3)
+  }
   finish()
+  expect(mission.result).toBe('On-call handoff accepted')
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+})
+
+it('requires the lost box and a different backup, and lets a player untangle a reciprocal pair', () => {
+  const { mission, input, clearDialogue, take, patch, box, post, finish } = handoff()
+  clearDialogue()
+  mission.step(0.1, 0)
+  post(0)
+  input()
+  box(2)
+  input()
+  expect(mission.objective?.cue?.text).toContain('WRONG BOX')
+  box(0)
+  input()
+  patch(0)
+  expect(mission.objective?.cue?.text).toContain('DIFFERENT POST')
+  expect(mission.objective?.progress).toBe(0)
+  patch(1)
+  patch(0)
+  expect(mission.objective?.cue?.text).toBe('ALREADY COVERED')
+  take(1)
+  patch(0)
+  take(2)
+  expect(mission.objective?.cue?.text).toContain('SWAP')
+  post(1)
+  expect(mission.objective?.prompt).toBe('Swap Jobs for Outage')
+  input()
+  expect(mission.objective?.progress).toBeCloseTo(2 / 3)
+  expect(mission.objective?.goal).toContain('Run Jobs')
+  patch(2)
+  finish()
+})
+
+it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
+  const { mission, crew, clearDialogue, post, box } = handoff()
+  const target = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('innerWidth', 844)
+  vi.stubGlobal('innerHeight', 390)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('navigator', { getGamepads: () => [
+    { mapping: 'standard', connected: true, axes: [], buttons: [{ pressed: true }] },
+  ] })
+  const controls = crew.controls = new Controls(target as unknown as HTMLCanvasElement)
+  clearDialogue()
+  mission.step(0.1, 0)
+  post(2)
+  controls.pollGamepad(0.1)
+  mission.step(0.1, 0)
+  controls.endFrame()
+  expect(mission.objective?.cue?.text).toContain('OUTAGE LOST')
+  box(2)
+  controls.actionOnly = !!mission.objective?.actionOnly
+  const button = controls.touchLayout().get('KeyE')!
+  expect(button.text).toBe('ACT')
+  target.dispatchEvent(Object.assign(new Event('pointerdown'), {
+    clientX: button.x, clientY: button.y, pointerId: 1, pointerType: 'touch',
+  }))
+  mission.step(0.1, 0)
+  expect(mission.objective?.goal).toContain('Run Outage')
 })
 
 it('traces the sampled receipt and requires access and retention evidence', () => {
