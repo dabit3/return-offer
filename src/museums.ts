@@ -216,11 +216,12 @@ function copperTower(panels: Panels, glow: Panels) {
     const c = vertex(rings[level + 1], face + 1), d = vertex(rings[level + 1], face)
     const point = (u: number, v: number) => interpolate(interpolate(a, b, u), interpolate(d, c, u), v)
     const glazed = level === 3
-    panels.quad(a, b, c, d, 0x3a3933)
     const columns = glazed ? 15 : 13, rows = glazed ? 1 : Math.ceil((d[1] - a[1]) / 1.5)
     for (let x = 0; x < columns; x++) for (let y = 0; y < rows; y++) {
+      const base = (i: number, j: number) => point((x + i) / columns, (y + j) / rows)
+      panels.quad(base(0, 0), base(1, 0), base(1, 1), base(0, 1), 0x3a3933)
       const p = (i: number, j: number) => {
-        const v = point((x + i) / columns, (y + j) / rows)
+        const v = base(i, j)
         v[0] += face % 2 ? (face === 1 ? .047 : -.047) : 0
         v[2] += face % 2 ? 0 : (face === 0 ? .047 : -.047)
         return v
