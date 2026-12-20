@@ -103,7 +103,7 @@ export class Game {
   private streetRiders: StreetRiders
   private streetBanter = new StreetBanter()
   private virality = new ViralityHeat()
-  private lastCarPitch?: number
+  private peakCarPitch?: number
   private scooterHits = new Map<number, number>()
   private driving: Driving
   private hud: Hud
@@ -410,7 +410,7 @@ export class Game {
     this.pedestrians.clear()
     this.streetRiders.clear()
     this.streetBanter.clear(this.time)
-    this.lastCarPitch = undefined
+    this.peakCarPitch = undefined
     this.scooterHits.clear()
     this.driving.clear()
     this.roam()
@@ -565,27 +565,27 @@ export class Game {
     if (stars > 0) this.sound.playNewsSting?.(stars)
   }
 
-  private checkHeatAntics() {
+  private checkHeatAntics(dt: number) {
     if (this.heatSuppressed) {
-      this.lastCarPitch = undefined
+      this.peakCarPitch = undefined
       return
     }
     const car = this.driving.active
     if (car) {
       const speed = Math.abs(car.speed)
       const pitch = car.root.rotation.x
-      if (speed > 15 && this.lastCarPitch !== undefined
-        && (this.lastCarPitch - pitch > 0.055 || (this.lastCarPitch > 0.02 && pitch < -0.02))) {
+      this.peakCarPitch = this.peakCarPitch === undefined ? pitch : Math.max(pitch, this.peakCarPitch - dt * 0.25)
+      if (speed > 15 && this.peakCarPitch - pitch > 0.08) {
         this.triggerHeat('hill-jump')
+        this.peakCarPitch = pitch
       }
-      this.lastCarPitch = pitch
       const taxi = this.traffic.nearestRobotaxi(car)
       if (taxi) {
         if (this.driving.bumped && taxi.gap < 0.35) this.triggerHeat('robotaxi-bump')
         else if (speed > 9.5 && taxi.gap < 0.85) this.triggerHeat('robotaxi-near-miss')
       }
     } else {
-      this.lastCarPitch = undefined
+      this.peakCarPitch = undefined
     }
     const actor = car ?? this.runner.position
     const sprinting = !car && this.controls.sprint && (this.controls.forward !== 0 || this.controls.side !== 0)
@@ -903,7 +903,7 @@ export class Game {
     hardware.update(this.sound.line)
     this.populate(dt)
     this.virality.update(dt, this.heatSuppressed)
-    this.checkHeatAntics()
+    this.checkHeatAntics(dt)
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
     controls.passenger = !!this.active?.ride
