@@ -489,6 +489,28 @@ export class Traffic {
     if (time >= (driver.nextHorn ?? 0)) this.horn(driver, player, yaw, time, distance(player, driver.car))
   }
 
+  nearestRobotaxi(point: Point, exclude?: Vehicle): { distance: number, moving: boolean } | undefined {
+    let best = Infinity
+    let moving = false
+    for (const d of this.moving) {
+      if (!d.scan || !d.car.root.visible || d.car === exclude) continue
+      const span = distance(point, d.car)
+      if (span < best) {
+        best = span
+        moving = true
+      }
+    }
+    for (const car of this.parked) {
+      if (car.kind !== 'car' || !car.root.visible || car === exclude) continue
+      const span = distance(point, car)
+      if (span < best) {
+        best = span
+        moving = false
+      }
+    }
+    return best < Infinity ? { distance: best, moving } : undefined
+  }
+
   private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip) {
     const car = d.car
     const left = (end(d) - d.s) * d.sign

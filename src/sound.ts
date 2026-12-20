@@ -148,6 +148,27 @@ export class Sound {
       chime[i] = strike * sample * Math.min(1, (2.6 - t) * 5)
     }
     this.buffers.set('ipoBell', ipo)
+
+    // Synthesized subtle breaking-news chime / virality sting (two crisp broadcast chimes).
+    const news = context.createBuffer(1, Math.round(rate * 0.52), rate)
+    const sting = news.getChannelData(0)
+    const notes: [number, number, number][] = [
+      [0.0, 659.25, 0.22],
+      [0.11, 880.0, 0.34],
+      [0.22, 1318.5, 0.3],
+    ]
+    for (let i = 0; i < sting.length; i++) {
+      const t = i / rate
+      let sample = 0
+      for (const [start, freq, dur] of notes) {
+        const u = t - start
+        if (u < 0 || u > dur) continue
+        const env = Math.min(1, u * 160) * Math.exp(-u * 10.5) * Math.min(1, (dur - u) * 35)
+        sample += env * (0.62 * Math.sin(2 * Math.PI * freq * u) + 0.24 * Math.sin(4 * Math.PI * freq * u))
+      }
+      sting[i] = sample * 0.72
+    }
+    this.buffers.set('newsSting', news)
   }
 
   private playaThump(point: Point, source: Point | undefined, indoors: boolean, yaw: number) {
@@ -339,6 +360,14 @@ export class Sound {
     source.connect(volume).connect(panner).connect(this.master)
     source.start()
     return { source, gain: volume, panner }
+  }
+
+  playNewsSting(stars: number) {
+    const level = clamp(Math.round(stars), 1, 5)
+    const rate = 0.92 + (level - 1) * 0.085
+    const gain = 0.28 + level * 0.032
+    this.play('newsSting', gain, rate)
+    if (level >= 5) this.play('sting', 0.22, 1.08)
   }
 
   loop(name: string, volume: number, speed = 1, pan = 0) {

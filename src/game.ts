@@ -76,6 +76,7 @@ import { overhearDistance, reactionDistance, StreetBanter } from './street-bante
 import { StreetRiders } from './street-riders'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
+import { ViralityHeat, type HeatTrigger } from './virality-heat'
 import { World } from './world'
 import { zeroDisengagementId } from './zero-disengagement'
 
@@ -101,6 +102,9 @@ export class Game {
   private pedestrians: Pedestrians
   private streetRiders: StreetRiders
   private streetBanter = new StreetBanter()
+  private virality = new ViralityHeat()
+  private lastCarPitch?: number
+  private scooterHits = new Map<number, number>()
   private driving: Driving
   private hud: Hud
   private atlas: Atlas
@@ -406,6 +410,8 @@ export class Game {
     this.pedestrians.clear()
     this.streetRiders.clear()
     this.streetBanter.clear(this.time)
+    this.lastCarPitch = undefined
+    this.scooterHits.clear()
     this.driving.clear()
     this.roam()
     sound.play('map', 0.54)
@@ -414,6 +420,7 @@ export class Game {
     transit.textContent = place.name
     transit.hidden = false
     if (place.id === this.firstJob.id) {
+      this.virality.reset()
       this.inOpening = true
       this.opening.restart()
     } else {
@@ -430,6 +437,7 @@ export class Game {
       ])
       if (waypoint && distance(waypoint, runner.position) > 6) this.target = waypoint
       if (mission) {
+        this.virality.reset()
         this.active = mission
         this.career.state.assignment = mission.job.id
         this.traffic.closedStreet = mission.closedStreet
@@ -548,6 +556,55 @@ export class Game {
     }
   }
 
+  private get heatSuppressed() {
+    return !!(this.inOpening || this.active || this.viewer)
+  }
+
+  private triggerHeat(kind: HeatTrigger) {
+    const stars = this.virality?.trigger(kind, this.heatSuppressed) ?? 0
+    if (stars > 0) this.sound.playNewsSting?.(stars)
+  }
+
+  private checkHeatAntics() {
+    if (this.heatSuppressed) {
+      this.lastCarPitch = undefined
+      return
+    }
+    const car = this.driving.active
+    if (car) {
+      const speed = Math.abs(car.speed)
+      const pitch = car.root.rotation.x
+      if (speed > 15 && ((this.lastCarPitch !== undefined && this.lastCarPitch - pitch > 0.055) || (speed > 20 && pitch < -0.14))) {
+        this.triggerHeat('hill-jump')
+      }
+      this.lastCarPitch = pitch
+      const taxi = this.traffic.nearestRobotaxi(car, car)
+      if (taxi) {
+        if (this.driving.bumped && taxi.distance < 6.4) this.triggerHeat('robotaxi-bump')
+        else if (speed > 9.5 && taxi.distance < 5.2) this.triggerHeat('robotaxi-near-miss')
+      }
+    } else {
+      this.lastCarPitch = undefined
+    }
+    const actor = car ?? this.runner.position
+    const sprinting = !car && this.controls.sprint && (this.controls.forward !== 0 || this.controls.side !== 0)
+    const fast = car ? Math.abs(car.speed) > 4.5 : sprinting
+    if (fast) {
+      const reach = car ? 2.5 : 1.35
+      const obstacles = this.world.slalomCourse.obstacles
+      for (let i = 0; i < obstacles.length; i++) {
+        const obs = obstacles[i]
+        if (obs.kind !== 'scooter') continue
+        if (distance(actor, obs) > reach) continue
+        const last = this.scooterHits.get(i)
+        if (last !== undefined && this.time - last < 4) continue
+        this.scooterHits.set(i, this.time)
+        this.triggerHeat('scooter-smash')
+        break
+      }
+    }
+  }
+
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
     const demo = this.world.zeroDisengagement
@@ -579,7 +636,10 @@ export class Game {
       const demoFrom = demo.seconds !== undefined ? { x: driving.active.x, z: driving.active.z } : undefined
       driving.update(dt, controls)
       if (driving.active) {
-        if (this.deckDrop.deliver(driving.active)) this.sound.play('bell', 0.58)
+        if (this.deckDrop.deliver(driving.active)) {
+          this.sound.play('bell', 0.58)
+          this.triggerHeat('side-hustle-gate')
+        }
         if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && demo.start(driving.active)) {
           this.coffee.cancel()
           this.deckDrop.cancel()
@@ -600,14 +660,18 @@ export class Game {
         if (step?.kind === 'checkpoint') {
           this.notify('SF Tech Radio  /  ' + step.callout, 3.8)
           this.sound.play('bell', 0.48, 1 + step.index * 0.08)
+          this.triggerHeat('side-hustle-gate')
         } else if (step?.kind === 'finish') {
           this.sound.play('ipoBell', 0.62)
+          this.triggerHeat('side-hustle-gate')
         }
         const calibration = demoFrom && demo.advance(demoFrom, driving.active, driving.bumped)
         if (calibration?.kind === 'gate') {
           this.sound.play('bell', 0.52, 1 + calibration.index * 0.08)
+          this.triggerHeat('side-hustle-gate')
         } else if (calibration?.kind === 'finish') {
           this.sound.play('ipoBell', 0.62)
+          this.triggerHeat('side-hustle-gate')
         }
       }
     } else {
@@ -643,7 +707,9 @@ export class Game {
         this.started = true
         return void this.travel(this.railway.stop, true)
       } else if (controls.pressed('Space') && this.railway.aboard) this.railway.ring()
-      else if (controls.pressed('KeyH') && this.railway.aboard) this.railway.clang()
+      else if (controls.pressed('KeyH') && this.railway.aboard) {
+        if (this.railway.clang()) this.triggerHeat('rail-bell')
+      }
       else if (controls.pressed('KeyF') && this.railway.aboard) this.railway.changeSeat()
       else if (interact && !this.railway.aboard && !this.sound.speaking) {
         const coffee = this.coffee.interact(runner.position)
@@ -666,14 +732,19 @@ export class Game {
         if (step?.kind === 'checkpoint') {
           this.notify('SF Tech Radio  /  ' + step.callout, 3.8)
           this.sound.play('bell', 0.48, 1 + step.index * 0.08)
+          this.triggerHeat('side-hustle-gate')
         } else if (step?.kind === 'finish') {
           this.sound.play('ipoBell', 0.62)
+          this.triggerHeat('side-hustle-gate')
         }
       }
     }
     if (!driving.active && demo.exitCar()) this.sound.play('fail', 0.42)
     const slalom = this.slalom.tick(dt, !driving.active && !this.railway.aboard ? runner.position : undefined)
-    if (slalom === 'gate' || slalom === 'finished') this.sound.play('bell', 0.46, slalom === 'finished' ? 1.25 : 1)
+    if (slalom === 'gate' || slalom === 'finished') {
+      this.sound.play('bell', 0.46, slalom === 'finished' ? 1.25 : 1)
+      this.triggerHeat('side-hustle-gate')
+    }
     if (slalom === 'failed') this.sound.play('fail', 0.42)
     if (this.target && (this.target.type === 'place' || this.target.type === 'pin')
       && distance(this.target, runner.position) < (driving.active ? 17 : 6)) {
@@ -746,9 +817,11 @@ export class Game {
       rider.flinch = 1
       const pan = Math.sin(bearing(car, rider.root.position) - runner.yawView) * 0.73
       this.sound.play('bell', 0.35, rider.kind === 'scooter' ? 1.46 : 1.18, false, pan)
+      if (rider.kind === 'scooter') this.triggerHeat('scooter-smash')
     } else if (driver) {
       streetBanter.show(time, 'driver', driver.car.root.position, true)
       traffic.warningHorn(driver, car, runner.yawView, time)
+      if (driver.car.kind === 'car') this.triggerHeat('robotaxi-near-miss')
     }
   }
 
@@ -827,6 +900,8 @@ export class Game {
     bark.update(this.sound.line)
     hardware.update(this.sound.line)
     this.populate(dt)
+    this.virality.update(dt, this.heatSuppressed)
+    this.checkHeatAntics()
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
     controls.passenger = !!this.active?.ride
@@ -1027,6 +1102,7 @@ export class Game {
       completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal
         : this.award ?? (sideHustle && !sideHustle.failed ? sideHustle.text : undefined),
       failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
+      heat: this.virality?.display(this.heatSuppressed || !!objective?.dialogue),
       tip: this.hint, sound: this.sound.state,
     })
   }

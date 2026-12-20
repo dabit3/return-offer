@@ -10,6 +10,7 @@ import type { StreetLine } from './street-banter'
 import type { Point } from './math'
 import { bearing, clamp, distance } from './math'
 import { moodNames, type Mood } from './weather'
+import type { HeatDisplay } from './virality-heat'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 
@@ -39,6 +40,7 @@ export interface Display {
   sound: Sound['state']
   completion?: string
   failure?: string
+  heat?: HeatDisplay
   time: number
 }
 
@@ -673,6 +675,84 @@ export class Hud {
     lines.forEach((text, i) => this.text(text, x, y + 42 + i * 28, font, white, 'center'))
   }
 
+  private star(cx: number, cy: number, outer: number, inner: number, filled: boolean, fill: string, stroke: string) {
+    const c = this.c
+    c.beginPath()
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outer : inner
+      const a = -Math.PI / 2 + i * Math.PI / 5
+      const px = cx + Math.cos(a) * r
+      const py = cy + Math.sin(a) * r
+      if (i === 0) c.moveTo(px, py)
+      else c.lineTo(px, py)
+    }
+    c.closePath()
+    if (filled) {
+      c.fillStyle = fill
+      c.fill()
+    } else {
+      c.fillStyle = 'rgba(255,253,243,0.08)'
+      c.fill()
+      c.strokeStyle = stroke
+      c.lineWidth = 1.4
+      c.stroke()
+    }
+  }
+
+  private virality(heat: HeatDisplay, time: number, driving: boolean) {
+    const c = this.c
+    const right = this.width - 38
+    const top = this.controls.touch ? (driving ? 132 : 90) : 94
+    const w = 236
+    const h = 56
+    const x = right - w
+    const hot = heat.stars >= 4
+    const accent = hot ? '#ff6951' : yellow
+    const throb = heat.stars === 5 ? 0.5 + 0.5 * Math.sin(time * 7.5) : 0
+    this.box(x, top, w, h, 'rgba(13,17,18,0.88)', 4)
+    this.box(x + w - 3, top, 3, h, accent, 1.5)
+    const spacing = 32
+    const startX = x + (w - (heat.maxStars - 1) * spacing) / 2
+    const starY = top + 20
+    for (let i = 0; i < heat.maxStars; i++) {
+      const filled = i < heat.stars
+      const newest = i === heat.stars - 1
+      const scale = filled ? 1 + (newest ? heat.pulse * 0.24 : 0) + throb * 0.08 : 1
+      const fill = heat.stars === 5 && throb > 0.55 ? '#ff8b73' : accent
+      this.star(startX + i * spacing, starY, 10.5 * scale, 4.7 * scale, filled, fill, 'rgba(255,253,243,0.28)')
+    }
+    this.text(heat.label.toUpperCase(), x + w / 2, top + 41, '700 12px ' + mono, hot ? '#ff9d8a' : yellow, 'center', w - 18)
+    const fillW = Math.max(0, (w - 3) * clamp(heat.heat / 100, 0, 1))
+    this.box(x, top + h - 3, fillW, 3, heat.cooling ? 'rgba(255,195,79,0.52)' : accent, 1)
+
+    const toast = heat.toast
+    if (!toast || toast.alpha <= 0.01) return
+    const toastW = Math.min(368, this.width - 76)
+    const toastX = right - toastW
+    const toastY = top + h + 10
+    const bodyFont = '600 15px ' + sans
+    c.font = bodyFont
+    const maxLineW = toastW - 28
+    const lines: string[] = []
+    for (const word of toast.headline.split(' ')) {
+      const last = lines.at(-1)
+      if (!last || c.measureText(last + ' ' + word).width > maxLineW) lines.push(word)
+      else lines[lines.length - 1] += ' ' + word
+    }
+    const toastH = 34 + lines.length * 21 + 8
+    c.save()
+    c.globalAlpha = toast.alpha
+    this.box(toastX, toastY, toastW, toastH, 'rgba(13,17,18,0.92)', 4)
+    this.box(toastX, toastY, 3, toastH, accent, 1.5)
+    this.box(toastX + 14, toastY + 12, 7, 7, '#ff6951', 4)
+    const kicker = 'BREAKING  ·  ' + '★'.repeat(toast.stars) + '  ' + toast.label.toUpperCase()
+    this.text(kicker, toastX + 27, toastY + 16, '700 11px ' + mono, hot ? '#ff9d8a' : yellow, 'left', toastW - 38)
+    lines.forEach((line, i) => {
+      this.text(line, toastX + 14, toastY + 38 + i * 21, bodyFont, white, 'left', maxLineW)
+    })
+    c.restore()
+  }
+
   private speedometer(drive: NonNullable<Display['drive']>) {
     const x = this.width - (this.controls.touch ? 189 / this.scale : 41)
     const y = this.controls.touch ? 80 : this.height - 78
@@ -720,6 +800,9 @@ export class Hud {
       this.text(data.missionLabel.toUpperCase(), 58, 56, '500 14px ' + mono, yellow)
     }
     if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
+    if (data.heat && !data.telescope && !data.obscura && !data.objective?.dialogue) {
+      this.virality(data.heat, data.time, !!data.drive)
+    }
     if (data.line) this.subtitle(data.line)
     else if (data.streetLine) this.streetBubble(data.camera, data.streetLine)
     const touch = this.controls.touch
