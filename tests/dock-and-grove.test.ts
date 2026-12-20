@@ -72,6 +72,19 @@ it('connects the Pier 14 approach to dry land and preserves the saved spawn over
   expect(pier14.near({ x, z, y: 0 })).toBeUndefined()
 })
 
+it('walks across the center of the Pier 14 entrance in slow-walk steps at 60 FPS', () => {
+  const pier14 = new Pier14Founder()
+  const collision = new Collision(city)
+  pier14Walk(city, collision, pier14)
+  const yaw = 1.24
+  const entrance = { x: 5168.62, z: -3668.27 }
+  const start = offset(entrance, yaw, -.6)
+  const advance = offset({ x: 0, z: 0 }, yaw, 1.46 / 60)
+  let point = start
+  for (let i = 0; i < 90; i++) point = collision.move(point, advance.x, advance.z, false)
+  expect(distance(point, offset(start, yaw, 90 * 1.46 / 60))).toBeLessThan(.01)
+})
+
 it('puts the pier pitch and binocular view on a walkable optional dock beside the Bay', () => {
   const dock = new AlcatrazDock()
   const collision = new Collision(city)

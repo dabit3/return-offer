@@ -14,6 +14,8 @@ const yaw = 1.24
 const origin = { x: 5168.62, z: -3668.27 }
 const length = 77
 const halfWidth = 3.45
+const entryLength = 1
+const entryHeight = (along: number) => Math.min(0, .16 * (along / entryLength - 1))
 const railHeight = 1.16
 const at = (along: number, across = 0) => offset(origin, yaw, along, across)
 const founderSpot = at(length - 3.1, 2.93)
@@ -67,7 +69,8 @@ export function pier14Walk(city: City, collision: Collision, encounter: Pier14Fo
         const dx = x - origin.x, dz = z - origin.z
         const along = dx * Math.sin(yaw) - dz * Math.cos(yaw)
         const across = dx * Math.cos(yaw) + dz * Math.sin(yaw)
-        return along >= 0 && along <= length && Math.abs(across) <= halfWidth ? Math.max(0, elevation - terrain) : 0
+        return along >= 0 && along <= length && Math.abs(across) <= halfWidth
+          ? Math.max(0, elevation + entryHeight(along) - terrain) : 0
       },
     })
   for (const side of [-1, 1]) {
@@ -116,7 +119,15 @@ export function buildPier14(root: T.Group, assets: Assets, city: City, encounter
   stage.rotation.y = -yaw
   const structure = new Scenery()
   const rail = '#475c68'
-  structure.box([0, -.24, -length / 2], [2 * halfWidth, .48, length], '#a8a19a')
+  const paving = '#a8a19a'
+  const ramp = new T.BoxGeometry(2 * halfWidth, .48, entryLength)
+  const vertices = ramp.attributes.position
+  for (let i = 0; i < vertices.count; i++) {
+    vertices.setY(i, vertices.getY(i) + entryHeight(entryLength / 2 - vertices.getZ(i)))
+  }
+  ramp.computeVertexNormals()
+  structure.solid(ramp, [0, -.24, -entryLength / 2], [1, 1, 1], paving)
+  structure.box([0, -.24, -(length + entryLength) / 2], [2 * halfWidth, .48, length - entryLength], paving)
   for (let along = 0; along <= length; along += 3.5) {
     if (along > 0 && along < length) {
       structure.box([0, -.002, -along], [2 * halfWidth, .015, .035], '#777572')
