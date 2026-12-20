@@ -7,6 +7,7 @@ import { clamp } from './math'
 import { screenSpace, indirect, atmosphere, marineLayer } from './light'
 import { CoastalFogHistory, coastalAir } from './coastal-air'
 import { Weather } from './weather'
+import { releaseHiddenImageTextures } from './texture-residency'
 
 function updateDynamicMatrices(scene: T.Scene) {
   for (const child of scene.children) {
@@ -220,6 +221,10 @@ export class View {
   private scale = 1
 
   get contextLost() { return this.gl.getContext().isContextLost() }
+
+  releaseHiddenTextures() {
+    releaseHiddenImageTextures(this.scene, texture => this.gl.properties.has(texture))
+  }
 
   get duskEnabled() { return this.weather.mood === 'neon-dusk' }
 

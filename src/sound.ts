@@ -53,6 +53,8 @@ export class Sound {
   private master?: GainNode
   private buffers = new Map<string, AudioBuffer>()
   private loading = new Map<string, Promise<void>>()
+  private sharedSamples = new Set<string>()
+  private missionDialogue = new Set<string>()
   private loops = new Map<string, Channel>()
   private voice?: Channel
   private radio?: Channel
@@ -239,7 +241,25 @@ export class Sound {
     this.songbirdIn = 5.8 + 1.1 * Math.sin(this.clock * 0.51)
   }
 
-  async load(files: string[]) {
+  load(files: string[]) {
+    for (const name of files) this.sharedSamples.add(name)
+    return this.loadSamples(files)
+  }
+
+  loadMissionDialogue(lines: Line[]) {
+    const names = lines.map(line => line.audio)
+    for (const name of names) this.missionDialogue.add(name)
+    return this.loadSamples(names)
+  }
+
+  releaseMissionDialogue() {
+    for (const name of this.missionDialogue) {
+      if (!this.sharedSamples.has(name)) this.buffers.delete(name)
+    }
+    this.missionDialogue.clear()
+  }
+
+  private async loadSamples(files: string[]) {
     await Promise.all(files.map(name => {
       if (this.buffers.has(name)) return
       const prior = this.loading.get(name)
@@ -247,7 +267,9 @@ export class Sound {
       const request = fetchAsset('audio/' + name + '.mp3')
         .then(response => response.arrayBuffer())
         .then(data => this.context?.decodeAudioData(data))
-        .then(buffer => { if (buffer) this.buffers.set(name, buffer) })
+        .then(buffer => {
+          if (buffer && (this.sharedSamples.has(name) || this.missionDialogue.has(name))) this.buffers.set(name, buffer)
+        })
         .catch(() => console.warn('Sound unavailable', name))
         .finally(() => this.loading.delete(name))
       this.loading.set(name, request)

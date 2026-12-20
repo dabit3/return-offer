@@ -1,6 +1,7 @@
 import { openBrowser, useCompactAssets } from './browser.mjs'
 import { actTwo, actThree, actFour, actFive, installMissionInput } from './mission-input.mjs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 const [name = 'campaign', port = '3000', width = '896', fpsArg = '15'] = process.argv.slice(2)
 const out = 'shots/' + name
@@ -8,6 +9,26 @@ await mkdir(out, { recursive: true })
 const b = await openBrowser()
 const ctx = await b.newContext({ viewport: { width: +width, height: Math.round((width * 9) / 16) } })
 const p = await ctx.newPage()
+const profiling = process.env.PROFILE_CAMPAIGN === '1'
+const cdp = profiling && await ctx.newCDPSession(p)
+const sys = profiling && await b.newBrowserCDPSession()
+const sampleMemory = async (phase) => {
+  if (!cdp || !sys) return
+  const game = await p.evaluate(() => window.profileGame())
+  const heap = await cdp.send('Runtime.getHeapUsage')
+  const { processInfo } = await sys.send('SystemInfo.getProcessInfo')
+  const processes = await Promise.all(processInfo.filter(i => ['renderer', 'GPU', 'browser'].includes(i.type)).map(async i => {
+    const mem = await readFile('/proc/' + i.id + '/smaps_rollup', 'utf8').catch(() => '')
+    return { pid: i.id, type: i.type, pssMiB: Math.round(+(mem.match(/^Pss:\s+(\d+)/m)?.[1] ?? 0) / 1024) }
+  }))
+  let vram
+  try {
+    vram = execFileSync('nvidia-smi', ['--query-gpu=memory.used', '--format=csv,noheader,nounits'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split('\n').map(Number)
+      .reduce((total, used) => total + used, 0)
+  } catch { /* GPU counters are unavailable without the NVIDIA tooling. */ }
+  console.log('MEM ' + JSON.stringify({ phase, ...game, ...heap, vram, processes }))
+}
 await useCompactAssets(p, port)
 const actOne = [
   'localhost',
@@ -143,14 +164,16 @@ try {
    throw Error('timeout '+site+' '+action+' '+labels.join(' '))
  }`,
   })
-  await p.goto('http://localhost:' + port + '/')
+  await p.goto('http://localhost:' + port + '/' + (profiling ? '?profile-campaign' : ''))
   await load()
   await tick(3)
+  await sampleMemory('initial')
   let beforeActTwo, beforeActThree, beforeActFour, beforeActFive
   for (const [i, site] of list.entries()) {
     if (i) await press('Enter')
     const start = await tick(1)
     console.log('starting', site, start)
+    await sampleMemory('start:' + site)
     const act = ['ACT I', 'ACT II', 'ACT III', 'ACT IV', 'ACT V'][acts.findIndex(act => act.includes(site))]
     assert.ok(start.includes(act + ' · ' + (i + 1) + '/' + list.length))
     if (site === 'pitch') {
@@ -158,6 +181,7 @@ try {
       await load()
       const prompt = await tick(3)
       console.log('reloaded at pitch:', prompt)
+      await sampleMemory('reload:pitch')
       assert.match(prompt, /Resume from mission start/)
       await press('e')
       const declined = await run('pitch', 'miss')
@@ -174,6 +198,7 @@ try {
     }
     const next = await run(site, site === 'alignment' ? 'safe' : 'ok')
     console.log('next', next)
+    await sampleMemory('end:' + site)
     assert.deepEqual((await get()).completed, list.slice(0, i + 1))
     if (site === 'pitch') beforeActTwo = await get()
     if (site === 'incidentreview') beforeActThree = await get()
@@ -195,6 +220,7 @@ try {
   await load()
   await tick(3)
   await openCareer()
+  await sampleMemory('reload:funded')
   await p.waitForSelector('.fundraising a', { timeout: 5000 })
   const profile = await p.locator('.profile').innerText()
   console.log('profile', profile.slice(0, 240))
@@ -228,6 +254,7 @@ try {
   assert.match(replay, /90%/)
   await shot('replayed')
   console.log('replay', replay.slice(0, 260))
+  await sampleMemory('replay:pitch')
   const page = await ctx.newPage()
   await page.goto('http://localhost:' + port + '/raise/' + firstReceipt)
   await page.setViewportSize({ width: 1920, height: 1080 })
@@ -279,6 +306,7 @@ try {
   await press('Enter')
   assert.match(await tick(3), /HEADCOUNT OF ONE/)
   console.log('Act I save resumed at Mission 10 with past gigs intact')
+  await sampleMemory('resume:act2')
   await p.evaluate((saved) => {
     saved.completed.push('routine', 'dinner', 'exit', 'theft')
     localStorage.setItem('return-offer.progress.v1', JSON.stringify(saved))
@@ -294,6 +322,7 @@ try {
   assert.match(await tick(3), /ACT III · 14\/25.*THE MORNING AFTER/)
   assert.deepEqual((await get()).completed, [...actOne, ...actTwo, 'routine', 'dinner', 'exit', 'theft'])
   console.log('Act II save resumed at Mission 14 with past gigs intact')
+  await sampleMemory('resume:act3')
   const pastGigs = ['routine', 'dinner', 'exit', 'theft']
   await p.evaluate(({ saved, pastGigs }) => {
     saved.completed.push(...pastGigs)
@@ -316,6 +345,7 @@ try {
   assert.equal(saved.angel, 2000)
   assert.equal(saved.receipt, firstReceipt)
   console.log('Act III save resumed at Mission 18 with past gigs intact')
+  await sampleMemory('resume:act4')
   await p.evaluate(({ saved, pastGigs }) => {
     saved.completed.push(...pastGigs)
     saved.outfit = 'saltlake'
@@ -337,6 +367,7 @@ try {
   assert.equal(saved.angel, 2000)
   assert.equal(saved.receipt, firstReceipt)
   console.log('Act IV save resumed at Mission 22 with past gigs intact')
+  await sampleMemory('resume:act5')
   console.log('browser errors', errors)
   assert.equal(errors, 0)
   console.log('Campaign complete: ' + list.length + '/' + list.length + ' story missions')

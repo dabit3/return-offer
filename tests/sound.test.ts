@@ -5,6 +5,7 @@ function mockAudio() {
   let state = 'suspended'
   const resume = vi.fn(async () => { state = 'running' })
   const suspend = vi.fn(async () => { state = 'suspended' })
+  const decode = vi.fn(async () => ({ getChannelData: () => new Float32Array([0.5]) }))
   vi.stubGlobal('AudioContext', class {
     get state() { return state }
     resume = resume
@@ -14,9 +15,37 @@ function mockAudio() {
       return { threshold: {}, ratio: {}, knee: {}, connect() {} }
     }
     createBuffer(_: number, length: number) { return { getChannelData: () => new Float32Array(length) } }
+    decodeAudioData = decode
   })
-  return { resume, suspend }
+  return { resume, suspend, decode }
 }
+
+it('releases mission-only dialogue after leaving and reloads it for a replay', async () => {
+  const { decode } = mockAudio()
+  const fetch = vi.fn(async () => new Response(new ArrayBuffer(1)))
+  vi.stubGlobal('fetch', fetch)
+  const line = (audio: string) => ({ audio, speaker: 'Miles', text: '', duration: 1 })
+  try {
+    const sound = new Sound()
+    await sound.load(['shared'])
+    await sound.loadMissionDialogue([line('mission'), line('shared')])
+    expect(sound.waveform('mission', 1)[0]).toBe(0.5)
+
+    sound.releaseMissionDialogue()
+    expect(sound.waveform('mission', 1)[0]).toBe(0)
+    expect(sound.waveform('shared', 1)[0]).toBe(0.5)
+    await sound.loadMissionDialogue([line('mission')])
+    expect(sound.waveform('mission', 1)[0]).toBe(0.5)
+    expect(decode).toHaveBeenCalledTimes(3)
+
+    const late = sound.loadMissionDialogue([line('late')])
+    sound.releaseMissionDialogue()
+    await late
+    expect(sound.waveform('late', 1)[0]).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('keeps audio suspended until both the menu and WebGL pauses end', () => {
   const { resume, suspend } = mockAudio()

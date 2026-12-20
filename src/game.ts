@@ -357,6 +357,7 @@ export class Game {
     }
     if (this.active) {
       this.active.leave()
+      this.sound.releaseMissionDialogue()
       this.active = undefined
       this.traffic.closedStreet = undefined
     }
@@ -437,6 +438,7 @@ export class Game {
       }
       this.populate(0)
       const eyes = runner.camera(this.view.camera, 1)
+      this.view.releaseHiddenTextures()
       this.view.render(eyes ? runner.model : undefined)
       if (this.inOpening) this.career.state.assignment = this.firstJob.id
       this.career.checkpoint(runner.position, runner.yawView)

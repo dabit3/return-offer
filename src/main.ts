@@ -20,6 +20,9 @@ async function launch() {
   const sound = new Sound()
   world.addEventListener('webglcontextlost', () => sound.pause(true, 'webgl'))
   world.addEventListener('webglcontextrestored', () => sound.pause(false, 'webgl'))
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) view.gl.forceContextLoss()
+  })
   controls.onAction = code => {
     if (code === 'KeyU') sound.switchPlayback()
     else sound.start()
@@ -37,6 +40,27 @@ async function launch() {
     document.fonts.load('500 16px "IBM Plex Mono"'),
   ])
   const game = new Game(city, assets, controls, view, sound, canvas)
+  if (new URLSearchParams(location.search).has('profile-campaign')) Object.assign(window, { profileGame: () => {
+    let objects = 0, visible = 0
+    const geometries = new Set(), materials = new Set(), textures = new Set()
+    view.scene.traverse(node => {
+      objects++
+      if ('geometry' in node) geometries.add(node.geometry)
+      if ('material' in node) {
+        for (const item of Array.isArray(node.material) ? node.material : [node.material]) materials.add(item)
+      }
+    })
+    view.scene.traverseVisible(() => visible++)
+    for (const material of materials) {
+      for (const value of Object.values(material as object)) {
+        if (value?.isTexture) textures.add(value)
+      }
+    }
+    const info = view.gl.info
+    return { objects, visible, geometries: geometries.size, materials: materials.size, textures: textures.size,
+      glGeometries: info.memory.geometries, glTextures: info.memory.textures, programs: info.programs?.length,
+      models: Object.keys(assets.models).length, webgl: view.gl.getContext().isContextLost() }
+  } })
   status.textContent = 'San Francisco  /  California'
   advance(6)
   await game.prepare()
