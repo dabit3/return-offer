@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { buildSutroFounder, sutroFounderSite } from './sutro-founder'
 import { runPool, type Assets, type Prop } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
@@ -113,7 +114,7 @@ export class Landmarks {
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
-      mccoveyCove, ferrySourdough, swimmerSite, ...satireSites].map(site => {
+      mccoveyCove, ferrySourdough, swimmerSite, sutroFounderSite, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -160,6 +161,7 @@ export class Landmarks {
       if (site === mccoveyCove) district.animate = buildMcCoveyCove(group, this.assets, this.city, this.optionalEncounters.mccovey)
       if (site === ferrySourdough) district.animate = buildFerrySourdough(group, this.assets, this.city, this.optionalEncounters.sourdough)
       if (site === swimmerSite) district.animate = buildBaySwimmer(group, this.assets, this.city, this.optionalEncounters.swimmer)
+      if (site === sutroFounderSite) district.animate = buildSutroFounder(group, this.assets, this.city, this.optionalEncounters.sutroFounder)
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
       if (site === founderYachtSite) district.animate = buildFounderYacht(group, this.assets, this.city, this.collision, this.optionalEncounters.yacht)
       if (site === lombardTrialSite) district.animate = buildLombardTrial(group, this.city, this.lombardTrial)
