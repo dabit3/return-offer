@@ -14,6 +14,7 @@ import type { HeatDisplay } from './virality-heat'
 import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
+import { viewfinderSize } from './viewfinder'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -632,26 +633,32 @@ export class Hud {
     this.text(guide, this.width / 2, bottom, '600 15px ' + sans, white, 'center', width - 16)
   }
 
-  private viewfinder() {
+  private viewfinder(mode: Objective['viewfinder']) {
     const c = this.c
-    const edge = Math.min(this.width * 0.3, this.height * 0.35)
+    const live = typeof mode === 'string'
+    const { w, h } = viewfinderSize(this.width, this.height)
+    const edge = live ? w / 2 : Math.min(this.width * 0.3, this.height * 0.35)
+    const top = live ? h / 2 : edge * .7
+    const color = mode === 'locked' ? mint : mode === 'aim' ? yellow : white
     c.save()
-    c.translate(this.width * 0.5, this.height * 0.465)
-    c.strokeStyle = white
+    c.translate(this.width * 0.5, this.height * (live ? .5 : .465))
+    c.strokeStyle = color
     c.shadowColor = '#0009'
     c.shadowBlur = 4
     c.lineWidth = 3
     for (const x of [-1, 1]) {
       for (const y of [-1, 1]) {
         c.beginPath()
-        c.moveTo(x * (edge - 32), y * edge * 0.7)
-        c.lineTo(x * edge, y * edge * 0.7)
-        c.lineTo(x * edge, y * (edge * 0.7 - 32))
+        c.moveTo(x * (edge - 32), y * top)
+        c.lineTo(x * edge, y * top)
+        c.lineTo(x * edge, y * (top - 32))
         c.stroke()
       }
     }
-    this.box(-edge, -edge * 0.7 - 38, 190, 26, black)
-    this.text('AF-C   1/500   F4.0', 10 - edge, -edge * 0.7 - 25, '500 14px ' + mono)
+    const status = mode === 'locked' ? 'IN FRAME' : mode === 'aim' ? 'REFRAME' : '1/500   F4.0'
+    const left = live ? edge - 176 : -edge
+    this.box(left, -top - 38, live ? 176 : 190, 26, black)
+    this.text('AF-C   ' + status, left + 10, -top - 25, '500 14px ' + mono, color)
     c.restore()
   }
 
@@ -946,7 +953,7 @@ export class Hud {
         : 'Drag to pan   ·   W / S to lean   ·   E to exit')
     } else if (!data.objective?.dialogue) {
       if (data.objective) this.mission(data, data.objective)
-      if (data.objective?.viewfinder) this.viewfinder()
+      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
       else this.radar(data)
     }
     if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&

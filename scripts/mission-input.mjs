@@ -27,7 +27,6 @@ export function installMissionInput() {
       publicbeta: [['SEND NOW'], ['SEND NOW'], ['SEND NOW']],
       boardbudget: [['Fund Reliability', 'KeyD'], ['Fund Support', 'KeyD'], ['Fund Growth']],
       incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
-      morningafter: [['File report', 'KeyD'], ['File report'], ['File report', 'KeyA']],
       paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
       renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
       notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
@@ -40,7 +39,26 @@ export function installMissionInput() {
       termsheetwar: [['Counter terms'], ['Counter terms', 'KeyD'], ['Counter terms', 'KeyA'], ['Sign final deal']],
       returnoffer: [['Sign the plaque'], ['Issue return offer'], ['Ring ceremonial bell']],
     }
-    if (site in founderChoices) {
+    if (site === 'morningafter') {
+      const at = t => i === Math.round(t * fps)
+      if (at(.4)) down('KeyW')
+      if (at(.9)) up('KeyW')
+      if (at(1.3) || at(2.8)) press('KeyE')
+      if (at(4)) down('KeyA')
+      if (at(5.42)) up('KeyA')
+      if (at(5.75) || at(7.25)) press('KeyE')
+      if (at(8.5)) down('KeyD')
+      if (at(11)) {
+        up('KeyD')
+        down('KeyW')
+      }
+      if (at(11.32)) up('KeyW')
+      if (at(11.7)) press('KeyE')
+      if (at(13)) down('KeyD')
+      if (at(13.45)) up('KeyD')
+      if (at(15)) press('KeyE')
+      action = 1
+    } else if (site in founderChoices) {
       if (action === 0) {
         if (!taken) {
           down('KeyW')
