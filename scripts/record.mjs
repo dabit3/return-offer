@@ -2711,9 +2711,9 @@ await p.addInitScript(
           const state = await window.playMissionFrame({
             site,
             cut,
-            i,
+            i: i - Math.round(reelStart * fps),
             fps,
-            time,
+            time: time - reelStart,
             labels,
             down,
             up,
@@ -2845,7 +2845,13 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
-        const captureChoice = site === 'notafeature' ? labels.includes('2 / 2 SLOTS') : action === 1 && labels.includes('E')
+        const captureChoice = site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
+          site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
+          site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
+          site === 'notafeature' ? labels.includes('2 / 2 SLOTS') :
+          site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
+          site === 'showyourwork' ? labels.includes('Project proof') :
+          action === 1 && labels.includes('E')
         if (reel && captureChoice && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
