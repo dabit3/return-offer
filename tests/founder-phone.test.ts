@@ -55,6 +55,18 @@ it('leaves Tab alone on other HUD controls but opens from the game and closes fr
 })
 
 describe('SF Wire', () => {
+  it('threads the meme reaction under the local founder’s cringe post', () => {
+    const posts = wirePosts({ rank: 'Intern', completed: 0, total: 25, district: 'North Beach', heat: 0, hustles: [] })
+    expect(posts.filter(post => post.reply)).toEqual([{
+      source: '@blockcaptable',
+      headline: 'North Beach founder: “Sidewalks were always meant to be freemium.”',
+      reply: {
+        source: '@bayareabystander',
+        image: { src: expect.stringMatching(/sf-wire-reaction\.webp$/), alt: expect.stringContaining('San Francisco') },
+      },
+    }])
+  })
+
   it('writes fresh headlines based on progress and live location instead of fixed records', () => {
     const fresh = { rank: 'Intern', completed: 0, total: 25, district: 'Presidio', heat: 0, hustles: [] }
     const first = wirePosts(fresh)

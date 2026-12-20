@@ -31,7 +31,7 @@
   color: #d7ebe5;
 }
 #phone-launch svg { width: 20px; }
-#phone-launch kbd, .phone-status, .phone-wire > span, .phone-feed li > span {
+#phone-launch kbd, .phone-status, .phone-wire > span, .phone-feed li > span, .phone-reply > span {
   font: 500 10px 'IBM Plex Mono', monospace;
 }
 #phone-launch.phone-touch kbd { display: none; }
@@ -167,9 +167,11 @@
   touch-action: pan-y;
 }
 .phone-feed li { padding: 7px 0; border-top: 1px solid #b5e5f027; }
-.phone-feed li > span { display: block; margin-bottom: 3px; color: #8ab7c1; }
+.phone-feed li > span, .phone-reply > span { display: block; margin-bottom: 3px; color: #8ab7c1; }
 .phone-feed li > strong { display: block; font: 600 12px/1.36 Inter, sans-serif; }
 .phone-feed p { margin: 4px 0 0; color: #a2e2d1; font: 500 11px/1.4 Inter, sans-serif; }
+.phone-reply { margin: 8px 0 0 5px; padding-left: 9px; border-left: 1px solid #b5e5f040; }
+.phone-reply img { display: block; max-width: 100%; height: auto; border: 1px solid #b5e5f040; border-radius: 8px; }
 .phone-homebar { flex: none; width: 74px; height: 3px; border-radius: 6px; margin: 7px auto 0; background: #d1e5e1a6; }
 #phone-launch:hover, #founder-phone button:hover:not(:disabled) { border-color: var(--phone-accent); }
 :is(#phone-launch, #founder-phone button, .phone-feed):focus-visible {

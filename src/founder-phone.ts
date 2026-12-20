@@ -1,4 +1,5 @@
 import { isTyping } from './controls'
+import wireReaction from './sf-wire-reaction.webp'
 
 export type PhoneContext = {
   opening: boolean
@@ -36,13 +37,22 @@ export type WireProgress = {
   hustles: readonly { name: string, best?: number }[]
 }
 
-export function wirePosts({ rank, completed, total, district, heat, jump, hustles, matcha }: WireProgress) {
+type WirePost = {
+  source: string
+  headline: string
+  detail?: string
+  reply?: { source: string, image: { src: string, alt: string } }
+}
+
+export function wirePosts({ rank, completed, total, district, heat, jump, hustles, matcha }: WireProgress): WirePost[] {
   const records = hustles.flatMap(({ name, best }) => best === undefined ? [] : [name + ' ' + best.toFixed(2) + ' s'])
   return [
     ...(matcha ? [{ source: '@matchacap', headline: matcha.active
       ? matcha.district + ' pop-up puts founder in FOUNDER MODE. Pre-revenue velocity jumps 25%.'
       : 'FOUNDER MODE wears off in ' + matcha.district + '. Investors downgrade outlook to “walking.”' }] : []),
-    { source: '@blockcaptable', headline: district + ' launches stealth startup. Product is a curb with surge pricing.' },
+    { source: '@blockcaptable', headline: district + ' founder: “Sidewalks were always meant to be freemium.”',
+      reply: { source: '@bayareabystander',
+        image: { src: wireReaction, alt: 'Cartoon of a man clinging to a giant bomb over a map of San Francisco.' } } },
     { source: 'Hacker Noise', headline: 'Ask HN: Is ' + rank + ' senior enough to delete the standup? (' + completed + '/' + total + ' missions shipped)' },
     { source: '@theheatmap', headline: heat
       ? heat + (heat === 1 ? ' star' : ' stars') + ' of Virality Heat. “Not an incident,” says the incident’s PR team.'
@@ -151,7 +161,7 @@ export class FounderPhone {
     const key = JSON.stringify(posts)
     if (key === this.feedKey) return
     this.feedKey = key
-    this.feed.replaceChildren(...posts.map(({ source, headline, detail }) => {
+    this.feed.replaceChildren(...posts.map(({ source, headline, detail, reply }) => {
       const entry = document.createElement('li')
       const byline = document.createElement('span')
       byline.textContent = source
@@ -162,6 +172,19 @@ export class FounderPhone {
         const metrics = document.createElement('p')
         metrics.textContent = detail
         entry.append(metrics)
+      }
+      if (reply) {
+        const reaction = document.createElement('div')
+        reaction.className = 'phone-reply'
+        const replyByline = document.createElement('span')
+        replyByline.textContent = reply.source + ' · Reply'
+        const image = document.createElement('img')
+        image.alt = reply.image.alt
+        image.loading = 'lazy'
+        image.width = image.height = 144
+        image.src = reply.image.src
+        reaction.append(replyByline, image)
+        entry.append(reaction)
       }
       return entry
     }))
