@@ -1,68 +1,115 @@
-import type { Crew, Objective } from './assignment'
+import type * as T from 'three'
+import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
+import { clamp, offset, smoothstep } from './math'
+import { seriesAStage, tableX } from './series-a-stage'
 
-const questions = [
-  {
-    goal: 'Per crew: $500 revenue, $120 cloud, $80 support. Margin?',
-    items: ['$380 (76%)', '$300 (60%)', '$500 (100%)'],
-    answer: 1, status: 'UNIT ECONOMICS  /  DEFENDED',
-    hint: 'Subtract both variable costs from the $500 subscription.',
-  },
-  {
-    goal: '8 of 10 crews renewed; 6 are new. What’s retention?',
-    items: ['100% · 14 active', '57% · 8 of 14', '80% · 8 of 10'],
-    answer: 2, status: 'RETENTION  /  DEFENDED',
-    hint: 'Only the original ten paid crews belong in the renewal cohort.',
-  },
-  {
-    goal: 'They want a bespoke dashboard. What do you actually fund?',
-    items: ['Owners + receipts', 'Exclusive dashboards', 'Sales before fixes'],
-    answer: 0, status: 'ROADMAP  /  DEFENDED',
-    hint: 'Defend the shared roadmap that helps the most crews.',
-  },
-  {
-    goal: 'Choose a term sheet that keeps control and a shared roadmap.',
-    items: ['$8M · 20%', '$8M · 51%', '$9M · exclusive'],
-    answer: 0, status: 'SERIES A TERM SHEET SIGNED',
-    hint: 'Take the lead’s offer without handing over control or the roadmap.',
-  },
-]
+const limit = 30
+const aimTolerance = 0.8
+const yaw = -1.36
 
 export class SeriesARoom extends FounderStation {
-  private question = 0
+  protected override readonly usePrompt = 'Start projector'
+  private stage?: ReturnType<typeof seriesAStage>
+  private aim = 0
+  private remaining = limit
+  private readonly tables = [
+    { name: 'LEFT', x: -tableX, interest: 0, raised: false },
+    { name: 'RIGHT', x: tableX, interest: 0, raised: false },
+  ]
+
   protected get intro() {
-    return 'The lead investor cleared twenty minutes. Defend the numbers, keep the roadmap yours, and don’t leave without a term sheet.'
+    return 'Two tables, one projector. Hold the beam on a table to get a bid. We need both paddles up before somebody checks their email.'
   }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'seriesaroom', name: 'Series A Room', area: 'Union Square', type: 'story',
-      x: 3759, z: -3091, yaw: 0.75, payout: 0, result: 'Series A term sheet signed',
-      brief: 'Defend the numbers and roadmap to close the Series A term sheet.',
+      x: 3759, z: -3091, yaw, payout: 0, result: 'Series A term sheet signed',
+      brief: 'Aim the projector. Get both paddles up at once.',
     }, 'casey', 'equity', '#ffd798', 'SERIES A ROOM')
   }
 
-  protected reset() { this.question = 0 }
-  protected open() { this.updateScreen('PARTNER MEETING  /  LIVE') }
+  protected reset() {
+    this.aim = 0
+    this.remaining = limit
+    this.stage ??= seriesAStage(this.station, this.panel, this.set, this.crew.city, yaw,
+      this.character('mei'), this.character('isaac'))
+    for (const table of this.tables) {
+      table.interest = 0
+      table.raised = false
+      this.block(offset(this.station.position, yaw, 4.65, table.x), 0.74, 1.19, yaw + Math.PI / 2)
+    }
+    this.block(offset(this.station.position, yaw, 5.4), 0.23, 1.1, yaw + Math.PI / 2)
+    this.stage.update(0, this.aim, this.tables, false)
+  }
+
+  protected open() { this.updateScreen('TWO BIDS  /  $8M TARGET') }
+
+  private get target() {
+    return this.tables.find(table => Math.abs(this.aim - table.x) <= aimTolerance)
+  }
 
   protected get work(): Omit<Objective, 'title'> {
-    const { goal, items } = questions[this.question]
+    const target = this.target
+    const wide = Math.abs(this.aim) > tableX + aimTolerance
+    const other = this.aim < 0 ? 'RIGHT' : 'LEFT'
+    let text = 'BOTH PADDLES UP AT ONCE'
+    if (wide) text = 'TOO FAR  /  AIM ' + other
+    if (target) text = target.raised ? target.name + ' BID  /  SWING ' + other : target.name + '  /  HOLD STEADY'
     return {
-      goal: this.hint || goal, progress: this.question / questions.length,
-      choices: { items, selected: this.selected },
-      prompt: this.question === questions.length - 1 ? 'Sign term sheet' : 'Answer investors',
+      goal: this.crew.controls.touch ? 'Drag or use the stick. Release to hold.' : 'A/D or stick to aim. Release to hold.',
+      cue: { text, warning: wide }, seconds: this.remaining, actionOnly: true,
+      progress: (this.tables[0].interest + this.tables[1].interest) / 2,
     }
   }
 
-  protected interact() {
-    const { items, answer, status, hint } = questions[this.question]
-    if (!this.select(items.length)) return
-    if (this.selected !== answer) return this.reject(hint)
-    if (++this.question === questions.length) return this.succeed(status,
-      'Eight million for twenty percent. The term sheet is signed, and the roadmap is still yours. Tell the team before you tell the press.')
-    this.selected = 0
-    this.hint = ''
-    this.crew.sound.play('click')
-    this.updateScreen(status)
+  protected interact(dt: number) {
+    this.remaining -= dt
+    if (this.remaining <= 0) {
+      this.updateScreen('BIDDING CLOSED')
+      return this.fail('Time’s up. Switch tables before the first bid fades.')
+    }
+
+    const { controls, sound } = this.crew
+    this.aim = clamp(this.aim + controls.steering * dt * 5.4 + controls.lookX * 4.5, -3.8, 3.8)
+    const target = this.target
+    for (const table of this.tables) {
+      table.interest = clamp(table.interest + (table === target ? dt / 3 : -dt * 0.09), 0, 1)
+      // A full table keeps its paddle up briefly while the beam swings away.
+      const raised = table.raised ? table.interest >= 0.78 : table.interest === 1
+      if (raised === table.raised) continue
+      table.raised = raised
+      if (!this.tables.every(bid => bid.raised)) {
+        this.updateScreen(table.name + (raised ? ' BID  /  $4M' : ' BID DROPPED'))
+        sound.play(raised ? 'ding' : 'decline', 0.6)
+      }
+    }
+    if (this.tables.every(table => table.raised)) {
+      this.clock = 0
+      this.succeed('$8M  /  TERM SHEET SIGNED',
+        'Eight million for twenty percent. The term sheet is signed, and the roadmap is still yours. Tell the team before you tell the press.')
+    }
+  }
+
+  override show(available: boolean, dt: number) {
+    super.show(available, dt)
+    if (this.status === 'ready') return
+    const on = this.phase === 'work' && this.status === 'running'
+    this.stage?.update(dt, this.aim, this.tables, on, this.target)
+  }
+
+  override camera(cam: T.PerspectiveCamera) {
+    if (this.phase === 'walk' || this.status !== 'running') return false
+    const origin = this.station.position
+    const push = this.phase === 'outro' ? smoothstep(0.4, 3, this.clock) : 0
+    if (this.phase === 'brief' && this.clock < 3.8) {
+      const eye = offset(origin, yaw, -2.3 + 0.3 * smoothstep(0, 4, this.clock), 0.25)
+      return frameShot(cam, eye, origin.y + 1.58, this.job, origin.y + 1.42, Math.max(30, 34 / cam.aspect))
+    }
+    const eye = offset(origin, yaw, -2.96 + 1.88 * push)
+    const focus = offset(origin, yaw, 2.8 + push * 1.7)
+    const fov = Math.max(42, 2 * Math.atan((0.53 + push * 0.18) / cam.aspect) * 180 / Math.PI)
+    return frameShot(cam, eye, origin.y + 3.28 - 1.23 * push, focus, origin.y + 1.17, fov)
   }
 }

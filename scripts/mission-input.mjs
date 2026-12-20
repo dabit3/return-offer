@@ -34,7 +34,6 @@ export function installMissionInput() {
       runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
       secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
       showyourwork: [['Submit evidence', 'KeyD'], ['Submit evidence'], ['Submit evidence', 'KeyA']],
-      seriesaroom: [['Answer investors', 'KeyD'], ['Answer investors', 'KeyA'], ['Answer investors'], ['Sign term sheet']],
       acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
       termsheetwar: [['Counter terms'], ['Counter terms', 'KeyD'], ['Counter terms', 'KeyA'], ['Sign final deal']],
@@ -68,6 +67,42 @@ export function installMissionInput() {
               action++
               taken = verified = 0
             }
+          }
+        }
+      }
+    } else if (site === 'seriesaroom') {
+      const touch = cut.includes('thumb')
+      const swing = (left) => touch ? window.thumb(left ? 'left' : 'right') : down(left ? 'KeyA' : 'KeyD')
+      if (!action) {
+        if (touch) await window.thumb('run')
+        else down('KeyW')
+        action++
+      } else if (action === 1 && labels.includes('Start projector')) {
+        if (touch) {
+          await window.thumb('stop')
+          await window.thumb('act')
+        } else {
+          up('KeyW')
+          press('KeyE')
+        }
+        action++
+      } else if (action === 2 && labels.includes('BOTH PADDLES UP AT ONCE')) {
+        await swing(true)
+        action++
+      } else if (action >= 3 && action <= 7) {
+        const moving = action % 2 === 1
+        const left = action === 3 || action === 4 || action === 7
+        const cue = moving ? (left ? 'LEFT' : 'RIGHT') + '  /  HOLD STEADY'
+          : left ? 'LEFT BID  /  SWING RIGHT' : 'RIGHT BID  /  SWING LEFT'
+        if (labels.includes(cue)) {
+          if (!verified) verified = time
+          if (time - verified >= (moving ? 0.11 : 0.4)) {
+            if (!moving) await swing(!left)
+            else if (touch) await window.thumb('stop')
+            else up(left ? 'KeyA' : 'KeyD')
+            approached = time
+            verified = 0
+            action++
           }
         }
       }

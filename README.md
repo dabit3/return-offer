@@ -27,7 +27,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | 18 · Runway Weather | Rebalance hiring and cloud capacity as demand forecasts shift. |
 | 19 · The Second Shift | Assign alerts, owners and escalation routes before the outgoing on-call shift signs off. |
 | 20 · Show Your Work | Trace a sample handoff record and show evidence that access and retention controls work. |
-| 21 · Series A Room | Defend unit economics, retention and the roadmap to close the Series A term sheet. |
+| 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Hold the beam on each table and get both $4M paddles up at once. |
 
 **Act V: The Return Offer (22–25)** closes out the founder arc after the Series A:
 

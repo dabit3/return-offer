@@ -61,9 +61,9 @@ if (phone) {
     const issue = (type, touchPoints = []) => screen.send('Input.dispatchTouchEvent', { type, touchPoints })
     const x = 128,
       y = Math.floor(height / 2) - 112
-    if (gesture === 'run') {
+    if (gesture === 'run' || gesture === 'left' || gesture === 'right') {
       await issue('touchStart', [{ x, y }])
-      await issue('touchMove', [{ x, y: y - 64 }])
+      await issue('touchMove', [gesture === 'run' ? { x, y: y - 64 } : { x: x + (gesture === 'left' ? -64 : 64), y }])
     }
     if (gesture === 'stop') await issue('touchEnd')
     if (gesture === 'act') await p.touchscreen.tap(Math.floor(width / 2) - 61, Math.floor(height / 2) - 73)
@@ -2845,7 +2845,9 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
-        if (reel && action === 1 && labels.includes('E') && !reelScreens.has(site)) {
+        const missionShot = site === 'seriesaroom' ? action === 6 && time - approached > 0.8
+          : reel && action === 1 && labels.includes('E')
+        if (missionShot && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }
