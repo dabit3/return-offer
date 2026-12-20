@@ -406,7 +406,7 @@ it('lists the landmark founders in the live Tracker with independent discovery a
   const travel = vi.fn()
   const atlas = { open: vi.fn((_page: string, options: { tracker: (select: typeof travel) => Element }) => options.tracker(travel)) }
   const game = Object.assign(Object.create(Game.prototype), {
-    atlas, career, encounterPlaces: places, controls: { reset: vi.fn() }, quality: 0,
+    atlas, career, encounterPlaces: places, controls: { reset: vi.fn(), label: () => 'Y' }, quality: 0,
     runner: { position: govTech.place }, sound: { pause: vi.fn() }, driving: {}, view: { weather: {} },
     neighborhoodBanner: { suppress: vi.fn() }, hud: { clearNeighborhoodBanner: vi.fn(), clearStunt: vi.fn(), soundButton: {} },
     stuntProgress: { best: () => undefined, total: 0 },
@@ -429,6 +429,7 @@ it('lists the landmark founders in the live Tracker with independent discovery a
   try {
     game.pause('tracker')
     const tracker = atlas.open.mock.results[0].value as Element
+    expect(tracker.children.find(node => node.id === 'tracker-stunts')!.children[0].textContent).toContain('Press Y for a car')
     const races = tracker.children.find(node => node.id === 'tracker-hustles')!.children[1].children
     expect(races).toHaveLength(7)
     const ferry = races.find(row => row.children[0].children[0].textContent === ferryDash.name)!

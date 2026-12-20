@@ -43,6 +43,7 @@ const optionalEncounters = () => ({
   transitFounder: new TransitFounder(), pier14: new Pier14Founder(),
 })
 const slalom = () => new ScooterSlalom({ x: 2514, z: 105, yaw: 3 }, [{ x: 2514, z: 145, callout: '' }])
+const label = (code: string) => code.replace(/^Key/, '')
 
 it('keeps map guidance visible while showing a nearby pop-up prompt', async () => {
   const { Game } = await import('../src/game')
@@ -56,7 +57,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     slalom: slalom(),
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
     city: { closestStreet: () => undefined }, career: new Career([], []),
-    view: { weather: { mood: 'golden-hour' } }, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
+    view: { weather: { mood: 'golden-hour' } }, controls: { label }, opening: {}, hud: { draw }, sound: {}, railway: {},
     neighborhoodBanner: new NeighborhoodBanner(), photo: {}, atlas: {},
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
@@ -99,7 +100,7 @@ it.each([
   const draw = vi.fn()
   const update = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
-    controls: {}, career: new Career([], []), driving: { nearest: vi.fn() }, traffic: {}, fundraise: {}, shortcut: {}, opening: {},
+    controls: { label }, career: new Career([], []), driving: { nearest: vi.fn() }, traffic: {}, fundraise: {}, shortcut: {}, opening: {},
     runner: { position: player }, city: { closestStreet: vi.fn() }, railway: {},
     photo: {}, atlas: {}, sound: {}, streetBanter: {}, route: { update: vi.fn() }, hud: { draw },
     view: { weather: {} }, neighborhoodBanner: { update }, twinPeaks: {}, obscura: {},
@@ -149,7 +150,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
     founderMode: new FounderMode(),
     slalom: slalom(),
     sound: { play: vi.fn(), comment: vi.fn(spoken) },
-    driving: {}, railway: {}, controls: { pressed: (code: string) => pickUp && code === 'KeyE' },
+    driving: {}, railway: {}, controls: { label, pressed: (code: string) => pickUp && code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
@@ -187,7 +188,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
     deckDrop: new DeckDrop(),
     slalom: slalom(),
     runner: { position: satireApproach(satireSites[0]), look: vi.fn(), move: vi.fn() },
-    controls: { pressed: (code: string) => code === 'KeyE' },
+    controls: { label, pressed: (code: string) => code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
@@ -233,7 +234,7 @@ it.each([
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), sound: { say, play: vi.fn() },
     founderMode: new FounderMode(),
     slalom: slalom(),
-    driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
+    driving: {}, railway: {}, controls: { label, pressed: (code: string) => code === 'KeyE' },
     runner: { position, look: vi.fn(), move: vi.fn() }, career, travel,
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
@@ -283,7 +284,7 @@ it('dispatches the Brass IPO Bell and Exited Founder via E without affecting sto
   const game = Object.assign(Object.create(Game.prototype), {
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play },
     founderMode: new FounderMode(),
-    driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
+    driving: {}, railway: {}, controls: { label, pressed: (code: string) => code === 'KeyE' },
     runner, career,
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
@@ -317,7 +318,7 @@ it('cycles all three Pier 14 pitches through E in free roam', async () => {
   const game = Object.assign(Object.create(Game.prototype), {
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play: vi.fn() },
     founderMode: new FounderMode(),
-    driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
+    driving: {}, railway: {}, controls: { label, pressed: (code: string) => code === 'KeyE' },
     runner: { position: { ...encounters.pier14.place, y: 2.4 }, look: vi.fn(), move: vi.fn() },
     career: { available: [], state: {}, discover: vi.fn() },
     world: {

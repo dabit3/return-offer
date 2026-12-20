@@ -154,7 +154,7 @@ export class LombardTrial {
     return { kind: 'finish', elapsed, record }
   }
 
-  objective(player: Point, driving: boolean, canStart = true): Objective | undefined {
+  objective(player: Point, driving: boolean, canStart = true, driveLabel = 'F'): Objective | undefined {
     if (this.seconds !== undefined) {
       const isFinish = this.checkpoint === lombardCheckpoints.length - 1
       return {
@@ -172,7 +172,7 @@ export class LombardTrial {
     if (distance(player, lombardStart) < startRadius) {
       return {
         title: lombardTrialTitle,
-        goal: '25 seconds  ·  ' + this.standing + (!driving ? '  ·  F to drive' : canStart ? '' : '  ·  Exit car to start'),
+        goal: '25 seconds  ·  ' + this.standing + (!driving ? '  ·  ' + driveLabel + ' to drive' : canStart ? '' : '  ·  Exit car to start'),
         prompt: canStart ? (this.best === undefined ? 'Start Lombard Time Trial' : 'Run Lombard again') : undefined,
       }
     }

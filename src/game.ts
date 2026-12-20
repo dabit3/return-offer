@@ -421,7 +421,7 @@ export class Game {
             verticalFarming, coldPlunge, windToken, beatPoet, artProvenance, copperArchitecture, philanthropy, defenseTech,
             biotechLongevity, courtside].map(encounter => encounter.place.id)),
           this.world.stuntCrests.map(({ approach }) => ({ place: approach, best: this.stuntProgress.best(approach.id) })),
-          this.stuntProgress.total)
+          this.stuntProgress.total, this.controls.touch ? 'Tap CAR' : 'Press ' + this.controls.label('KeyF'))
       },
     })
   }
@@ -1249,20 +1249,23 @@ export class Game {
       return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
+    const driveLabel = this.controls.label('KeyF', 'Tap CAR')
     const ferry = !this.railway.aboard
-      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch)
+      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch, driveLabel)
       : undefined
     if (ferry) return ferry
     const drift = !this.railway.aboard
-      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch)
+      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
       : undefined
     if (drift) return drift
     const demo = !this.railway.aboard
-      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch)
+      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
       : undefined
     if (demo) return demo
     const canStartLombard = !this.driving.active || !this.controls.touch
-    const lombard = !this.railway.aboard ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard) : undefined
+    const lombard = !this.railway.aboard
+      ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard, driveLabel)
+      : undefined
     if (lombard && (lombard.prompt || lombard.seconds !== undefined)) return lombard
     const deck = this.deckDrop.objective(this.runner.position, onFoot)
     if (deck?.prompt) return deck
