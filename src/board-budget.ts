@@ -2,10 +2,11 @@ import type { Crew, Objective } from './assignment'
 import { FounderStation } from './founder-station'
 
 const allocations = [
-  { goal: 'Reliability needs two credits before we can grow.', options: [1, 2, 3], name: 'Reliability' },
-  { goal: 'Customer support needs two credits too.', options: [1, 2, 3], name: 'Support' },
-  { goal: 'Give growth something, but keep one reserve credit.', options: [1, 2, 3], name: 'Growth' },
+  { minimum: 2, options: [1, 2, 3], name: 'Reliability' },
+  { minimum: 2, options: [1, 2, 3], name: 'Support' },
+  { minimum: 1, options: [1, 2, 3], name: 'Growth' },
 ]
+const reserve = 1
 
 export class BoardBudget extends FounderStation {
   private allocation = 0
@@ -27,22 +28,24 @@ export class BoardBudget extends FounderStation {
   protected open() { this.updateScreen('6 CREDITS TO ALLOCATE') }
 
   protected get work(): Omit<Objective, 'title'> {
-    const { goal, options, name } = allocations[this.allocation]
+    const { minimum, options, name } = allocations[this.allocation]
     return {
-      goal: this.hint || this.left + ' credits left. ' + goal,
+      goal: 'Reliability 2 · Support 2 · Growth 1 · Reserve 1',
+      detail: this.left + ' credits left · ' + name + ' needs ' + minimum,
+      feedback: this.hint,
       choices: { items: options.map(n => n + (n === 1 ? ' credit' : ' credits')), selected: this.selected },
       prompt: 'Fund ' + name,
     }
   }
 
   protected interact() {
-    const { options, name } = allocations[this.allocation]
+    const { minimum, options, name } = allocations[this.allocation]
     if (!this.select(options.length)) return
     const spend = options[this.selected]
-    if (this.allocation < 2 && spend < 2) return this.reject(name + ' needs at least two credits.')
-    const reserve = this.allocation === 0 ? 4 : this.allocation === 1 ? 2 : 1
-    if (this.left - spend < reserve) {
-      return this.reject('That leaves too little for the remaining commitments and reserve.')
+    if (spend < minimum) return this.reject('Too little for ' + name.toLowerCase() + '.')
+    const needed = allocations.slice(this.allocation + 1).reduce((left, next) => left + next.minimum, reserve)
+    if (this.left - spend < needed) {
+      return this.reject('That would leave too few credits.')
     }
     this.left -= spend
     this.selected = 0
