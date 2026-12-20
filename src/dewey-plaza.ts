@@ -44,7 +44,7 @@ function goggles(actor: Actor) {
   visor.beam([-9.65, .8, 1.8], [-9.1, 1.1, -10.2], 1.7, '#343745', 2.3)
   visor.beam([9.65, .8, 1.8], [9.1, 1.1, -10.2], 1.7, '#343745', 2.3)
   for (const x of [-6.2, 6.2]) visor.sphere([x, -.6, 3.62], [1.05, 1.05, .5], '#76d1e5')
-  const headset = visor.build()
+  const headset = visor.build(undefined, false)
   headset.position.fromArray(head.userData.eyes ?? [0, 13.37, 10.58])
   headset.position.z += 1.7
   headset.rotation.x = -.09
@@ -130,18 +130,21 @@ export function buildDeweyPlaza(root: T.Group, site: Site, assets: Assets, city:
     stone.cylinder([x + dx, y + .045, z + dz], .24, .09, '#423934')
     bulbs.cylinder([x + dx, y + .094, z + dz], .16, .015, '#ffbd76')
   }
-  root.add(stone.build(), bulbs.build(new T.MeshBasicMaterial({ color: new T.Color(2.25, 1.4, .75) }), false))
+  root.add(stone.build(undefined, false), bulbs.build(new T.MeshBasicMaterial({ color: new T.Color(2.25, 1.4, .75) }), false))
+  const furniture = new T.Group()
+  furniture.position.set(x - 14, 0, z - 12)
+  root.add(furniture)
   const node = new T.Object3D()
   for (const [name, points, size] of [[plazaModels[0], palms, 8], [plazaModels[1], benches, .94]] as const) {
     const models = points.map(([dx, dz], i) => {
       const y = city.height(x + dx, z + dz)
-      node.position.set(x + dx, y + (name === 'fanpalm' ? .15 : .05), z + dz)
+      node.position.set(dx + 14, y + (name === 'fanpalm' ? .15 : .05), dz + 12)
       node.rotation.y = name === 'fanpalm' ? i * 1.8 : dx > 0 ? Math.PI : 0
       node.scale.setScalar(size)
       node.updateMatrix()
       return node.matrix.clone()
     })
-    placeBatch(root, assets.object(name, 1, true), models, true)
+    placeBatch(furniture, assets.object(name, 1, true), models, name === 'fanpalm')
   }
   root.updateMatrixWorld(true)
   for (const child of root.children) child.traverse(node => {
