@@ -96,6 +96,30 @@ it.each(cases)('keeps streets and sidewalks clear around %o', (site, create, _bu
   }
 })
 
+it('blocks the full Chase Center facade without blocking the Thrive City approach', () => {
+  const collision = new Collision(city)
+  chaseCenterObstacles(collision)
+  const at = (x: number, z: number) => offset(chaseCenter, -.075, -z, x)
+  const start = at(8, 34)
+  expect(collision.blocked(start)).toBe(false)
+  const step = at(8, 33.9)
+  let player = start
+  for (let i = 0; i < 80; i++) {
+    player = collision.move(player, step.x - start.x, step.z - start.z, false)
+  }
+  const groundFacade = 32 * Math.sqrt(.975 ** 2 - (8 / 43) ** 2)
+  expect(distance(player, start)).toBeLessThanOrEqual(34 - groundFacade)
+
+  for (let i = 0; i < 720; i++) {
+    const angle = i * Math.PI / 360
+    const facade = at(43 * 1.017 * Math.sin(angle), 32 * 1.017 * Math.cos(angle))
+    expect([...collision.objects].some(obstacle => touches(facade, obstacle, 0))).toBe(true)
+  }
+  for (let x = -35; x <= 35; x++) {
+    expect(collision.blocked(at(x, 34))).toBe(false)
+  }
+})
+
 it('tracks the two landmark discoveries independently', () => {
   const places = [biotechLongevityFounder().place, courtsideFounder().place]
   for (const place of places) {

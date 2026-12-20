@@ -13,6 +13,7 @@ export const chaseCenter: Site = {
 }
 const yaw = .075
 const rx = 43, rz = 32, height = 23
+const facadeScale = 1.017
 const sculpture: XYZ = [22, 0, 47]
 const screen: XYZ = [-20, 0, 37]
 const point = (x: number, z: number) => offset(chaseCenter, -yaw, -z, x)
@@ -31,11 +32,14 @@ export const courtsideFounder = () => new LandmarkFounder(point(5, 41), point(5,
 export function chaseCenterObstacles(collision: Collision) {
   const add = (x: number, z: number, radius: number, halfLength: number, h: number) =>
     collision.objects.add({ ...point(x, z), yaw: -yaw, radius, halfLength, height: h })
-  const strip = rz / 8
-  for (let i = -8; i < 8; i++) {
-    const z = (i + .5) * strip
-    const edge = (Math.abs(z) + strip / 2) / (rz + .35)
-    add(0, z, rx * Math.sqrt(1 - edge ** 2), strip / 2, height)
+  const slices = 16
+  for (let i = 0; i < slices; i++) {
+    const inner = i * Math.PI / (2 * slices), outer = (i + 1) * Math.PI / (2 * slices)
+    const near = rz * facadeScale * Math.sin(inner), far = rz * facadeScale * Math.sin(outer)
+    const radius = rx * facadeScale * Math.cos(inner) + .09
+    const z = (near + far) / 2, halfLength = (far - near) / 2 + .27
+    add(0, z, radius, halfLength, height)
+    add(0, -z, radius, halfLength, height)
   }
   add(sculpture[0], sculpture[2], 2.8, 2.3, .42)
   add(sculpture[0], sculpture[2], 1.4, .66, 9.5)
@@ -60,7 +64,7 @@ function facade(metal: Scenery, glass: Scenery, lighting: Scenery) {
     const a = i * Math.PI * 2 / count, b = (i + 1) * Math.PI * 2 / count, m = (a + b) / 2
     glass.beam(radial(a + .001, 7.83, .979), radial(b - .001, 7.83, .979), .19, i % 7 < 2 ? 0x6387a7 : 0x284d66, 7.61)
     metal.beam(radial(a, .15, .985), radial(a, 12.35, .99), i % 5 === 0 ? .32 : .13, 0xa6bcc7)
-    if (i % 2 === 0) metal.beam(radial(a, 12.58, 1.007), radial(m, 16.51, 1.017), .12, 0x8d9da8)
+    if (i % 2 === 0) metal.beam(radial(a, 12.58, 1.007), radial(m, 16.51, facadeScale), .12, 0x8d9da8)
     if (i % 4 === 0) {
       lighting.beam(radial(a, 4.32, .988), radial(b, 4.32, .988), .12, 0x77b8ff, .1)
       lighting.beam(radial(a, 10.66, .985), radial(b, 10.66, .985), .11, 0xc59550, .095)
