@@ -22,7 +22,7 @@ import { lombardTrialId } from './lombard-trial'
 import { Delivery } from './delivery'
 import { Dinner } from './dinner'
 import { Angel } from './angel'
-import { Directions, Guidance } from './directions'
+import { Directions, Guidance, localStreet } from './directions'
 import { Driving } from './driving'
 import { FirstHire } from './first-hire'
 import { dollars } from './fundraising'
@@ -76,6 +76,7 @@ import { overhearDistance, reactionDistance, StreetBanter } from './street-bante
 import { StreetRiders } from './street-riders'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
+import { twinPeaksDriftId } from './twin-peaks-drift'
 import { ViralityHeat, type HeatTrigger } from './virality-heat'
 import { World } from './world'
 import { zeroDisengagementId } from './zero-disengagement'
@@ -278,12 +279,14 @@ export class Game {
         const places = new Map(career.places.map(place => [place.id, place]))
         const trials = this.world.lombardTrial
         const demo = this.world.zeroDisengagement
+        const drift = this.world.twinPeaksDrift
         const hustles = [
           { place: places.get(coffeeRunId)!, best: this.coffee.best, running: this.coffee.seconds !== undefined },
           { place: places.get(deckDropId)!, best: this.deckDrop.best, running: this.deckDrop.seconds !== undefined },
           { place: this.slalom.place, title: 'Valencia ' + this.slalom.place.name, best: this.slalom.best, running: this.slalom.running },
           { place: places.get(lombardTrialId)!, best: trials.best, running: trials.seconds !== undefined },
           { place: places.get(zeroDisengagementId)!, best: demo.best, bestLabel: 'Best scored', running: demo.seconds !== undefined },
+          { place: places.get(twinPeaksDriftId)!, best: drift.best, rank: drift.rankLabel, running: drift.seconds !== undefined },
         ]
         const current = this.inOpening && (this.opening.stage !== 'done' || !career.done(this.firstJob))
           ? this.firstJob : this.active?.job ?? career.available.find(job => job.id === career.state.assignment)
@@ -354,6 +357,7 @@ export class Game {
       this.deckDrop.cancel()
       this.world.lombardTrial.cancel()
       this.world.zeroDisengagement.cancel()
+      this.world.twinPeaksDrift.cancel()
       this.slalom.cancel()
     }
     this.fundraise.hidden = true
@@ -613,7 +617,9 @@ export class Game {
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
     const demo = this.world.zeroDisengagement
+    const drift = this.world.twinPeaksDrift
     if (demo.tick(dt)) this.sound.play('fail', 0.42)
+    if (drift.tick(dt)) this.sound.play('fail', 0.42)
     if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
     if (this.deckDrop.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
     if (this.world.lombardTrial.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
@@ -639,6 +645,7 @@ export class Game {
     if (controls.forward || controls.side) this.started = true
     if (driving.active) {
       const demoFrom = demo.seconds !== undefined ? { x: driving.active.x, z: driving.active.z } : undefined
+      const driftFrom = drift.seconds !== undefined ? { x: driving.active.x, z: driving.active.z, yaw: driving.active.yaw } : undefined
       driving.update(dt, controls)
       if (driving.active) {
         if (this.deckDrop.deliver(driving.active)) {
@@ -650,6 +657,7 @@ export class Game {
           this.deckDrop.cancel()
           this.slalom.cancel()
           this.world.lombardTrial.cancel()
+          drift.cancel()
           if (this.target?.id === zeroDisengagementId) this.target = undefined
           if (!driving.honked) this.sound.play('horn', 0.52)
         } else if (controls.pressed('KeyE') && this.world.lombardTrial.interact(driving.active) === 'start') {
@@ -657,8 +665,17 @@ export class Game {
           this.coffee.cancel()
           this.deckDrop.cancel()
           this.slalom.cancel()
+          drift.cancel()
           if (this.target?.id === lombardTrialId) this.target = undefined
           this.notify('SF Tech Radio  /  ' + this.world.lombardTrial.startCallout, 5)
+          this.sound.play('take', 0.54)
+        } else if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && drift.start(driving.active)) {
+          demo.cancel()
+          this.coffee.cancel()
+          this.deckDrop.cancel()
+          this.slalom.cancel()
+          this.world.lombardTrial.cancel()
+          if (this.target?.id === twinPeaksDriftId) this.target = undefined
           this.sound.play('take', 0.54)
         }
         const step = this.world.lombardTrial.advance(driving.active)
@@ -677,6 +694,19 @@ export class Game {
         } else if (calibration?.kind === 'finish') {
           this.sound.play('ipoBell', 0.62)
           this.triggerHeat('side-hustle-gate')
+        }
+        if (driftFrom && drift.seconds !== undefined) {
+          const car = driving.active
+          const road = this.city.closestStreet(car, localStreet, 20)
+          const curbHit = !road || road.distance + car.radius > road.street.halfWidth
+          const gate = drift.advance(driftFrom, car, driving.slip, driving.bumped || curbHit)
+          if (gate) {
+            if (gate.kind === 'finish') {
+              this.sound.play('ipoBell', 0.62)
+              this.sound.play('sting', 0.38)
+            } else this.sound.play('bell', 0.52, 1 + gate.index * 0.08)
+            this.triggerHeat('side-hustle-gate')
+          }
         }
       }
     } else {
@@ -746,6 +776,7 @@ export class Game {
       }
     }
     if (!driving.active && demo.exitCar()) this.sound.play('fail', 0.42)
+    if (!driving.active && drift.exitCar()) this.sound.play('fail', 0.42)
     const slalom = this.slalom.tick(dt, !driving.active && !this.railway.aboard ? runner.position : undefined)
     if (slalom === 'gate' || slalom === 'finished') {
       this.sound.play('bell', 0.46, slalom === 'finished' ? 1.25 : 1)
@@ -1000,6 +1031,10 @@ export class Game {
       return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
+    const drift = !this.railway.aboard
+      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch)
+      : undefined
+    if (drift) return drift
     const demo = !this.railway.aboard
       ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch)
       : undefined
@@ -1082,7 +1117,7 @@ export class Game {
       return line.electric ? street.name === 'The Embarcadero' : street.reserved
     }, 155)
     const car = driving.active
-    const sideHustle = this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
+    const sideHustle = this.world.twinPeaksDrift.result ?? this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
       this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
@@ -1100,7 +1135,7 @@ export class Game {
       objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
       remaining: route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
-      time: this.time, line: this.sound.line ?? this.world.zeroDisengagement.commentary,
+      time: this.time, line: this.sound.line ?? this.world.twinPeaksDrift.commentary ?? this.world.zeroDisengagement.commentary,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
       missionLabel, actComplete, campaignComplete,
