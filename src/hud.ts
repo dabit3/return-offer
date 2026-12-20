@@ -238,6 +238,12 @@ export class Hud {
 
   private mission(data: Display, task: Objective) {
     const c = this.c
+    const compact = this.controls.touch && task.timing && task.cue && this.height < 320
+    if (compact) {
+      const zoom = this.height / 320
+      c.save()
+      c.scale(zoom, zoom)
+    }
     const x = 38, y = 36
     const w = Math.min(365, this.width - 124)
     const height = 103 + (task.detail ? 23 : 0) + (task.feedback ? 23 : 0)
@@ -257,6 +263,7 @@ export class Hud {
     if (task.feedback) this.text(task.feedback, x + 20, y + (task.detail ? 128 : 105),
       '700 18px ' + sans, '#ff8469', 'left', w)
     if (task.progress !== undefined) this.box(x, y + height, w * task.progress, 4, mint)
+    if (compact) c.restore()
     if (task.seconds !== undefined) {
       const left = Math.max(0, task.seconds)
       const time = Math.floor(left / 60) + ':' + (left % 60).toFixed(1).padStart(4, '0')
@@ -513,11 +520,13 @@ export class Hud {
     const x = this.width / 2
     // On short screens, fit the badge and meter between the thumb buttons.
     const betweenButtons = this.controls.touch && task.timing && task.cue && bottom - 76 < 190
-    const w = Math.min(385, this.width - (betweenButtons ? 224 / this.scale : 66))
-    const timingY = betweenButtons ? this.height - 40 : bottom - 66
+    const w = betweenButtons
+      ? Math.min(385, Math.max(this.width / 4, this.width - 160 / this.scale - 24))
+      : Math.min(385, this.width - 66)
+    const timingY = betweenButtons ? this.height - 34 : bottom - 66
     if (task.cue) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
-      const y = betweenButtons ? timingY - 45 :
+      const y = betweenButtons ? timingY - 38 :
         task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 29px ' + condensed
       this.c.font = font

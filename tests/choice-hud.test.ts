@@ -20,8 +20,8 @@ function layout(width: number, height: number, touch: boolean) {
   return { hud, controls, box, fillText, measureText }
 }
 
-it.each([[320, 180], [384, 216], [480, 288]])('keeps the live cue and meter clear of the tape instructions at %i×%i', (width, height) => {
-  const { hud, controls, box } = layout(width, height, true)
+it.each([[240, 135], [320, 180], [384, 216], [480, 288]])('keeps the live cue and meter clear of the tape instructions at %i×%i', (width, height) => {
+  const { hud, controls, box, fillText } = layout(width, height, true)
   controls.actionOnly = true
   controls.secondary = 'TAPE'
   const scale = hud['scale']
@@ -33,10 +33,12 @@ it.each([[320, 180], [384, 216], [480, 288]])('keeps the live cue and meter clea
   const tape = controls.touchLayout().get('Space')!
   const act = controls.touchLayout().get('KeyE')!
   const [badge, meter] = box.mock.calls
-  expect(tape.y - tape.radius).toBeGreaterThan(189 * scale)
+  const panelBottom = 189 * Math.min(scale, height / 320)
+  expect(tape.y - tape.radius).toBeGreaterThan(panelBottom)
+  expect(fillText.mock.calls[0][3]! * scale).toBeGreaterThan(50)
   expect(badge[1] + badge[3]).toBeLessThan(meter[1])
   for (const [x, y, w, h] of [badge, meter]) {
-    expect(y).toBeGreaterThan(189)
+    expect(y * scale).toBeGreaterThan(panelBottom)
     expect((y + h) * scale).toBeLessThan(height)
     expect(x * scale).toBeGreaterThan(tape.x + tape.radius)
     expect((x + w) * scale).toBeLessThan(act.x - act.radius)
