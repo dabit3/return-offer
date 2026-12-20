@@ -167,8 +167,8 @@ npm run record -- buyer-runwayweather 30 1280 38 3000
 npm run record -- actv 30 1280 135 3000
 
 # The Keynote: cover a missed benchmark or save the tape for launch.
-npm run record -- cover-thekeynote 30 1280 32 3000
-npm run record -- save-thekeynote 30 1280 32 3000
+npm run record -- cover-thekeynote 30 1280 36 3000
+npm run record -- save-thekeynote 30 1280 36 3000
 
 # Compare the immediate team wire (independent) and founder premium (Apex).
 npm run record -- mission-termsheetwar 30 1280 27 3000

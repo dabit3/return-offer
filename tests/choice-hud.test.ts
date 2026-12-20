@@ -175,16 +175,18 @@ function layout(width: number, height: number, touch: boolean) {
   return { hud, controls, box, fillText, measureText }
 }
 
-it.each([[240, 135], [320, 180], [384, 216], [480, 288]])('keeps the live cue and meter clear of the tape instructions at %i×%i', (width, height) => {
+it.each([
+  [240, 135], [320, 180], [320, 350], [384, 216], [480, 176], [480, 288], [667, 300],
+])('keeps the live cue and meter clear of the tape instructions at %i×%i', (width, height) => {
   const { hud, controls, box, fillText } = layout(width, height, true)
   controls.actionOnly = true
   controls.secondary = 'TAPE'
   const scale = hud['scale']
   hud['challenge']({
-    title: 'The Keynote', goal: 'Switch to cellular.', detail: 'TAPE · Erase miss & skip',
+    title: 'The Keynote', goal: 'Switch to cellular.', detail: 'TAPE · Erase miss & skip', monitor: true,
     feedback: 'Stutter · 2 misses left', cue: { text: 'HOLD STREAM' }, prompt: 'Tap in green',
     timing: { cursor: 0, center: 0.36, tolerance: 0.125, secondary: 'TAPE' },
-  }, (height - 136) / scale)
+  }, (height - (width <= 550 ? 136 : 106)) / scale)
   const tape = controls.touchLayout().get('Space')!
   const act = controls.touchLayout().get('KeyE')!
   const [badge, meter] = box.mock.calls
@@ -195,7 +197,8 @@ it.each([[240, 135], [320, 180], [384, 216], [480, 288]])('keeps the live cue an
   for (const [x, y, w, h] of [badge, meter]) {
     expect(y * scale).toBeGreaterThan(panelBottom)
     expect((y + h) * scale).toBeLessThan(height)
-    expect(x * scale).toBeGreaterThan(tape.x + tape.radius)
+    if (tape.x < width / 2) expect(x * scale).toBeGreaterThan(tape.x + tape.radius)
+    else expect((x + w) * scale).toBeLessThan(tape.x - tape.radius)
     expect((x + w) * scale).toBeLessThan(act.x - act.radius)
   }
 })

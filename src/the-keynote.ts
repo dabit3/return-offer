@@ -60,7 +60,7 @@ export class TheKeynote extends FounderStation {
     const point = this.consolePoint
     const ground = this.crew.city.ground(point)
     const rolling = this.tape === 'playing'
-    const eye = offset(point, this.job.yaw!, rolling ? -2.06 : -2.75, rolling ? 0.7 : 0.94)
+    const eye = offset(point, this.job.yaw!, rolling ? -1.92 : -2.57, rolling ? 1.04 : 1.5)
     const fov = Math.max(50, 360 / Math.PI * Math.atan(0.66 / camera.aspect))
     return frameShot(camera, eye, ground + 1.78, point, ground + 1.52, fov)
   }
@@ -91,6 +91,7 @@ export class TheKeynote extends FounderStation {
       detail: '40,000 people saw that timestamp.',
       cue: { text: 'YESTERDAY · ' + this.recorded, warning: true },
       progress: (this.stage + this.clock / tapeSeconds) / stages.length,
+      monitor: true,
       actionOnly: true,
     }
     const { goal, center, tolerance } = stages[this.stage]
@@ -102,6 +103,7 @@ export class TheKeynote extends FounderStation {
       goal,
       detail: ready ? key + (this.stutter ? ' · Erase miss & skip' : ' · Skip cue (1 tape)') : 'Tape spent · Live only',
       feedback: this.hint,
+      monitor: true,
       timing: { cursor, center, tolerance, secondary: ready ? 'TAPE' : undefined },
       cue: { text: green ? 'SHIP LIVE' : 'HOLD STREAM', warning: !green },
       progress: this.stage / stages.length,

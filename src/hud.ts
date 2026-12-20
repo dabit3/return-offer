@@ -266,7 +266,7 @@ export class Hud {
       c.restore()
       return
     }
-    const compact = this.controls.touch && task.timing && task.cue && this.height < 320
+    const compact = this.controls.touch && task.monitor && this.height < 320
     if (compact) {
       const zoom = this.height / 320
       c.save()
@@ -826,14 +826,15 @@ export class Hud {
   private challenge(task: Objective, bottom: number) {
     const x = this.width / 2
     // On short screens, fit the badge and meter between the thumb buttons.
-    const betweenButtons = this.controls.touch && task.timing && task.cue && bottom - 76 < 190
-    const w = betweenButtons
-      ? Math.min(385, Math.max(this.width / 4, this.width - 160 / this.scale - 24))
+    const betweenButtons = this.controls.touch && task.monitor && this.height < 700
+    const act = betweenButtons && this.controls.touchLayout().get('KeyE')
+    const w = act
+      ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
       : Math.min(385, this.width - 66)
     const timingY = betweenButtons ? this.height - 34 : bottom - 66
     if (task.cue) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
-      const y = betweenButtons ? timingY - 38 :
+      const y = betweenButtons ? timingY - (task.timing ? 38 : 0) :
         task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 29px ' + condensed
       this.c.font = font
@@ -1391,7 +1392,7 @@ export class Hud {
     } else if (!data.objective?.dialogue) {
       if (data.objective) this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
-      else if (!data.objective?.switchboard && !data.objective?.runway) this.radar(data)
+      else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor) this.radar(data)
     }
     if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
         (!data.objective || data.objective.dialogue)) {
