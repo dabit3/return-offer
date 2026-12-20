@@ -3,6 +3,7 @@ import { distance } from './math'
 import type { Place } from './locations'
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
+import { readSprint, sprintResult, type Sprint } from './sprint'
 
 export { companies, offers } from './fundraising'
 
@@ -18,6 +19,7 @@ export interface Job extends Place {
 type Position = Point & { yaw: number, y?: number }
 
 export interface Venture {
+  sprint?: Sprint
   company?: string
   round?: number
   raised?: number
@@ -61,6 +63,10 @@ export function readProgress(raw: string | null): Progress {
     const failed = strings(data.failed)
     if (failed.length) result.failed = failed
     if (typeof data.assignment === 'string') result.assignment = data.assignment
+    if (result.completed.includes('notafeature')) {
+      const sprint = readSprint(data.sprint)
+      if (sprint) result.sprint = sprint
+    }
     if (result.completed.includes('routine') && (data.outfit === 'chicago' || data.outfit === 'saltlake')) {
       result.outfit = data.outfit
     }
@@ -188,6 +194,7 @@ export class Career {
     if (job.id === 'routine') this.state.outfit = alternate ? 'saltlake' : 'chicago'
     if (job.id === 'exit') this.state.angel = alternate ? 2000 : 500
     if (job.id === 'termsheetwar') this.state.outcome = alternate ? 'acquired' : 'independent'
+    if (job.id === 'notafeature' && venture.sprint) this.state.sprint = venture.sprint
     if (venture.company) this.state.company = venture.company
     if (venture.round !== undefined) {
       this.state.round = venture.round
@@ -241,7 +248,8 @@ export class Career {
       if (button.disabled) label.textContent = complete ? 'Replay locked' : 'Locked'
       else if (complete) {
         button.className = 'complete'
-        label.textContent = (job.promotion ? this.role(job) : job.result) + '   ·   Replay'
+        const result = job.id === 'notafeature' && this.state.sprint ? sprintResult(this.state.sprint) : job.result
+        label.textContent = (job.promotion ? this.role(job) : result) + '   ·   Replay'
       } else {
         if (job === next) button.className = 'next'
         const type = job.type === 'gig' ? 'Side job' : 'Next mission'
