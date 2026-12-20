@@ -492,7 +492,17 @@ export class Vehicle implements Obstacle {
     const y = Math.max((ahead + back) * 0.5, city.ground(p) - 0.05)
     this.root.position.set(p.x, y, p.z)
     this.root.rotation.set(Math.atan2(ahead - back, 3), -yaw, Math.atan2(right - left, 1.68), 'YXZ')
-    if (this.details.visible) this.suspension.align(city, this.root)
+    if (this.details.visible) {
+      this.suspension.shadow.visible = true
+      this.suspension.align(city, this.root)
+    }
+  }
+
+  airborne(y: number, pitch: number) {
+    this.root.position.y = y
+    this.root.rotation.x = pitch
+    this.root.rotation.z = 0
+    this.suspension.shadow.visible = false
   }
 }
 

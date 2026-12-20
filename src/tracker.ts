@@ -58,7 +58,8 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
 }
 
 export function trackerPanel(career: Career, current: Place | undefined, hustles: TimedHustle[],
-  places: readonly Place[], locked: boolean, travel: (place: Place) => void, visitable: ReadonlySet<string>) {
+  places: readonly Place[], locked: boolean, travel: (place: Place) => void, visitable: ReadonlySet<string>,
+  stunts: readonly { place: Place, best?: number }[], totalJumps: number) {
   const acts = campaignProgress(career, current)
   const { entries, count } = encounterProgress(places, career.state.discovered)
   const missions = [...acts.values()].flatMap(act => act.missions)
@@ -158,6 +159,23 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
     checklist.append(item)
   }
   encounters.append(checklist)
+
+  const jumps = tab('Stunt Jumps', stunts.filter(jump => jump.best !== undefined).length + '/' + stunts.length, 'tracker-stunts')
+  jumps.append(node('p', 'tracker-note', 'SF Stunt Jumps · ' + totalJumps + (totalJumps === 1 ? ' clean landing' : ' clean landings') +
+    ' · Press F for a car and accelerate through the amber chevrons.'))
+  if (locked) jumps.append(node('p', 'tracker-note', 'Fast travel unlocks after this story sequence.'))
+  const jumpList = node('ul', 'tracker-list tracker-board')
+  for (const { place, best } of stunts) {
+    const item = node('li', 'tracker-row')
+    const mark = node('span', 'tracker-mark', best === undefined ? '○' : '✓')
+    mark.setAttribute('aria-label', best === undefined ? 'Incomplete' : 'Completed')
+    const detail = node('div', 'tracker-detail')
+    detail.append(node('b', '', place.name), node('small', '', place.area))
+    item.append(mark, detail, node('span', 'tracker-tally', best === undefined ? 'Not completed' : 'Best ' + Math.round(best) + ' m'),
+      travelButton(place, 'Fast travel'))
+    jumpList.append(item)
+  }
+  jumps.append(jumpList)
   panels[0].button.click()
   return root
 }

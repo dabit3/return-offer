@@ -41,7 +41,7 @@ import { TwinPeaksDrift } from './twin-peaks-drift'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
-import { distance } from './math'
+import { distance, offset } from './math'
 import { buildings, facadeMaterial } from './buildings'
 import type { View } from './render'
 import { WindowReflection } from './reflection'
@@ -61,6 +61,7 @@ import { LeafFall } from './leaf-fall'
 import { presidio } from './presidio'
 import { sidewalk, streetDecor, streetMaterials } from './streets'
 import { curbMaterial, curbs } from './curbs'
+import { stuntCrests, type StuntCrest } from './locations'
 
 interface Detail {
   close: boolean
@@ -91,6 +92,28 @@ function freeze(root: T.Object3D) {
   root.traverse(node => {
     node.matrixAutoUpdate = false
     node.matrixWorldAutoUpdate = false
+  })
+}
+
+function launchMarkers(city: City, sites: readonly StuntCrest[]) {
+  const material = new T.MeshBasicMaterial({ color: 0xffbb43, toneMapped: false, side: T.DoubleSide })
+  const shape = [[-1.04, -.8], [0, .06], [1.04, -.8], [1.04, -.36], [0, .51], [-1.04, -.36]]
+  return sites.map(site => {
+    const vertices: number[] = []
+    for (const along of [-3.9, -2.15, -.4]) {
+      for (const i of [0, 1, 4, 0, 4, 5, 1, 2, 3, 1, 3, 4]) {
+        const [side, forward] = shape[i]
+        const p = offset(site, site.yaw, along + forward, site.markerOffset + side)
+        vertices.push(p.x - site.x, city.ground(p) + 0.09, p.z - site.z)
+      }
+    }
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
+    const mesh = new T.Mesh(geometry, material)
+    mesh.position.set(site.x, 0, site.z)
+    freeze(mesh)
+    mesh.visible = false
+    return { site, mesh }
   })
 }
 
@@ -146,6 +169,8 @@ export class World {
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
+  readonly stuntCrests: readonly StuntCrest[]
+  private stuntMarkers: ReturnType<typeof launchMarkers>
 
   constructor(view: View, city: City, assets: Assets, collision: Collision) {
     const { scene } = view
@@ -155,6 +180,9 @@ export class World {
     this.city = city
     this.assets = assets
     this.collision = collision
+    this.stuntCrests = stuntCrests(city)
+    this.stuntMarkers = launchMarkers(city, this.stuntCrests)
+    scene.add(...this.stuntMarkers.map(({ mesh }) => mesh))
     const { dusk, fog } = view.uniforms
     this.sky = addSky(scene, assets, city, dusk)
     view.updateDusk(0)
@@ -316,6 +344,7 @@ export class World {
     this.terrain.update(p)
     if (distance(p, this.last) > 33) {
       this.queue(p)
+      for (const { site, mesh } of this.stuntMarkers) mesh.visible = distance(site, p) < 165
       this.coast.visible = distance(p, { x: -2100, z: -5440 }) < 980
     }
     while (this.pending.length && performance.now() - start < 2.5) this.loadBlock()

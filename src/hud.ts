@@ -12,6 +12,7 @@ import { bearing, clamp, distance } from './math'
 import { moodNames, type Mood } from './weather'
 import type { HeatDisplay } from './virality-heat'
 import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
+import type { JumpTelemetry } from './stunt-jumps'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -44,6 +45,8 @@ export interface Display {
   failure?: string
   heat?: HeatDisplay
   neighborhoodBanner?: NeighborhoodBannerDisplay
+  stunt?: JumpTelemetry
+  stuntCompleted?: boolean
   time: number
 }
 
@@ -70,6 +73,7 @@ export class Hud {
   private scale = 1
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
+  private stuntBounds?: Bounds
 
   constructor(canvas: HTMLCanvasElement, assets: Assets, city: City, controls: Controls) {
     this.canvas = canvas
@@ -767,6 +771,31 @@ export class Hud {
     this.bannerBounds = undefined
   }
 
+  clearStunt() {
+    const bounds = this.stuntBounds
+    if (!bounds) return
+    this.c.clearRect(bounds.x, bounds.y, bounds.w, bounds.h)
+    this.stuntBounds = undefined
+  }
+
+  private stunt(jump: JumpTelemetry, completed: boolean) {
+    const w = Math.min(this.width - 32, completed ? 610 : 284)
+    const h = completed ? 78 : 44
+    const x = (this.width - w) / 2
+    const y = Math.max(84, Math.min(136, this.height * .2))
+    this.stuntBounds = { x: x - 1, y: y - 1, w: w + 2, h: h + 2 }
+    this.box(x, y, w, h, black, 3)
+    this.box(x, y, w, 3, yellow, 1)
+    if (completed) {
+      this.text('STUNT JUMP COMPLETED · ' + Math.round(jump.meters) + 'm', this.width / 2, y + 30,
+        'italic 800 36px ' + condensed, yellow, 'center', w - 20)
+      this.text(jump.crest.subtitle, this.width / 2, y + 58, '700 14px ' + mono, white, 'center', w - 24)
+    } else {
+      this.text('AIRBORNE · ' + jump.seconds.toFixed(2) + 's · ' + Math.round(jump.meters) + 'm',
+        this.width / 2, y + 24, '700 14px ' + mono, yellow, 'center', w - 20)
+    }
+  }
+
   private neighborhood(data: Display, upper: number, lower: number, promptY: number,
     bubble?: Bounds, buttons?: ReturnType<Controls['touchLayout']>) {
     const banner = data.neighborhoodBanner
@@ -865,6 +894,7 @@ export class Hud {
     }
     c.clearRect(0, 0, this.width, this.height)
     this.bannerBounds = undefined
+    this.stuntBounds = undefined
     this.controls.panel = undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
@@ -942,5 +972,6 @@ export class Hud {
       c.restore()
     }
     if (data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
+    if (data.stunt) this.stunt(data.stunt, !!data.stuntCompleted)
   }
 }
