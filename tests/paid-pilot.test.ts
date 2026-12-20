@@ -3,10 +3,10 @@ import { expect, it, vi } from 'vitest'
 import type { Crew } from '../src/assignment'
 import { Collision } from '../src/collision'
 import type { Footprints } from '../src/footprints'
-import { bearing, distance, type Point } from '../src/math'
+import { bearing, distance, offset, type Point } from '../src/math'
 import { PaidPilot } from '../src/paid-pilot'
 import { Runner } from '../src/runner'
-import { coffeeCartObstacle, parkPoint } from '../src/south-park'
+import { coffeeCartObstacle, parkPoint, parkYaw } from '../src/south-park'
 import { mouthTracks } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
@@ -36,9 +36,9 @@ const progress = { completed: [], discovered: [] }
 
 function pilot(fps = 30) {
   const controls = {
-    forward: 1, side: 0, sprint: false, turn: 0, lookX: 0, lookY: 0, zoom: 0, act: false,
+    forward: 1, side: 0, sprint: false, walk: false, turn: 0, lookX: 0, lookY: 0, zoom: 0, act: false,
     pressed: (code: string) => controls.act && code === 'KeyE',
-    down: (code: string) => controls.act && code === 'KeyE',
+    down: (...codes: string[]) => controls.act && codes.includes('KeyE') || controls.walk && codes.includes('KeyX'),
   }
   const sound = {
     clear: vi.fn(), say: vi.fn(), score: vi.fn(), play: vi.fn(), loop: vi.fn(),
@@ -106,6 +106,25 @@ it('requires a moving pickup and forward strides, pausing the ink when Miles sto
   expect(mission.objective?.progress).toBe(ink)
   controls.act = true
   until(() => (mission.objective?.progress ?? 0) > ink!)
+})
+
+it('accepts action held on approach without taking the slip before reaching Carmen', () => {
+  const { mission, controls, runner, step, until } = pilot()
+  controls.act = true
+  step()
+  expect(runner.rightGrip).toBeUndefined()
+  controls.pressed = () => false
+  until(() => !!runner.rightGrip)
+  expect(mission.objective?.goal).toContain('Catch Kim')
+})
+
+it('closes a 1.8 m gap and signs on the first pass even with the walk key held', () => {
+  const { mission, runner, controls, step, intercept } = pilot()
+  intercept()
+  runner.travel(offset(mission.objective!.destination!, parkYaw, -1.8, -1), parkYaw)
+  controls.walk = true
+  for (let frame = 0; frame < 4 * 30 && !mission.objective?.cue?.text.includes('SIGNED'); frame++) step()
+  expect(mission.objective?.cue?.text).toContain('SIGNED')
 })
 
 it.each([15, 30, 60])('can sprint through the gap, invoice the run and replay at %i fps', fps => {
