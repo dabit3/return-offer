@@ -52,6 +52,26 @@ export function installMissionInput() {
           action = 1
           taken = 0
         }
+      } else if (site === 'thekeynote' && (cut.includes('cover') || cut.includes('save'))) {
+        const green = labels.includes('SHIP LIVE')
+        if (!verified && (green || labels.includes('HOLD STREAM'))) verified = time
+        if (verified) {
+          const wait = time - verified
+          const cover = cut.includes('cover') && action === 2
+          const save = cut.includes('save') && action === 4
+          if (cover && !taken && wait > 0.8 && !green) {
+            press('KeyE')
+            taken = time
+          } else if ((cover && taken && time - taken > 1.5) || (save && wait > 1.4)) {
+            press('Space')
+            action++
+            taken = verified = 0
+          } else if (!cover && !save && wait > 1.35 && green) {
+            press('KeyE')
+            action++
+            verified = 0
+          }
+        }
       } else {
         const choices = cut === 'miss' && site === 'publicbeta'
           ? [['HOLD'], ['HOLD'], ['HOLD']] : founderChoices[site]

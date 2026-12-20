@@ -139,6 +139,29 @@ it.each([[320, 180], [390, 844], [852, 393]])('keeps cable car bell and stop con
   }
 })
 
+it.each([[320, 180], [390, 844], [852, 393]])('offers a separate one-shot tape button at %ix%i', (width, height) => {
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
+  const surface = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
+  vi.stubGlobal('window', surface)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  const controls = new Controls(surface as unknown as HTMLCanvasElement)
+  controls.actionOnly = true
+  controls.secondary = 'TAPE'
+  const layout = controls.touchLayout()
+  const tape = layout.get('Space')!
+  expect(tape.text).toBe('TAPE')
+  const live = layout.get('KeyE')!
+  expect(Math.hypot(tape.x - live.x, tape.y - live.y)).toBeGreaterThan((tape.radius + live.radius) * 1.25)
+  surface.dispatchEvent(Object.assign(new Event('pointerdown'), {
+    pointerType: 'touch', pointerId: 1, clientX: tape.x, clientY: tape.y,
+  }))
+  expect(controls.pressed('Space')).toBe(true)
+  expect(controls.pressed('KeyE')).toBe(false)
+  controls.secondary = undefined
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyE', 'KeyM'])
+})
+
 it('keeps ACT available only for dialogue with an action', () => {
   vi.stubGlobal('innerWidth', 390)
   vi.stubGlobal('innerHeight', 844)

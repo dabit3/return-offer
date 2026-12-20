@@ -1,4 +1,4 @@
-import { Group } from 'three'
+import { Group, PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import type { Progress } from '../src/career'
@@ -49,9 +49,9 @@ function station(Mission: new (crew: Crew) => Assignment, progress: Progress = {
     if (skipBriefing) clearDialogue()
     input()
   }
-  function input(choice?: number, dt = 0.1) {
+  function input(choice?: number, dt = 0.1, key = 'KeyE') {
     controls.choice = choice
-    controls.pressed.mockImplementation((...codes: string[]) => codes.includes('KeyE'))
+    controls.pressed.mockImplementation((...codes: string[]) => codes.includes(key))
     mission.step(dt, 0)
     controls.choice = undefined
     controls.pressed.mockImplementation(() => false)
@@ -129,22 +129,23 @@ it('starts the acqui-hire rumor clock after the briefing, fails on timeout, and 
   expect(mission.result).toBe('Core team retained')
 })
 
+const liveTargets = [0.36 * 2.6, 0.66 * 2.25, 0.45 * 1.95, 0.58 * 1.7]
+
 it('runs The Keynote through four escalating timed windows and crashes after three misses', () => {
   const { mission, start, open, input, finish } = station(TheKeynote)
   open()
   // Trigger three misses at cursor = 0 (outside green window 0.36 ± 0.125)
   input(undefined, 0.01)
-  expect(mission.objective?.goal).toContain('2 misses left')
+  expect(mission.objective?.feedback).toContain('2 misses left')
   input(undefined, 0.01)
-  expect(mission.objective?.goal).toContain('1 misses left')
+  expect(mission.objective?.feedback).toContain('1 miss left')
   input(undefined, 0.01)
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry mission')
 
   start()
   open()
-  const targets = [0.36 * 2.6, 0.66 * 2.25, 0.45 * 1.95, 0.58 * 1.7]
-  for (const [i, t] of targets.entries()) {
+  for (const [i, t] of liveTargets.entries()) {
     mission.step(t, 0)
     expect(mission.objective?.cue).toEqual({ text: 'SHIP LIVE', warning: false })
     expect(mission.objective?.progress).toBeCloseTo(i / 4)
@@ -152,6 +153,68 @@ it('runs The Keynote through four escalating timed windows and crashes after thr
   }
   finish()
   expect(mission.result).toBe('Flagship keynote shipped')
+})
+
+it('covers just the last stutter, locks input during the tape and restores it on retry', () => {
+  const { mission, open, input, start, obstacles } = station(TheKeynote)
+  const camera = new PerspectiveCamera()
+  const tape = () => input(undefined, 0.01, 'Space')
+  expect(mission.camera(camera)).toBe(false)
+  open()
+  expect(mission.camera(camera)).toBe(true)
+  input()
+  input()
+  expect(mission.objective?.detail).toContain('Erase miss')
+  vi.useFakeTimers()
+  try {
+    vi.setSystemTime(new Date(2027, 0, 1, 0, 15))
+    tape()
+    expect(mission.objective?.cue?.text).toBe('YESTERDAY · DEC 31, 2026')
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(mission.objective?.timing).toBeUndefined()
+  expect(mission.objective?.goal).toContain('One miss erased')
+  input()
+  tape()
+  mission.step(2.7, 0)
+  expect(mission.objective).toMatchObject({ progress: 0.25, timing: { cursor: 0 } })
+  expect(mission.objective?.timing?.secondary).toBeUndefined()
+  tape()
+  expect(mission.objective?.progress).toBe(0.25)
+  input()
+  expect(mission.objective?.feedback).toContain('1 miss left')
+  input()
+  expect(mission.status).toBe('failed')
+  expect(mission.camera(camera)).toBe(false)
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+  start()
+  open()
+  expect(mission.objective).toMatchObject({ progress: 0, timing: { secondary: 'TAPE' } })
+})
+
+it('can retry live and save the only tape for launch, even outside green', () => {
+  const { mission, open, input, clearDialogue, finish, start } = station(TheKeynote)
+  open(false)
+  input(undefined, 0.01, 'Space')
+  clearDialogue()
+  input()
+  for (const t of liveTargets.slice(0, 3)) {
+    mission.step(t, 0)
+    input()
+  }
+  expect(mission.objective).toMatchObject({ progress: 0.75, cue: { warning: true }, timing: { secondary: 'TAPE' } })
+  input(undefined, 0.01, 'Space')
+  expect(mission.objective?.goal).toContain('Cue covered')
+  expect(mission.objective?.dialogue).toBeFalsy()
+  mission.step(3, 0)
+  finish()
+  expect(mission.result).toBe('Flagship keynote shipped')
+  mission.leave()
+  start({ completed: [mission.job.id], discovered: [] })
+  open()
+  expect(mission.objective?.timing?.secondary).toBe('TAPE')
 })
 
 it('navigates the three-way Term Sheet War gauntlet and supports both independent and strategic exit paths', () => {

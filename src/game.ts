@@ -1324,6 +1324,7 @@ export class Game {
     const { runner, route, opening, driving } = this
     const objective = this.objective
     this.controls.choosing = !!objective?.choices
+    this.controls.secondary = objective?.timing?.secondary
     this.controls.dialogue = !!objective?.dialogue
     this.controls.actionOnly = !!(objective?.actionOnly || objective?.timing ||
       (objective?.dialogue && objective.prompt && !objective.choices))
