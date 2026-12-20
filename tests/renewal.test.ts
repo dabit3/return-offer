@@ -127,25 +127,38 @@ for (const device of ['keyboard', 'gamepad', 'touch'] as const) {
   })
 }
 
-it.each([[390, 844], [568, 320], [844, 390]])('requires an explicit tap on the contract at %i×%i', (width, height) => {
+it.each([[390, 844], [384, 216], [568, 320], [844, 390]])('keeps timers legible and requires a contract tap at %i×%i', (width, height) => {
   const { mission, start, tick, controls, pointer } = play('touch')
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   vi.stubGlobal('devicePixelRatio', 1)
   const board = start()
-  for (let i = 0; i < 120 && board.phase !== 'offer'; i++) tick(board.signal < .5)
-  tick(false, false, 1)
-  expect(board.first).toBe('shift')
+  const text = vi.fn<Hud['text']>()
+  const scale = vi.fn()
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    controls, box() {}, text() {},
-    c: { setTransform() {}, save() {}, translate() {}, scale() {}, restore() {} },
+    controls, box() {}, text,
+    c: { setTransform() {}, save() {}, translate() {}, scale, restore() {} },
     canvas: { parentElement: { style: { setProperty() {} } } },
   })
   hud['resize']()
   hud['switchboard'](mission.objective!, 0)
+  const zoom = scale.mock.calls[0][0] * hud['scale']
+  const timers = text.mock.calls.filter(([label]) => /^\d+\.\ds$/.test(label))
+  expect(timers).toHaveLength(3)
+  for (const [, , , font] of timers) {
+    expect(Number(font.match(/([\d.]+)px/)![1]) * zoom).toBeGreaterThanOrEqual(11)
+  }
+  for (let i = 0; i < 120 && board.phase !== 'offer'; i++) tick(board.signal < .5)
+  tick(false, false, 1)
+  expect(board.first).toBe('shift')
+  hud['switchboard'](mission.objective!, 0)
   const panel = controls.panel!
   const confirm = panel.confirm!
   expect(panel.y).toBeGreaterThan(0)
+  if (controls.compactTouchLayout) {
+    expect(panel.x).toBeGreaterThan(80)
+    expect(panel.x + panel.width).toBeLessThan(width - 116)
+  }
   expect(confirm.y + confirm.h).toBeLessThan(height)
   const x = panel.x + panel.width / 2
   function tap(y: number) {

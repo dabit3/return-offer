@@ -243,6 +243,7 @@ export class Hud {
   }
 
   private mission(data: Display, task: Objective) {
+    if (task.switchboard && this.controls.compactTouchLayout) return
     const c = this.c
     if (task.invoiceTotal) {
       const ink = '#163029', stamp = '#087358'
@@ -857,11 +858,14 @@ export class Hud {
     const c = this.c
     const w = 510, h = 460
     const portrait = this.height > this.width
-    const edge = touch && !portrait ? 110 / this.scale : 32
+    const compact = this.controls.compactTouchLayout
+    const edge = compact ? 116 / this.scale : touch && !portrait ? 110 / this.scale : 32
+    const left = compact ? (touch ? 84 / this.scale : 16) : edge
     const space = this.height - (portrait && touch ? 140 / this.scale : 32)
-    const narrow = !portrait && this.width - edge - w * 1.26 < 433
+    const narrow = !compact && !portrait && this.width - edge - w * 1.26 < 433
     const headroom = portrait || narrow ? 168 : 0
-    const zoom = Math.min(1.26, (this.width - edge * 2) / w, (space - headroom) / h)
+    const zoom = Math.min(1.26, (this.width - edge - left) / w, (space - headroom) / h)
+    const clockSize = clamp(Math.ceil(12 / (zoom * this.scale)), 19, 34)
     const x = portrait ? (this.width - w * zoom) / 2 : this.width - edge - w * zoom
     const y = portrait ? space - h * zoom : (this.height + headroom - h * zoom) / 2
     const red = '#ff896e', blue = '#8bd8ff', ink = '#101d26'
@@ -878,9 +882,10 @@ export class Hud {
       const bar = 6 + 16 * Math.abs(Math.cos(i * .9 + (choices ? 0 : time * 6)))
       this.box(23 + 6 * i, 34 - bar / 2, 4, bar, accent)
     }
-    this.text('PILOT SUPPORT', 64, 34, 'italic 800 29px ' + condensed)
+    const title = choices ? 'THE RENEWAL' : risk ? 'SAVE BOTH' : 'SAVE A CREW'
+    this.text(compact ? title : 'PILOT SUPPORT', 64, 34, 'italic 800 29px ' + condensed)
     const status = choices ? 'CLOCK PAUSED' : risk ? '90 DAYS OR NOTHING' : line.phase === 'ready' ? 'STANDBY' : 'LIVE  /  1 LINE'
-    this.text(status, w - 24, 34, '600 17px ' + mono, accent, 'right')
+    this.text(status, w - 24, 34, (compact ? '600 24px ' : '600 17px ') + mono, accent, 'right', 237)
     this.box(22, 61, w - 44, 1, '#38515e')
 
     if (choices) {
@@ -890,7 +895,7 @@ export class Hud {
       this.text(line.calls.find(call => call.id === line.first)!.fixed, 24, 95,
         '800 33px ' + condensed, mint)
       this.text(pending.label + '  /  ' + seconds + 's left  ·  ' + work + 's to fix', 24, 131,
-        '500 18px ' + sans, white, 'left', w - 48)
+        (compact ? '500 25px ' : '500 18px ') + sans, white, 'left', w - 48)
       const top = 164, step = 90
       this.controls.panel = {
         x: (x + 20 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
@@ -901,15 +906,15 @@ export class Hud {
         const row = top + step * i
         const selected = i === choices.selected
         this.box(20, row, w - 40, step - 8, selected ? (i ? red : mint) : '#213442', 10)
-        this.text(item, 39, row + 26, '700 23px ' + sans, selected ? ink : white)
+        this.text(item, 39, row + 26, (compact ? '700 30px ' : '700 23px ') + sans, selected ? ink : white)
         this.text(i ? 'Save both crews or lose the customer.' : 'One crew. Guaranteed. No more calls.',
-          39, row + 56, '500 17px ' + sans, selected ? ink : '#c0d4df')
+          39, row + 56, (compact ? '500 22px ' : '500 17px ') + sans, selected ? ink : '#c0d4df', 'left', w - 78)
       })
       this.text(touch ? 'Tap a deal to select' : 'A / D   or   PAD X    ·    Select deal', w / 2, 368,
-        '500 16px ' + mono, blue, 'center')
+        (compact ? '500 23px ' : '500 16px ') + mono, blue, 'center', w - 40)
       this.box(20, h - 67, w - 40, 46, '#e8f7ff', 7)
       this.text((touch ? '' : 'E  /  PAD A     ') + task.prompt, w / 2, h - 44,
-        '700 18px ' + sans, ink, 'center')
+        (compact ? '700 24px ' : '700 18px ') + sans, ink, 'center', w - 60)
     } else {
       const top = 74, span = 273
       const connected = line.connected
@@ -926,25 +931,29 @@ export class Hud {
         if (active) this.box(58, row - half, 5, 2 * half, mint)
         const name = done ? call.fixed : call.label
         const bonus = call.id === 'billing' && !out ? '  +' + line.bonus + 's' : ''
-        this.text(name + bonus, 76, row - 10, '700 21px ' + sans, done || out ? color : white, 'left', 265)
+        this.text(name + bonus, 76, row - 10, (compact ? '700 28px ' : '700 21px ') + sans,
+          done || out ? color : white, 'left', 265)
         const clock = done ? 'FIXED' : out ? 'HUNG UP' : call.hold > 0
           ? 'HOLD ' + call.hold.toFixed(1) + 's' : call.seconds.toFixed(1) + 's'
-        this.text(clock, w - 38, row - 10, '600 19px ' + mono,
-          done || out ? color : call.hold ? yellow : call.seconds < 4 ? red : white, 'right')
+        this.text(clock, w - 38, row - 10, '600 ' + clockSize + 'px ' + mono,
+          done || out ? color : call.hold ? yellow : call.seconds < 4 ? red : white, 'right', 125)
         this.box(76, row + 12, w - 114, 8, '#08151e')
         if (call.progress) this.box(76, row + 12, (w - 114) * call.progress, 8, active ? mint : color)
       }
       const signal = track(line.signal)
       this.box(13, signal - 6, 46, 12, yellow, 5)
       this.box(22, 360, w - 44, 1, '#38515e')
-      this.text('SIGNAL ' + Math.round(line.signal * 100), w - 24, 390, '600 16px ' + mono, yellow, 'right')
+      const help = (compact ? '600 24px ' : '600 17px ') + sans
+      this.text('SIGNAL ' + Math.round(line.signal * 100), w - 24, 390,
+        (compact ? '600 22px ' : '600 16px ') + mono, yellow, 'right', 112)
       this.box(22, 375, touch ? 73 : 33, 29, yellow, 5)
-      this.text(touch ? 'RAISE' : 'E', touch ? 58 : 38, 390, '700 17px ' + sans, ink, 'center')
-      this.text((touch ? '' : '/ PAD A   ') + 'Hold to rise, release to fall', touch ? 107 : 63, 390,
-        '600 17px ' + sans, white, 'left', touch ? 260 : 300)
+      this.text(touch ? 'RAISE' : 'E', touch ? 58 : 38, 390, (compact ? '700 21px ' : '700 17px ') + sans, ink, 'center')
+      const tune = compact ? 'Hold up, release down' : 'Hold to rise, release to fall'
+      this.text((touch ? '' : '/ PAD A   ') + tune, touch ? 107 : 63, 390, help, white, 'left', touch ? 260 : 300)
+      const pause = compact ? 'Freeze a timer' : 'Pause the lit timer'
       this.text(line.holdUsed ? 'Courtesy hold used' :
-        (touch ? 'FREEZE' : 'SPACE / PAD X') + '   Pause the lit timer for ' + line.courtesy + 's  ·  1 use',
-        22, 429, '600 17px ' + sans, line.holdUsed ? '#9fb7c5' : blue, 'left', w - 44)
+        (touch ? 'FREEZE' : 'SPACE / PAD X') + '   ' + pause + ' for ' + line.courtesy + 's  ·  1 use',
+        22, 429, help, line.holdUsed ? '#9fb7c5' : blue, 'left', w - 44)
     }
     c.restore()
   }
