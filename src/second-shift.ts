@@ -15,8 +15,9 @@ const routes = [
 
 export class SecondShift extends FounderStation {
   private alert = 0
+  private handoffElapsed = 0
   protected get intro() {
-    return 'You have 45 seconds once the board opens. Kim owns stuck jobs, Toni owns audit failures, and Dev owns outages. Check the escalation routes before I hand over the pager.'
+    return 'You’ll have 45 seconds to route the alerts after this briefing. Kim owns stuck jobs, Toni owns audit failures, and Dev owns outages. Check the escalation routes before I hand over the pager.'
   }
 
   constructor(crew: Crew) {
@@ -27,21 +28,22 @@ export class SecondShift extends FounderStation {
     }, 'priya', 'incident', '#ffae7e', 'ON-CALL HANDOFF')
   }
 
-  protected reset() { this.alert = 0 }
+  protected reset() { this.alert = this.handoffElapsed = 0 }
   protected open() { this.updateScreen('3 ALERTS  /  UNASSIGNED') }
 
   protected get work(): Omit<Objective, 'title'> {
     return {
       goal: this.hint || alerts[this.alert].signal,
-      seconds: Math.max(0, windowSeconds - this.clock), progress: this.alert / alerts.length,
+      seconds: Math.max(0, windowSeconds - this.handoffElapsed), progress: this.alert / alerts.length,
       choices: { items: routes.map(({ owner }) => owner), selected: this.selected },
       cue: { text: 'Escalate to: ' + routes[this.selected].escalation },
       prompt: 'Assign alert',
     }
   }
 
-  protected interact() {
-    if (this.clock >= windowSeconds) {
+  protected interact(dt: number) {
+    this.handoffElapsed += dt
+    if (this.handoffElapsed >= windowSeconds) {
       this.updateScreen('HANDOFF EXPIRED')
       return this.fail('The outgoing shift signed off with alerts unassigned. Retry the handoff.')
     }

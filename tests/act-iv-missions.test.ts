@@ -42,9 +42,10 @@ function station(Mission: new (crew: Crew) => Assignment) {
   } as unknown as Crew
   const mission = new Mission(crew)
   const start = () => mission.start({ completed: [], discovered: [] })
-  const open = () => {
+  const clearDialogue = () => sound.clear()
+  const open = (skipBriefing = true) => {
     runner.position = mission.objective!.destination!
-    sound.clear()
+    if (skipBriefing) clearDialogue()
     input()
   }
   function input(choice?: number, dt = 0.1) {
@@ -62,7 +63,7 @@ function station(Mission: new (crew: Crew) => Assignment) {
     expect(mission.objective).toBeUndefined()
   }
   start()
-  return { mission, start, open, input, finish, obstacles }
+  return { mission, start, open, input, finish, obstacles, clearDialogue }
 }
 
 it('balances hiring and infrastructure through three changing forecasts', () => {
@@ -84,6 +85,18 @@ it('balances hiring and infrastructure through three changing forecasts', () => 
   input(3)
   finish()
   expect(mission.result).toBe('Growth plan approved')
+})
+
+it('gives players a full 45 seconds even when the desk opens during the briefing', () => {
+  const { mission, open, input, clearDialogue } = station(SecondShift)
+  open(false)
+  expect(mission.objective).toMatchObject({ dialogue: true })
+  input(2, 5)
+  expect(mission.objective?.seconds).toBeUndefined()
+  clearDialogue()
+  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0, prompt: 'Assign alert' })
+  mission.step(2, 0)
+  expect(mission.objective?.seconds).toBe(43)
 })
 
 it('starts the handoff clock at the desk, expires before accepting a late alert, and resets on retry', () => {
