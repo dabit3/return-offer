@@ -10,7 +10,7 @@ import { hayesCafe, marinaRunClub, neighborhoodSatireModels, type NeighborhoodSa
 import { buildSatire, satireSites } from './tech-satire'
 import type { Point } from './math'
 import { distance } from './math'
-import { placeBatch } from './scenery'
+import { freezeScenery, placeBatch } from './scenery'
 import { lagoon } from './lagoon'
 import { ferryClock, market } from './market'
 import { baths, buildBaths, shoreline } from './baths'
@@ -36,6 +36,8 @@ import { buildTransitFounder, transitFounderObstacles, transitFounderSite } from
 import { buildPier14, pier14Site, pier14Walk } from './pier-14'
 import { buildBaySwimmer, swimmerSite } from './bay-swimmer'
 import { buildGhirardelliSquare, ghirardelliObstacles, ghirardelliSquare } from './ghirardelli-square'
+import { buildGraceCathedral, cathedralObstacles } from './grace-cathedral'
+import { graceCathedral } from './nob-hill-sites'
 import { buildSalesforcePark, salesforcePark, salesforceParkObstacles } from './salesforce-park'
 import { deYoung, sfmoma } from './museum-sites'
 import { buildDeYoung, buildSfmoma, museumObstacles } from './museums'
@@ -141,6 +143,9 @@ export class Landmarks {
     overlookWalk(city, collision)
     ghirardelliObstacles(collision)
     salesforceParkObstacles(collision)
+    cathedralObstacles(collision)
+    this.optionalEncounters.philanthropy.obstacle(collision)
+    this.optionalEncounters.defenseTech.obstacle(collision)
     museumObstacles(collision)
     this.optionalEncounters.artProvenance.obstacle(collision)
     this.optionalEncounters.copperArchitecture.obstacle(collision)
@@ -168,7 +173,7 @@ export class Landmarks {
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
       ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, crissyKites, oceanBonfire, literaryCorner,
-      sfmoma, deYoung, ...satireSites, ...matchaCarts].map(site => {
+      sfmoma, deYoung, graceCathedral, ...satireSites, ...matchaCarts].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -232,6 +237,7 @@ export class Landmarks {
       if (site === swimmerSite) district.animate = buildBaySwimmer(group, this.assets, this.city, this.optionalEncounters.swimmer)
       if (site === ghirardelliSquare) district.animate = buildGhirardelliSquare(group, this.assets, this.city, this.optionalEncounters.dessert)
       if (site === salesforcePark) district.animate = buildSalesforcePark(group, this.assets, this.city, this.optionalEncounters.rooftop)
+      if (site === graceCathedral) district.animate = buildGraceCathedral(group, this.assets, this.city, this.optionalEncounters.philanthropy)
       if (site === sfmoma) district.animate = buildSfmoma(group, this.assets, this.city, this.optionalEncounters.artProvenance, this.dusk)
       if (site === deYoung) district.animate = buildDeYoung(group, this.assets, this.city, this.optionalEncounters.copperArchitecture, this.dusk)
       if (site === seaLionDocks) district.animate = this.optionalEncounters.marine.build(group, this.assets, this.city, 'gabe', 0x296971)
@@ -268,7 +274,12 @@ export class Landmarks {
       if (site === sutroDetox) district.animate = buildSutroDetox(group, this.assets, this.city, this.optionalEncounters.detox)
       if (site === cliffHouse) group.add(buildCliffHouse(this.assets, this.windows))
       if (site === crissyField) district.animate = buildStore(group, this.assets, this.windows)
-      if (site.fort) group.add(buildFort(site, this.assets))
+      if (site.fort) {
+        const fort = buildFort(site, this.assets, this.dusk)
+        group.add(fort)
+        freezeScenery(fort)
+        district.animate = this.optionalEncounters.defenseTech.build(group, this.assets, this.city, 'gabe', 0x53676f, { lightweight: true })
+      }
       if (!district.animate) {
         group.updateMatrixWorld(true)
         group.traverse(node => {

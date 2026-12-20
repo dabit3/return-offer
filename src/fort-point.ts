@@ -1,7 +1,10 @@
+import { Mesh, MeshStandardMaterial } from 'three'
 import type { Assets } from './assets'
 import type { City } from './city'
 import type { Collision, Wall } from './collision'
-import { clamp, type Point } from './math'
+import { clamp, offset, type Point } from './math'
+import { LandmarkFounder } from './landmark-founder'
+import { Scenery } from './scenery'
 
 type Ring = [number, number][]
 
@@ -15,6 +18,21 @@ export interface FortPlan {
 const angle = Math.atan2(2, 3)
 const c = Math.cos(angle), s = Math.sin(angle)
 const base = 2.76, tier = 4.03
+const fortOrigin = { x: -2382.75, z: -5590.5 }
+export const fortPointAt = (x: number, z: number) => offset(fortOrigin, -angle, -z, x)
+
+export function defenseTechFounder() {
+  const title = 'Sovereign-Cloud Defense-Tech Founder'
+  const pitch = 'Air-Gapped Brick-and-Mortar Inference Bunkers'
+  return new LandmarkFounder(fortPointAt(13.4, 5.6), fortPointAt(14.8, 7.4), {
+    id: 'fort-point-brick-archway', name: 'Fort Point Historic Brick Archway', area: 'Presidio · Golden Gate Bridge',
+    keywords: 'Fort Point red brick Civil War fort arched casemates Golden Gate Bridge south anchorage ' + title + ' ' + pitch,
+  }, title, pitch, [
+    pitch + ' — our latency is classified, and our moat is the actual bay.',
+    'The data never leaves the premises. Neither does the intern carrying it up three flights of stairs.',
+    'We pivoted to brick as a service. Each additional nine of uptime is another foot of wall.',
+  ])
+}
 
 function inside(x: number, z: number, ring: Ring) {
   let hit = false
@@ -61,9 +79,40 @@ export function fortWalk(site: Point, plan: FortPlan, city: City, collision: Col
   collision.interiors.push({ ...site, radius: 74, halfLength: 84, yaw: 0, ceiling: Infinity, walls })
 }
 
-export function buildFort(site: Point, assets: Assets) {
+export function buildFort(site: Point, assets: Assets, dusk: { value: number }) {
   const fort = assets.models.fortpoint.scene.clone()
   fort.position.set(site.x, base, site.z)
   fort.rotation.y = angle
+  const brick = fort.getObjectByName('shell_redbrick')
+  if (brick instanceof Mesh && brick.material instanceof MeshStandardMaterial) {
+    const material = brick.material.clone()
+    brick.updateWorldMatrix(true, false)
+    const brickToFort = fort.matrixWorld.clone().invert().multiply(brick.matrixWorld)
+    // Bake the wash into the brick draw instead of adding realtime point lights.
+    material.onBeforeCompile = shader => {
+      shader.uniforms.fortDusk = dusk
+      shader.uniforms.fortBrickToFort = { value: brickToFort }
+      shader.vertexShader = 'uniform mat4 fortBrickToFort; varying vec3 fortMasonry;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfortMasonry = (fortBrickToFort * vec4(position, 1.0)).xyz;')
+      shader.fragmentShader = 'uniform float fortDusk; varying vec3 fortMasonry;\n' +
+        shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          float rise = max(fortMasonry.y, 0.0);
+          float bay = abs(mod(fortMasonry.x + 2.6, 5.2) - 2.6);
+          float gate = abs(abs(fortMasonry.x - 7.4) - 2.1);
+          float beamWidth = 0.55 + rise * 0.18;
+          float wash = exp(-pow(min(bay, gate) / beamWidth, 2.0) - rise * 0.18);
+          wash *= max(exp(-abs(fortMasonry.z + 0.25) * 0.48), 0.64 * exp(-abs(fortMasonry.z + 36.0) * 0.32));
+          totalEmissiveRadiance += vec3(1.0, 0.38, 0.12) * wash * mix(0.34, 1.2, fortDusk);
+        `)
+    }
+    brick.material = material
+  }
+  const fixtures = new Scenery()
+  for (const x of [-31.2, -20.8, -10.4, 0, 5.3, 9.5, 15.6, 26, 31.2])
+    fixtures.box([x, .048, -.02], [.31, .04, .22], 0xe9a465)
+  fort.add(fixtures.build(new MeshStandardMaterial({
+    emissive: 0xc36e26, emissiveIntensity: .42, roughness: .77,
+  }), false))
   return fort
 }
