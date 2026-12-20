@@ -11,6 +11,7 @@ import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
 import type { Runner } from './runner'
+import type { Switchboard } from './renewal'
 import type { Line, Music, Sound } from './sound'
 
 export interface Objective {
@@ -25,6 +26,7 @@ export interface Objective {
   lift?: number
   progress?: number
   seconds?: number
+  switchboard?: Switchboard
   timing?: { cursor: number, center: number, tolerance: number }
   cue?: { text: string, warning?: boolean }
   choices?: {

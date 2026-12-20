@@ -205,22 +205,10 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1a7fidc': ['They signed for a month. The renewal meeting’s on the support line.', 'One crew, one month. Answer the phone if you want a second.'],
 
   // renewal
-  'vo-p4slnb': ['Three support calls between us and a renewal. Take them, then offer what we’ve earned.', 'Last day of the pilot. Handle three calls. The log decides what terms we can ask for.'],
+  'vo-1hwlwu2': ['Two crews and a billing call. Tune in to one crew for a month. Send the invoice if you need more time.', 'One line, three calls. Stay on a crew to save the deal. Clear the invoice to buy a few seconds.'],
+  'vo-7ugt6q': ['You know what? We’ll go back to paper.', 'My shift’s over. Find another customer.'],
+  'vo-fgoo27': ['That’s one way to improve average handle time.', 'Lost a customer. Set a new record for shortest call.'],
 
-  // call
-  'vo-1u65a1k': ['We sent the job but there’s no receipt. Should I send it again?', 'The last shift didn’t get a receipt. We’re one click away from a duplicate.'],
-  'vo-1g44t02': ['I’ve got the receipt and a blank owner field. Who’s taking over in five minutes?', 'The receipt came through without a name. My shift’s over in five minutes.'],
-  'vo-5ekhgm': ['The handoff’s fine. Could you resend last month’s pilot invoice?', 'No problem with the jobs. Accounting needs a copy of the last invoice.'],
-
-  // resolved
-  'vo-1qyfxzj': ['No duplicate. Close it out.', 'We caught the duplicate. Resolve that one.'],
-  'vo-117vsbi': ['Someone owns it now. Close the ticket.', 'Owner confirmed. That one’s resolved.'],
-  'vo-ggpg6c': ['They have the invoice. Close the call.', 'Invoice delivered. Mark that one done.'],
-
-  // wrongqueue
-  'vo-1tcflyj': ['Wrong desk. Leave it open for a follow-up.', 'They still need help. Log a callback, not a resolution.'],
-
-  // renewal
   'vo-11v3n94': ['They’re staying. Now somebody wants to buy our entire roadmap.', 'Renewed. There’s a bigger check waiting, with one very expensive condition.'],
 
   // notafeature

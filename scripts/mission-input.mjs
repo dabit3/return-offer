@@ -29,7 +29,6 @@ export function installMissionInput() {
       incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
       morningafter: [['File report', 'KeyD'], ['File report'], ['File report', 'KeyA']],
       paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
-      renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
       notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
       runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
       secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
@@ -40,7 +39,7 @@ export function installMissionInput() {
       termsheetwar: [['Counter terms'], ['Counter terms', 'KeyD'], ['Counter terms', 'KeyA'], ['Sign final deal']],
       returnoffer: [['Sign the plaque'], ['Issue return offer'], ['Ring ceremonial bell']],
     }
-    if (site in founderChoices) {
+    if (site in founderChoices || site === 'renewal') {
       if (action === 0) {
         if (!taken) {
           down('KeyW')
@@ -50,6 +49,39 @@ export function installMissionInput() {
           up('KeyW')
           press('KeyE')
           action = 1
+          taken = 0
+        }
+      } else if (site === 'renewal') {
+        const signal = labels.find(text => /^SIGNAL \d+$/.test(text))
+        if (labels.includes('CLOCK PAUSED')) {
+          if (taken) up('KeyE')
+          taken = 0
+          if (!verified) verified = time
+          if (action === 1 && time - verified > 1.2) {
+            if (!cut.includes('bridge')) press('KeyD')
+            action++
+          } else if (action === 2 && time - verified > 2.6) {
+            press('KeyE')
+            action++
+          }
+        } else if (signal) {
+          const level = Number(signal.slice(7))
+          const invoiced = labels.some(text => text.startsWith('Invoice sent'))
+          const late = cut.split('-')[0].endsWith('miss') && time - verified < 4.8
+          const target = action === 3 ? (late ? 0 : 50) : invoiced ? 18 : 82
+          if (level >= 12 && !approached) {
+            press('Space')
+            approached = 1
+          }
+          if (!taken && level <= target - 6) {
+            down('KeyE')
+            taken = 1
+          } else if (taken && level >= target + 6) {
+            up('KeyE')
+            taken = 0
+          }
+        } else if (taken) {
+          up('KeyE')
           taken = 0
         }
       } else {

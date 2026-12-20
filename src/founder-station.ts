@@ -10,7 +10,7 @@ export abstract class FounderStation extends Assignment {
   private station = new T.Group()
   private display = document.createElement('canvas')
   private screen = new T.CanvasTexture(this.display)
-  private phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
+  protected phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
   private company = ''
   protected hint = ''
 
@@ -38,8 +38,9 @@ export abstract class FounderStation extends Assignment {
     this.set.add(this.station)
   }
 
-  private get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
-  private get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
+  protected get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
+  protected get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
+  protected get stationPose() { return 'idle' }
 
   override get spawn() {
     const from = offset(this.approach, this.job.yaw ?? 0, -3.6)
@@ -91,7 +92,7 @@ export abstract class FounderStation extends Assignment {
       }
       return
     }
-    this.face(dt, this.consolePoint, 'idle')
+    this.face(dt, this.consolePoint, this.stationPose)
     if (!sound.speaking) {
       if (this.phase === 'brief') this.phase = 'work'
       if (this.phase === 'outro') this.finish()
@@ -100,7 +101,11 @@ export abstract class FounderStation extends Assignment {
   }
 
   protected updateScreen(status: string) {
-    const ctx = this.display.getContext('2d')!
+    this.drawScreen(this.display.getContext('2d')!, status)
+    this.screen.needsUpdate = true
+  }
+
+  protected drawScreen(ctx: CanvasRenderingContext2D, status: string) {
     ctx.fillStyle = '#111b24'
     ctx.fillRect(0, 0, 768, 384)
     ctx.fillStyle = this.ink
@@ -114,7 +119,6 @@ export abstract class FounderStation extends Assignment {
     ctx.fillRect(43, 222, 682, 2)
     ctx.font = 'bold 37px monospace'
     ctx.fillText(status, 43, 298, 682)
-    this.screen.needsUpdate = true
   }
 
   protected talk(line: string) {

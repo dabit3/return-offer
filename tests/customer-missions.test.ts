@@ -4,7 +4,6 @@ import type { Assignment, Crew } from '../src/assignment'
 import { MorningAfter } from '../src/morning-after'
 import { NotAFeature } from '../src/not-a-feature'
 import { PaidPilot } from '../src/paid-pilot'
-import { Renewal } from '../src/renewal'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -98,27 +97,6 @@ it('holds scoping until after the live handoff and rejects unaffordable or unpai
   expect(mission.objective?.goal).toContain('free trial')
   input(2)
   endDialogue()
-  expect(mission.status).toBe('done')
-})
-
-it.each([
-  [[1, 2, 0], 2, 'Quarterly renewal agreed'],
-  [[0, 0, 1], 0, '30-day bridge agreed'],
-] as const)('negotiates from the call outcomes %j', (answers, offer, result) => {
-  const { mission, input, endDialogue } = station(Renewal)
-  for (const answer of answers) {
-    expect(mission.objective?.dialogue).toBe(true)
-    endDialogue()
-    expect(mission.objective?.prompt).toBe('Route call')
-    input(answer)
-  }
-  endDialogue()
-  expect(mission.objective?.goal).toContain(offer ? '3/3 resolved live' : '0/3 resolved live')
-  input(offer === 2 ? 0 : 2)
-  expect(mission.objective?.prompt).toBe('Offer renewal')
-  input(offer)
-  endDialogue()
-  expect(mission.result).toBe(result)
   expect(mission.status).toBe('done')
 })
 
