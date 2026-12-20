@@ -1,9 +1,32 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Controls } from '../src/controls'
-import { Hud } from '../src/hud'
+import { Hud, type Display } from '../src/hud'
 import { plans, RunwayForecast } from '../src/runway-forecast'
 
 afterEach(() => vi.unstubAllGlobals())
+
+it.each([320, 390, 1280])('keeps the projector cue clear of the countdown at %ipx', width => {
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', 720)
+  vi.stubGlobal('devicePixelRatio', 1)
+  const box = vi.fn<Hud['box']>()
+  const hud: Hud = Object.assign(Object.create(Hud.prototype), {
+    c: {
+      setTransform: vi.fn(), fillRect: vi.fn(), createLinearGradient: () => ({ addColorStop: vi.fn() }),
+      measureText: (text: string) => ({ width: text.length * 11 }),
+    },
+    canvas: { parentElement: { style: { setProperty: vi.fn() } } },
+    controls: { touch: false }, box, text: vi.fn(),
+  })
+  hud['resize']()
+  const task = { title: 'Series A Room', goal: '', seconds: 30, cue: { text: 'BOTH PADDLES UP AT ONCE' } }
+  hud['mission']({ title: task.title } as Display, task)
+  hud['challenge'](task, hud['height'] - 94)
+  const [, [x, y, w, h], [left, top, span, height]] = box.mock.calls
+  expect(left >= x + w || top >= y + h || top + height <= y).toBe(true)
+  expect(left + span).toBeLessThan(hud['width'])
+  if (width === 1280) expect(left + span / 2).toBeCloseTo(hud['width'] / 2)
+})
 
 it('keeps the portrait briefing above the on-foot buttons until dialogue hides them', () => {
   vi.stubGlobal('innerWidth', 390)
