@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Objective } from './assignment'
 import type { City } from './city'
+import type { Obstacle } from './collision'
 import type { Site } from './landmarks'
 import { distance, offset, type Point } from './math'
 import { label } from './scenery'
@@ -25,6 +26,9 @@ const limit = 30
 const cleanBonus = 2
 const halfGate = 4.5
 const postWidth = 0.3
+const postDepth = 0.44
+const lightDepth = 0.5
+const lightOffset = 0.03
 const startRadius = 12
 const saveKey = 'return-offer.zero-disengagement.best.v1'
 const leaderboard = [15.5, 19.5, 24]
@@ -55,6 +59,34 @@ function gateCrossingOffset(from: Point, to: Point, gate: typeof demoGates[numbe
   const x = from.x + (to.x - from.x) * t - gate.x
   const z = from.z + (to.z - from.z) * t - gate.z
   return Math.abs(z * fx - x * fz)
+}
+
+function overlapsGatePost(car: Obstacle, gate: typeof demoGates[number]) {
+  const dx = car.x - gate.x
+  const dz = car.z - gate.z
+  const range = halfGate + postWidth + car.halfLength + car.radius
+  if (Math.abs(dx) > range || Math.abs(dz) > range) return false
+
+  const fx = Math.sin(gate.yaw)
+  const fz = -Math.cos(gate.yaw)
+  const depth = lightDepth * 0.5
+  const width = postWidth * 0.5
+  const forward = dx * fx + dz * fz - lightOffset + depth
+  const turn = car.yaw - gate.yaw
+  const c = Math.cos(turn)
+  const s = Math.sin(turn)
+  const cos = Math.abs(c)
+  const sin = Math.abs(s)
+  if (Math.abs(forward) > depth + car.halfLength * cos + car.radius * sin) return false
+
+  const side = dz * fx - dx * fz
+  for (const sign of [-1, 1]) {
+    const across = side - sign * (halfGate + width)
+    if (Math.abs(across) <= width + car.halfLength * sin + car.radius * cos &&
+      Math.abs(forward * c + across * s) <= car.halfLength + depth * cos + width * sin &&
+      Math.abs(across * c - forward * s) <= car.radius + width * cos + depth * sin) return true
+  }
+  return false
 }
 
 export class ZeroDisengagement {
@@ -110,16 +142,14 @@ export class ZeroDisengagement {
     return this.seconds !== undefined && this.fail('Demo aborted  ·  Stay in the car through all six gates')
   }
 
-  advance(from: Point, car: Point & { radius: number }, bumped: boolean) {
+  advance(from: Point, car: Obstacle, bumped: boolean) {
     if (this.seconds === undefined) return
-    const lateral = gateCrossingOffset(from, car, demoGates[this.checkpoint])
-    const clippedPost = lateral !== undefined &&
-      lateral + car.radius >= halfGate && lateral - car.radius <= halfGate + postWidth
-    const lostBonus = this.clean && (bumped || clippedPost)
+    const lostBonus = this.clean && (bumped || demoGates.some(gate => overlapsGatePost(car, gate)))
     if (lostBonus) {
       this.clean = false
       this.speak('That bump stays out of the board deck.')
     }
+    const lateral = gateCrossingOffset(from, car, demoGates[this.checkpoint])
     if (lateral === undefined || lateral >= halfGate) return
     const callout = passenger[this.checkpoint]
     this.checkpoint++
@@ -183,16 +213,16 @@ function arch(width: number, depth: number) {
 
 export function buildZeroDisengagement(root: T.Group, city: City) {
   const positions = [demoStart, ...demoGates]
-  const housing = new T.InstancedMesh(arch(postWidth, 0.44),
+  const housing = new T.InstancedMesh(arch(postWidth, postDepth),
     new T.MeshBasicMaterial({ color: 0x102c3b }), positions.length)
-  const light = new T.InstancedMesh(arch(0.14, 0.5),
+  const light = new T.InstancedMesh(arch(0.14, lightDepth),
     new T.MeshBasicMaterial({ color: 0x5cfcff, toneMapped: false }), positions.length)
   const matrix = new T.Matrix4()
   for (const [i, point] of positions.entries()) {
     const y = city.ground(point)
     matrix.makeRotationY(-point.yaw).setPosition(point.x, y, point.z)
     housing.setMatrixAt(i, matrix)
-    const face = offset(point, point.yaw, 0.03)
+    const face = offset(point, point.yaw, lightOffset)
     light.setMatrixAt(i, matrix.setPosition(face.x, y, face.z))
   }
   root.add(housing, light)

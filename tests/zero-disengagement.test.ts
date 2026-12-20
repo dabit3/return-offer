@@ -8,8 +8,12 @@ import { demoGates, demoStart, ZeroDisengagement, zeroDisengagementId } from '..
 
 afterEach(() => vi.unstubAllGlobals())
 
+function carAt(gate: typeof demoStart, forward: number, right = 0, turn = 0) {
+  return { ...offset(gate, gate.yaw, forward, right), yaw: gate.yaw + turn, radius: 1, halfLength: 2.2 }
+}
+
 function cross(trial: ZeroDisengagement, gate: typeof demoGates[number], right = 1.5, bumped = false) {
-  return trial.advance(offset(gate, gate.yaw, -3, right), { ...offset(gate, gate.yaw, 3, right), radius: 1 }, bumped)
+  return trial.advance(carAt(gate, -3, right), carAt(gate, 0.2, right), bumped)
 }
 
 it('puts all six gates on Mason Street and fast-travels to the start on the roadside', () => {
@@ -44,7 +48,7 @@ it('requires all six gates in order and saves a two-second clean-run bonus to th
   expect(cross(trial, demoGates[1])).toBeUndefined()
   expect(cross(trial, demoGates[0], 6)).toBeUndefined()
   const first = demoGates[0]
-  expect(trial.advance(offset(first, first.yaw, 3), { ...offset(first, first.yaw, -3), radius: 1 }, false)).toBeUndefined()
+  expect(trial.advance(carAt(first, 3), carAt(first, -3), false)).toBeUndefined()
   for (const [i, gate] of demoGates.slice(0, -1).entries()) {
     trial.tick(3)
     expect(cross(trial, gate)).toMatchObject({ kind: 'gate', index: i + 1 })
@@ -56,7 +60,7 @@ it('requires all six gates in order and saves a two-second clean-run bonus to th
   expect(setItem).toHaveBeenCalledOnce()
 
   expect(trial.start(demoStart)).toBe(true)
-  trial.advance(demoStart, { ...demoStart, radius: 1 }, true)
+  trial.advance(demoStart, carAt(demoStart, 0), true)
   expect(trial.commentary?.text).toContain('bump')
   expect(trial.objective(demoStart, true, false)?.goal).toContain('Clean bonus lost')
   for (const gate of demoGates) {
@@ -80,6 +84,21 @@ it('awards a gate but removes the clean bonus if the car clips a post on the way
   trial.tick(3)
   expect(cross(trial, demoGates[5], -4)).toEqual({ kind: 'finish', elapsed: 18, score: 18, clean: false, record: true })
   expect(trial.result?.text).not.toContain('Zero bumps')
+})
+
+it('detects an angled front corner clipping before the center reaches the gate', () => {
+  const trial = new ZeroDisengagement()
+  const gate = demoGates[0]
+  trial.start(demoStart)
+  const angled = carAt(gate, -1.25, 3, Math.PI / 4)
+  expect(trial.advance(carAt(gate, -3, 3), angled, false)).toBeUndefined()
+  expect(trial.checkpoint).toBe(0)
+  expect(trial.clean).toBe(false)
+  const bump = trial.commentary
+  expect(bump?.text).toContain('bump')
+  trial.advance(angled, angled, false)
+  expect(trial.commentary).toBe(bump)
+  expect(trial.advance(angled, carAt(gate, 0.2, 3), false)).toMatchObject({ kind: 'gate', index: 1 })
 })
 
 it('times out or aborts on exit without recording, and can be replayed', () => {
