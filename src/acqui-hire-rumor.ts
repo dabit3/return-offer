@@ -1,75 +1,251 @@
-import type { Crew, Objective } from './assignment'
-import { FounderStation } from './founder-station'
+import * as T from 'three'
+import { type Actor, Vehicle } from './actors'
+import { Assignment, type Crew, frameShot, type Objective } from './assignment'
+import type { Job } from './career'
+import { type City, roadPose } from './city'
+import { bearing, distance, offset, smoothstep } from './math'
+import { label } from './scenery'
+import { spoken } from './voice'
 
-const windowSeconds = 50
-const pitches = [
-  {
-    goal: 'Parallax leaked a poaching rumor to Dev with a $600k paper offer. Counter?',
-    items: ['Match paper valuation', '0.75% refresh + infra lead', 'Promise IPO by Q4'],
-    answer: 1,
-    hint: 'Dev sees through inflated paper numbers. Offer real refresh equity and infra ownership.',
-    status: '1 / 3 ENGINEERS RETAINED',
-  },
-  {
-    goal: 'Parallax told Toni your enterprise pipeline stalled. Counter?',
-    items: ['Show signed audit + 0.6% grant', 'Subtweet Parallax on X', 'Threaten non-compete'],
-    answer: 0,
-    hint: 'Threats and drama backfire. Show the signed audit evidence with a real retention grant.',
-    status: '2 / 3 ENGINEERS RETAINED',
-  },
-  {
-    goal: 'Parallax dangled a Friday signing bonus to pull Kim. Counter?',
-    items: ['Promise swag + offsite', 'Wait for annual review', '15% raise + staff track'],
-    answer: 2,
-    hint: 'Swag and delays lose engineers. Put real compensation and a staff track in writing.',
-    status: 'TEAM LOCKED IN',
-  },
-]
+const twentiethStreet = '1061000'
+const stall = 6
+const pace = 1.6
+const centerStop = 159
 
-export class AcquiHireRumor extends FounderStation {
-  private pitch = 0
-  private rumorElapsed = 0
-
-  protected get intro() {
-    return 'Parallax leaked an acqui-hire rumor to the press right after our Series A. You have 50 seconds once we open the console to counter-pitch Dev, Toni, and Kim with real retention terms before the story drops.'
+export function acquiHireJob(city: City): Job {
+  const start = roadPose(city.streets.get(twentiethStreet)!, centerStop, 46)
+  return {
+    id: 'acquihirerumor', name: 'Acqui-Hire Rumor', area: 'Dolores Park', type: 'story',
+    ...start, yaw: start.yaw - Math.PI / 2, payout: 0, result: 'Core team retained',
+    brief: 'Catch Dev, Toni and Kim before they board the Parallax shuttles. Each teammate can stall another driver.',
   }
+}
+
+function countdown() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 320
+  canvas.height = 88
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const tag = new T.Sprite(new T.SpriteMaterial({
+    map, sizeAttenuation: false, depthTest: false, depthWrite: false, toneMapped: false,
+  }))
+  tag.scale.set(.155, .043, 1)
+  let previous = ''
+  function update(text: string, color: string) {
+    if (text + color === previous) return
+    previous = text + color
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#101b21'
+    ctx.fillRect(0, 0, 320, 88)
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 10, 88)
+    ctx.font = '800 58px "Barlow Condensed"'
+    ctx.textAlign = 'center'
+    ctx.fillText(text, 164, 64, 284)
+    map.needsUpdate = true
+  }
+  return { tag, update }
+}
+
+interface Pickup {
+  name: string
+  seconds: number
+  stop: ReturnType<typeof roadPose>
+  actor: Actor
+  van: Vehicle
+  marker: ReturnType<typeof countdown>
+  remaining: number
+  hold: number
+  saved: boolean
+}
+
+export class AcquiHireRumor extends Assignment {
+  private readonly team: Pickup[]
+  private phase: 'intro' | 'chase' | 'miss' | 'outro' = 'intro'
+  private message = ''
 
   constructor(crew: Crew) {
-    super(crew, {
-      id: 'acquihirerumor', name: 'Acqui-Hire Rumor', area: 'Dolores Park', type: 'story',
-      x: 2020, z: 95, yaw: -2.2, payout: 0, result: 'Core team retained',
-      brief: 'Intercept Parallax’s poaching rumor and counter-pitch key engineers before the story drops.',
-    }, 'kim', 'incident', '#ff9e7d', 'RETENTION WAR ROOM')
+    super(crew, acquiHireJob(crew.city), 'kim', [
+      spoken('Kim', 'Did you sell to Parallax? They sent a shuttle for each of us! If it’s a rumor, catch us before we board. We can stall the other drivers.'),
+      spoken('Kim', 'All three turned down Parallax and sent their recruiter straight to voicemail. Get to Civic Center — the flagship keynote goes live in ten minutes.'),
+    ], 'chase', ['ding', 'door'])
+    this.closedStreet = twentiethStreet
+    const road = crew.city.streets.get(twentiethStreet)!
+    const sign = label(2.8, .62, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#151c29'
+      ctx.fillRect(0, 0, w, h)
+      ctx.fillStyle = '#a7fdec'
+      ctx.font = 'italic 800 93px "Barlow Condensed"'
+      ctx.fillText('PARALLAX', 42, 90, w - 84)
+    })
+    sign.rotation.y = Math.PI / 2
+    sign.position.set(1.01, 1.31, .65)
+    this.team = [
+      { name: 'Dev', actor: this.character('dev'), at: centerStop, seconds: 12 },
+      { name: 'Toni', actor: this.character('toni'), at: centerStop - 22, seconds: 14 },
+      { name: 'Kim', actor: this.contact, at: centerStop + 22, seconds: 17 },
+    ].map(({ name, actor, at, seconds }) => {
+      const van = new Vehicle(crew.assets, 'van', false, 0xff592c)
+      van.root.add(sign.clone())
+      const stop = roadPose(road, at, 2.8)
+      const marker = countdown()
+      this.set.add(van.root, marker.tag)
+      if (actor !== this.contact) this.set.add(actor.root)
+      return { name, seconds, stop, actor, van, marker, remaining: seconds, hold: 0, saved: false }
+    })
   }
 
-  protected reset() { this.pitch = this.rumorElapsed = 0 }
-  protected open() { this.updateScreen('RUMOR DROPS IN 50S') }
+  protected begin() {
+    this.phase = 'intro'
+    this.message = ''
+    for (const p of this.team) {
+      p.remaining = p.seconds
+      p.hold = 0
+      p.saved = false
+      p.actor.root.visible = true
+      p.marker.tag.visible = false
+      this.positionWalker(p)
+      p.actor.pose(p.actor === this.contact ? 'talk' : 'idle')
+      this.drive(p, -13)
+      this.crew.collision.objects.add(p.van)
+    }
+    this.say(1)
+  }
 
-  protected get work(): Omit<Objective, 'title'> {
-    const { goal, items } = pitches[this.pitch]
+  override leave() {
+    for (const { van } of this.team) this.crew.collision.objects.delete(van)
+    super.leave()
+  }
+
+  private drive({ van, stop }: Pickup, along: number) {
+    const point = offset(stop, stop.yaw, along)
+    van.roll(distance(van, point))
+    van.place(this.crew.city, point, stop.yaw)
+    van.brake(along === 0)
+  }
+
+  private positionWalker({ actor, stop, remaining, hold }: Pickup) {
+    // The clock and the walk pause together while the driver is on hold.
+    const point = offset(stop, stop.yaw, 0, 2 + pace * (remaining - hold))
+    actor.place(this.crew.city, point, bearing(point, stop))
+  }
+
+  private get next() {
+    return this.team.filter(p => !p.saved).sort((a, b) => a.remaining - b.remaining)[0]
+  }
+
+  protected get task(): Objective {
+    const title = this.job.name
+    if (this.phase !== 'chase') {
+      return { title, goal: this.job.brief, dialogue: true, prompt: this.phase === 'intro' ? this.introPrompt : undefined }
+    }
+    const next = this.next
+    const saved = this.team.filter(p => p.saved).length
     return {
-      goal: this.hint || goal,
-      seconds: Math.max(0, windowSeconds - this.rumorElapsed),
-      progress: this.pitch / pitches.length,
-      choices: { items, selected: this.selected },
-      prompt: 'Send counter-offer',
+      title, goal: 'Run to your teammates before they board',
+      detail: `${saved} / 3 safe   ·   Next shuttle: ${next.name}`,
+      destination: next.actor.position, lift: 3.4, direct: true,
+      seconds: next.remaining, progress: saved / this.team.length,
+      cue: this.message && this.clock < 2.2 ? { text: this.message } : undefined,
     }
   }
 
-  protected interact(dt: number) {
-    this.rumorElapsed += dt
-    if (this.rumorElapsed >= windowSeconds) {
-      this.updateScreen('RUMOR PUBLISHED')
-      return this.fail('Parallax’s rumor broke before you locked in the team. Retry the counter-pitch.')
+  private save(p: Pickup) {
+    p.saved = true
+    p.actor.yaw = bearing(p.actor.position, this.crew.runner.position)
+    p.actor.pose(p.actor.name === 'dev' ? 'phone' : 'text')
+    this.crew.sound.play('ding')
+    this.clock = 0
+    const next = this.next
+    if (next) {
+      next.hold += stall
+      next.remaining += stall
+      this.message = `${p.name} stayed  ·  ${next.name} +${stall}s`
+    } else {
+      this.phase = 'outro'
+      this.contact.pose('talk')
+      this.say(2)
     }
-    const { items, answer, hint, status } = pitches[this.pitch]
-    if (!this.select(items.length)) return
-    if (this.selected !== answer) return this.reject(hint)
-    if (++this.pitch === pitches.length) return this.succeed(status,
-      'All three turned down Parallax and sent their recruiter straight to voicemail. Get to Civic Center — the flagship keynote goes live in ten minutes.')
-    this.selected = 0
-    this.hint = ''
-    this.crew.sound.play('click')
-    this.updateScreen(status)
+  }
+
+  private chase(dt: number) {
+    for (const p of this.team) {
+      if (p.saved) continue
+      p.remaining = Math.max(0, p.remaining - dt)
+      p.hold = Math.max(0, p.hold - dt)
+      this.positionWalker(p)
+      if (p.hold) p.actor.pose('idle')
+      else p.actor.locomotion(pace)
+    }
+    const urgent = this.next
+    if (!urgent.remaining) {
+      this.phase = 'miss'
+      this.clock = 0
+      urgent.actor.root.visible = false
+      this.crew.sound.play('door')
+      return
+    }
+    this.walk(dt, urgent.actor.position)
+    const caught = this.team.find(p => !p.saved && distance(this.crew.runner.position, p.actor.position) < 2.6)
+    if (caught) this.save(caught)
+  }
+
+  protected play(dt: number) {
+    const { sound, runner } = this.crew
+    if (this.phase === 'intro') {
+      if (!sound.speaking || this.skipIntro()) {
+        this.phase = 'chase'
+        this.clock = 0
+      }
+      const approach = this.phase === 'intro' ? -13 * (1 - smoothstep(0, 3, this.clock)) : 0
+      for (const p of this.team) this.drive(p, approach)
+    } else if (this.phase === 'chase') {
+      this.chase(dt)
+    } else if (this.phase === 'miss') {
+      const missed = this.next
+      this.drive(missed, 2.5 * this.clock ** 2)
+      if (this.clock >= 2) this.fail(`${missed.name} left with Parallax. Catch the earliest shuttle first.`)
+    } else {
+      this.face(dt, this.contact.position, 'idle')
+      if (this.overview) {
+        for (const p of this.team) this.drive(p, 1.5 * this.clock ** 2)
+      }
+      if (!sound.speaking) this.finish()
+    }
+    for (const { actor, marker, saved, name, remaining, hold } of this.team) {
+      if (actor !== this.contact) actor.animate(dt)
+      marker.tag.visible = this.phase === 'chase' || this.overview
+      if (!marker.tag.visible) continue
+      marker.tag.position.copy(actor.position)
+      marker.tag.position.y += 2.17 + distance(runner.position, actor.position) * .025
+      const status = saved ? 'SAFE' : Math.ceil(remaining) + 's'
+      marker.update(name.toUpperCase() + '  ' + status, saved || hold ? '#99ffda' : remaining < 5 ? '#ff805e' : '#ffdc68')
+    }
+  }
+
+  private get overview() {
+    return (this.phase === 'intro' && this.clock >= 3) ||
+      (this.phase === 'outro' && this.clock < 3 && this.status === 'running')
+  }
+
+  override camera(cam: T.PerspectiveCamera) {
+    const { city } = this.crew
+    if (this.overview) {
+      const eye = offset(this.job, this.spawn.yaw, -20, 2 * Math.sin(this.clock * .5))
+      const focus = this.team[0].actor.position
+      return frameShot(cam, eye, city.ground(eye) + 22, focus, focus.y + 1, 54)
+    }
+    if (this.phase === 'intro' || this.phase === 'miss') {
+      const { van, stop } = this.phase === 'miss' ? this.next : this.team[2]
+      const eye = offset(stop, stop.yaw, 5, 8)
+      return frameShot(cam, eye, city.ground(eye) + 1.65, van, city.ground(van) + 1.2, 43)
+    }
+    if (this.phase === 'outro' && this.status === 'running') {
+      const { position, yaw } = this.contact
+      const eye = offset(position, yaw, 2.3 - .5 * smoothstep(3, 9, this.clock), 1.1)
+      return frameShot(cam, eye, position.y + 1.55, position, position.y + 1.35, 34)
+    }
+    return false
   }
 }

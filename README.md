@@ -33,7 +33,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 22 · Acqui-Hire Rumor | Intercept Parallax’s poaching rumor at Dolores Park and counter-pitch key engineers with real retention terms. |
+| 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
 | 23 · The Keynote | Run the live flagship product demo at Civic Center through escalating timed windows while backstage chaos hits. |
 | 24 · Term Sheet War | Navigate a three-way diligence gauntlet at the Palace of Fine Arts and choose between independence or a strategic exit. |
 | 25 · Return Offer | Close out the founder arc near the Golden Gate, ring the ceremonial bell, and unlock free roam and replay across the city. |

@@ -2845,7 +2845,8 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
-        if (reel && action === 1 && labels.includes('E') && !reelScreens.has(site)) {
+        const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
+        if (reel && (shuttleChase || (action === 1 && labels.includes('E'))) && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }
