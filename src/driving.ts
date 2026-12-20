@@ -42,6 +42,7 @@ export class Driving {
   private horn = 0
   honked = false
   bumped = false
+  slip = 0
   private rpm = 0
   private lastShift = 0
   private reverseTime = 0
@@ -236,11 +237,11 @@ export class Driving {
     this.runner.position.copy(car.root.position)
     this.runner.yaw = car.yaw
     if (this.runner.firstPerson) this.runner.yawView += angleDelta(yaw, car.yaw)
-    const slip = Math.abs(angleDelta(this.motion, car.yaw))
+    this.slip = Math.abs(angleDelta(this.motion, car.yaw))
     const lateral = dt > 0 ? angleDelta(yaw, car.yaw) / dt * car.speed : 0
     car.body.rotation.z = damp(car.body.rotation.z, clamp(-lateral * 0.006, -0.082, 0.082), 6, dt)
     car.body.rotation.x = damp(car.body.rotation.x, clamp(this.acceleration * 0.0037, -0.062, 0.048), 8, dt)
-    this.updateSound(car, dt, slip, forward, brake, paved)
+    this.updateSound(car, dt, this.slip, forward, brake, paved)
     if (this.exit && Math.abs(car.speed) < 0.42) this.disembark(car)
   }
 

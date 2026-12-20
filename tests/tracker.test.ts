@@ -75,4 +75,5 @@ it('reports recorded times and runs in progress without inventing a best time', 
   expect(hustleStatus({ place: gig, running: false })).toBe('No time recorded')
   expect(hustleStatus({ place: gig, running: true, best: 16.234 })).toBe('In progress · Best · 16.23 s')
   expect(hustleStatus({ place: gig, running: false, best: 16, bestLabel: 'Best scored' })).toBe('Best scored · 16.00 s')
+  expect(hustleStatus({ place: gig, running: false, best: 21.75, rank: '#2/4' })).toBe('Best · 21.75 s · #2/4')
 })

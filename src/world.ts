@@ -27,6 +27,7 @@ import { RedwoodPark } from './redwood-park'
 import { FounderYacht } from './founder-yacht'
 import { LombardTrial } from './lombard-trial'
 import { ZeroDisengagement } from './zero-disengagement'
+import { TwinPeaksDrift } from './twin-peaks-drift'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
@@ -116,6 +117,7 @@ export class World {
   readonly palaceLongevity = new PalaceLongevity()
   readonly lombardTrial = new LombardTrial()
   readonly zeroDisengagement = new ZeroDisengagement()
+  readonly twinPeaksDrift = new TwinPeaksDrift()
   readonly optionalEncounters = {
     playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
     teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
@@ -161,7 +163,8 @@ export class World {
     this.neighborhoodSatire = new NeighborhoodSatire()
     this.slalomCourse = slalomCourse(city)
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
-      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial, this.slalomCourse)
+      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters,
+      this.lombardTrial, this.slalomCourse, this.twinPeaksDrift)
     const bridge = goldenGate()
     this.beacons = bridgeBeacons(bridge, dusk, fog)
     const easternBridge = bayBridge(this.time, dusk)
