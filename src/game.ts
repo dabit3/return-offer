@@ -578,10 +578,10 @@ export class Game {
         this.triggerHeat('hill-jump')
       }
       this.lastCarPitch = pitch
-      const taxi = this.traffic.nearestRobotaxi(car, car)
+      const taxi = this.traffic.nearestRobotaxi(car)
       if (taxi) {
-        if (this.driving.bumped && taxi.distance < 6.4) this.triggerHeat('robotaxi-bump')
-        else if (speed > 9.5 && taxi.distance < 5.2) this.triggerHeat('robotaxi-near-miss')
+        if (this.driving.bumped && taxi.gap < 0.35) this.triggerHeat('robotaxi-bump')
+        else if (speed > 9.5 && taxi.gap < 0.85) this.triggerHeat('robotaxi-near-miss')
       }
     } else {
       this.lastCarPitch = undefined
@@ -822,7 +822,7 @@ export class Game {
     } else if (driver) {
       streetBanter.show(time, 'driver', driver.car.root.position, true)
       traffic.warningHorn(driver, car, runner.yawView, time)
-      if (driver.car.kind === 'car') this.triggerHeat('robotaxi-near-miss')
+      if (driver.scan && Math.abs(car.speed) >= 6) this.triggerHeat('robotaxi-near-miss')
     }
   }
 
