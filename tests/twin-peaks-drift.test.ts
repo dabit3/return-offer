@@ -2,9 +2,20 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { City, Street, STRIDE } from '../src/city'
+import { CoffeeRun } from '../src/coffee-run'
+import { DeckDrop } from '../src/deck-drop'
 import { arrival } from '../src/locations'
+import { LombardTrial } from '../src/lombard-trial'
 import { offset } from '../src/math'
+import { ScooterSlalom } from '../src/scooter-slalom'
 import { outsideDriftRoad, TwinPeaksDrift, twinPeaksDriftGates, twinPeaksDriftId, twinPeaksDriftStart, twinPeaksDriftTitle } from '../src/twin-peaks-drift'
+import { ZeroDisengagement } from '../src/zero-disengagement'
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  contactTexture: () => null,
+}))
+vi.mock('../src/world', () => ({ World: vi.fn() }))
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -30,7 +41,8 @@ describe('Twin Peaks Sunset Drift', () => {
     )
     const city = new City(new Int16Array(), new Int16Array())
     const car = { x: 163.305, z: 235.928, radius: 1.2 }
-    const block = city.ensureBlock(car.x, car.z)
+    city.addPole(car)
+    const [block] = city.nearby(car, 20)
     block.streets.push(...rows.filter(row => row[0] === '12763000' || row[0] === '10885000').map(row => new Street(row)))
     const nearest = city.closestStreet(car)!
     expect(nearest.street.name).toBe('Raccoon Dr')
@@ -86,6 +98,48 @@ describe('Twin Peaks Sunset Drift', () => {
     expect(trial.start(twinPeaksDriftStart)).toBe(true)
     expect(trial.exitCar()).toBe(true)
     expect(trial.result?.failed).toBe(true)
+  })
+
+  it.each([
+    { remaining: 1 / 32, expected: 31.984375 },
+    { remaining: 1 / 64, expected: 32 },
+    { remaining: 1 / 128, expected: undefined },
+  ])('scores a last-frame crossing only if the ring is reached by the deadline ($remaining s left)', async ({ remaining, expected }) => {
+    const { Game } = await import('../src/game')
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key), setItem: (key: string, value: string) => store.set(key, value) })
+    const trial = new TwinPeaksDrift()
+    trial.start(twinPeaksDriftStart)
+    for (const { from, to } of poses.slice(0, -1)) trial.advance(from, to, 0, false)
+    trial.tick(32 - remaining)
+    const ring = twinPeaksDriftGates.at(-1)!
+    const car = { ...offset(ring, ring.yaw, -0.25), yaw: ring.yaw, radius: 1.2, speed: 16 }
+    const play = vi.fn()
+    const game = Object.assign(Object.create(Game.prototype), {
+      city: new City(new Int16Array(), new Int16Array()),
+      world: { twinPeaksDrift: trial, zeroDisengagement: new ZeroDisengagement(), lombardTrial: new LombardTrial() },
+      coffee: new CoffeeRun(),
+      deckDrop: new DeckDrop(),
+      slalom: new ScooterSlalom(twinPeaksDriftStart, [{ ...twinPeaksDriftStart, callout: '' }]),
+      career: { state: {}, discover: vi.fn() },
+      controls: { pressed: () => false },
+      driving: { active: car, slip: 0, bumped: false, update: () => Object.assign(car, offset(ring, ring.yaw, 0.25)) },
+      runner: { position: car },
+      sound: { play },
+      triggerHeat: vi.fn(),
+    })
+    game.updateRoam(1 / 32)
+
+    expect(trial.seconds).toBeUndefined()
+    expect(trial.result?.failed).toBe(expected === undefined)
+    if (expected === undefined) {
+      expect(store.has(saveKey)).toBe(false)
+      expect(play).toHaveBeenCalledWith('fail', 0.42)
+    } else {
+      expect(new TwinPeaksDrift().best).toBeCloseTo(expected, 10)
+      expect(play).toHaveBeenCalledWith('ipoBell', 0.62)
+      expect(play).not.toHaveBeenCalledWith('fail', 0.42)
+    }
   })
 
   it('subtracts a clean, sustained drift once and never replaces a faster stored time', () => {

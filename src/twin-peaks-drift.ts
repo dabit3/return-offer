@@ -44,22 +44,22 @@ export function outsideDriftRoad(city: City, car: Point & { radius: number }) {
 function loadBest() {
   try {
     const best = Number(localStorage.getItem(saveKey))
-    if (best > 0 && best < limit) return best
+    if (best > 0 && best <= limit) return best
   } catch {
     // Keep the best time in memory when storage is unavailable.
   }
 }
 
-function crossesRing(from: Point, to: Point, gate: typeof twinPeaksDriftGates[number]) {
+function ringCrossing(from: Point, to: Point, gate: typeof twinPeaksDriftGates[number]) {
   const fx = Math.sin(gate.yaw)
   const fz = -Math.cos(gate.yaw)
   const before = (from.x - gate.x) * fx + (from.z - gate.z) * fz
   const after = (to.x - gate.x) * fx + (to.z - gate.z) * fz
-  if (before >= 0 || after < 0) return false
+  if (before >= 0 || after < 0) return
   const t = -before / (after - before)
   const x = from.x + (to.x - from.x) * t - gate.x
   const z = from.z + (to.z - from.z) * t - gate.z
-  return Math.abs(z * fx - x * fz) < ringRadius
+  if (Math.abs(z * fx - x * fz) < ringRadius) return t
 }
 
 interface DriftPose extends Point {
@@ -122,7 +122,7 @@ export class TwinPeaksDrift {
     return this.seconds <= 0 && this.fail('Sunset clock expired  ·  Try again at Twin Peaks')
   }
 
-  advance(from: DriftPose, car: DriftPose & { speed: number }, slip: number, hit: boolean) {
+  advance(from: DriftPose, car: DriftPose & { speed: number }, slip: number, hit: boolean, dt = 0) {
     if (this.seconds === undefined) return
     if (hit) this.clean = false
     if (this.clean && !this.styled) {
@@ -132,7 +132,10 @@ export class TwinPeaksDrift {
         this.styled = Math.abs(this.slide) >= 0.24
       } else this.slide = 0
     }
-    if (!crossesRing(from, car, twinPeaksDriftGates[this.checkpoint])) return
+    const crossing = ringCrossing(from, car, twinPeaksDriftGates[this.checkpoint])
+    if (crossing === undefined) return
+    const crossingTime = crossing * dt
+    if (crossingTime > this.seconds) return
     const index = ++this.checkpoint
     if (index < twinPeaksDriftGates.length) {
       this.speak(passenger[index - 1])
@@ -140,7 +143,7 @@ export class TwinPeaksDrift {
     }
 
     const bonus = this.clean && this.styled ? styleBonus : 0
-    const elapsed = Math.max(0.01, limit - this.seconds - bonus)
+    const elapsed = Math.max(0.01, limit - (this.seconds - crossingTime) - bonus)
     const saved = loadBest()
     if (saved !== undefined && (this.best === undefined || saved < this.best)) this.best = saved
     const record = this.best === undefined || elapsed < this.best

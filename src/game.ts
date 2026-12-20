@@ -618,8 +618,10 @@ export class Game {
     const { runner, controls, driving, career } = this
     const demo = this.world.zeroDisengagement
     const drift = this.world.twinPeaksDrift
+    const driftRunning = drift.seconds !== undefined
+    const tickDrift = () => { if (drift.tick(dt)) this.sound.play('fail', 0.42) }
     if (demo.tick(dt)) this.sound.play('fail', 0.42)
-    if (drift.tick(dt)) this.sound.play('fail', 0.42)
+    if (!driftRunning) tickDrift()
     if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
     if (this.deckDrop.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
     if (this.world.lombardTrial.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
@@ -634,18 +636,20 @@ export class Game {
       this.sound.play(useViewer === this.obscura ? 'door' : 'turn', .56)
     }
     if (this.viewer || useViewer) {
+      if (driftRunning) tickDrift()
       runner.freeze(runner.yawView, dt)
       runner.pose('idle')
       return
     }
     if (career.state.assignment && this.target && controls.pressed('KeyE', 'Enter')) {
+      if (driftRunning) tickDrift()
       this.started = true
       return void this.travel(this.target)
     }
     if (controls.forward || controls.side) this.started = true
     if (driving.active) {
       const demoFrom = demo.seconds !== undefined ? { x: driving.active.x, z: driving.active.z } : undefined
-      const driftFrom = drift.seconds !== undefined ? { x: driving.active.x, z: driving.active.z, yaw: driving.active.yaw } : undefined
+      const driftFrom = driftRunning ? { x: driving.active.x, z: driving.active.z, yaw: driving.active.yaw } : undefined
       driving.update(dt, controls)
       if (driving.active) {
         if (this.deckDrop.deliver(driving.active)) {
@@ -697,7 +701,7 @@ export class Game {
         }
         if (driftFrom && drift.seconds !== undefined) {
           const car = driving.active
-          const gate = drift.advance(driftFrom, car, driving.slip, driving.bumped || outsideDriftRoad(this.city, car))
+          const gate = drift.advance(driftFrom, car, driving.slip, driving.bumped || outsideDriftRoad(this.city, car), dt)
           if (gate) {
             if (gate.kind === 'finish') {
               this.sound.play('ipoBell', 0.62)
@@ -707,7 +711,9 @@ export class Game {
           }
         }
       }
+      if (driftRunning && drift.seconds !== undefined) tickDrift()
     } else {
+      if (driftRunning) tickDrift()
       const job = this.nearJob()
       if (job && controls.pressed('KeyE', 'Enter')) {
         this.started = true
