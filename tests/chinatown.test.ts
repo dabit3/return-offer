@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { expect, it, vi } from 'vitest'
-import { chinatown, dimSumFounder, dragonGateObstacles } from '../src/chinatown'
+import { chinatown, dimSumFounder, dragonGate, dragonGateObstacles } from '../src/chinatown'
 import { City, roadPose, Street } from '../src/city'
 import { Collision } from '../src/collision'
 
@@ -39,20 +39,48 @@ it('blocks movement at the lantern poles without obstructing the Chinatown roadw
   }
 })
 
-it('leaves Grant Avenue and the sidewalks open under the Dragon Gate', async () => {
+it('keeps Grant Avenue, Bush Street and the sidewalks clear at the Dragon Gate', async () => {
   vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(new URL('../public' + url, import.meta.url))))
   try {
     const city = await City.load()
     const collision = new Collision(city)
     const founder = dimSumFounder()
     dragonGateObstacles(collision)
+    const gateObstacles = [...collision.objects]
     founder.obstacle(collision)
-    const grant = city.streets.get('6389000')!
-    for (let s = 4; s <= 8; s += 0.5) {
+    const grant = city.streets.get('6388000')!
+    const otherRoads = ['6389000', '3430000', '3431000'].map(id => city.streets.get(id)!)
+    const center = grant.closest(dragonGate).s
+    const checkSidewalk = (position: { x: number, z: number }, radius: number) => {
+      const { distance } = grant.closest(position)
+      expect(distance - radius).toBeGreaterThan(grant.halfWidth)
+      expect(distance + radius).toBeLessThan(grant.halfWidth + grant.sidewalk)
+      for (const road of otherRoads)
+        expect(road.closest(position).distance - radius, road.id).toBeGreaterThan(road.halfWidth)
+    }
+    for (const obstacle of gateObstacles) {
+      const radius = Math.hypot(obstacle.radius, obstacle.halfLength)
+      checkSidewalk(obstacle, radius)
+      expect(collision.building(obstacle, radius)).toBeUndefined()
+    }
+    checkSidewalk(founder.spot, 0.32)
+    checkSidewalk(founder.place, 0.32)
+    for (let s = center - 2.5; s <= center + 1; s += 0.5) {
       for (const side of [-1, 1]) {
         const lane = roadPose(grant, s, side * 2.5)
         expect(collision.fits({ ...lane, radius: 1.29, halfLength: 4.8 }, lane, lane.yaw)).toBe(true)
-        expect(collision.blocked(roadPose(grant, s, side * (grant.halfWidth + 0.42)))).toBe(false)
+        const sidewalk = roadPose(grant, s, side * (grant.halfWidth + (side < 0 ? 1.1 : 0.42)))
+        expect(collision.blocked(sidewalk)).toBe(false)
+      }
+    }
+    for (const bush of otherRoads.filter(road => road.name === 'Bush St')) {
+      const crossing = bush.closest(grant.points.at(-1)!).s
+      for (let d = 0; d <= 12; d += 1) {
+        const station = crossing === 0 ? d : crossing - d
+        for (const side of [-4.5, 0, 4.5]) {
+          const lane = roadPose(bush, station, side)
+          expect(collision.fits({ ...lane, radius: 1.29, halfLength: 4.8 }, lane, lane.yaw), bush.id).toBe(true)
+        }
       }
     }
     for (const obstacle of collision.objects) expect(collision.blocked(obstacle)).toBe(true)

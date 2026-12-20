@@ -6,12 +6,12 @@ import type { Site } from './landmarks'
 import { bearing, mix, offset } from './math'
 import { Scenery, freezeScenery, label, type XYZ } from './scenery'
 
-// Grant Ave, just north of the Bush St intersection.
-export const dragonGate: Site = { name: 'Dragon Gate', x: 3914.29, z: -3400.24, range: 530, models: [] }
-const yaw = 0.049
+// The wider Grant Ave sidewalks just south of Bush St keep the intersection clear.
+export const dragonGate: Site = { name: 'Dragon Gate', x: 3913.46, z: -3382.26, range: 530, models: [] }
+const yaw = 0.0454
 const at = (x: number, z: number) => offset(dragonGate, yaw, -z, x)
 const span = 8.12
-const overlook = at(-2.9, -17)
+const overlook = at(-2.9, 17)
 export const dragonGateOverlook = { ...overlook, yaw: bearing(overlook, dragonGate), pitch: 0.16 }
 
 export const dimSumFounder = () => new LandmarkFounder(at(-8.98, 2.98), at(-8.20, 5.03), {
