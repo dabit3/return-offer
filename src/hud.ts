@@ -235,19 +235,23 @@ export class Hud {
     const c = this.c
     const x = 38, y = 36
     const w = Math.min(365, this.width - 124)
+    const height = 103 + (task.detail ? 23 : 0) + (task.feedback ? 23 : 0)
     const fade = c.createLinearGradient(x, 0, x + w + 55, 0)
     fade.addColorStop(0, '#111716e0')
     fade.addColorStop(0.63, '#161b19ba')
     fade.addColorStop(1, '#13161600')
     c.fillStyle = fade
-    c.fillRect(x, y, w + 55, 103)
+    c.fillRect(x, y, w + 55, height)
     const accent = data.transit ? (data.transit === 'Stop requested' ? yellow : mint) : yellow
-    this.box(x, y, 3, 103, accent, 1.5)
+    this.box(x, y, 3, height, accent, 1.5)
     this.text((data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase(),
       x + 20, y + 20, '500 14px ' + mono, accent)
     this.text(task.title.toUpperCase(), x + 19, y + 49, 'italic 800 35px ' + condensed, white, 'left', w)
     this.text(task.goal, x + 20, y + 82, '600 18px ' + sans, white, 'left', w)
-    if (task.progress !== undefined) this.box(x, y + 103, w * task.progress, 4, mint)
+    if (task.detail) this.text(task.detail, x + 20, y + 105, '600 18px ' + sans, white, 'left', w)
+    if (task.feedback) this.text(task.feedback, x + 20, y + (task.detail ? 128 : 105),
+      '700 18px ' + sans, '#ff8469', 'left', w)
+    if (task.progress !== undefined) this.box(x, y + height, w * task.progress, 4, mint)
     if (task.seconds !== undefined) {
       const left = Math.max(0, task.seconds)
       const time = Math.floor(left / 60) + ':' + (left % 60).toFixed(1).padStart(4, '0')
@@ -503,8 +507,10 @@ export class Hud {
   private challenge(task: Objective, bottom: number) {
     const x = this.width / 2
     const w = Math.min(385, this.width - 66)
+    const timingY = bottom - 66
     if (task.cue) {
-      const y = this.width < 1200 ? 182 : 75
+      const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
+      const y = task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 29px ' + condensed
       this.c.font = font
       const width = Math.min(w, this.c.measureText(task.cue.text).width + 44)
@@ -513,7 +519,7 @@ export class Hud {
     }
     if (task.timing) {
       const { center, cursor, tolerance } = task.timing
-      const y = bottom - 66
+      const y = timingY
       const left = x - w / 2
       this.box(left - 9, y - 10, w + 18, 40, black)
       this.box(left, y, w, 20, '#4c5557')

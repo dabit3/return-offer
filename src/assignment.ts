@@ -16,6 +16,8 @@ import type { Line, Music, Sound } from './sound'
 export interface Objective {
   title: string
   goal: string
+  detail?: string
+  feedback?: string
   prompt?: string
   destination?: Point
   tracking?: Point & { yaw: number }

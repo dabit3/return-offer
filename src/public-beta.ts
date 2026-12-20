@@ -4,6 +4,7 @@ import { parkPoint } from './south-park'
 
 const windows = [0.34, 0.63, 0.48]
 const tolerance = 0.115
+const launchGoal = 'Release 3 batches. Wait for green.'
 
 export class PublicBeta extends FounderStation {
   private batch = 0
@@ -24,14 +25,21 @@ export class PublicBeta extends FounderStation {
   private cursor(clock: number) { return (clock % 2.6) / 2.6 }
   private green(cursor: number) { return Math.abs(cursor - windows[this.batch]) <= tolerance }
 
+  override get objective() {
+    const task = super.objective
+    return this.status === 'failed' && task ? { ...task, goal: launchGoal } : task
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     const cursor = this.cursor(this.clock)
     const green = this.green(cursor)
     return {
-      goal: this.hint || 'Open each batch while there is spare capacity.',
+      goal: launchGoal,
+      detail: this.batch + ' / ' + windows.length + ' batches released',
+      feedback: this.hint,
       timing: { cursor, center: windows[this.batch], tolerance },
       cue: { text: green ? 'SEND NOW' : 'HOLD', warning: !green },
-      progress: this.batch / windows.length, prompt: 'Admit batch',
+      progress: this.batch / windows.length, prompt: 'Release batch',
     }
   }
 
@@ -39,7 +47,7 @@ export class PublicBeta extends FounderStation {
     if (!this.use) return
     if (!this.green(this.cursor(Math.max(0, this.clock - dt)))) {
       if (++this.misses === 3) this.fail('The queue fell over. Retry the staged launch.')
-      else this.reject('Batch held. ' + (3 - this.misses) + ' mistakes left before the queue shuts down.')
+      else this.reject('Outside green · ' + (3 - this.misses) + ' misses until shutdown')
       return
     }
     this.hint = ''
