@@ -7,6 +7,7 @@ import { clamp } from './math'
 import { screenSpace, indirect, atmosphere, marineLayer } from './light'
 import { CoastalFogHistory, coastalAir } from './coastal-air'
 import { Weather } from './weather'
+import { releaseHiddenImageTextures } from './texture-residency'
 
 function updateDynamicMatrices(scene: T.Scene) {
   for (const child of scene.children) {
@@ -166,6 +167,7 @@ export class View {
   private shadowOnly = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
   private bodyMaterials = new Map<T.MeshStandardMaterial, T.MeshStandardMaterial>()
   private hidden = new Map<T.Mesh, T.Material | T.Material[]>()
+  private contextRestored = false
   readonly scene = new T.Scene()
   readonly camera = new T.PerspectiveCamera(55, 1, 0.12, 36000)
   readonly gl: T.WebGLRenderer
@@ -220,6 +222,12 @@ export class View {
   private scale = 1
 
   get contextLost() { return this.gl.getContext().isContextLost() }
+
+  releaseHiddenTextures() {
+    // Re-uploaded textures can still have Three.js dispose listeners from the lost context.
+    if (this.contextLost || this.contextRestored) return
+    releaseHiddenImageTextures(this.scene, texture => this.gl.properties.has(texture))
+  }
 
   get duskEnabled() { return this.weather.mood === 'neon-dusk' }
 
@@ -281,7 +289,10 @@ export class View {
     this.mist = pass(atmosphere)
     this.marine = pass(marineLayer)
     this.post = pass(finish)
-    canvas.addEventListener('webglcontextrestored', () => this.fogHistory.invalidate())
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextRestored = true
+      this.fogHistory.invalidate()
+    })
     window.addEventListener('resize', () => this.resize())
     this.resize()
   }

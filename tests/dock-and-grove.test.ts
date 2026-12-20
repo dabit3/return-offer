@@ -86,7 +86,7 @@ it('blocks the Salesforce plaza planters and posts without blocking its entrance
   new Landmarks(new Scene(), {} as Assets, new City(city.heights, city.bay), null!, collision, null!, null!, null!, null!, {
     alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop,
     marine: marineFounder(), spatial: spatialFounder(),
-  } as World['optionalEncounters'], null!, null!, { value: 0 })
+  } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
   expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
   expect(collision.blocked({ x: 4734.7, z: -3324.5 })).toBe(false)
@@ -105,7 +105,7 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
     {
       alcatraz: dock, pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
       marine: marineFounder(), spatial: spatialFounder(),
-    } as World['optionalEncounters'], null!, null!, { value: 0 })
+    } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
 })
 

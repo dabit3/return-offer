@@ -36,6 +36,7 @@ import { seaLionDocks } from './pier-sea-lions'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
 import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
+import { buildTwinPeaksDrift, twinPeaksDriftSite, type TwinPeaksDrift } from './twin-peaks-drift'
 import { buildZeroDisengagement, demoTrialSite } from './zero-disengagement'
 import { buildCastroTheatre, castroTheatre } from './castro-theatre'
 import { buildHaightSwag, buildTeaGarden, haightSwag, teaGarden } from './park-and-haight'
@@ -104,7 +105,8 @@ export class Landmarks {
     windows: WindowReflection, missionDistrict: MissionDistrict, neighborhoodSatire: NeighborhoodSatire,
     protocol: PalaceLongevity, private optionalEncounters: World['optionalEncounters'],
     private lombardTrial: LombardTrial,
-    private scooterCourse: ReturnType<typeof slalomCourse>, private dusk: { value: number }) {
+    private scooterCourse: ReturnType<typeof slalomCourse>,
+    private twinPeaksDrift: TwinPeaksDrift, private dusk: { value: number }) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
@@ -129,7 +131,7 @@ export class Landmarks {
     this.optionalEncounters.marine.obstacle(collision)
     this.optionalEncounters.spatial.obstacle(collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
-      palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite,
+      palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite, twinPeaksDriftSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
       ghirardelliSquare, salesforcePark, seaLionDocks, ...satireSites].map(site => {
@@ -194,6 +196,7 @@ export class Landmarks {
       if (site === founderYachtSite) district.animate = buildFounderYacht(group, this.assets, this.city, this.collision, this.optionalEncounters.yacht)
       if (site === lombardTrialSite) district.animate = buildLombardTrial(group, this.city, this.lombardTrial)
       if (site === demoTrialSite) buildZeroDisengagement(group, this.city)
+      if (site === twinPeaksDriftSite) district.animate = buildTwinPeaksDrift(group, this.city, this.twinPeaksDrift)
       if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.collision, this.optionalEncounters.castro)
       if (site === teaGarden) district.animate = buildTeaGarden(group, this.assets, this.city, this.collision, this.optionalEncounters.teaGarden)
       if (site === haightSwag) district.animate = buildHaightSwag(group, this.assets, this.city, this.collision, this.optionalEncounters.haightSwag)

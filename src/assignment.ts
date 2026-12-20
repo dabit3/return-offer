@@ -126,7 +126,8 @@ export abstract class Assignment {
   }
 
   preload() {
-    return this.crew.sound.load([this.music, ...this.sounds, ...this.lines.map(line => line.audio)])
+    const { sound } = this.crew
+    return Promise.all([sound.load([this.music, ...this.sounds]), sound.loadMissionDialogue(this.lines)])
   }
 
   show(available: boolean, dt: number) {

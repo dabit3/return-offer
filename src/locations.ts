@@ -7,6 +7,7 @@ import { deckDropId, deckDropTitle, deckPickup, deckYaw } from './deck-drop'
 import { lombardStart, lombardStartYaw, lombardTrialId, lombardTrialTitle } from './lombard-trial'
 import { satireApproach, satireSites } from './tech-satire'
 import { surfFounderStop } from './surf-founder'
+import { twinPeaksDriftId, twinPeaksDriftStart, twinPeaksDriftTitle } from './twin-peaks-drift'
 import { demoStart, zeroDisengagementId, zeroDisengagementTitle } from './zero-disengagement'
 
 export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
@@ -107,6 +108,10 @@ export function neighborhoods(city: City): Place[] {
     id: zeroDisengagementId, name: zeroDisengagementTitle, area: 'Marina / Crissy Field', type: 'gig',
     keywords: 'mason marina crissy field timed driving lidar gates leaderboard repeatable',
     ...demoArrival, yaw: bearing(demoArrival, demoStart), pitch: 0.04,
+  }, {
+    id: twinPeaksDriftId, name: twinPeaksDriftTitle, area: 'Twin Peaks / Castro',
+    type: 'gig', keywords: 'overlook downhill timed driving amber rings drift leaderboard repeatable',
+    ...twinPeaksDriftStart, pitch: -0.12,
   })
   places.push({
     id: 'twin', name: 'Twin Peaks', type: 'place', area: 'Christmas Tree Point',
@@ -150,7 +155,7 @@ export function atStop(line: RailLine, [s, stop]: [number, string]): Place {
 
 export function arrival(goal: Place, city: City) {
   if (goal.type === 'place' || goal.type === 'pin' || goal.id === deckDropId ||
-    goal.id === lombardTrialId || goal.id === zeroDisengagementId) return goal
+    goal.id === lombardTrialId || goal.id === zeroDisengagementId || goal.id === twinPeaksDriftId) return goal
   const road = city.closestStreet(goal, undefined, 110)
   if (road) {
     const p = roadPose(road.street, road.s + (road.s > 18 ? -15 : 15))
