@@ -507,8 +507,10 @@ export class Hud {
   private challenge(task: Objective, bottom: number) {
     const x = this.width / 2
     const w = Math.min(385, this.width - 66)
+    const timingY = bottom - 66
     if (task.cue) {
-      const y = this.width < 1200 ? task.feedback ? 210 : 182 : 75
+      const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
+      const y = task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 29px ' + condensed
       this.c.font = font
       const width = Math.min(w, this.c.measureText(task.cue.text).width + 44)
@@ -517,7 +519,7 @@ export class Hud {
     }
     if (task.timing) {
       const { center, cursor, tolerance } = task.timing
-      const y = bottom - 66
+      const y = timingY
       const left = x - w / 2
       this.box(left - 9, y - 10, w + 18, 40, black)
       this.box(left, y, w, 20, '#4c5557')
