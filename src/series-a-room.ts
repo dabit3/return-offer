@@ -35,6 +35,8 @@ export class SeriesARoom extends FounderStation {
     this.remaining = limit
     this.stage ??= seriesAStage(this.station, this.panel, this.set, this.crew.city, yaw,
       this.character('mei'), this.character('isaac'))
+    // Keep the plaza footpath clear of both beams without blocking the player's approach.
+    this.closedDriveway = { ...offset(this.station.position, yaw, 2), yaw, radius: tableX + 1.2, halfLength: 3.5 }
     for (const table of this.tables) {
       table.interest = 0
       table.raised = false

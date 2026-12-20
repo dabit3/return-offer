@@ -1,6 +1,7 @@
 import { Group } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
+import { touches } from '../src/collision'
 import { Controls } from '../src/controls'
 import { offset } from '../src/math'
 import { circuits } from '../src/pager-deck'
@@ -288,6 +289,19 @@ it('rejects exposed details, requires the surviving backup’s origin, then repl
   expect(replay).toMatchObject({ stage: 'mask', day: 0, selected: 0 })
   expect(replay.exposed.length).toBe(3)
   expect(replay.expiry(backup)).toBe(Infinity)
+})
+
+it('keeps pedestrians out of both projector sightlines without blocking the player', () => {
+  const { mission, obstacles } = station(SeriesARoom)
+  const yaw = mission.job.yaw!
+  const projector = offset(mission.objective!.destination!, yaw, 1.25)
+  const zone = mission.closedDriveway!
+  for (const x of [-2.35, 2.35]) {
+    expect(touches(offset(projector, yaw, 3.8, x), zone, 0.36)).toBe(true)
+    expect(touches(offset(projector, yaw, 2, x / 2), zone, 0.36)).toBe(true)
+  }
+  expect(touches(offset(projector, yaw, 2, 5), zone, 0.36)).toBe(false)
+  expect(obstacles.has(zone)).toBe(false)
 })
 
 it.each([-1, 1])('needs overlapping $4M bids, starting on side %i', side => {
