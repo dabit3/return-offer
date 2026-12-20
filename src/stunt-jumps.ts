@@ -60,7 +60,12 @@ export class StuntFlight {
     }
   }
 
-  advance(ground: Position, dt: number, bumped: boolean) {
+  advance(ground: Position, dt: number, bumped: boolean): {
+    y?: number
+    pitch?: number
+    finished?: boolean
+    clean?: JumpTelemetry
+  } {
     if (bumped) return { finished: true }
     if (this.landing) {
       this.settling += dt
