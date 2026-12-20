@@ -22,7 +22,7 @@ import { lombardTrialId } from './lombard-trial'
 import { Delivery } from './delivery'
 import { Dinner } from './dinner'
 import { Angel } from './angel'
-import { Directions, Guidance, localStreet } from './directions'
+import { Directions, Guidance } from './directions'
 import { Driving } from './driving'
 import { FirstHire } from './first-hire'
 import { dollars } from './fundraising'
@@ -76,7 +76,7 @@ import { overhearDistance, reactionDistance, StreetBanter } from './street-bante
 import { StreetRiders } from './street-riders'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
-import { twinPeaksDriftId } from './twin-peaks-drift'
+import { outsideDriftRoad, twinPeaksDriftId } from './twin-peaks-drift'
 import { ViralityHeat, type HeatTrigger } from './virality-heat'
 import { World } from './world'
 import { zeroDisengagementId } from './zero-disengagement'
@@ -697,9 +697,7 @@ export class Game {
         }
         if (driftFrom && drift.seconds !== undefined) {
           const car = driving.active
-          const road = this.city.closestStreet(car, localStreet, 20)
-          const curbHit = !road || road.distance + car.radius > road.street.halfWidth
-          const gate = drift.advance(driftFrom, car, driving.slip, driving.bumped || curbHit)
+          const gate = drift.advance(driftFrom, car, driving.slip, driving.bumped || outsideDriftRoad(this.city, car))
           if (gate) {
             if (gate.kind === 'finish') {
               this.sound.play('ipoBell', 0.62)

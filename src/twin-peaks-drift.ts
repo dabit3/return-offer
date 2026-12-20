@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Objective } from './assignment'
 import type { City } from './city'
+import { localStreet } from './directions'
 import type { Site } from './landmarks'
 import { angleDelta, distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
@@ -34,6 +35,11 @@ const passenger = [
   'Castro on the right. My risk tolerance is somewhere back there on the left.',
   'One ring left! The term sheet expressly excludes brake pads.',
 ]
+
+export function outsideDriftRoad(city: City, car: Point & { radius: number }) {
+  return !city.nearby(car, 20).some(block => block.streets.some(street =>
+    localStreet(street) && street.closest(car).distance + car.radius <= street.halfWidth))
+}
 
 function loadBest() {
   try {

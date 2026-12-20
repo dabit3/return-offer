@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { City, Street, STRIDE } from '../src/city'
 import { arrival } from '../src/locations'
 import { offset } from '../src/math'
-import { TwinPeaksDrift, twinPeaksDriftGates, twinPeaksDriftId, twinPeaksDriftStart, twinPeaksDriftTitle } from '../src/twin-peaks-drift'
+import { outsideDriftRoad, TwinPeaksDrift, twinPeaksDriftGates, twinPeaksDriftId, twinPeaksDriftStart, twinPeaksDriftTitle } from '../src/twin-peaks-drift'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -24,6 +24,21 @@ function finish(trial: TwinPeaksDrift) {
 }
 
 describe('Twin Peaks Sunset Drift', () => {
+  it('does not count a curb hit within the Twin Peaks Blvd lane alongside Raccoon Drive', () => {
+    const rows: ConstructorParameters<typeof Street>[0][] = JSON.parse(
+      gunzipSync(readFileSync(new URL('../public/city/roads.gz', import.meta.url))).toString(),
+    )
+    const city = new City(new Int16Array(), new Int16Array())
+    const car = { x: 163.305, z: 235.928, radius: 1.2 }
+    const block = city.ensureBlock(car.x, car.z)
+    block.streets.push(...rows.filter(row => row[0] === '12763000' || row[0] === '10885000').map(row => new Street(row)))
+    const nearest = city.closestStreet(car)!
+    expect(nearest.street.name).toBe('Raccoon Dr')
+    expect(nearest.distance + car.radius).toBeGreaterThan(nearest.street.halfWidth)
+    expect(outsideDriftRoad(city, car)).toBe(false)
+    expect(outsideDriftRoad(city, { ...car, z: car.z + 12 })).toBe(true)
+  })
+
   it('places six rings along the downhill Twin Peaks Boulevard toward the Castro and travels directly to the start', () => {
     const asset = (name: string) => gunzipSync(readFileSync(new URL('../public/city/' + name + '.gz', import.meta.url)))
     const rows: ConstructorParameters<typeof Street>[0][] = JSON.parse(asset('roads').toString())
