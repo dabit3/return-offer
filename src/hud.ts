@@ -265,6 +265,12 @@ export class Hud {
       c.restore()
       return
     }
+    const compact = this.controls.touch && task.timing && task.cue && this.height < 320
+    if (compact) {
+      const zoom = this.height / 320
+      c.save()
+      c.scale(zoom, zoom)
+    }
     const x = 38, y = 36
     const w = Math.min(365, this.width - 124)
     const height = 103 + (task.detail ? 23 : 0) + (task.feedback ? 23 : 0)
@@ -284,6 +290,7 @@ export class Hud {
     if (task.feedback) this.text(task.feedback, x + 20, y + (task.detail ? 128 : 105),
       '700 18px ' + sans, '#ff8469', 'left', w)
     if (task.progress !== undefined) this.box(x, y + height, w * task.progress, 4, mint)
+    if (compact) c.restore()
     if (task.seconds !== undefined) {
       const left = Math.max(0, task.seconds)
       const time = Math.floor(left / 60) + ':' + (left % 60).toFixed(1).padStart(4, '0')
@@ -814,11 +821,16 @@ export class Hud {
 
   private challenge(task: Objective, bottom: number) {
     const x = this.width / 2
-    const w = Math.min(385, this.width - 66)
-    const timingY = bottom - 66
+    // On short screens, fit the badge and meter between the thumb buttons.
+    const betweenButtons = this.controls.touch && task.timing && task.cue && bottom - 76 < 190
+    const w = betweenButtons
+      ? Math.min(385, Math.max(this.width / 4, this.width - 160 / this.scale - 24))
+      : Math.min(385, this.width - 66)
+    const timingY = betweenButtons ? this.height - 34 : bottom - 66
     if (task.cue) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
-      const y = task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
+      const y = betweenButtons ? timingY - 38 :
+        task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 29px ' + condensed
       this.c.font = font
       const width = Math.min(w, this.c.measureText(task.cue.text).width + 44)
@@ -835,6 +847,7 @@ export class Hud {
       this.box(left + cursor * w - 3, y - 6, 6, 32, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
+    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom)
   }
 
   private switchboard(task: Objective, time: number) {
@@ -1419,7 +1432,6 @@ export class Hud {
       this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
     } else if (data.objective) {
       this.challenge(data.objective, promptY)
-      if (data.objective.prompt) this.prompt(touch ? 'ACT' : 'E', data.objective.prompt, promptY)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)
     if (data.tip && !touch && this.width > 900) {
