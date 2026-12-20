@@ -30,7 +30,6 @@ export function address(city: City, street: string, meters: number, right: numbe
 
 const stops: [string, string, string, number, number, number?, number?][] = [
   ['field', 'Crissy Field', '15113000', 427, -7, -2120, -5910],
-  ['tunnel', 'Presidio Tunnel Tops', '19148000', 50, 5.1, -745, -5380],
   ['baker', 'Baker Beach', '19028000', 176, 5, -2820, -4770],
   ['lombard', 'Lombard Street', '8448000', 14, -3.8, 2910, -4710],
   ['square', 'Washington Square', '12848000', 51, -6.2, 3894, -4716],
