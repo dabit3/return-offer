@@ -37,6 +37,8 @@ import { buildPier14, pier14Site, pier14Walk } from './pier-14'
 import { buildBaySwimmer, swimmerSite } from './bay-swimmer'
 import { buildGhirardelliSquare, ghirardelliObstacles, ghirardelliSquare } from './ghirardelli-square'
 import { buildSalesforcePark, salesforcePark, salesforceParkObstacles } from './salesforce-park'
+import { deYoung, sfmoma } from './museum-sites'
+import { buildDeYoung, buildSfmoma, museumObstacles } from './museums'
 import { buildDeweyPlaza, deweyObstacles, isDeweyPlaza, plazaModels } from './dewey-plaza'
 import { buildCityHall, cityHallSteps, isCityHall } from './city-hall'
 import { buildCrissyKites, crissyKites } from './crissy-kites'
@@ -139,6 +141,9 @@ export class Landmarks {
     overlookWalk(city, collision)
     ghirardelliObstacles(collision)
     salesforceParkObstacles(collision)
+    museumObstacles(collision)
+    this.optionalEncounters.artProvenance.obstacle(collision)
+    this.optionalEncounters.copperArchitecture.obstacle(collision)
     dragonGateObstacles(collision)
     bonfireObstacle(collision)
     literaryCornerObstacles(collision)
@@ -163,7 +168,7 @@ export class Landmarks {
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
       ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, crissyKites, oceanBonfire, literaryCorner,
-      ...satireSites, ...matchaCarts].map(site => {
+      sfmoma, deYoung, ...satireSites, ...matchaCarts].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -227,6 +232,8 @@ export class Landmarks {
       if (site === swimmerSite) district.animate = buildBaySwimmer(group, this.assets, this.city, this.optionalEncounters.swimmer)
       if (site === ghirardelliSquare) district.animate = buildGhirardelliSquare(group, this.assets, this.city, this.optionalEncounters.dessert)
       if (site === salesforcePark) district.animate = buildSalesforcePark(group, this.assets, this.city, this.optionalEncounters.rooftop)
+      if (site === sfmoma) district.animate = buildSfmoma(group, this.assets, this.city, this.optionalEncounters.artProvenance, this.dusk)
+      if (site === deYoung) district.animate = buildDeYoung(group, this.assets, this.city, this.optionalEncounters.copperArchitecture, this.dusk)
       if (site === seaLionDocks) district.animate = this.optionalEncounters.marine.build(group, this.assets, this.city, 'gabe', 0x296971)
       if (isDeweyPlaza(site)) district.animate = buildDeweyPlaza(group, site, this.assets, this.city, this.optionalEncounters.spatial, this.dusk)
       if (isCityHall(site)) district.animate = buildCityHall(group, this.assets, this.city, this.optionalEncounters.govTech, this.dusk)

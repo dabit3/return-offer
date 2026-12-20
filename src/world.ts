@@ -20,6 +20,7 @@ import { dessertFounder } from './ghirardelli-square'
 import { muralFounder } from './clarion-alley'
 import { moneyballFounder } from './giant-glove'
 import { rooftopFounder } from './salesforce-park'
+import { artProvenanceFounder, copperArchitectureFounder } from './museums'
 import { marineFounder } from './pier-sea-lions'
 import { spatialFounder } from './dewey-plaza'
 import { govTechFounder } from './city-hall'
@@ -168,6 +169,7 @@ export class World {
     dimSum: dimSumFounder(),
     verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
     windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
+    artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
