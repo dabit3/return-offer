@@ -28,6 +28,7 @@ import { stalls } from '../src/market'
 import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '../src/mccovey-cove'
 import { distance, offset } from '../src/math'
 import { MorningAfter } from '../src/morning-after'
+import { artProvenanceFounder, copperArchitectureFounder } from '../src/museums'
 import { NotAFeature } from '../src/not-a-feature'
 import { coldPlungeFounder } from '../src/ocean-bonfire'
 import { windTokenFounder } from '../src/dutch-windmill'
@@ -373,14 +374,19 @@ it('lists the landmark founders in the live Tracker with independent discovery a
   const mindfulness = mindfulnessFounder()
   const windToken = windTokenFounder()
   const beatPoet = beatPoetFounder()
-  const places = [govTech.place, hydrofoil.place, dimSum.place, mindfulness.place, windToken.place, beatPoet.place]
+  const artProvenance = artProvenanceFounder()
+  const copperArchitecture = copperArchitectureFounder()
+  const places = [govTech.place, hydrofoil.place, dimSum.place, mindfulness.place, windToken.place, beatPoet.place,
+    artProvenance.place, copperArchitecture.place]
   const slalom = { ...govTech.place, id: 'slalom', x: 0, z: 0 }
   const hustles = [coffeeRunId, deckDropId, lombardTrialId, zeroDisengagementId, twinPeaksDriftId]
     .map(id => ({ ...slalom, id }))
   const career = new Career([], [...places, ...hustles])
   expect(career.discover(govTech.place, govTech.place.yaw!)).toEqual(govTech.place)
   expect(career.discover(windToken.place, windToken.place.yaw!)).toEqual(windToken.place)
-  expect(encounterProgress(places, career.state.discovered).entries.map(row => row.found)).toEqual([true, false, false, false, true, false])
+  expect(career.discover(artProvenance.place, artProvenance.place.yaw!)).toEqual(artProvenance.place)
+  expect(encounterProgress(places, career.state.discovered).entries.map(row => row.found))
+    .toEqual([true, false, false, false, true, false, true, false])
   const travel = vi.fn()
   const atlas = { open: vi.fn((_page: string, options: { tracker: (select: typeof travel) => Element }) => options.tracker(travel)) }
   const game = Object.assign(Object.create(Game.prototype), {
@@ -396,7 +402,7 @@ it('lists the landmark founders in the live Tracker with independent discovery a
         mural: muralFounder(), moneyball: moneyballFounder(),
         govTech, hydrofoil, dimSum, mindfulness,
         verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
-        windToken, beatPoet,
+        windToken, beatPoet, artProvenance, copperArchitecture,
       },
     },
     coffee: {}, deckDrop: {}, slalom: { place: slalom },
@@ -409,6 +415,7 @@ it('lists the landmark founders in the live Tracker with independent discovery a
     const rows = panel.children[1].children
     expect(rows.map(row => row.children[2].textContent)).toEqual([
       'Discovered', 'Undiscovered', 'Undiscovered', 'Undiscovered', 'Discovered', 'Undiscovered',
+      'Discovered', 'Undiscovered',
     ])
     for (const [i, row] of rows.entries()) {
       const button = row.children[3]
