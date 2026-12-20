@@ -36,6 +36,7 @@ import { Terrain } from './terrain'
 import { bridgeBeacons, goldenGate } from './golden-gate'
 import { sutroBeacons, sutroTower } from './sutro-tower'
 import { SutroFounder } from './sutro-founder'
+import { TransitFounder } from './transit-founder'
 import { downtown } from './skyline'
 import { localRange, Neighborhoods } from './neighborhoods'
 import { Grove, foliageMaterial, prepareTrees, treeWells } from './groves'
@@ -113,7 +114,7 @@ export class World {
     teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
     alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
     mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(), swimmer: new BaySwimmer(),
-    sutroFounder: new SutroFounder(),
+    sutroFounder: new SutroFounder(), transitFounder: new TransitFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain

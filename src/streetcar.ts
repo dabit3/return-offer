@@ -18,9 +18,9 @@ function interior(assets: Assets) {
   const light = new Scenery()
   const fixtures = new ModelBatch()
   const ads = new T.MeshStandardMaterial({ map: assets.textures.seatads })
-  const glass = new T.MeshStandardMaterial({
-    transparent: true, color: 0xaec7b9, roughness: 0.23, metalness: 0.35,
-    opacity: 0.085, depthWrite: false, side: T.DoubleSide,
+  const glass = new T.MeshBasicMaterial({
+    transparent: true, color: 0xffc987,
+    opacity: 0.12, depthWrite: false, side: T.DoubleSide,
   })
   walls.box([0, floor - 0.028, 0.27], [2.17, 0.054, 11.65], 0x423a32)
   for (let i = -6; i <= 6; i++) {
@@ -45,7 +45,7 @@ function interior(assets: Assets) {
       metal.cylinder([sign * 0.345, 2.967, z], 0.026, 0.319, nickel)
       metal.cylinder([sign * 0.345, 3.096, z], 0.052, 0.04, nickel)
       walls.cylinder([sign * 0.535, 3.031, z], 0.114, 0.128, 0x8a765c)
-      light.sphere([sign * 0.535, 2.977, z], [0.089, 0.071, 0.089], 0xffe2b2)
+      light.sphere([sign * 0.535, 2.977, z], [0.097, 0.071, 0.097], 0xffdda0)
     }
     metal.tube([sign * 0.345, 2.834, -4.56], [sign * 0.345, 2.834, 5.49], 0.021, nickel)
     for (const z of seats) {

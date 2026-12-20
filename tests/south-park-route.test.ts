@@ -21,6 +21,7 @@ import { parkPoint } from '../src/south-park'
 import { StreetBanter } from '../src/street-banter'
 import { SutroDetox } from '../src/sutro-detox'
 import { satireApproach, satireSites } from '../src/tech-satire'
+import { TransitFounder } from '../src/transit-founder'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
@@ -32,6 +33,7 @@ const optionalEncounters = () => ({
   playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
   alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
   mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(),
+  transitFounder: new TransitFounder(),
 })
 const slalom = () => new ScooterSlalom({ x: 2514, z: 105, yaw: 3 }, [{ x: 2514, z: 145, callout: '' }])
 
@@ -139,6 +141,7 @@ it.each([
   ['redwood', 'Join the walking 1:1', 'Walking VC'],
   ['mccovey', 'Talk to the kayaker', 'Splash Hit Founder'],
   ['sourdough', 'Talk to the baker', 'Artisanal Baker'],
+  ['transitFounder', 'Hear the transit pitch', 'Transit-Oriented Urbanist Founder'],
 ] as const)('dispatches %s through E in free roam without taking precedence over a story job', async (key, prompt, speaker) => {
   const { Game } = await import('../src/game')
   const encounters = optionalEncounters()
@@ -162,7 +165,11 @@ it.each([
 
   expect(game.objective.prompt).toBe(prompt)
   game.updateRoam(1 / 30)
-  if (key === 'mccovey' || key === 'sourdough') {
+  if (key === 'transitFounder') {
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({
+      speaker, text: expect.stringContaining("Uber for Trains (It's Just a Train)"),
+    }))
+  } else if (key === 'mccovey' || key === 'sourdough') {
     expect(say).toHaveBeenCalledWith(expect.objectContaining({ speaker }))
   } else if (key === 'castro') {
     expect(say).toHaveBeenCalledWith(
