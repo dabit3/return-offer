@@ -495,6 +495,34 @@ export class Sound {
     if (level >= 5) this.play('sting', 0.22, 1.08)
   }
 
+  playMatchaChime() {
+    const context = this.context
+    if (!this.playing || this.muted || this.pauses.size || context?.state !== 'running') return
+    if (!this.buffers.has('matchaChime')) {
+      const rate = 16000
+      const buffer = context.createBuffer(1, rate * .8, rate)
+      const samples = buffer.getChannelData(0)
+      const random = randomSource(14)
+      let noise = 0
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / rate
+        const white = random() * 2 - 1
+        noise = noise * .85 + white * .15
+        let value = (white - noise) * .37 * smoothstep(0, .055, t) * (1 - smoothstep(.14, .47, t))
+        for (const [start, hz] of [[.18, 659], [.28, 988], [.39, 1319]]) {
+          const u = t - start
+          if (u < 0) continue
+          const phase = 2 * Math.PI * hz * u
+          value += .26 * (Math.sin(phase) + .22 * Math.sin(phase * 2.01)) *
+            smoothstep(0, .012, u) * Math.exp(-14 * u)
+        }
+        samples[i] = value
+      }
+      this.buffers.set('matchaChime', buffer)
+    }
+    this.play('matchaChime', .62)
+  }
+
   tireScreech(strength: number, speed: number) {
     const context = this.context
     if (!this.playing || this.pauses.size || context?.state !== 'running') return

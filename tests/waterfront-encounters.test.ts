@@ -18,6 +18,7 @@ import { buildKiteboarders, hydrofoilFounder } from '../src/crissy-kites'
 import { deckDropId } from '../src/deck-drop'
 import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza'
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
+import { ferryDashId } from '../src/ferry-dash'
 import { FirstHire } from '../src/first-hire'
 import { dessertFounder } from '../src/ghirardelli-square'
 import { moneyballFounder } from '../src/giant-glove'
@@ -381,6 +382,8 @@ it('lists the landmark founders in the live Tracker with independent discovery a
   const slalom = { ...govTech.place, id: 'slalom', x: 0, z: 0 }
   const hustles = [coffeeRunId, deckDropId, lombardTrialId, zeroDisengagementId, twinPeaksDriftId]
     .map(id => ({ ...slalom, id }))
+  const ferryDash = neighborhoods(city).find(place => place.id === ferryDashId)!
+  hustles.push(ferryDash)
   const career = new Career([], [...places, ...hustles])
   expect(career.discover(govTech.place, govTech.place.yaw!)).toEqual(govTech.place)
   expect(career.discover(windToken.place, windToken.place.yaw!)).toEqual(windToken.place)
@@ -397,6 +400,7 @@ it('lists the landmark founders in the live Tracker with independent discovery a
     shortcut: {}, fundraise: {}, radioPanel: {},
     world: {
       lombardTrial: {}, zeroDisengagement: {}, twinPeaksDrift: {}, stuntCrests: stuntCrests(city),
+      ferryDash: { best: 20.12, rankLabel: '#2/4' },
       optionalEncounters: {
         dessert: dessertFounder(), rooftop: rooftopFounder(), marine: marineFounder(), spatial: spatialFounder(),
         mural: muralFounder(), moneyball: moneyballFounder(),
@@ -411,6 +415,12 @@ it('lists the landmark founders in the live Tracker with independent discovery a
   try {
     game.pause('tracker')
     const tracker = atlas.open.mock.results[0].value as Element
+    const races = tracker.children.find(node => node.id === 'tracker-hustles')!.children[1].children
+    expect(races).toHaveLength(7)
+    const ferry = races.find(row => row.children[0].children[0].textContent === ferryDash.name)!
+    expect(ferry.children[1].textContent).toBe('Best scored · 20.12 s · #2/4')
+    ferry.children[2].click()
+    expect(travel).toHaveBeenLastCalledWith(ferryDash)
     const panel = tracker.children.find(node => node.id === 'tracker-encounters')!
     const rows = panel.children[1].children
     expect(rows.map(row => row.children[2].textContent)).toEqual([

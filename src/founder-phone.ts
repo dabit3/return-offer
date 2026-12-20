@@ -32,12 +32,16 @@ export type WireProgress = {
   district: string
   heat: number
   jump?: number
+  matcha?: { district: string, active: boolean }
   hustles: readonly { name: string, best?: number }[]
 }
 
-export function wirePosts({ rank, completed, total, district, heat, jump, hustles }: WireProgress) {
+export function wirePosts({ rank, completed, total, district, heat, jump, hustles, matcha }: WireProgress) {
   const records = hustles.flatMap(({ name, best }) => best === undefined ? [] : [name + ' ' + best.toFixed(2) + ' s'])
   return [
+    ...(matcha ? [{ source: '@matchacap', headline: matcha.active
+      ? matcha.district + ' pop-up puts founder in FOUNDER MODE. Pre-revenue velocity jumps 25%.'
+      : 'FOUNDER MODE wears off in ' + matcha.district + '. Investors downgrade outlook to “walking.”' }] : []),
     { source: '@blockcaptable', headline: district + ' launches stealth startup. Product is a curb with surge pricing.' },
     { source: 'Hacker Noise', headline: 'Ask HN: Is ' + rank + ' senior enough to delete the standup? (' + completed + '/' + total + ' missions shipped)' },
     { source: '@theheatmap', headline: heat

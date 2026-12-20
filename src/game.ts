@@ -18,6 +18,7 @@ import type { City } from './city'
 import { Collision } from './collision'
 import type { Controls } from './controls'
 import { DeckDrop, deckDropId } from './deck-drop'
+import { ferryDashId, ferryDashTitle } from './ferry-dash'
 import { lombardTrialId } from './lombard-trial'
 import { Delivery } from './delivery'
 import { Dinner } from './dinner'
@@ -41,6 +42,7 @@ import { arrival, neighborhoods } from './locations'
 import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
+import { FounderMode } from './matcha-carts'
 import { splashKayak } from './mccovey-cove'
 import { MorningAfter } from './morning-after'
 import { NotAFeature } from './not-a-feature'
@@ -139,6 +141,7 @@ export class Game {
   private coffee = new CoffeeRun()
   private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
+  private founderMode = new FounderMode()
   private active?: Assignment
   private award?: string
   private inOpening = true
@@ -299,7 +302,7 @@ export class Game {
     return canSummonValet({
       onFoot: !this.driving.active && !this.railway.aboard,
       busy: Object.values(this.phoneContext).some(Boolean) || this.slalom.running ||
-        [this.coffee, this.deckDrop, this.world.lombardTrial, this.world.zeroDisengagement, this.world.twinPeaksDrift]
+        [this.coffee, this.deckDrop, this.world.lombardTrial, this.world.zeroDisengagement, this.world.twinPeaksDrift, this.world.ferryDash]
           .some(hustle => hustle.seconds !== undefined),
     })
   }
@@ -341,6 +344,8 @@ export class Game {
       district: this.district,
       heat: this.virality.stars,
       jump: Math.max(0, ...this.world.stuntCrests.map(({ approach }) => this.stuntProgress.best(approach.id) ?? 0)) || undefined,
+      matcha: this.founderMode.district
+        ? { district: this.founderMode.district, active: this.founderMode.seconds > 0 } : undefined,
       hustles: [
         { name: 'Coffee Run', best: this.coffee.best },
         { name: 'Deck Drop', best: this.deckDrop.best },
@@ -348,6 +353,7 @@ export class Game {
         { name: 'Lombard Time Trial', best: this.world.lombardTrial.best },
         { name: 'Zero Disengagement (scored)', best: this.world.zeroDisengagement.best },
         { name: 'Twin Peaks Drift', best: this.world.twinPeaksDrift.best },
+        { name: ferryDashTitle, best: this.world.ferryDash.best },
       ],
     }, moodNames[this.view.weather.mood], this.radio.enabled, this.valetAvailable)
   }
@@ -374,6 +380,7 @@ export class Game {
         const trials = this.world.lombardTrial
         const demo = this.world.zeroDisengagement
         const drift = this.world.twinPeaksDrift
+        const ferry = this.world.ferryDash
         const hustles = [
           { place: places.get(coffeeRunId)!, best: this.coffee.best, running: this.coffee.seconds !== undefined },
           { place: places.get(deckDropId)!, best: this.deckDrop.best, running: this.deckDrop.seconds !== undefined },
@@ -381,6 +388,7 @@ export class Game {
           { place: places.get(lombardTrialId)!, best: trials.best, running: trials.seconds !== undefined },
           { place: places.get(zeroDisengagementId)!, best: demo.best, bestLabel: 'Best scored', running: demo.seconds !== undefined },
           { place: places.get(twinPeaksDriftId)!, best: drift.best, rank: drift.rankLabel, running: drift.seconds !== undefined },
+          { place: places.get(ferryDashId)!, best: ferry.best, bestLabel: 'Best scored', rank: ferry.rankLabel, running: ferry.seconds !== undefined },
         ]
         const current = this.inOpening && (this.opening.stage !== 'done' || !career.done(this.firstJob))
           ? this.firstJob : this.active?.job ?? career.available.find(job => job.id === career.state.assignment)
@@ -465,6 +473,7 @@ export class Game {
       this.world.lombardTrial.cancel()
       this.world.zeroDisengagement.cancel()
       this.world.twinPeaksDrift.cancel()
+      this.world.ferryDash.cancel()
       this.slalom.cancel()
     }
     this.fundraise.hidden = true
@@ -534,6 +543,7 @@ export class Game {
     this.driving.clear()
     this.drivingEffects.clear()
     this.roam()
+    this.founderMode.clear()
     sound.play('map', 0.54)
     sound.clear()
     const mission = this.assignments.find(item => item.job.id === place.id)
@@ -736,11 +746,14 @@ export class Game {
 
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
+    this.founderMode.tick(dt)
     const demo = this.world.zeroDisengagement
     const drift = this.world.twinPeaksDrift
+    const ferry = this.world.ferryDash
     const driftRunning = drift.seconds !== undefined
     const tickDrift = () => { if (drift.tick(dt)) this.sound.play('fail', 0.42) }
     if (demo.tick(dt)) this.sound.play('fail', 0.42)
+    if (ferry.tick(dt)) this.sound.play('fail', 0.42)
     if (!driftRunning) tickDrift()
     if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
     if (this.deckDrop.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
@@ -769,8 +782,9 @@ export class Game {
     if (controls.forward || controls.side) this.started = true
     if (driving.active) {
       const demoFrom = demo.seconds !== undefined ? { x: driving.active.x, z: driving.active.z } : undefined
+      const ferryFrom = ferry.seconds !== undefined ? { x: driving.active.x, z: driving.active.z } : undefined
       const driftFrom = driftRunning ? { x: driving.active.x, z: driving.active.z, yaw: driving.active.yaw } : undefined
-      const stuntAvailable = !this.sound.speaking && !driftRunning && demo.seconds === undefined &&
+      const stuntAvailable = !this.sound.speaking && !driftRunning && demo.seconds === undefined && ferry.seconds === undefined &&
         this.world.lombardTrial.seconds === undefined && this.deckDrop.seconds === undefined &&
         this.coffee.seconds === undefined && !this.slalom.running
       driving.update(dt, controls, stuntAvailable ? this.world.stuntCrests : undefined)
@@ -785,6 +799,7 @@ export class Game {
           this.slalom.cancel()
           this.world.lombardTrial.cancel()
           drift.cancel()
+          ferry.cancel()
           if (this.target?.id === zeroDisengagementId) this.target = undefined
           if (!driving.honked) this.sound.play('horn', 0.52)
         } else if (controls.pressed('KeyE') && this.world.lombardTrial.interact(driving.active) === 'start') {
@@ -793,6 +808,7 @@ export class Game {
           this.deckDrop.cancel()
           this.slalom.cancel()
           drift.cancel()
+          ferry.cancel()
           if (this.target?.id === lombardTrialId) this.target = undefined
           this.notify('SF Tech Radio  /  ' + this.world.lombardTrial.startCallout, 5)
           this.sound.play('take', 0.54)
@@ -802,8 +818,24 @@ export class Game {
           this.deckDrop.cancel()
           this.slalom.cancel()
           this.world.lombardTrial.cancel()
+          ferry.cancel()
           if (this.target?.id === twinPeaksDriftId) this.target = undefined
           this.sound.play('take', 0.54)
+        } else if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && ferry.start(driving.active)) {
+          demo.cancel()
+          drift.cancel()
+          this.coffee.cancel()
+          this.deckDrop.cancel()
+          this.slalom.cancel()
+          this.world.lombardTrial.cancel()
+          if (this.target?.id === ferryDashId) this.target = undefined
+          this.sound.play('take', 0.54)
+        }
+        const arch = ferryFrom && ferry.advance(ferryFrom, driving.active, driving.bumped)
+        if (arch) {
+          if (arch.kind === 'finish') this.sound.play('ipoBell', 0.62)
+          else this.sound.play('bell', 0.52, 1 + arch.index * 0.08)
+          this.triggerHeat('side-hustle-gate')
         }
         const step = this.world.lombardTrial.advance(driving.active)
         if (step?.kind === 'checkpoint') {
@@ -884,13 +916,15 @@ export class Game {
           this.sound.play('bell', 0.58)
         } else if (this.coffee.seconds === undefined && this.deckDrop.seconds === undefined && this.world.lombardTrial.seconds === undefined && this.slalom.start(runner.position)) {
           this.sound.play('take', 0.54)
+        } else if (this.founderMode.order(runner.position)) {
+          this.sound.playMatchaChime()
         } else {
           this.nearEncounter?.interact()
         }
       }
       runner.look(dt, controls)
       if (!this.railway.aboard) {
-        runner.move(dt, controls)
+        runner.move(dt, controls, undefined, this.founderMode.sprintMultiplier)
         const step = this.world.lombardTrial.advance(runner.position)
         if (step?.kind === 'checkpoint') {
           this.notify('SF Tech Radio  /  ' + step.callout, 3.8)
@@ -903,6 +937,7 @@ export class Game {
       }
     }
     if (!driving.active && demo.exitCar()) this.sound.play('fail', 0.42)
+    if (!driving.active && ferry.exitCar()) this.sound.play('fail', 0.42)
     if (!driving.active && drift.exitCar()) this.sound.play('fail', 0.42)
     const slalom = this.slalom.tick(dt, !driving.active && !this.railway.aboard ? runner.position : undefined)
     if (slalom === 'gate' || slalom === 'finished') {
@@ -1180,6 +1215,10 @@ export class Game {
       return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
+    const ferry = !this.railway.aboard
+      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch)
+      : undefined
+    if (ferry) return ferry
     const drift = !this.railway.aboard
       ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch)
       : undefined
@@ -1212,6 +1251,8 @@ export class Game {
     if (slalom) return slalom
     const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
+      const cart = !this.sound.speaking && this.founderMode.objective(this.runner.position, place)
+      if (cart) return cart
       const encounter = this.nearEncounter
       if (encounter) return {
         title: encounter.title, goal: encounter.goal, prompt: this.sound.speaking ? undefined : encounter.prompt,
@@ -1283,7 +1324,7 @@ export class Game {
     }, 155)
     const car = driving.active
     this.district = road?.street.area || 'San Francisco'
-    const sideHustle = this.world.twinPeaksDrift.result ?? this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
+    const sideHustle = this.world.ferryDash.result ?? this.world.twinPeaksDrift.result ?? this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
       this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
@@ -1301,7 +1342,8 @@ export class Game {
       objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
       remaining: route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
-      time: this.time, line: this.sound.line ?? this.world.twinPeaksDrift.commentary ?? this.world.zeroDisengagement.commentary,
+      time: this.time, line: this.sound.line ?? this.world.ferryDash.commentary ??
+        this.world.twinPeaksDrift.commentary ?? this.world.zeroDisengagement.commentary,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: this.district,
       missionLabel, actComplete, campaignComplete,
@@ -1312,6 +1354,8 @@ export class Game {
         : this.award ?? (sideHustle && !sideHustle.failed ? sideHustle.text : undefined),
       failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
       heat: this.virality?.display(this.heatSuppressed || !!objective?.dialogue),
+      founderMode: !this.heatSuppressed && !car && !this.railway.aboard && this.founderMode.seconds > 0
+        ? { seconds: this.founderMode.seconds, toast: this.founderMode.showToast } : undefined,
       neighborhoodBanner,
       stunt: flight ?? this.stuntBanner?.jump,
       stuntCompleted: !flight && !!this.stuntBanner,

@@ -46,6 +46,8 @@ import { seaLionDocks } from './pier-sea-lions'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
 import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
+import { buildFerryDash, ferryDashSite } from './ferry-dash'
+import { buildMatchaCart, matchaCarts, registerMatchaCarts } from './matcha-carts'
 import { buildTwinPeaksDrift, twinPeaksDriftSite, type TwinPeaksDrift } from './twin-peaks-drift'
 import { buildZeroDisengagement, demoTrialSite } from './zero-disengagement'
 import { buildCastroTheatre, castroTheatre } from './castro-theatre'
@@ -145,6 +147,7 @@ export class Landmarks {
     dragonGateObstacles(collision)
     bonfireObstacle(collision)
     literaryCornerObstacles(collision)
+    registerMatchaCarts(collision)
     this.optionalEncounters.verticalFarming.obstacle(collision)
     this.optionalEncounters.coldPlunge.obstacle(collision)
     this.optionalEncounters.windToken.obstacle(collision)
@@ -161,11 +164,11 @@ export class Landmarks {
     this.optionalEncounters.hydrofoil.obstacle(collision)
     this.districts = [...city.sites.filter(site => site.name !== dragonGate.name), dragonGate,
       southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
-      palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite, twinPeaksDriftSite,
+      palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite, twinPeaksDriftSite, ferryDashSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
       ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, crissyKites, oceanBonfire, literaryCorner,
-      sfmoma, deYoung, ...satireSites].map(site => {
+      sfmoma, deYoung, ...satireSites, ...matchaCarts].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -241,6 +244,9 @@ export class Landmarks {
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
       if (site === founderYachtSite) district.animate = buildFounderYacht(group, this.assets, this.city, this.collision, this.optionalEncounters.yacht)
       if (site === lombardTrialSite) district.animate = buildLombardTrial(group, this.city, this.lombardTrial)
+      if (site === ferryDashSite) buildFerryDash(group, this.city)
+      const cart = matchaCarts.find(cart => cart === site)
+      if (cart) buildMatchaCart(group, this.city, cart)
       if (site === demoTrialSite) buildZeroDisengagement(group, this.city)
       if (site === twinPeaksDriftSite) district.animate = buildTwinPeaksDrift(group, this.city, this.twinPeaksDrift)
       if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.collision, this.optionalEncounters.castro)

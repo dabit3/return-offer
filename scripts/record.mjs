@@ -2942,7 +2942,7 @@ try {
     const rows = p.locator('#tracker-hustles .tracker-row')
     const title = twinDrift ? 'Twin Peaks Sunset Drift' : 'Zero-Disengagement Demo Run'
     const record = await rows.filter({ hasText: title }).textContent()
-    if (await rows.count() !== 6 ||
+    if (await rows.count() !== 7 ||
         duration >= (twinDrift ? 34 : 24) && !record.includes(twinDrift ? 'Best ·' : 'Best scored'))
       throw Error('Tracker is missing a side hustle or the ' + title + ' record')
     if (twinDrift && height < 720) await p.setViewportSize({ width, height: 720 })

@@ -5,12 +5,14 @@ import { CastroPremiere } from '../src/castro-theatre'
 import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
+import { FerryDash } from '../src/ferry-dash'
 import { Guidance, type Directions } from '../src/directions'
 import { FerrySourdough } from '../src/ferry-sourdough'
 import { FounderYacht, founderSpot, ipoBellSpot } from '../src/founder-yacht'
 import type { Place } from '../src/locations'
 import { LombardTrial } from '../src/lombard-trial'
 import { offset } from '../src/math'
+import { FounderMode } from '../src/matcha-carts'
 import { NeighborhoodBanner } from '../src/neighborhood-banner'
 import { McCoveyCove } from '../src/mccovey-cove'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
@@ -48,6 +50,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
   const runner = { position: parkPoint(-5, -2.9) }
   const game = Object.assign(Object.create(Game.prototype), {
     coffee: new CoffeeRun(),
+    founderMode: new FounderMode(),
     deckDrop: new DeckDrop(),
     slalom: slalom(),
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
@@ -59,6 +62,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
       zeroDisengagement: new ZeroDisengagement(),
       twinPeaksDrift: new TwinPeaksDrift(),
+      ferryDash: new FerryDash(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
@@ -99,8 +103,10 @@ it.each([
     photo: {}, atlas: {}, sound: {}, streetBanter: {}, route: { update: vi.fn() }, hud: { draw },
     view: { weather: {} }, neighborhoodBanner: { update }, twinPeaks: {}, obscura: {},
     world: { twinPeaksDrift: {}, zeroDisengagement: {}, lombardTrial: {}, optionalEncounters: { alcatraz: {} } },
+    founderMode: new FounderMode(),
     slalom: {}, deckDrop: {}, coffee: {},
   })
+  Object.assign(game.world, { ferryDash: new FerryDash() })
   Object.defineProperty(game, 'objective', { value: undefined, writable: true })
   Object.assign(game, state)
   game.display(0.05, false, game.cutaway)
@@ -114,6 +120,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
   let pickUp = false
   const game = Object.assign(Object.create(Game.prototype), {
     target, runner, coffee: new CoffeeRun(), deckDrop: new DeckDrop(),
+    founderMode: new FounderMode(),
     slalom: slalom(),
     sound: { play: vi.fn() }, driving: {}, railway: {}, controls: { pressed: (code: string) => pickUp && code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
@@ -122,6 +129,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
       zeroDisengagement: new ZeroDisengagement(),
       twinPeaksDrift: new TwinPeaksDrift(),
+      ferryDash: new FerryDash(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -147,6 +155,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
   const say = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
     coffee, sound: { say }, driving: {}, railway: {},
+    founderMode: new FounderMode(),
     deckDrop: new DeckDrop(),
     slalom: slalom(),
     runner: { position: satireApproach(satireSites[0]), look: vi.fn(), move: vi.fn() },
@@ -157,6 +166,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
       zeroDisengagement: new ZeroDisengagement(),
       twinPeaksDrift: new TwinPeaksDrift(),
+      ferryDash: new FerryDash(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -193,6 +203,7 @@ it.each([
   const say = vi.fn(), travel = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), sound: { say, play: vi.fn() },
+    founderMode: new FounderMode(),
     slalom: slalom(),
     driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
     runner: { position, look: vi.fn(), move: vi.fn() }, career, travel,
@@ -201,6 +212,7 @@ it.each([
       lombardTrial: new LombardTrial(), optionalEncounters: encounters,
       zeroDisengagement: new ZeroDisengagement(),
       twinPeaksDrift: new TwinPeaksDrift(),
+      ferryDash: new FerryDash(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -242,6 +254,7 @@ it('dispatches the Brass IPO Bell and Exited Founder via E without affecting sto
   const runner = { position: ipoBellSpot, look: vi.fn(), move: vi.fn() }
   const game = Object.assign(Object.create(Game.prototype), {
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play },
+    founderMode: new FounderMode(),
     driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
     runner, career,
     world: {
@@ -249,6 +262,7 @@ it('dispatches the Brass IPO Bell and Exited Founder via E without affecting sto
       lombardTrial: new LombardTrial(), optionalEncounters: encounters,
       zeroDisengagement: new ZeroDisengagement(),
       twinPeaksDrift: new TwinPeaksDrift(),
+      ferryDash: new FerryDash(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -274,6 +288,7 @@ it('cycles all three Pier 14 pitches through E in free roam', async () => {
   const say = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play: vi.fn() },
+    founderMode: new FounderMode(),
     driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
     runner: { position: { ...encounters.pier14.place, y: 2.4 }, look: vi.fn(), move: vi.fn() },
     career: { available: [], state: {}, discover: vi.fn() },
@@ -282,6 +297,7 @@ it('cycles all three Pier 14 pitches through E in free roam', async () => {
       lombardTrial: new LombardTrial(), optionalEncounters: encounters,
       zeroDisengagement: new ZeroDisengagement(),
       twinPeaksDrift: new TwinPeaksDrift(),
+      ferryDash: new FerryDash(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
