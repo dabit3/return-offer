@@ -5,7 +5,7 @@ import type { Assets } from '../src/assets'
 import { City } from '../src/city'
 import { Collision } from '../src/collision'
 import { neighborhoods } from '../src/locations'
-import { buildHaightSwag, buildTeaGarden, haightSwag, haightSwagEncounter, teaGarden, teaGardenEncounter } from '../src/park-and-haight'
+import { buildHaightSwag, buildTeaGarden, haightSwag, haightSwagEncounter, mindfulnessFounder, teaGarden, teaGardenEncounter } from '../src/park-and-haight'
 import { teaGardenMix } from '../src/sound'
 
 vi.mock('../src/actors', () => ({
@@ -36,6 +36,7 @@ describe('Golden Gate Park and Haight-Ashbury', () => {
   it.each([
     ['tea-garden-bison', teaGardenEncounter, 'Golden Gate Park', 'Grass-Fed Founder', 'Grass-Fed Compute'],
     ['haight-swag', haightSwagEncounter, 'Haight-Ashbury', 'Swag Curator', 'Faded YC W14 Hoodie'],
+    ['tea-garden-mindfulness', mindfulnessFounder, 'Golden Gate Park', 'Enterprise Mindfulness SaaS Founder', 'Slack bot'],
   ] as const)('cycles three distinct lines with successive interactions at %s', (id, factory, area, speaker, first) => {
     const stop = factory()
     expect(stop.place).toMatchObject({ id, type: 'place', area })
@@ -83,6 +84,21 @@ describe('Golden Gate Park and Haight-Ashbury', () => {
     expect(teaGardenMix(teaGarden, teaGarden, true)).toBe(0)
     expect(teaGardenMix(haightSwag, teaGarden, false)).toBe(0)
     expect(teaGardenMix(teaGarden, undefined, false)).toBe(0)
+  })
+
+  it('keeps both founder approaches open and centers the mindfulness prompt on its founder', () => {
+    const grass = teaGardenEncounter()
+    const mindfulness = mindfulnessFounder()
+    const collision = new Collision(city)
+    buildTeaGarden(new Group(), {} as Assets, city, collision, grass)
+    mindfulness.obstacle(collision)
+    expect(mindfulness.near(grass.place)).toBeUndefined()
+    expect(mindfulness.near(mindfulness.spot)?.title).toBe('Enterprise Mindfulness SaaS Founder')
+    expect(mindfulness.near({ ...mindfulness.spot, z: mindfulness.spot.z - 3.1 })).toBeUndefined()
+    expect(collision.blocked(grass.place)).toBe(false)
+    expect(collision.blocked(mindfulness.place)).toBe(false)
+    expect(collision.blocked(mindfulness.spot)).toBe(true)
+    expect(collision.blocked(grass.at([-1.93, 0, 3.05]))).toBe(true)
   })
 
   it('places the swag rack behind the curb with a clear sidewalk approach', () => {

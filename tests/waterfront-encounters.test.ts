@@ -1,31 +1,41 @@
 import { readFile } from 'node:fs/promises'
-import { Group, Mesh, MeshStandardMaterial } from 'three'
+import { Group, InstancedMesh, Mesh, MeshStandardMaterial } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import type { Assets } from '../src/assets'
 import type { Crew } from '../src/assignment'
 import { Atlas } from '../src/atlas'
 import { BoardBudget } from '../src/board-budget'
-import type { Job } from '../src/career'
+import { Career, type Job } from '../src/career'
+import { dimSumFounder } from '../src/chinatown'
 import { City } from '../src/city'
-import { CoffeeRun, coffeePickup } from '../src/coffee-run'
+import { cityHallSteps, govTechFounder } from '../src/city-hall'
+import { muralFounder } from '../src/clarion-alley'
+import { CoffeeRun, coffeePickup, coffeeRunId } from '../src/coffee-run'
 import { Collision } from '../src/collision'
+import { buildKiteboarders, hydrofoilFounder } from '../src/crissy-kites'
+import { deckDropId } from '../src/deck-drop'
 import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza'
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
 import { FirstHire } from '../src/first-hire'
+import { dessertFounder } from '../src/ghirardelli-square'
+import { moneyballFounder } from '../src/giant-glove'
 import { IncidentReview } from '../src/incident-review'
 import { arrival, neighborhoods } from '../src/locations'
+import { lombardTrialId } from '../src/lombard-trial'
 import { stalls } from '../src/market'
 import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '../src/mccovey-cove'
 import { distance, offset } from '../src/math'
 import { MorningAfter } from '../src/morning-after'
 import { NotAFeature } from '../src/not-a-feature'
 import { PaidPilot } from '../src/paid-pilot'
+import { mindfulnessFounder } from '../src/park-and-haight'
 import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
 import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
 import { ReturnOffer } from '../src/return-offer'
 import { RunwayWeather } from '../src/runway-weather'
+import { rooftopFounder } from '../src/salesforce-park'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
@@ -34,7 +44,10 @@ import { parkEncounter, parkPoint } from '../src/south-park'
 import { StealthDemo } from '../src/stealth-demo'
 import { TermSheetWar } from '../src/term-sheet-war'
 import { TheKeynote } from '../src/the-keynote'
+import { encounterProgress } from '../src/tracker'
+import { twinPeaksDriftId } from '../src/twin-peaks-drift'
 import { wharfWalk } from '../src/warming-hut'
+import { zeroDisengagementId } from '../src/zero-disengagement'
 
 vi.mock('../src/founder-station', () => ({
   FounderStation: class {
@@ -43,6 +56,7 @@ vi.mock('../src/founder-station', () => ({
     character() { return { root: new Group() } }
   },
 }))
+vi.mock('../src/world', () => ({ World: vi.fn() }))
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -65,6 +79,7 @@ vi.mock('../src/actors', () => ({
 }))
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
+  contactTexture: () => null,
   label: () => new Mesh(undefined, new MeshStandardMaterial()),
 }))
 
@@ -292,6 +307,10 @@ it('fades the bay laps with distance and mutes them indoors or without a source'
 it.each([
   [marineFounder, 'pier39-sea-lion-docks', 'Marine-Consensus AI Founder', 'zero fish burned'],
   [spatialFounder, 'union-square-dewey-plaza', 'Spatial-Commerce Visionary Founder', '$480 hoodie in 120Hz passthrough'],
+  [govTechFounder, 'city-hall-govtech', 'GovTech Permit-Wrapper AI Founder',
+    'Our agentic RFP copilot cut SF permit wait times from 14 months to 13.8 months — $40M Series B.'],
+  [hydrofoilFounder, 'crissy-field-hydrofoil', 'Hydrofoil Edge-Compute Founder',
+    'We strapped liquid-cooled H100s to a kiteboard — zero data-center rent, unlimited Bay breeze.'],
 ] as const)('registers a dry fast-travel approach and cycles three lines for %s', (create, id, speaker, quote) => {
   const encounter = create()
   const collision = new Collision(city)
@@ -311,6 +330,107 @@ it.each([
   expect(lines[0]).toMatchObject({ speaker, text: expect.stringContaining(quote) })
   expect(new Set(lines.map(line => line.text)).size).toBe(3)
   expect(encounter.interact(landing)[0]).toEqual(lines[0])
+})
+
+it('leaves the entire Mission 23 console and spawn approach clear of City Hall additions', () => {
+  const collision = new Collision(city)
+  cityHallSteps(city)
+  const founder = govTechFounder()
+  founder.obstacle(collision)
+  const job = new TheKeynote({} as Crew).job
+  const console = offset(job, job.yaw!, 0, -1.3)
+  const approach = offset(console, job.yaw!, 0, -1.25)
+  const spawn = offset(approach, job.yaw!, -3.6)
+  for (const point of [job, console, approach, spawn]) {
+    expect(distance(point, founder.spot)).toBeGreaterThan(80)
+    expect(collision.safePoint(point, .85)).toEqual({ x: point.x, z: point.z })
+    expect(city.ground(point)).toBe(city.terrainHeight(point.x, point.z))
+  }
+  for (let i = 0; i <= 12; i++) {
+    expect(collision.blocked(offset(approach, job.yaw!, -.3 * i), .85)).toBe(false)
+  }
+})
+
+it('adds both founders to the live Tracker with independent discovery and Fast Travel buttons', async () => {
+  const { Game } = await import('../src/game')
+  class Element {
+    id = ''
+    textContent = ''
+    disabled = false
+    onclick?: () => void
+    children: Element[] = []
+    append(...children: Element[]) { this.children.push(...children) }
+    setAttribute() {}
+    click() { if (!this.disabled) this.onclick?.() }
+  }
+  const govTech = govTechFounder()
+  const hydrofoil = hydrofoilFounder()
+  const dimSum = dimSumFounder()
+  const mindfulness = mindfulnessFounder()
+  const places = [govTech.place, hydrofoil.place, dimSum.place, mindfulness.place]
+  const slalom = { ...govTech.place, id: 'slalom', x: 0, z: 0 }
+  const hustles = [coffeeRunId, deckDropId, lombardTrialId, zeroDisengagementId, twinPeaksDriftId]
+    .map(id => ({ ...slalom, id }))
+  const career = new Career([], [...places, ...hustles])
+  expect(career.discover(govTech.place, govTech.place.yaw!)).toEqual(govTech.place)
+  expect(encounterProgress(places, career.state.discovered).entries.map(row => row.found)).toEqual([true, false, false, false])
+  const travel = vi.fn()
+  const atlas = { open: vi.fn((_page: string, options: { tracker: (select: typeof travel) => Element }) => options.tracker(travel)) }
+  const game = Object.assign(Object.create(Game.prototype), {
+    atlas, career, encounterPlaces: places, controls: { reset: vi.fn() }, quality: 0,
+    runner: { position: govTech.place }, sound: { pause: vi.fn() }, driving: {}, view: { weather: {} },
+    neighborhoodBanner: { suppress: vi.fn() }, hud: { clearNeighborhoodBanner: vi.fn(), soundButton: {} },
+    shortcut: {}, fundraise: {}, radioPanel: {},
+    world: {
+      lombardTrial: {}, zeroDisengagement: {}, twinPeaksDrift: {},
+      optionalEncounters: {
+        dessert: dessertFounder(), rooftop: rooftopFounder(), marine: marineFounder(), spatial: spatialFounder(),
+        mural: muralFounder(), moneyball: moneyballFounder(),
+        govTech, hydrofoil, dimSum, mindfulness,
+      },
+    },
+    coffee: {}, deckDrop: {}, slalom: { place: slalom },
+  })
+  vi.stubGlobal('document', { createElement: () => new Element() })
+  try {
+    game.pause('tracker')
+    const tracker = atlas.open.mock.results[0].value as Element
+    const panel = tracker.children.find(node => node.id === 'tracker-encounters')!
+    const rows = panel.children[1].children
+    expect(rows.map(row => row.children[2].textContent)).toEqual(['Discovered', 'Undiscovered', 'Undiscovered', 'Undiscovered'])
+    for (const [i, row] of rows.entries()) {
+      const button = row.children[3]
+      expect(button.textContent).toBe('Fast travel')
+      expect(button.disabled).toBe(false)
+      button.click()
+      expect(travel).toHaveBeenLastCalledWith(places[i])
+    }
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('swoops the kite sails and keeps the moving boards, tow lines and wakes over the Bay', () => {
+  const root = new Group()
+  const update = buildKiteboarders(root, city)
+  const sails = root.getObjectByName('Kite sails') as InstancedMesh
+  const boards = root.getObjectByName('Kiteboards') as InstancedMesh
+  const lines = (root.getObjectByName('Kite tow lines') as Mesh).geometry.getAttribute('position')
+  const wake = (root.getObjectByName('Kiteboard wakes') as Mesh).geometry.getAttribute('position')
+  const launchHeight = sails.instanceMatrix.array[13]
+  const launchBoardX = boards.instanceMatrix.array[12]
+  update(4)
+  expect(sails.instanceMatrix.array[13]).not.toBe(launchHeight)
+  expect(boards.instanceMatrix.array[12]).not.toBe(launchBoardX)
+  for (let i = 0; i < wake.count; i++) {
+    const point = { x: wake.getX(i), z: wake.getZ(i) }
+    expect(city.terrainHeight(point.x, point.z)).toBeLessThan(city.waterLevel(point))
+    expect(wake.getY(i)).toBeCloseTo(city.waterLevel(point) + .038)
+  }
+  for (let i = 0; i < sails.count; i++) {
+    expect(lines.getY(i * 4)).toBeGreaterThan(boards.instanceMatrix.array[i * 16 + 13])
+    expect(lines.getY(i * 4 + 1)).toBeGreaterThan(lines.getY(i * 4))
+  }
 })
 
 it('protects the existing monument footprint and leaves the Series A Room approach clear', () => {

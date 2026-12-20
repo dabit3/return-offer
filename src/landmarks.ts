@@ -19,7 +19,7 @@ import { buildCliffHouse, cliffHouse, cliffWalk } from './cliff-house'
 import { buildStore, crissyField, wharfWalk } from './warming-hut'
 import { buildFort, fortWalk, type FortPlan } from './fort-point'
 import { frontSteps, paintedLadies } from './steiner'
-import { chinatown } from './chinatown'
+import { buildDragonGate, chinatown, dragonGate, dragonGateObstacles } from './chinatown'
 import { stealthDemo } from './stealth-demo'
 import { buildPalaceLongevity, palaceLongevity, type PalaceLongevity } from './palace-longevity'
 import { buildSurfFounder, surfFounder } from './surf-founder'
@@ -34,6 +34,8 @@ import { buildBaySwimmer, swimmerSite } from './bay-swimmer'
 import { buildGhirardelliSquare, ghirardelliObstacles, ghirardelliSquare } from './ghirardelli-square'
 import { buildSalesforcePark, salesforcePark, salesforceParkObstacles } from './salesforce-park'
 import { buildDeweyPlaza, deweyObstacles, isDeweyPlaza, plazaModels } from './dewey-plaza'
+import { buildCityHall, cityHallSteps, isCityHall } from './city-hall'
+import { buildCrissyKites, crissyKites } from './crissy-kites'
 import { seaLionDocks } from './pier-sea-lions'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
@@ -131,22 +133,29 @@ export class Landmarks {
     overlookWalk(city, collision)
     ghirardelliObstacles(collision)
     salesforceParkObstacles(collision)
+    dragonGateObstacles(collision)
+    this.optionalEncounters.dimSum.obstacle(collision)
+    this.optionalEncounters.mindfulness.obstacle(collision)
     this.optionalEncounters.dessert.obstacle(collision)
     this.optionalEncounters.rooftop.obstacle(collision)
     this.optionalEncounters.mural.obstacle(collision)
     this.optionalEncounters.moneyball.obstacle(collision)
     this.optionalEncounters.marine.obstacle(collision)
     this.optionalEncounters.spatial.obstacle(collision)
-    this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
+    this.optionalEncounters.govTech.obstacle(collision)
+    this.optionalEncounters.hydrofoil.obstacle(collision)
+    this.districts = [...city.sites.filter(site => site.name !== dragonGate.name), dragonGate,
+      southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite, twinPeaksDriftSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
-      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, ...satireSites].map(site => {
+      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, crissyKites, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
       if (site.fort) fortWalk(site, site.fort, city, collision)
       if (isDeweyPlaza(site)) deweyObstacles(site, collision)
+      if (isCityHall(site)) cityHallSteps(city)
       if (site === baths) root.add(buildBaths(assets, city, collision))
       if (site === sutroDetox) sutroRail(collision)
       scene.add(root)
@@ -178,7 +187,10 @@ export class Landmarks {
       if (site.name === 'Lagoon') district.animate = lagoon(group, this.assets, this.city, this.leaves)
       if (site.name === 'Ferry Building') district.animate = ferryClock(group, site)
       if (site.name === 'Painted Ladies') group.add(paintedLadies(site, this.assets, this.windows))
-      if (site.name === 'Dragon Gate') group.add(chinatown(site, this.city))
+      if (site === dragonGate) {
+        group.add(chinatown(this.city), buildDragonGate(this.city))
+        district.animate = this.optionalEncounters.dimSum.build(group, this.assets, this.city, 'juno', 0xc1663f, { lightweight: true })
+      }
       if (site.name === 'Farmers Market') district.animate = market(group, site, this.assets, this.city)
       if (site === southPark) district.animate = buildPark(group, this.assets, this.city, this.collision)
       if (site === doloresPark || site === valenciaStreet) district.animate = this.missionDistrict.build(site, group, this.assets, this.city, this.collision)
@@ -198,6 +210,8 @@ export class Landmarks {
       if (site === salesforcePark) district.animate = buildSalesforcePark(group, this.assets, this.city, this.optionalEncounters.rooftop)
       if (site === seaLionDocks) district.animate = this.optionalEncounters.marine.build(group, this.assets, this.city, 'gabe', 0x296971)
       if (isDeweyPlaza(site)) district.animate = buildDeweyPlaza(group, site, this.assets, this.city, this.optionalEncounters.spatial, this.dusk)
+      if (isCityHall(site)) district.animate = buildCityHall(group, this.assets, this.city, this.optionalEncounters.govTech, this.dusk)
+      if (site === crissyKites) district.animate = buildCrissyKites(group, this.assets, this.city, this.optionalEncounters.hydrofoil)
       if (site === sutroFounderSite) district.animate = buildSutroFounder(group, this.assets, this.city, this.optionalEncounters.sutroFounder)
       if (site === alamoSquare) district.animate = buildAlamoSquare(group, this.assets, this.city, this.optionalEncounters.bark)
       if (site === tunnelTops) district.animate = buildTunnelTops(group, this.assets, this.city, this.optionalEncounters.hardware)
@@ -207,7 +221,14 @@ export class Landmarks {
       if (site === demoTrialSite) buildZeroDisengagement(group, this.city)
       if (site === twinPeaksDriftSite) district.animate = buildTwinPeaksDrift(group, this.city, this.twinPeaksDrift)
       if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.collision, this.optionalEncounters.castro)
-      if (site === teaGarden) district.animate = buildTeaGarden(group, this.assets, this.city, this.collision, this.optionalEncounters.teaGarden)
+      if (site === teaGarden) {
+        const garden = buildTeaGarden(group, this.assets, this.city, this.collision, this.optionalEncounters.teaGarden)
+        const mindfulness = this.optionalEncounters.mindfulness.build(group, this.assets, this.city, 'gabe', 0x4d6660, { lightweight: true })
+        district.animate = (time, point) => {
+          garden(time, point)
+          mindfulness(time, point)
+        }
+      }
       if (site === haightSwag) district.animate = buildHaightSwag(group, this.assets, this.city, this.collision, this.optionalEncounters.haightSwag)
       if (site === alcatrazDock) district.animate = buildAlcatrazDock(group, this.assets, this.city, this.optionalEncounters.alcatraz)
       if (site === redwoodPark) district.animate = buildRedwoodPark(group, this.assets, this.city, this.collision, this.optionalEncounters.redwood)
