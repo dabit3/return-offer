@@ -24,6 +24,8 @@ import { Dinner } from './dinner'
 import { Angel } from './angel'
 import { Directions, Guidance } from './directions'
 import { Driving } from './driving'
+import { DrivingEffects } from './driving-effects'
+import { PressDrone } from './press-drone'
 import { FirstHire } from './first-hire'
 import { dollars } from './fundraising'
 import { BoulderingGym } from './gym'
@@ -107,12 +109,14 @@ export class Game {
   private streetRiders: StreetRiders
   private streetBanter = new StreetBanter()
   private virality = new ViralityHeat()
+  private pressDrone: PressDrone
   private neighborhoodBanner = new NeighborhoodBanner()
   private stuntProgress: StuntProgress
   private stuntBanner?: { jump: JumpTelemetry, until: number }
   private peakCarPitch?: number
   private scooterHits = new Map<number, number>()
   private driving: Driving
+  private drivingEffects: DrivingEffects
   private hud: Hud
   private atlas: Atlas
   private readonly encounterPlaces: Place[]
@@ -153,6 +157,7 @@ export class Game {
     this.sound = sound
     this.radio = new TechRadio(sound)
     const scene = view.scene
+    this.pressDrone = new PressDrone(scene, p => city.ground(p), () => sound.pressShutter())
     const directions = new Directions(city)
     this.collision = new Collision(city)
     this.world = new World(view, city, assets, this.collision)
@@ -185,6 +190,7 @@ export class Game {
     this.pedestrians = new Pedestrians(scene, assets, city, directions, this.collision, this.traffic)
     this.streetRiders = new StreetRiders(scene, assets, city, this.collision)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
+    this.drivingEffects = new DrivingEffects(scene)
     const groundContacts = this.world.terrain.lawn.contacts
     for (const toe of this.runner.toes) groundContacts.set(toe, 0.155)
     const crew = {
@@ -427,6 +433,8 @@ export class Game {
     if (this.busy) return
     const waypoint = waitForCar ? this.target : undefined
     this.busy = true
+    this.pressDrone.hide()
+    this.view.uniforms.flash.value = 0
     this.hud.clearNeighborhoodBanner()
     this.clearStuntBanner()
     this.shortcut.hidden = true
@@ -442,6 +450,7 @@ export class Game {
     this.peakCarPitch = undefined
     this.scooterHits.clear()
     this.driving.clear()
+    this.drivingEffects.clear()
     this.roam()
     sound.play('map', 0.54)
     sound.clear()
@@ -939,7 +948,10 @@ export class Game {
     else if (this.active) this.updateAssignment(dt, this.active)
     else this.updateRoam(dt)
     if (this.busy) return
-    this.view.uniforms.flash.value = this.active?.objective?.flash ?? 0
+    const { dusk, fog } = this.view.weather
+    this.drivingEffects.lights(driving.active, dusk.value, fog.value)
+    const screech = this.drivingEffects.update(dt, driving.active, driving.tireSlip, driving.touchedDown)
+    this.sound.tireScreech(screech, driving.tireSpeed)
     const radioAvailable = !!driving.active && !this.active
     if (controls.pressed('KeyT') && radioAvailable) this.radio.toggle(true)
     const radioInterrupted = !!this.active || this.sound.speaking
@@ -990,6 +1002,9 @@ export class Game {
     this.populate(dt)
     this.virality.update(dt, this.heatSuppressed)
     this.checkHeatAntics(dt)
+    this.pressDrone.update(dt, this.virality.stars, this.heatSuppressed, runner.position,
+      driving.active?.yaw ?? runner.yawView, driving.active?.speed ?? 0)
+    this.view.uniforms.flash.value = this.active?.objective?.flash ?? this.pressDrone.flash
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
     controls.passenger = !!this.active?.ride
@@ -1221,6 +1236,12 @@ export class Game {
   frame = (now: number) => {
     const dt = Math.min(0.084, Math.max(0, (now - (this.last || now)) / 1000))
     this.last = now
+    if (this.busy || this.atlas.visible || this.photo.active || this.view.contextLost) {
+      if (this.pressDrone.root.visible) {
+        this.pressDrone.hide()
+        this.view.uniforms.flash.value = 0
+      }
+    }
     this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active)
     if (this.photo.active) {
       if (this.controls.pressed('Escape', 'KeyP') || this.controls.gamepadMenu) this.closePhoto()

@@ -6,6 +6,7 @@ import { Cockpit } from './cockpit'
 import { clearance, type Collision } from './collision'
 import type { Controls } from './controls'
 import { localStreet } from './directions'
+import { brakeLightsOn, driftIntensity } from './driving-effects'
 import type { StuntCrest } from './locations'
 import { angleDelta, bearing, clamp, damp, distance, mix, offset, smoothstep, turn } from './math'
 import { Motorist } from './motorist'
@@ -45,6 +46,9 @@ export class Driving {
   honked = false
   bumped = false
   slip = 0
+  tireSlip = 0
+  tireSpeed = 0
+  touchedDown = false
   private rpm = 0
   private lastShift = 0
   private reverseTime = 0
@@ -154,7 +158,9 @@ export class Driving {
     }
     this.stuntFlight = undefined
     this.stuntLanding = undefined
-    for (const track of ['engine', 'motor', 'wind', 'skid', 'roadTires']) this.sound.loop(track, 0)
+    this.tireSlip = this.tireSpeed = 0
+    this.touchedDown = false
+    for (const track of ['engine', 'motor', 'wind', 'tireScreech', 'roadTires']) this.sound.loop(track, 0)
     this.active = undefined
     this.exit = false
     this.runner.root.visible = true
@@ -216,6 +222,7 @@ export class Driving {
     this.honked = false
     this.bumped = false
     this.stuntLanding = undefined
+    this.touchedDown = false
     const car = this.active
     if (!car) return
     if (!crests && this.stuntFlight) this.finishStunt(car)
@@ -249,7 +256,7 @@ export class Driving {
       }
     }
     this.steer = damp(this.steer, angle, side ? 6.9 : 10.6, dt)
-    car.brake(brake || forward * car.speed < -0.25 || v < 0.25)
+    const initialSpeed = car.speed
     const yaw = car.yaw
     const nearby = crests?.find(crest => Math.abs(car.x - crest.x) < 10 && Math.abs(car.z - crest.z) < 10)
     const steps = Math.max(1, Math.ceil((v + 1) * dt / 0.36))
@@ -270,6 +277,7 @@ export class Driving {
         const result = this.stuntFlight.advance(car.root.position, step, this.bumped)
         if (result.y !== undefined) car.airborne(result.y, result.pitch!)
         else if (result.finished || (airborne && !this.collision.fits(car, car, car.yaw))) this.finishStunt(car, result.clean)
+        else if (airborne) this.touchedDown = true
       }
     }
     if (this.bumped) this.stuntLanding = undefined
@@ -277,14 +285,19 @@ export class Driving {
     this.runner.yaw = car.yaw
     if (this.runner.firstPerson) this.runner.yawView += angleDelta(yaw, car.yaw)
     this.slip = Math.abs(angleDelta(this.motion, car.yaw))
-    const lateral = dt > 0 ? angleDelta(yaw, car.yaw) / dt * car.speed : 0
+    const yawRate = dt > 0 ? angleDelta(yaw, car.yaw) / dt : 0
+    const lateral = yawRate * car.speed
+    this.tireSpeed = Math.max(v, Math.abs(car.speed))
+    this.tireSlip = driftIntensity(this.tireSpeed, this.slip, yawRate, brake || forward * initialSpeed < -.25,
+      !!this.stuntFlight?.airborne)
+    car.brake(brakeLightsOn(brake, forward, initialSpeed, car.speed, dt), true)
     car.body.rotation.z = damp(car.body.rotation.z, clamp(-lateral * 0.006, -0.082, 0.082), 6, dt)
     car.body.rotation.x = damp(car.body.rotation.x, clamp(this.acceleration * 0.0037, -0.062, 0.048), 8, dt)
-    this.updateSound(car, dt, this.slip, forward, brake, paved)
+    this.updateSound(car, dt, forward, paved)
     if (this.exit && Math.abs(car.speed) < 0.42) this.disembark(car)
   }
 
-  private updateSound(car: Vehicle, dt: number, slip: number, forward: number, brake: boolean, paved: boolean) {
+  private updateSound(car: Vehicle, dt: number, forward: number, paved: boolean) {
     const v = Math.abs(car.speed)
     this.lastShift += dt
     const electric = car.kind === 'car'
@@ -299,8 +312,6 @@ export class Driving {
     this.sound.loop(electric ? 'motor' : 'engine', 0.16 + Math.abs(forward) * 0.19, this.rpm)
     this.sound.loop('wind', Math.min(0.29, 0.009 * v), 0.8 + 0.024 * v)
     this.sound.loop('roadTires', Math.min(0.23, v * (paved ? 0.011 : 0.016)), 0.65 + v * 0.033)
-    const skid = clamp((slip - 0.08) * 4 + (brake ? 0.26 : 0), 0, 1) * clamp((v - 4) / 8, 0, 1)
-    this.sound.loop('skid', 0.43 * skid, 1.11 - skid * 0.27)
   }
 
   camera(camera: T.PerspectiveCamera, dt: number, car: Vehicle) {

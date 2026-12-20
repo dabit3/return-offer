@@ -131,14 +131,17 @@ describe('stunt jumps', () => {
     })
     const controls = { pressed: () => false, down: () => false, forward: 1, steering: 0 } as unknown as Controls
     let airborne = false
+    let touchdowns = 0
     for (let step = 0; step < 250; step++) {
       driving.update(.01, controls, launch ? [crest] : undefined)
       airborne ||= !!driving.stuntTelemetry
+      if (driving.touchedDown) touchdowns++
       if (driving.bumped || driving.stuntLanding) break
     }
     expect(airborne).toBe(launch)
     expect(driving.bumped).toBe(!clean)
     expect(!!driving.stuntLanding).toBe(clean)
+    if (clean) expect(touchdowns).toBe(1)
     if (trafficZ === -55) {
       const car = driving.active!
       expect(driving.stuntTelemetry).toBeUndefined()
