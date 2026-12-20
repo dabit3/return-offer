@@ -9,15 +9,18 @@ import { alamoSquare, barkFounder, hardwareFounder, overlookWalk, tunnelTops } f
 import { encounterProgress } from '../src/tracker'
 
 it.each([
-  [barkFounder, 'barkllm', 'AI Pet-Tech Founder', 'BarkLLM — $49/mo Sub-Second Dog Sentiment'],
-  [hardwareFounder, 'tunnel', 'Stealth Hardware Founder', 'Air-Gapped Wooden Headphones ($1,800)'],
-] as const)('cycles only the local pitch and exposes its Discovery Tracker place (%s)', (make, id, title, goal) => {
+  [barkFounder, 'barkllm', 'AI Pet-Tech Founder', 'BarkLLM — $49/mo Sub-Second Dog Sentiment', alamoSquare],
+  [hardwareFounder, 'tunnel', 'Stealth Hardware Founder', 'Air-Gapped Wooden Headphones ($1,800)',
+    offset(tunnelTops, bearing(tunnelTops, bridgeCenter), .85, 1.85)],
+] as const)('cycles only the local pitch and exposes its Discovery Tracker place (%s)', (make, id, title, goal, founder) => {
   const encounter = make()
-  const away = { x: 0, z: 0 }
+  const walkUp = offset(founder, bearing(encounter.place, founder), 1)
+  const away = offset(encounter.place, bearing(founder, encounter.place), 1.5)
   expect(encounter.place).toMatchObject({ id, type: 'place' })
   expect(encounter.near(encounter.place)).toEqual({ title, goal, prompt: 'Hear the pitch' })
+  expect(encounter.near(walkUp)).toEqual({ title, goal, prompt: 'Hear the pitch' })
   expect(encounter.near(away)).toBeUndefined()
-  const first = encounter.interact(encounter.place)
+  const first = encounter.interact(walkUp)
   expect(first[0]).toMatchObject({ speaker: title, text: expect.stringContaining(goal) })
   expect(encounter.interact(away)).toEqual([])
   const second = encounter.interact(encounter.place)[0]

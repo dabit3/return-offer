@@ -71,7 +71,7 @@ class OverlookFounder {
   }
 
   near(p: Point) {
-    if (distance(p, this.place) >= 2.4) return
+    if (distance(p, this.pitch.founder) >= 4) return
     return { title: this.pitch.speaker, goal: this.pitch.goal, prompt: 'Hear the pitch' }
   }
 
