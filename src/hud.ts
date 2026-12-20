@@ -6,6 +6,7 @@ import type { Turn } from './directions'
 import { metric } from './locations'
 import type { Objective } from './assignment'
 import { boostCapacity, boostPrice, demand, months, plans, reserve, walkout } from './runway-forecast'
+import { sprintResult } from './sprint'
 import type { Line, Sound } from './sound'
 import type { StreetLine } from './street-banter'
 import type { Point } from './math'
@@ -567,7 +568,7 @@ export class Hud {
     const w = 512, h = 458
     const portrait = this.height > this.width
     const right = controls.touch && !portrait ? 180 / scale : 32
-    const top = portrait ? 182 : 70 / scale
+    const top = Math.max(174, 70 / scale)
     const bottom = controls.touch && portrait ? 124 / scale : 20
     const zoom = Math.min(Math.max(1, .94 / scale), (this.width - right - 16) / w,
       (this.height - top - bottom) / h)
@@ -585,10 +586,8 @@ export class Hud {
     this.box(0, 0, w, h, '#0c1c23f7', 15)
     this.box(22, 0, 92, 4, run.boosting ? sky : mint)
     this.text(run.plan ? months[run.month].toUpperCase() : 'QUARTER FORECAST', 22, 32, title)
-    this.text('$' + Math.floor(run.cash) + 'k', w - 22, 32, title, mint, 'right')
-    const source = run.sprint?.buyer
-      ? 'Buyer +$120k  ·  ' + run.sprint.crews + ' crews waiting on ' + run.sprint.deferred
-      : 'Both fixes shipped  ·  No crews waiting'
+    this.text('$' + run.cashK + 'k', w - 22, 32, title, mint, 'right')
+    const source = run.sprint ? sprintResult(run.sprint) : 'Both fixes shipped  ·  No crews waiting'
     const live = plan.name + '  ·  ' + run.remaining.toFixed(1) + 's left  ·  ' + run.runway.toFixed(1) + ' mo runway'
     this.text(run.plan ? live : source, 22, 65, '600 17px ' + sans, dim, 'left', w - 44)
 

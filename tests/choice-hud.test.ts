@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Controls } from '../src/controls'
 import { Hud } from '../src/hud'
+import { plans, RunwayForecast } from '../src/runway-forecast'
 
 afterEach(() => vi.unstubAllGlobals())
 
-it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i×%i', (width, height) => {
+function touchHud(width: number, height: number) {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   vi.stubGlobal('devicePixelRatio', 1)
@@ -20,6 +21,11 @@ it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i�
     c: { setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(), restore: vi.fn(), fillText },
   })
   hud['resize']()
+  return { controls, canvas, fillText, hud }
+}
+
+it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i×%i', (width, height) => {
+  const { controls, canvas, fillText, hud } = touchHud(width, height)
   hud['sprintBoard']({
     items: ['Dispatch receipts', 'Shift backup', 'Buyer dashboard', 'Ship sprint'],
     selected: 3, sprint: { note: '30-day bridge', slots: [0, 2], crews: [8, 28] },
@@ -39,6 +45,44 @@ it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i�
     expect(controls.choice).toBe(row)
     expect(controls.pressed('KeyE')).toBe(true)
     controls.endFrame()
+  }
+})
+
+it.each([[390, 844], [768, 432], [560, 380]])('selects a plan and holds the boost on touch at %i×%i', (width, height) => {
+  const { controls, canvas, fillText, hud } = touchHud(width, height)
+  const run = new RunwayForecast({ buyer: true, deferred: 'shift', crews: 28 })
+  const tap = (type: string, row: number) => {
+    const { x, y, step, width } = controls.panel!
+    canvas.dispatchEvent(Object.assign(new Event(type), {
+      pointerType: 'touch', pointerId: 1, clientX: x + width / 2, clientY: y + (row + .5) * step,
+    }))
+  }
+  controls.choosing = true
+  hud['runway'](run, 'Start quarter')
+  expect(fillText.mock.calls.map(([text]) => text)).toContain('Buyer +$120k · 28 crews waiting on shift coverage')
+  const { x, y, width: w, step } = controls.panel!
+  const next = controls.touchLayout().get('Space')!
+  if (width > height) expect(x + w).toBeLessThan(next.x - next.radius)
+  else expect(y + step * 3).toBeLessThan(next.y - next.radius)
+  tap('pointerdown', 1)
+  expect(controls.choice).toBe(1)
+  expect(controls.pressed('KeyE')).toBe(false)
+  tap('pointerup', 1)
+  tap('pointerdown', 2)
+  expect(controls.pressed('KeyE')).toBe(true)
+  expect(controls.down('KeyE')).toBe(false)
+  tap('pointerup', 2)
+  controls.endFrame()
+  run.plan = plans[1]
+  controls.choosing = false
+  controls.actionOnly = true
+  hud['runway'](run, 'Hold to boost')
+  for (const end of ['pointerup', 'pointercancel']) {
+    tap('pointerdown', 0)
+    controls.endFrame()
+    expect(controls.down('KeyE')).toBe(true)
+    tap(end, 2)
+    expect(controls.down('KeyE')).toBe(false)
   }
 })
 

@@ -41,7 +41,8 @@ export class RunwayForecast {
   get cash() {
     return this.openingCash - (this.plan?.monthly ?? 0) * months.length - this.rented * boostPrice
   }
-  get boostLeft() { return (this.cash - reserve) / boostPrice }
+  get cashK() { return Math.floor(this.cash + epsilon) }
+  get boostLeft() { return Math.max(0, (this.cash - reserve) / boostPrice) }
   get runway() { return this.cash / baseBurn }
   get waiting() { return Math.max(0, Math.ceil(this.queue - epsilon)) }
   get deferred() {

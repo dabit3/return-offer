@@ -54,7 +54,7 @@ export class RunwayWeather extends FounderStation {
   override get result() {
     const run = this.forecast
     if (!run?.plan) return this.job.result
-    return run.plan.name + ' · ' + run.servedCrews + ' crews served · $' + Math.floor(run.cash) + 'k left'
+    return run.plan.name + ' · ' + run.servedCrews + ' crews served · $' + run.cashK + 'k left'
   }
 
   protected get work(): Omit<Objective, 'title'> {
@@ -91,7 +91,7 @@ export class RunwayWeather extends FounderStation {
     const failure = run.advance(dt, held)
     if (failure) return this.fail(failure)
     if (!run.remaining) {
-      return this.succeed('0 WAITING  /  $' + Math.floor(run.cash) + 'K', run.plan === plans[0]
+      return this.succeed('0 WAITING  /  $' + run.cashK + 'K', run.plan === plans[0]
         ? 'Three months of payroll. Zero crews waiting. Now make sure the pager knows who’s on call.'
         : 'Capacity can flex without a permanent hiring bill. Now put names on the alerts before the next shift logs in.')
     }
