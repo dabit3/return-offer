@@ -78,6 +78,7 @@ it('waits for the hire to be signed and released before counting boost time', ()
   const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
   open()
   mission.step(60, 0)
+  expect(mission.objective?.detail).toBe('At 36 waiting, crews walk.')
   expect(mission.objective?.runway).toMatchObject({ cash: 720, progress: 0, waiting: 0 })
   controls.down.mockReturnValue(true)
   input(0)
@@ -103,6 +104,7 @@ it('restores the sprint after a walkout and clears its backlog with cloud bursts
   mission.leave()
   mission.start(save)
   open()
+  expect(mission.objective?.detail).toBe('Boost early. At 36 waiting, crews walk.')
   input(1)
   mission.step(4, 0)
   expect(mission.objective?.goal).toContain('crews walked')
@@ -266,15 +268,28 @@ it('rejects exposed details, requires the surviving backup’s origin, then repl
   mission.step(3, 0)
   controls.steering = 0
   expect(review).toMatchObject({ stage: 'rewind', day: 30 })
+  expect(mission.objective?.prompt).toBeUndefined()
   expect(copies.filter(copy => review.expiry(copy) > review.day)).toEqual([backup])
   input()
   expect(mission.objective?.feedback).toContain('Rewind')
+  expect(review).toMatchObject({ stage: 'rewind', day: 30 })
+  expect(review.expiry(backup)).toBe(Infinity)
   controls.steering = -1
   mission.step(0.85, 0)
   controls.steering = 0
   expect(review.day).toBe(18)
+  expect(mission.objective?.prompt).toBe('Stamp expiry')
+  tap('KeyA')
+  tap('KeyA')
+  expect(review.day).toBeLessThan(backup.start)
+  expect(mission.objective?.prompt).toBeUndefined()
+  input()
+  expect(mission.objective?.feedback).toContain('forward')
+  tap('KeyD')
+  expect(mission.objective?.prompt).toBe('Stamp expiry')
   tap('Enter')
   expect(review.stage).toBe('verify')
+  expect(mission.objective?.prompt).toBeUndefined()
   expect(review.expiry(backup)).toBe(30)
   mission.step(1.3, 0)
   expect(review.day).toBe(30)
@@ -302,6 +317,29 @@ it('keeps pedestrians out of both projector sightlines without blocking the play
   }
   expect(touches(offset(projector, yaw, 2, 5), zone, 0.36)).toBe(false)
   expect(obstacles.has(zone)).toBe(false)
+})
+
+it('calls for release before holding and a short correction after overshooting Margin', () => {
+  const { mission, open, controls } = station(SeriesARoom)
+  open()
+  controls.steering = -1
+  const frames = (count: number) => {
+    for (let i = 0; i < count; i++) mission.step(1 / 60, 0)
+  }
+  frames(18)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
+  frames(21)
+  expect(mission.objective?.cue).toEqual({ text: 'TOO FAR  /  NUDGE RIGHT', warning: true })
+  controls.steering = 1
+  frames(6)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
+  controls.steering = 0
+  frames(1)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  HOLD STEADY')
+  frames(180)
+  expect(mission.objective?.cue?.text).toBe('LEFT BID  /  SWING RIGHT')
+  expect(mission.objective?.goal).toContain('Swing back')
+  expect(mission.objective?.progress).toBe(0.5)
 })
 
 it.each([-1, 1])('needs overlapping $4M bids, starting on side %i', side => {
@@ -344,11 +382,14 @@ it('does not charge wide shots or run the clock during Casey’s briefing; reset
   expect(mission.objective).toMatchObject({ progress: 0, cue: { warning: true } })
   controls.lookX = -0.33
   mission.step(0.1, 0)
+  expect(mission.objective?.cue?.text).toBe('RIGHT  /  RELEASE NOW')
   controls.lookX = 0
+  expect(mission.objective?.cue?.text).toBe('RIGHT  /  HOLD STEADY')
   mission.step(4, 0)
   expect(mission.objective?.progress).toBe(0.5)
   mission.step(24, 0)
   expect(mission.status).toBe('failed')
+  expect(mission.objective?.goal).toContain('swing back to refill the first')
   expect(mission.objective?.prompt).toBe('Retry mission')
   mission.leave()
   expect(obstacles.size).toBe(0)
