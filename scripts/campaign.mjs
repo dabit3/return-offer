@@ -509,7 +509,10 @@ async function playCampaign() {
   assert.match(await p.locator('.history button.next').innerText(), /22\s*\/\s*Acqui-Hire Rumor/)
   await press('Escape')
   await press('Enter')
-  assert.match(await tick(3), /ACT V · 22\/25.*ACQUI-HIRE RUMOR/)
+  // The shuttle briefing shows only the act number until the chase starts.
+  let chase = await tick(3)
+  for (let i = 0; i < 20 && !chase.includes('0 / 3 safe'); i++) chase = await tick(+fpsArg)
+  assert.match(chase, /ACT V · 22\/25.*ACQUI-HIRE RUMOR.*0 \/ 3 safe/)
   saved = await get()
   assert.deepEqual(saved.completed, [...actOne, ...actTwo, ...actThree, ...actFour, ...pastGigs])
   assert.equal(saved.outfit, 'saltlake')
