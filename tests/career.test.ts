@@ -126,6 +126,25 @@ describe('Career saves', () => {
     expect(missing.round).toBe(0)
   })
 
+  it('saves the signed renewal, not a failed risk or an unearned offer', () => {
+    const renewal = { ...found, id: 'renewal' }
+    const next = { ...found, id: 'notafeature' }
+    const load = () => new Career([renewal, next], [])
+    const bridge = { days: 30, first: 'shift' } as const
+    const quarter = { days: 90, first: 'dispatch' } as const
+    const career = load()
+    career.complete(renewal, position, 0, false, { renewal: bridge })
+    expect(load().next).toBe(next)
+    load().recordFailure(renewal)
+    expect(load().state.renewal).toEqual(bridge)
+    expect(load().complete(renewal, position, 0, false, { renewal: quarter })).toBe(false)
+    expect(load().state).toMatchObject({ completed: ['renewal'], renewal: quarter })
+    expect(readProgress(JSON.stringify({ renewal: quarter })).renewal).toBeUndefined()
+    for (const value of [undefined, null, { days: 30, first: 'billing' }, { days: 365, first: 'shift' }]) {
+      expect(readProgress(JSON.stringify({ completed: ['renewal'], renewal: value })).renewal).toBeUndefined()
+    }
+  })
+
   it('keeps the angel check separate from fundraising across older saves and replays', () => {
     const exit: Job = { ...gig, id: 'exit', payout: 2000 }
     const routine: Job = { ...gig, id: 'routine', payout: 0 }
