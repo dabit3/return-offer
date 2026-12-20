@@ -25,8 +25,8 @@ export function dessertFounder() {
 }
 
 export function ghirardelliObstacles(collision: Collision) {
-  const facade = offset(ghirardelliSquare, yaw, 18.4)
-  collision.objects.add({ ...facade, yaw, radius: 27.5, halfLength: .6, height: 12 })
+  const facade = offset(ghirardelliSquare, -yaw, 18.4)
+  collision.objects.add({ ...facade, yaw: -yaw, radius: 27.5, halfLength: .6, height: 12 })
   collision.objects.add({ ...cart, yaw, radius: 1.02, halfLength: .47, height: 2.5 })
 }
 

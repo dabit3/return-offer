@@ -5,7 +5,7 @@ import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-d
 import type { Assets } from '../src/assets'
 import { City } from '../src/city'
 import { Collision } from '../src/collision'
-import { dessertFounder } from '../src/ghirardelli-square'
+import { dessertFounder, ghirardelliObstacles } from '../src/ghirardelli-square'
 import { Landmarks } from '../src/landmarks'
 import { distance, offset } from '../src/math'
 import { Pier14Founder, pier14Walk } from '../src/pier-14'
@@ -69,6 +69,13 @@ it('lands at each new discovery and cycles its three lines around the founder, n
     expect(new Set(lines).size).toBe(3)
     expect(lines[3]).toBe(lines[0])
   }
+})
+
+it('leaves Beach Street pavement open and stops walkers at the rotated brick facade', () => {
+  const collision = new Collision(city)
+  ghirardelliObstacles(collision)
+  expect(collision.blocked({ x: 2325.1, z: -5131.3 })).toBe(false)
+  expect(collision.blocked({ x: 2325.1, z: -5126.1 })).toBe(true)
 })
 
 it('keeps a saved binoculars position valid before landmark geometry streams in', () => {
