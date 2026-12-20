@@ -24,7 +24,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 18 · Runway Weather | Rebalance hiring and cloud capacity as demand forecasts shift. |
+| 18 · Runway Weather | Take the sprint’s cash and backlog into a live quarter. Hire or use flexible cloud capacity, then hold to boost through spikes and release to keep a year of runway. |
 | 19 · The Second Shift | Assign alerts, owners and escalation routes before the outgoing on-call shift signs off. |
 | 20 · Show Your Work | Trace a sample handoff record and show evidence that access and retention controls work. |
 | 21 · Series A Room | Defend unit economics, retention and the roadmap to close the Series A term sheet. |
@@ -148,7 +148,8 @@ npm run record -- mission-incidentreview 30 1280 23 3000
 npm run record -- actiii 30 1280 130 3000
 
 # Record Act IV gameplay with one named screenshot per mission.
-npm run record -- activ 30 1280 110 3000
+npm run record -- activ 30 1280 130 3000
+npm run record -- buyer-runwayweather 30 1280 38 3000
 
 # Record Act V finale gameplay with one named screenshot per mission.
 npm run record -- actv 30 1280 135 3000

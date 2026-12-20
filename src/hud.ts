@@ -5,6 +5,7 @@ import type { Controls } from './controls'
 import type { Turn } from './directions'
 import { metric } from './locations'
 import type { Objective } from './assignment'
+import { boostCapacity, boostPrice, demand, months, plans, reserve, walkout } from './runway-forecast'
 import type { Line, Sound } from './sound'
 import type { StreetLine } from './street-banter'
 import type { Point } from './math'
@@ -509,6 +510,98 @@ export class Hud {
     c.restore()
   }
 
+  private runway(run: NonNullable<Objective['runway']>, action: string, selection = 0) {
+    const { c, controls, scale } = this
+    const w = 512, h = 458
+    const portrait = this.height > this.width
+    const right = controls.touch && !portrait ? 180 / scale : 32
+    const top = portrait ? 182 : 70 / scale
+    const bottom = controls.touch && portrait ? 124 / scale : 20
+    const zoom = Math.min(Math.max(1, .94 / scale), (this.width - right - 16) / w,
+      (this.height - top - bottom) / h)
+    const x = portrait ? (this.width - w * zoom) / 2 : this.width - right - w * zoom
+    const y = clamp((this.height - h * zoom) / 2, top, this.height - h * zoom - bottom)
+    c.save()
+    c.translate(x, y)
+    c.scale(zoom, zoom)
+    const ink = '#0b1a20', dim = '#adbfca', hot = '#ff8969', sky = '#7bdaff'
+    const plan = run.plan ?? plans[selection]
+    const cap = run.boosting ? boostCapacity : plan.capacity
+    const chip = '600 15px ' + mono
+    const label = '700 18px ' + sans
+    const title = 'italic 800 32px ' + condensed
+    this.box(0, 0, w, h, '#0c1c23f7', 15)
+    this.box(22, 0, 92, 4, run.boosting ? sky : mint)
+    this.text(run.plan ? months[run.month].toUpperCase() : 'QUARTER FORECAST', 22, 32, title)
+    this.text('$' + Math.floor(run.cash) + 'k', w - 22, 32, title, mint, 'right')
+    const source = run.sprint?.buyer
+      ? 'Buyer +$120k  ·  ' + run.sprint.crews + ' crews waiting on ' + run.sprint.deferred
+      : 'Both fixes shipped  ·  No crews waiting'
+    const live = plan.name + '  ·  ' + run.remaining.toFixed(1) + 's left  ·  ' + run.runway.toFixed(1) + ' mo runway'
+    this.text(run.plan ? live : source, 22, 65, '600 17px ' + sans, dim, 'left', w - 44)
+
+    const span = w - 44, bar = span / demand.length, axis = 210
+    this.box(16, 86, w - 32, 158, '#071215', 8)
+    this.text(run.plan ? demand[run.reading] + ' crews/mo in' : 'Demand · crews/mo', 26, 106, chip, white)
+    this.text((run.boosting ? 'BOOST  ' : 'CAPACITY  ') + cap, w - 26, 106, chip, run.boosting ? sky : mint, 'right')
+    const unit = 81 / Math.max(...demand)
+    for (const [i, rate] of demand.entries()) {
+      const left = 22 + i * bar + 4
+      c.globalAlpha = !run.plan || i === run.reading ? 1 : i < run.reading ? .26 : .64
+      this.box(left, axis - rate * unit, bar - 8, rate * unit, run.boosting ? sky : mint)
+      if (rate > cap) this.box(left, axis - rate * unit, bar - 8, (rate - cap) * unit, hot, 1)
+    }
+    c.globalAlpha = 1
+    for (let left = 22; left < w - 22; left += 12) this.box(left, axis - cap * unit, 7, 2, white, 0)
+    months.forEach((month, i) => this.text(month, 22 + (i + .5) * span / months.length, 228,
+      chip, run.plan && i === run.month ? yellow : dim, 'center'))
+    const step = 50, first = 394 - (run.plan ? 0 : plans.length * step)
+    controls.panel = {
+      x: (x + 16 * zoom) * scale, y: (y + first * zoom) * scale,
+      width: (w - 32) * zoom * scale, step: step * zoom * scale,
+      count: run.plan ? 0 : plans.length, hold: !!run.plan,
+    }
+    if (run.plan) {
+      this.box(21 + run.progress * span, 120, 3, 95, yellow, 1)
+      const meter = (y: number, left: string, right: string, fraction: number, color: string) => {
+        this.text(left, 22, y, label, color)
+        this.text(right, w - 22, y, chip, dim, 'right')
+        this.box(22, y + 16, span, 10, '#34464e', 4)
+        if (fraction > 0) this.box(22, y + 16, span * fraction, 10, color, 4)
+      }
+      const queue = run.sprint?.buyer
+        ? run.sprint.deferred.toUpperCase() + (run.deferred ? ' · ' + run.deferred + ' left' : ' · CLEARED')
+        : run.servedCrews + ' served'
+      meter(272, run.waiting + ' / ' + walkout + ' waiting', queue, run.waiting / walkout,
+        run.waiting >= 24 ? hot : run.waiting ? yellow : mint)
+      meter(329, run.boostLeft.toFixed(1) + 's boost left', '$' + reserve + 'k reserve',
+        run.boostLeft / run.boostBudget(plan), run.boostLeft <= 1 ? hot : sky)
+    } else {
+      plans.forEach((option, i) => {
+        const row = first + step * i, active = i === selection
+        const color = active ? ink : white
+        this.box(16, row + 3, w - 32, step - 6, active ? mint : '#263840', 6)
+        this.text(option.name, 28, row + 25, label, color)
+        this.text(option.capacity + ' crews/mo', w / 2, row + 25, chip, color, 'center')
+        this.text('$' + option.monthly + 'k/mo ' + (i === 0 ? 'locked' : 'base'), w - 28, row + 25, chip, color, 'right')
+      })
+    }
+    const boost = 'Boost to ' + boostCapacity + ' crews/mo for $' + boostPrice + 'k/s'
+    const delta = demand[run.reading] - cap
+    const pace = delta > 0 ? 'Queue growing by ' + delta + ' crews/mo' :
+      !delta && run.waiting ? 'At capacity · Queue holding steady' :
+        run.waiting ? 'Catching up by ' + -delta + ' crews/mo' : 'All incoming crews covered'
+    this.text(run.plan ? pace : boost + '  ·  ' + run.boostBudget(plan) + 's available',
+      w / 2, run.plan ? 375 : 270, chip, run.boosting ? sky : white, 'center', span)
+    this.box(16, 398, w - 32, 46, run.boosting ? sky : yellow, 7)
+    const cost = (run.boosting ? 'BOOST ON' : 'Boost') + '  ·  $' + boostPrice + 'k/s'
+    this.text(run.plan ? cost : controls.touch ? 'Tap a plan' : 'Select: A/D or Pad X', 28, 421, chip, ink)
+    this.text(controls.touch ? 'ACT' : 'E', 257, 421, label, ink)
+    if (!controls.touch) this.text('/ Pad A', 273, 421, chip, ink)
+    this.text(action, w - 28, 421, label, ink, 'right')
+    c.restore()
+  }
+
   private challenge(task: Objective, bottom: number) {
     const x = this.width / 2
     const w = Math.min(385, this.width - 66)
@@ -947,7 +1040,7 @@ export class Hud {
     } else if (!data.objective?.dialogue) {
       if (data.objective) this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder()
-      else this.radar(data)
+      else if (!data.objective?.runway) this.radar(data)
     }
     if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
         (!data.objective || data.objective.dialogue)) {
@@ -992,6 +1085,8 @@ export class Hud {
       this.sheet(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.meetup) {
       this.meetup(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.runway) {
+      this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
     } else if (data.objective) {
       this.challenge(data.objective, promptY)
       if (data.objective.prompt) this.prompt(touch ? 'ACT' : 'E', data.objective.prompt, promptY)

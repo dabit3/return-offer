@@ -1,64 +1,104 @@
-import type { Crew, Objective } from './assignment'
+import type { PerspectiveCamera } from 'three'
+import { frameShot, type Crew, type Objective } from './assignment'
+import type { Progress } from './career'
 import { FounderStation } from './founder-station'
-
-const cash = 720
-const runwayFloor = 12
-const forecasts = [
-  { note: 'Steady renewals', demand: 60 },
-  { note: 'Partner launches early', demand: 110 },
-  { note: 'Partner delays rollout', demand: 40 },
-]
-const plans = [
-  { name: 'Autoscale', burn: 60, capacity: 120 },
-  { name: 'Hire support', burn: 55, capacity: 75 },
-  { name: 'Hire + reserve', burn: 80, capacity: 150 },
-  { name: 'Pause hiring', burn: 40, capacity: 45 },
-]
+import { bearing, offset } from './math'
+import { months, plans, RunwayForecast, walkout } from './runway-forecast'
 
 export class RunwayWeather extends FounderStation {
-  private forecast = 0
+  private forecast!: RunwayForecast
+  private signing = false
+  private atDesk = false
+
   protected get intro() {
-    return 'No exclusive check means no extra cash. We have $720k. Pick the lowest burn that covers peak demand and keeps at least 12 months of runway.'
+    return this.forecast.sprint?.buyer
+      ? 'The buyer paid up. Some crews are still waiting. Hold to boost, release to save. Clear the queue and keep a year of runway.'
+      : 'Hire for the quarter or pay for cloud bursts. Hold to boost, release to save. Clear the queue with a year of cash left.'
   }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'runwayweather', name: 'Runway Weather', area: 'Crissy Field', type: 'story',
       x: -1862, z: -5368, yaw: Math.PI / 4, payout: 0, result: 'Growth plan approved',
-      brief: 'Rebalance hiring and cloud capacity with Mei as demand shifts.',
+      brief: 'Run a quarter of live demand with Mei.',
     }, 'mei', 'equity', '#b6e497', 'RUNWAY WEATHER')
   }
 
-  protected reset() { this.forecast = 0 }
-  protected open() { this.updateScreen('FORECAST 1  /  3') }
+  protected reset(progress: Progress) {
+    this.forecast = new RunwayForecast(progress.sprint)
+    this.signing = false
+    this.atDesk = false
+  }
+
+  protected open() {
+    this.atDesk = true
+    const host = offset(this.job, this.job.yaw ?? 0, -.47, .28)
+    this.contact.place(this.crew.city, host, bearing(host, this.crew.runner.position))
+    this.updateScreen('$' + this.forecast.openingCash + 'K  /  ' + this.forecast.waiting + ' WAITING')
+  }
+
+  override camera(camera: PerspectiveCamera) {
+    if (!this.atDesk || this.status !== 'running') return false
+    const yaw = this.job.yaw ?? 0
+    const floor = this.contact.position.y
+    const portrait = camera.aspect < 1
+    if (this.crew.sound.speaking) {
+      return frameShot(camera, offset(this.contact.position, yaw, -1.85, -.94), floor + 1.55,
+        offset(this.contact.position, yaw, 0, portrait ? 0 : -.18), floor + 1.34, portrait ? 44 : 29)
+    }
+    const eye = offset(this.job, yaw, -3.2, 3.2)
+    return frameShot(camera, eye, floor + 1.74, offset(this.job, yaw, 0, portrait ? -1.15 : .2),
+      floor + 1.14, portrait ? 66 : 34)
+  }
+
+  override get result() {
+    const run = this.forecast
+    if (!run?.plan) return this.job.result
+    return run.plan.name + ' · ' + run.servedCrews + ' crews served · $' + Math.floor(run.cash) + 'k left'
+  }
 
   protected get work(): Omit<Objective, 'title'> {
-    const plan = plans[this.selected]
-    const { note, demand } = forecasts[this.forecast]
+    const run = this.forecast
     return {
-      goal: this.hint || note + ' · peak ' + demand + ' crews · 12+ mo runway',
-      progress: this.forecast / forecasts.length,
-      choices: { items: plans.map(({ name }) => name), selected: this.selected },
-      cue: { text: plan.capacity + ' crews · $' + plan.burn + 'k/mo · ' + (cash / plan.burn).toFixed(1) + ' months runway' },
-      prompt: 'Apply forecast plan',
+      goal: 'Clear the queue. Keep 12 months of cash.',
+      detail: 'At ' + walkout + ' waiting, the crews walk.',
+      progress: run.progress, runway: run,
+      choices: run.plan ? undefined : { items: plans.map(plan => plan.name), selected: this.selected },
+      actionOnly: !!run.plan,
+      prompt: !run.plan ? 'Start quarter' : this.signing ? 'Release to start' :
+        run.boosting ? 'Release to save' : 'Hold to boost',
     }
   }
 
-  protected interact() {
-    if (!this.select(plans.length)) return
-    const demand = forecasts[this.forecast].demand
-    const fits = ({ capacity, burn }: typeof plans[number]) => capacity >= demand && cash / burn >= runwayFloor
-    const plan = plans[this.selected]
-    if (plan.capacity < demand) return this.reject('Capacity falls short of ' + demand + ' crews.')
-    if (cash / plan.burn < runwayFloor) return this.reject('Runway falls below 12 months.')
-    if (plans.some(other => fits(other) && other.burn < plan.burn)) {
-      return this.reject('A cheaper plan still covers ' + demand + ' crews.')
+  protected interact(dt: number) {
+    const { sound, controls } = this.crew
+    const run = this.forecast
+    if (!run.plan) {
+      if (!this.select(plans.length)) return
+      run.plan = plans[this.selected]
+      this.signing = controls.down('KeyE', 'Enter')
+      sound.play('click')
+      this.updateScreen(run.plan.name.toUpperCase() + '  /  01')
+      return
     }
-    if (++this.forecast === forecasts.length) return this.succeed('GROWTH PLAN APPROVED',
-      'Capacity can flex without a permanent hiring bill. Now put names on the alerts before the next shift logs in.')
-    this.selected = 0
-    this.hint = ''
-    this.crew.sound.play('click')
-    this.updateScreen('FORECAST ' + (this.forecast + 1) + '  /  ' + forecasts.length)
+
+    const held = controls.down('KeyE', 'Enter')
+    if (this.signing && held) return
+    this.signing = false
+    const month = run.month
+    const waiting = run.waiting
+    if (held !== run.boosting) sound.play(held ? 'turn' : 'click', 0.65)
+    const failure = run.advance(dt, held)
+    if (failure) return this.fail(failure)
+    if (!run.remaining) {
+      return this.succeed('0 WAITING  /  $' + Math.floor(run.cash) + 'K', run.plan === plans[0]
+        ? 'Three months of payroll. Zero crews waiting. Now make sure the pager knows who’s on call.'
+        : 'Capacity can flex without a permanent hiring bill. Now put names on the alerts before the next shift logs in.')
+    }
+    if (run.month !== month) {
+      sound.play('ding', 0.65)
+      this.updateScreen(months[run.month].toUpperCase() + '  /  0' + (run.month + 1))
+    }
+    if (waiting < 24 && run.waiting >= 24) sound.play('decline', 0.5)
   }
 }

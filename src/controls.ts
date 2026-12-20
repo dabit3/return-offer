@@ -32,7 +32,7 @@ export class Controls {
   actionOnly = false
   passenger = false
   choice?: number
-  panel?: { x: number, y: number, width: number, step: number, count: number }
+  panel?: { x: number, y: number, width: number, step: number, count: number, hold?: boolean }
   dialogue = false
   stick?: Finger
   private eye?: Finger
@@ -91,6 +91,10 @@ export class Controls {
           return
         }
         if (row === panel.count) {
+          if (panel.hold) {
+            this.buttons.set(id, 'KeyE')
+            this.touchKeys.add('KeyE')
+          }
           this.presses.add('KeyE')
           return
         }

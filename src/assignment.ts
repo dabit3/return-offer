@@ -11,6 +11,7 @@ import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
 import type { Runner } from './runner'
+import type { RunwayForecast } from './runway-forecast'
 import type { Line, Music, Sound } from './sound'
 
 export interface Objective {
@@ -26,6 +27,7 @@ export interface Objective {
   progress?: number
   seconds?: number
   timing?: { cursor: number, center: number, tolerance: number }
+  runway?: Readonly<RunwayForecast>
   cue?: { text: string, warning?: boolean }
   choices?: {
     items: string[]

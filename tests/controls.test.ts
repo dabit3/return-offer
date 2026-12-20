@@ -10,6 +10,31 @@ function input() {
   return new Controls(listener as unknown as HTMLCanvasElement)
 }
 
+it.each(['pointerup', 'pointercancel'])('releases a held panel action on %s', end => {
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  const canvas = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
+  const controls = new Controls(canvas as unknown as HTMLCanvasElement)
+  const tap = (type: string, y: number) => canvas.dispatchEvent(Object.assign(new Event(type), {
+    clientX: 150, clientY: y, pointerId: 1, pointerType: 'touch',
+  }))
+  controls.panel = { x: 100, y: 50, width: 200, step: 40, count: 2 }
+  tap('pointerdown', 110)
+  expect(controls.choice).toBe(1)
+  tap('pointerup', 110)
+  tap('pointerdown', 150)
+  expect(controls.pressed('KeyE')).toBe(true)
+  expect(controls.down('KeyE')).toBe(false)
+  tap('pointerup', 150)
+  controls.endFrame()
+  controls.panel = { x: 100, y: 130, width: 200, step: 40, count: 0, hold: true }
+  tap('pointerdown', 150)
+  controls.endFrame()
+  expect(controls.down('KeyE')).toBe(true)
+  tap(end, 300)
+  expect(controls.down('KeyE')).toBe(false)
+})
+
 it('steers with the arrows when driving without changing on-foot look', () => {
   const controls = input()
   controls.held.add('ArrowRight')

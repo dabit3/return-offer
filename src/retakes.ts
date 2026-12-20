@@ -228,7 +228,9 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1337481': ['They bought the shared version. Good. I didn’t want to start a consulting firm.', 'They’ll use the same product as everyone else. We still get to decide what to build.'],
 
   // runwayweather
-  'vo-e9cor': ['We’ve got seven hundred twenty thousand dollars. Cover peak demand at the lowest burn and leave a year of runway.', 'No exclusive deal. Seven hundred twenty thousand in the bank. Pick the cheapest plan that handles peaks and lasts twelve months.'],
+  'vo-vbm1xm': ['That buyer check cleared. The backlog didn’t. Hold to boost, release to save. End with no line and a year of runway.', 'The buyer paid us, but those crews are still on hold. Boost through the spikes and let go. Keep a year in the bank.'],
+  'vo-1w5ao2u': ['Hire or rent. When demand spikes, hold to boost. Let go before you burn through our last year of cash.', 'You can hire now or lean on the cloud. Hold to catch up, release to save cash. No backlog, one year of runway.'],
+  'vo-vn3b5s': ['We hired, we kept a year in the bank, and nobody’s waiting. Now who gets the pager?', 'Payroll covered. Every crew back to work. Now give that pager to somebody who’ll pick up.'],
   'vo-objt1f': ['We can cover the spikes without hiring for every Tuesday. Go assign the pager.', 'Capacity’s covered. Now make sure a human being actually gets each alert.'],
 
   // secondshift

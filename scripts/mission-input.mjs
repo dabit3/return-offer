@@ -31,7 +31,7 @@ export function installMissionInput() {
       paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
       renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
       notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
-      runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
+      runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
       showyourwork: [['Submit evidence', 'KeyD'], ['Submit evidence'], ['Submit evidence', 'KeyA']],
       seriesaroom: [['Answer investors', 'KeyD'], ['Answer investors', 'KeyA'], ['Answer investors'], ['Sign term sheet']],
@@ -53,6 +53,18 @@ export function installMissionInput() {
           taken = 0
         }
       } else {
+        if (site === 'runwayweather' && action === 2 && cut !== 'miss') {
+          const queue = labels.find(label => /^\d+ \/ \d+ waiting$/.test(label))
+          const waiting = parseInt(queue, 10)
+          const closing = labels.includes('ROLLOUT STALLS')
+          if (waiting >= (closing ? 8 : 14) && !taken) {
+            down('KeyE')
+            taken = 1
+          } else if ((!queue || waiting <= (closing ? 0 : 4)) && taken) {
+            up('KeyE')
+            taken = 0
+          }
+        }
         const choices = cut === 'miss' && site === 'publicbeta'
           ? [['HOLD'], ['HOLD'], ['HOLD']] : founderChoices[site]
         const choice = choices[action - 1]
@@ -63,6 +75,7 @@ export function installMissionInput() {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
+              if (site === 'runwayweather') verified = time
             } else {
               press('KeyE')
               action++
