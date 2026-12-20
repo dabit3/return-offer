@@ -9,7 +9,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | 10 · Headcount of One | Meet Kim at Ferry Plaza, review work samples and make your first hire. |
 | 11 · Controlled Launch | Roll out three batches of beta invites in South Park without overloading the queue. |
 | 12 · The Board Has Notes | Allocate a six-credit operating budget with Mei at the Palace of Fine Arts. |
-| 13 · Everything Is Fine | Respond to the beta’s first outage with Priya at the Warming Hut. |
+| 13 · Everything Is Fine | Stop the Warming Hut ticket printer or pull the rollback switch between bursts. |
 
 **Act III: Find the customer (14–17)** picks up the morning after the outage:
 
@@ -143,6 +143,8 @@ npm run record -- mission-firsthire 30 1280 28 3000
 npm run record -- mission-publicbeta 30 1280 22 3000
 npm run record -- mission-boardbudget 30 1280 22 3000
 npm run record -- mission-incidentreview 30 1280 23 3000
+npm run record -- safe-incidentreview 30 1280 26 3000
+npm run record -- jam-incidentreview 30 1280 28 3000
 
 # Record Act III gameplay with one named screenshot per mission.
 npm run record -- actiii 30 1280 130 3000

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { Group, InstancedMesh, Mesh, MeshStandardMaterial } from 'three'
+import { Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import type { Assets } from '../src/assets'
@@ -44,6 +44,7 @@ import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
 import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
 import { ReturnOffer } from '../src/return-offer'
+import { brakeX, rollbackX } from '../src/rollback'
 import { RunwayWeather } from '../src/runway-weather'
 import { rooftopFounder } from '../src/salesforce-park'
 import { SecondShift } from '../src/second-shift'
@@ -105,7 +106,7 @@ beforeAll(async () => {
 
 it('can pick each Act II mission and its nearby landmark independently on the atlas', () => {
   const landmarks = neighborhoods(city)
-  const crew = {} as Crew
+  const crew = { city, scene: new Scene() } as Crew
   const pairs = [
     [new FirstHire(crew).job, 'market'],
     [new PublicBeta(crew).job, 'south-park'],
@@ -136,8 +137,20 @@ it('keeps the public beta and first hire clear of the nearby free-roam encounter
   expect(distance(hire, new FerrySourdough().place)).toBeGreaterThanOrEqual(5 + 2.35)
 })
 
+it('keeps the whole incident rail on dry ground and clear of the Warming Hut', () => {
+  const { spawn } = new IncidentReview({ city, scene: new Scene() } as Crew)
+  const collision = new Collision(city)
+  wharfWalk(city, collision)
+  for (let i = 0; i <= 20; i++) {
+    const x = brakeX + (rollbackX - brakeX) * i / 20
+    const point = offset(spawn, spawn.yaw, 0, x)
+    expect(collision.blocked(point, 0.4), JSON.stringify(point)).toBe(false)
+    expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
+  }
+})
+
 it('keeps Act III stations and their approaches clear of existing pins, encounters and buildings', () => {
-  const crew = {} as Crew
+  const crew = { city, scene: new Scene() } as Crew
   const collision = new Collision(city)
   wharfWalk(city, collision)
   mccoveyObstacles(collision)
@@ -184,7 +197,7 @@ const laterMissions = [...growthMissions, ...finaleMissions]
 it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
   'keeps %s and its workstation approach clear of existing stations and landmarks',
   (_, Mission) => {
-    const crew = {} as Crew
+    const crew = { city, scene: new Scene() } as Crew
     const collision = new Collision(city)
     wharfWalk(city, collision)
     mccoveyObstacles(collision)
