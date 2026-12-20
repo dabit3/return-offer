@@ -132,12 +132,15 @@ it('can split credits and cover both waves with gamepad X and A', () => {
   expect(mission.result).toContain('Fog Cabs & Hayes Café')
 })
 
-it.each([[390, 844], [667, 262]])('routes taps through the visible board at %i×%i', (width, height) => {
+it.each([[390, 844], [667, 262], [844, 390]])('routes taps through the visible board at %i×%i', (width, height) => {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   vi.stubGlobal('devicePixelRatio', 1)
   const { canvas, controls, mission, tick } = desk()
   controls.touch = true
+  controls.choosing = !!mission.objective?.choices
+  controls.dialogue = !!mission.objective?.dialogue
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
     controls, box: vi.fn(), text: vi.fn(), canvas: { parentElement: { style: { setProperty() {} } } },
     c: { setTransform() {}, save() {}, restore() {}, translate() {}, scale() {} },
@@ -148,6 +151,7 @@ it.each([[390, 844], [667, 262]])('routes taps through the visible board at %i×
     const panel = controls.panel!
     expect(panel.x).toBeGreaterThan(0)
     expect(panel.x + panel.width).toBeLessThan(width)
+    if (width > height) expect(panel.x + panel.width).toBeLessThan(width - 116)
     expect(panel.y + panel.step * (panel.count + 1)).toBeLessThan(height)
     canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
       pointerType: 'touch', pointerId: 1, clientX: panel.x + panel.width / 2, clientY: panel.y + panel.step * (row + 0.5),

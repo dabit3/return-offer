@@ -424,15 +424,18 @@ export class Hud {
     c.restore()
   }
 
-  private choicePanel(top: number, count: number, { step = 50, direct = false, embeddedActions = false } = {}) {
+  private choicePanel(top: number, count: number, { step = 50, direct = false, embeddedActions = false, besideControls = false } = {}) {
     const c = this.c
     const w = 476
     const bottom = top + count * step
     const h = bottom + step + 14
-    const zoom = Math.min(Math.max(1, 0.86 / this.scale), (this.width - 32) / w, (this.height - 106) / h)
+    const available = this.width - (besideControls ? 124 / this.scale : 0)
+    const zoom = Math.min(Math.max(1, 0.86 / this.scale), (available - 32) / w,
+      (this.height - (besideControls ? 32 : 106)) / h)
     const portrait = this.height > this.width
-    const left = portrait ? (this.width - w * zoom) / 2 : this.width * 0.944 - w * zoom
-    const y = portrait ? this.height - h * zoom - 48 : (this.height - h * zoom) / 2 + 24
+    const right = besideControls ? available : this.width * 0.944
+    const left = portrait ? (this.width - w * zoom) / 2 : right - w * zoom
+    const y = portrait ? this.height - h * zoom - 48 : (this.height - h * zoom) / 2 + (besideControls ? 0 : 24)
     this.controls.panel = {
       x: (left + 12 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
       width: (w - 24) * zoom * this.scale, step: step * zoom * this.scale, count, direct,
@@ -451,7 +454,8 @@ export class Hud {
     const { items, selected, budget: { stage, lanes, wave } } = task.choices
     const ledger = stage === 'fund' || stage === 'report'
     const top = 119
-    const { w, h, step, bottom } = this.choicePanel(top, items.length, { step: 64 })
+    const besideControls = this.controls.touch && innerWidth >= innerHeight && innerHeight < 440
+    const { w, h, step, bottom } = this.choicePanel(top, items.length, { step: 64, besideControls })
     const ink = '#101c24', muted = '#b3c7ce', orange = '#ff997d'
     const small = '500 14px ' + mono
     this.box(0, 0, w, h, ink, 17)
