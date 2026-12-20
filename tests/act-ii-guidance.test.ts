@@ -18,16 +18,19 @@ function workstation<T extends BoardBudget | PublicBeta>(mission: { prototype: T
 it('keeps the launch instructions visible on a miss and updates the batch count on success', () => {
   const { station } = workstation(PublicBeta, { job: { name: 'Controlled Launch' }, batch: 0, misses: 0 })
   const goal = 'Release 3 batches. Wait for green.'
+  const feedback = 'Last release missed green · 2 misses left until shutdown'
   expect(station.work).toMatchObject({ goal, detail: '0 / 3 batches released', prompt: 'Release batch', cue: { text: 'HOLD' } })
   station.interact(0)
-  expect(station.work).toMatchObject({ goal, detail: '0 / 3 batches released', feedback: 'Outside green · 2 misses until shutdown' })
+  expect(station.work).toMatchObject({ goal, detail: '0 / 3 batches released', feedback })
 
   station.clock = 0.34 * 2.6
   expect(station.work.cue?.text).toBe('SEND NOW')
+  expect(station.work.feedback).toBe(feedback)
   station.interact(0)
   expect(station.work).toMatchObject({ goal, detail: '1 / 3 batches released', feedback: '', progress: 1 / 3 })
 
   station.interact(0)
+  expect(station.work.feedback).toBe('Last release missed green · 1 miss left until shutdown')
   station.interact(0)
   expect(station.objective).toMatchObject({ goal, prompt: 'Retry mission' })
 })

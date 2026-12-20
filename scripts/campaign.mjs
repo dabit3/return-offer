@@ -128,7 +128,7 @@ try {
    let done=-1
    const guidance=site==='publicbeta'&&cut==='miss' ? {
      prompt:'Release batch', goal:'Release 3 batches. Wait for green.',
-     detail:'0 / 3 batches released', feedback:'Outside green · 2 misses until shutdown'
+     detail:'0 / 3 batches released', feedback:'Last release missed green · 2 misses left until shutdown'
    } : site==='boardbudget' ? {
      prompt:'Fund Reliability', goal:'Reliability 2 · Support 2 · Growth 1 · Reserve 1',
      detail:'6 credits left · Reliability needs 2', feedback:'Too little for reliability.'
