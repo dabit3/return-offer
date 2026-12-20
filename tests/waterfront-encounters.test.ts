@@ -39,7 +39,7 @@ import { NotAFeature } from '../src/not-a-feature'
 import { coldPlungeFounder } from '../src/ocean-bonfire'
 import { windTokenFounder } from '../src/dutch-windmill'
 import { beatPoetFounder } from '../src/north-beach'
-import { PaidPilot } from '../src/paid-pilot'
+import { paidPilotJob } from '../src/paid-pilot'
 import { mindfulnessFounder } from '../src/park-and-haight'
 import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
 import { PublicBeta } from '../src/public-beta'
@@ -143,7 +143,7 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
   wharfWalk(city, collision)
   mccoveyObstacles(collision)
   sourdoughObstacles(collision)
-  const missions = [morningAfterJob, new PaidPilot(crew).job, new Renewal(crew).job, new NotAFeature(crew).job]
+  const missions = [morningAfterJob, paidPilotJob, new Renewal(crew).job, new NotAFeature(crew).job]
   const actTwo = [new FirstHire(crew).job, new PublicBeta(crew).job, new BoardBudget(crew).job, new IncidentReview(crew).job]
   const pins = [
     ...neighborhoods(city), ...actTwo, new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
@@ -193,10 +193,10 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
     mccoveyObstacles(collision)
     sourdoughObstacles(collision)
     const { job } = new Mission(crew)
-    const stations = [FirstHire, PublicBeta, BoardBudget, IncidentReview, PaidPilot, Renewal, NotAFeature,
+    const stations = [FirstHire, PublicBeta, BoardBudget, IncidentReview, Renewal, NotAFeature,
       ...laterMissions.filter(Other => Other !== Mission)]
     const pins = [
-      ...neighborhoods(city), morningAfterJob, ...stations.map(Station => new Station(crew).job),
+      ...neighborhoods(city), morningAfterJob, paidPilotJob, ...stations.map(Station => new Station(crew).job),
       new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
     ]
     const avocado = stalls(city)[0]

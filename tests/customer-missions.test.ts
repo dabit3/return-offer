@@ -4,7 +4,6 @@ import type { Assignment, Crew } from '../src/assignment'
 import type { Progress } from '../src/career'
 import { Controls } from '../src/controls'
 import { NotAFeature } from '../src/not-a-feature'
-import { PaidPilot } from '../src/paid-pilot'
 import { Renewal } from '../src/renewal'
 import { retakes } from '../src/retakes'
 import type { Line } from '../src/sound'
@@ -64,28 +63,6 @@ function station<T extends Assignment>(Mission: new (crew: Crew) => T) {
   start()
   return { mission, start, input, endDialogue, sound }
 }
-
-it('holds scoping until after the live handoff and rejects unaffordable or unpaid pilot offers', () => {
-  const { mission, input, endDialogue, sound } = station(PaidPilot)
-  expect(sound.say.mock.lastCall).toHaveLength(3)
-  input(1)
-  expect(mission.objective?.dialogue).toBe(true)
-  endDialogue()
-  expect(mission.objective?.goal).toContain('3 slots left')
-  input(0)
-  expect(mission.objective?.goal).toContain('too few slots')
-  input(2)
-  expect(mission.objective?.goal).toContain('named owner')
-  input(1)
-  expect(mission.objective?.goal).toContain('1 slot left')
-  input(0)
-  expect(mission.objective?.goal).toContain('too few slots')
-  input(1)
-  expect(mission.objective?.goal).toContain('free trial')
-  input(2)
-  endDialogue()
-  expect(mission.status).toBe('done')
-})
 
 it.each([
   [[1, 2, 0], 2, 'Quarterly renewal agreed'],

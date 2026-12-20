@@ -132,7 +132,7 @@ export function buildEvidence(assets: Assets, ground: number) {
     const robot = new Courier(assets)
     robot.root.position.set(x, 0, z)
     robot.root.rotation.y = yaw
-    robot.signal('dispatch')
+    robot.signal('ferryDispatch')
     root.add(robot.root)
     return robot
   })

@@ -194,15 +194,11 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-lyly4m': ['The server recovered first. The shift change didn’t. Kim lined up a handoff for us to watch.', 'We rolled back the code, not the lost time. Kim found a crew willing to show us.'],
 
   // paidpilot
-  'vo-1r5s41': ['Carmen’s crew is handing over right now. Let’s watch once without trying to sell anything.', 'The logs led us to Carmen. Watch the shift change before you start quoting prices.'],
-
-  // pilot
-  'vo-1rlzlns': ['Kim, the list just went out. Who got the first job?', 'You have my shift list, Kim? Who’s first up?'],
-  'vo-bz35g7': ['No name next to it. Did they send a receipt?', 'I see the job. No owner. Did a receipt come back?'],
-  'vo-1mg0030': ['Nothing. Fix it for one crew and there’s five hundred dollars in it.', 'No. I’ve got five hundred dollars for a pilot. One crew. Fix both.'],
-
-  // paidpilot
-  'vo-1a7fidc': ['They signed for a month. The renewal meeting’s on the support line.', 'One crew, one month. Answer the phone if you want a second.'],
+  'vo-1wadmua': ['Get Kim to sign this and bring it back. One delivery, five hundred bucks.', 'One crew. Five hundred dollars. I need Kim’s signature before the second robot leaves.'],
+  'vo-mf5d74': ['Match my pace. I’ve got the pen.', 'Keep walking. I can sign on the move.'],
+  'vo-1sjonzx': ['Go! That robot’s got the same order!', 'All yours. Get to Carmen before the robot does!'],
+  'vo-1g9g2nr': ['Five hundred bucks, as promised. Should I get the software a glass of water?', 'That’s five hundred for the pilot. Does your software always wear sneakers?'],
+  'vo-1hbxt66': ['I ordered one burrito. Why is there a parade?', 'Great. My lunch has a backup lunch.'],
 
   // renewal
   'vo-p4slnb': ['Three support calls between us and a renewal. Take them, then offer what we’ve earned.', 'Last day of the pilot. Handle three calls. The log decides what terms we can ask for.'],

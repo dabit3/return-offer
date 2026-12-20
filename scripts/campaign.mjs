@@ -236,6 +236,12 @@ try {
       await shot('skip-intro')
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
+    if (site === 'paidpilot') {
+      assert.match(await run(site, 'miss'), /Retry return leg/)
+      assert.deepEqual((await get()).completed, list.slice(0, i))
+      await shot('duplicate-dispatch')
+      assert.match(await press('e'), /Sprint to Carmen/)
+    }
     const next = await run(site, site === 'alignment' ? 'safe' : 'ok')
     console.log('next', next)
     await sampleMemory('end:' + site)

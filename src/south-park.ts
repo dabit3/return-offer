@@ -26,7 +26,7 @@ export const coffeeCartObstacle: Obstacle = {
 
 const popups = [
   {
-    x: 2.4, z: -2.9, character: 'kim', pose: 'talk',
+    x: 2.4, z: -2.9, character: 'mei', pose: 'talk',
     title: 'Waitlist Labs', goal: 'South Park · Open-air demo', prompt: 'Hear the pitch',
     speaker: 'Founder',
     dialogue: ['We automate joining waitlists.', "Our own waitlist is closed. It’s the only way we can keep up."],

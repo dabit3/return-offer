@@ -241,6 +241,27 @@ export class Hud {
 
   private mission(data: Display, task: Objective) {
     const c = this.c
+    if (task.invoiceTotal) {
+      const ink = '#163029', stamp = '#087358'
+      c.save()
+      c.translate(this.width / 2, 122)
+      c.rotate(-0.035)
+      this.box(-154, -90, 320, 192, '#11171666')
+      this.box(-160, -96, 320, 192, '#fffbe9')
+      this.text(task.title.toUpperCase(), -138, -68, '500 17px ' + mono, ink)
+      this.text(task.invoiceTotal, -138, -25, 'italic 800 57px ' + condensed, ink)
+      for (let x = -138; x < 138; x += 12) this.box(x, 12, 7, 2, '#a5aa96')
+      this.text(task.goal, -138, 38, '700 21px ' + sans, ink)
+      if (task.detail) this.text(task.detail, -138, 67, '500 18px ' + mono, ink)
+      c.translate(82, -38)
+      c.rotate(0.16)
+      c.lineWidth = 3
+      c.strokeStyle = stamp
+      c.strokeRect(-52, -24, 104, 48)
+      this.text('PAID', 0, 0, 'italic 800 36px ' + condensed, stamp, 'center')
+      c.restore()
+      return
+    }
     const x = 38, y = 36
     const w = Math.min(365, this.width - 124)
     const height = 103 + (task.detail ? 23 : 0) + (task.feedback ? 23 : 0)

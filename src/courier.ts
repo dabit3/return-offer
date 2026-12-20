@@ -5,7 +5,8 @@ import { label, Scenery } from './scenery'
 
 const messages = {
   airport: ['SFO   T2', '#70fbd4'],
-  dispatch: ['#482', '#ffdb58'],
+  ferryDispatch: ['#482', '#ffdb58'],
+  pilotDispatch: ['#204', '#ffcf4b'],
   warning: ['SCAN', '#ffcf4b'],
   scanning: ['FREEZE', '#ff5a4a'],
   escape: ['HUMAN!', '#ff5a4a'],

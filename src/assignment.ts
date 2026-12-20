@@ -20,6 +20,7 @@ export interface Objective {
   goal: string
   detail?: string
   feedback?: string
+  invoiceTotal?: string
   prompt?: string
   destination?: Point
   tracking?: Point & { yaw: number }
@@ -104,6 +105,7 @@ export abstract class Assignment {
   protected abstract begin(progress: Progress): void
   protected abstract play(dt: number, cityTime: number): void
   protected abstract get task(): Objective
+  retryCheckpoint?(): boolean
 
   protected character(name: Character) {
     const actor = new Actor(this.crew.assets, name)
