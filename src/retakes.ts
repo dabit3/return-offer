@@ -224,8 +224,10 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-11v3n94': ['They’re staying. Now somebody wants to buy our entire roadmap.', 'Renewed. There’s a bigger check waiting, with one very expensive condition.'],
 
   // notafeature
-  'vo-1by93vt': ['There’s a check attached to an exclusive dashboard request. Rank the work by crews helped first.', 'One customer wants the dashboard all to themselves. Count who each feature helps before you answer.'],
-  'vo-1337481': ['They bought the shared version. Good. I didn’t want to start a consulting firm.', 'They’ll use the same product as everyone else. We still get to decide what to build.'],
+  'vo-r513eo': ['Two slots this sprint. The buyer will pay a hundred and twenty grand for one. Who waits?', 'We can fix both queues. Or build a dashboard for a hundred and twenty grand, and fix just one.'],
+  'vo-deykzu': ['Both queues are clear. We lost the check, but the night shift just sent us a thank you note.', 'No deal. No backlog either. Dispatch asked if the silence is a bug.'],
+  'vo-1u19aza': ['The dashboard sold. Dispatch still has two drivers heading for the same burrito.', 'We got paid. Dispatch wants a receipt. That’s still on the list.'],
+  'vo-8qyzog': ['The dashboard’s live. The night shift just asked who’s on call. So did the person on call.', 'We got the check. Nobody picked up the night shift. I’ll get the coffee.'],
 
   // runwayweather
   'vo-vbm1xm': ['That buyer check cleared. The backlog didn’t. Hold to boost, release to save. End with no line and a year of runway.', 'The buyer paid us, but those crews are still on hold. Boost through the spikes and let go. Keep a year in the bank.'],

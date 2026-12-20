@@ -18,9 +18,9 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | 14 · The Morning After | Reconstruct three Ferry Plaza reports and find what the outage timeline missed. |
 | 15 · Paid Pilot | Watch a live handoff in South Park and scope a paid pilot with three implementation slots. |
 | 16 · The Renewal | Triage support calls at McCovey Cove and negotiate terms based on the outcomes. |
-| 17 · Not a Feature | Rank the backlog by customer impact and counter an exclusive deal at Crissy Field. |
+| 17 · Not a Feature | Fill two sprint slots at Crissy Field. Ship both fixes or take the buyer’s $120k and leave one queue waiting. |
 
-**Act IV: Grow without breaking it (18–21)** starts after declining the exclusive deal:
+**Act IV: Grow without breaking it (18–21)** follows the sprint at Crissy Field:
 
 | Mission | What you do |
 | --- | --- |
@@ -146,6 +146,7 @@ npm run record -- mission-incidentreview 30 1280 23 3000
 
 # Record Act III gameplay with one named screenshot per mission.
 npm run record -- actiii 30 1280 130 3000
+npm run record -- mission-notafeature 30 1280 26 3000
 
 # Record Act IV gameplay with one named screenshot per mission.
 npm run record -- activ 30 1280 130 3000
