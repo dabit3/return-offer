@@ -785,7 +785,8 @@ export class Game {
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
-    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough, detox, swimmer, sutroFounder, pier14 } = this.world.optionalEncounters
+    const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough, detox,
+      swimmer, sutroFounder, transitFounder, pier14 } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
@@ -796,6 +797,7 @@ export class Game {
     redwood.update(this.sound.line)
     mccovey.update(this.sound.line)
     sourdough.update(this.sound.line)
+    transitFounder.update(this.sound.line)
     detox.update(this.sound.line)
     swimmer.update(this.sound.line)
     sutroFounder.update(this.sound.line)
@@ -940,7 +942,7 @@ export class Game {
     } else if (this.railway.aboard) {
       const next = this.railway.aboard.requested ? 'Space  cancel stop' : 'Space  next stop'
       const seat = this.railway.seated ? 'F  outside' : 'F  sit'
-      return next + '    ·    B  view' + (this.railway.aboard.line.electric ? '' : '    ·    ' + seat + '    ·    H  bell')
+      return next + '    ·    B  view' + (this.railway.aboard.line.electric ? '' : '    ·    ' + seat) + '    ·    H  bell'
     } else if (!this.driving.active) {
       const car = this.driving.nearest(this.traffic.parked)
       if (car) return 'F   /   Drive ' + modelNames[car.kind]
