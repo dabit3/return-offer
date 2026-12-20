@@ -359,9 +359,11 @@ export function installMissionInput() {
       } else if ((action === 1 && safe?.startsWith('1')) || (action === 3 && safe?.startsWith('2'))) {
         up('KeyW')
         down(action === 1 ? 'ArrowRight' : 'ArrowLeft')
-        verified = time
+        // Match Game.frame's capped simulation step, even in low-fps captures.
+        const dt = Math.min(1 / fps, .084)
+        verified = i + Math.ceil((action === 1 ? .78 : 1.52) / dt)
         action++
-      } else if ((action === 2 && time - verified >= .78) || (action === 4 && time - verified >= 1.52)) {
+      } else if ((action === 2 || action === 4) && i >= verified) {
         up(action === 2 ? 'ArrowRight' : 'ArrowLeft')
         down('KeyW')
         action++
