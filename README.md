@@ -15,7 +15,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 14 · The Morning After | Reconstruct three Ferry Plaza reports and find what the outage timeline missed. |
+| 14 · The Morning After | Find the lie in the recovery dashboard. Photograph the dispatch dates, robot job numbers and owner board at Ferry Plaza in any order. |
 | 15 · Paid Pilot | Watch a live handoff in South Park and scope a paid pilot with three implementation slots. |
 | 16 · The Renewal | Triage support calls at McCovey Cove and negotiate terms based on the outcomes. |
 | 17 · Not a Feature | Rank the backlog by customer impact and counter an exclusive deal at Crissy Field. |

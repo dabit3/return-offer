@@ -38,7 +38,8 @@ export interface Objective {
       waveform?: { peaks: Float32Array, cursor: number, start: number, end: number }
     }
   }
-  viewfinder?: boolean
+  viewfinder?: boolean | 'aim' | 'locked'
+  snapshot?: HTMLCanvasElement
   dialogue?: boolean
   actionOnly?: boolean
   flash?: number
@@ -147,7 +148,7 @@ export abstract class Assignment {
     this.contact.animate(dt, this.status === 'running' ? this.crew.sound : undefined, this.contact.attention ?? this.crew.runner)
   }
 
-  protected block(p: Point, radius: number, halfLength = radius, yaw = 0) {
+  protected block(p: Point, radius: number, halfLength = radius, yaw = 0): Obstacle {
     const body = { x: p.x, z: p.z, yaw, radius, halfLength }
     this.crew.collision.objects.add(body)
     this.obstacles.push(body)

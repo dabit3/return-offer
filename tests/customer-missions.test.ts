@@ -1,7 +1,6 @@
 import { Group } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
-import { MorningAfter } from '../src/morning-after'
 import { NotAFeature } from '../src/not-a-feature'
 import { PaidPilot } from '../src/paid-pilot'
 import { Renewal } from '../src/renewal'
@@ -61,23 +60,6 @@ function station<T extends Assignment>(Mission: new (crew: Crew) => T) {
   start()
   return { mission, start, input, endDialogue, sound }
 }
-
-it('reconstructs three distinct reports without counting a misfiled or unsubmitted report', () => {
-  const { mission, input, endDialogue } = station(MorningAfter)
-  expect(mission.objective?.progress).toBe(0)
-  mission.step(1, 0)
-  expect(mission.objective?.progress).toBe(0)
-  input(0)
-  expect(mission.objective?.cue?.text).toBe('Log the impact on the crew')
-  expect(mission.objective?.progress).toBe(0)
-  input(1)
-  expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  input(0)
-  expect(mission.objective?.progress).toBeCloseTo(2 / 3)
-  input(2)
-  endDialogue()
-  expect(mission.status).toBe('done')
-})
 
 it('holds scoping until after the live handoff and rejects unaffordable or unpaid pilot offers', () => {
   const { mission, input, endDialogue, sound } = station(PaidPilot)

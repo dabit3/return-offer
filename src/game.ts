@@ -82,6 +82,7 @@ import { overhearDistance, reactionDistance, StreetBanter } from './street-bante
 import { StreetRiders } from './street-riders'
 import { StuntProgress, type JumpTelemetry } from './stunt-jumps'
 import { Traffic } from './traffic'
+import { expose } from './viewfinder'
 import { TwinPeaks } from './twin-peaks'
 import { outsideDriftRoad, twinPeaksDriftId } from './twin-peaks-drift'
 import { ViralityHeat, type HeatTrigger } from './virality-heat'
@@ -1154,7 +1155,8 @@ export class Game {
     this.checkHeatAntics(dt)
     this.pressDrone.update(dt, this.virality.stars, this.heatSuppressed, runner.position,
       driving.active?.yaw ?? runner.yawView, driving.active?.speed ?? 0)
-    this.view.uniforms.flash.value = this.active?.objective?.flash ?? this.pressDrone.flash
+    const mission = this.active?.objective
+    this.view.uniforms.flash.value = mission?.flash ?? this.pressDrone.flash
     controls.driving = !!driving.active
     controls.onFootMission = !!this.active && !driving.active
     controls.passenger = !!this.active?.ride
@@ -1186,10 +1188,11 @@ export class Game {
     if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
     if (!this.inOpening && !this.active && !this.viewer && !(eyes && car)) this.streetRiders.recycleBlocked(this.view.camera)
     if (this.viewer === this.obscura) this.obscura.render(this.view)
-    else if (this.viewer instanceof SutroOverlook) this.view.render(runner.model)
+    else if (this.viewer instanceof SutroOverlook || typeof mission?.viewfinder === 'string') this.view.render(runner.model)
     else if (eyes && car) driving.cockpit.render(this.view, car, this.time)
     else if (eyes) this.view.render(this.railway.aboard ? this.railway.passenger : runner.model)
     else this.view.render()
+    if (mission?.snapshot) expose(this.view.gl.domElement, mission.snapshot)
     this.display(dt, eyes, !!cutaway)
   }
 
