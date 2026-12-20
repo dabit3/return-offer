@@ -294,7 +294,21 @@ export class Game {
 
   private announce(text: string, seconds: number) {
     const line = this.sound.comment('Robotaxi traffic', text)
-    this.notify('SF Tech Radio  /  ' + line.text, seconds)
+    this.notify('SF Tech Radio  /  ' + line.text, Math.max(seconds, line.duration + .14))
+  }
+
+  private updatePassenger() {
+    const passenger = this.world.ferryDash.commentary ?? this.world.twinPeaksDrift.commentary ??
+      this.world.zeroDisengagement.commentary
+    if (passenger !== this.passenger) {
+      this.passenger = passenger
+      this.passengerLine = passenger && this.sound.comment(passenger.speaker, passenger.text)
+      if (passenger && this.passengerLine) {
+        passenger.remaining = Math.max(passenger.remaining, this.passengerLine.duration + .14)
+      }
+    }
+    // Keep the caption through a delayed start, but let the next gate interrupt.
+    if (passenger && this.sound.commenting) passenger.remaining = Math.max(passenger.remaining, .14)
   }
 
   private get phoneContext(): PhoneContext {
@@ -1079,12 +1093,7 @@ export class Game {
     this.sound.tireScreech(screech, driving.tireSpeed)
     const radioAvailable = !!driving.active && !this.active
     if (controls.pressed('KeyT') && radioAvailable) this.toggleRadio()
-    const passenger = this.world.ferryDash.commentary ?? this.world.twinPeaksDrift.commentary ??
-      this.world.zeroDisengagement.commentary
-    if (passenger !== this.passenger) {
-      this.passenger = passenger
-      this.passengerLine = passenger && this.sound.comment(passenger.speaker, passenger.text)
-    }
+    this.updatePassenger()
     const radioInterrupted = !!this.active || this.sound.speaking || this.sound.commenting
     this.radio.update(dt, !!driving.active || this.handheldRadio, radioInterrupted)
     this.displayRadio(radioAvailable, radioInterrupted)
@@ -1155,7 +1164,7 @@ export class Game {
     if (!car && !this.railway.aboard) runner.animate(dt)
     const cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
     const previousBubble = this.streetBanter.line
-    this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking || passenger ||
+    this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking || this.passenger ||
       this.railway.aboard || this.career.state.assignment))
     const bubble = this.streetBanter.line
     if (bubble && bubble !== previousBubble && !this.radio.enabled && !this.sound.commenting) {

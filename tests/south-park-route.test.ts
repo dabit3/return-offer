@@ -5,7 +5,8 @@ import { CastroPremiere } from '../src/castro-theatre'
 import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
-import { FerryDash } from '../src/ferry-dash'
+import { FerryDash, ferryDashStart } from '../src/ferry-dash'
+import { spoken } from '../src/voice'
 import { Guidance, type Directions } from '../src/directions'
 import { FerrySourdough } from '../src/ferry-sourdough'
 import { FounderYacht, founderSpot, ipoBellSpot } from '../src/founder-yacht'
@@ -113,6 +114,31 @@ it.each([
   expect(update).toHaveBeenCalledWith(player, 0.05, mode !== 'free roam')
 })
 
+it('keeps a Ferry Dash caption for the selected recording, including a late start', async () => {
+  const { Game } = await import('../src/game')
+  const ferryDash = new FerryDash()
+  ferryDash.start(ferryDashStart)
+  const sound = { comment: vi.fn(spoken), commenting: false }
+  const game = Object.assign(Object.create(Game.prototype), {
+    world: { ferryDash, twinPeaksDrift: {}, zeroDisengagement: {} }, sound,
+  })
+  game.updatePassenger()
+  ferryDash.tick(4)
+  expect(ferryDash.commentary?.text).toContain('north waterfront')
+  expect(game.passengerLine.duration).toBeGreaterThan(4)
+  sound.commenting = true
+  for (let i = 0; i < 20; i++) {
+    ferryDash.tick(.08)
+    game.updatePassenger()
+  }
+  expect(game.passengerLine.text).toBe(ferryDash.commentary?.text)
+  expect(sound.comment).toHaveBeenCalledOnce()
+  sound.commenting = false
+  ferryDash.tick(.2)
+  game.updatePassenger()
+  expect(game.passengerLine).toBeUndefined()
+})
+
 it('keeps the Deck Drop waypoint until the player picks up the deck', async () => {
   const { Game } = await import('../src/game')
   const target: Place = { ...deckPickup, id: deckDropId, name: deckDropTitle, area: 'Russian Hill', type: 'gig' }
@@ -122,7 +148,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
     target, runner, coffee: new CoffeeRun(), deckDrop: new DeckDrop(),
     founderMode: new FounderMode(),
     slalom: slalom(),
-    sound: { play: vi.fn(), comment: vi.fn((speaker, text) => ({ speaker, text })) },
+    sound: { play: vi.fn(), comment: vi.fn(spoken) },
     driving: {}, railway: {}, controls: { pressed: (code: string) => pickUp && code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
