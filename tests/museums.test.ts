@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { Group, Mesh, MeshLambertMaterial, MeshStandardMaterial } from 'three'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { Assets } from '../src/assets'
-import { City } from '../src/city'
+import { City, type Building } from '../src/city'
 import { Collision, touches, type Obstacle } from '../src/collision'
 import { bearing, distance, offset, type Point } from '../src/math'
 import { deYoung, deYoungYaw, museumPoint, sfmoma, sfmomaYaw } from '../src/museum-sites'
@@ -11,7 +11,7 @@ import { encounterProgress } from '../src/tracker'
 
 const museums = [
   [sfmoma, sfmomaYaw, artProvenanceFounder, buildSfmoma, 'sfmoma-oculus', 'AI Art-Provenance Curator Founder',
-    'Zero-Knowledge Attribution for Prompts You Typed in a Coffee Shop', [74, 3], [137, 61], 35],
+    'Zero-Knowledge Attribution for Prompts You Typed in a Coffee Shop', [74, 3], [139, 61], 35],
   [deYoung, deYoungYaw, copperArchitectureFounder, buildDeYoung, 'de-young-copper-tower', 'Spatial-Architecture Brutalist Founder',
     'Copper-Patina Compute Enclosures for Sovereign Art Collectors', [23, -23], [12, 82], 44],
 ] as const
@@ -117,6 +117,49 @@ it('leaves every surveyed road segment and its sidewalks clear of museum obstacl
         radius: road.halfWidth + road.sidewalk, halfLength: distance(a, b) / 2,
       }
       if (obstacles.some(body => overlaps(body, corridor))) blocked.push(`${road.name} (${road.id}), segment ${i}`)
+    }
+  }
+  expect(blocked).toEqual([])
+})
+
+function overlapsFootprint(body: Obstacle, building: Building) {
+  const { polygon } = building
+  const c = Math.cos(body.yaw), s = Math.sin(body.yaw)
+  const local = (i: number) => {
+    const x = polygon[i] / 4 - body.x, z = polygon[i + 1] / 4 - body.z
+    return { x: x * c + z * s, z: x * s - z * c }
+  }
+  let inside = false
+  for (let i = 0, j = polygon.length - 2; i < polygon.length; j = i, i += 2) {
+    const a = local(j), b = local(i)
+    if ((a.z > 0) !== (b.z > 0) && a.x + (b.x - a.x) * (-a.z / (b.z - a.z)) > 0) inside = !inside
+    let enter = 0, exit = 1
+    for (const [from, to, half] of [[a.x, b.x, body.radius], [a.z, b.z, body.halfLength]]) {
+      if (from === to) {
+        if (Math.abs(from) > half) { enter = Infinity; break }
+        continue
+      }
+      const t0 = (-half - from) / (to - from), t1 = (half - from) / (to - from)
+      enter = Math.max(enter, Math.min(t0, t1))
+      exit = Math.min(exit, Math.max(t0, t1))
+    }
+    if (enter <= exit) return true
+  }
+  return inside
+}
+
+it('leaves a player-width gap between museum obstacles and surveyed buildings', () => {
+  const collision = new Collision(city)
+  museumObstacles(collision)
+  artProvenanceFounder().obstacle(collision)
+  copperArchitectureFounder().obstacle(collision)
+  const blocked: string[] = []
+  for (const obstacle of collision.objects) {
+    const body = { ...obstacle, radius: obstacle.radius + .64, halfLength: obstacle.halfLength + .64 }
+    const reach = Math.hypot(body.radius, body.halfLength)
+    for (const { buildings } of city.blocks.values()) for (const building of buildings) {
+      if (distance(body, building) > reach + building.radius) continue
+      if (overlapsFootprint(body, building)) blocked.push(`Museum obstacle at ${body.x},${body.z}; building at ${building.x},${building.z}`)
     }
   }
   expect(blocked).toEqual([])

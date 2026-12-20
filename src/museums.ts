@@ -11,11 +11,11 @@ import { freezeScenery, label, Scenery, type XYZ } from './scenery'
 type Mass = [x: number, z: number, width: number, depth: number, height: number]
 const brick: Mass = [74, 1.75, 54, 39.5, 19]
 const brickFront = 21.5
-const annex: Mass = [98, -27, 102, 26, 33]
-const whiteWing: Mass = [116, -2, 40, 24, 29]
+const annex: Mass = [79.75, -27, 65.5, 26, 33]
+const whiteWing: Mass = [104.25, 1.75, 16.5, 39.5, 29]
 const gallery: Mass = [-50, -35, 116, 64, 12]
 const towerBase: Mass = [23, -23, 23, 20, 43]
-const somaPool: Mass = [137, 61, 23, 9, .85]
+const somaPool: Mass = [139, 61, 19, 9, .85]
 const parkPool: Mass = [12, 82, 14, 11, .74]
 
 const artPitch = 'Zero-Knowledge Attribution for Prompts You Typed in a Coffee Shop'
@@ -174,7 +174,9 @@ function brickFacade(frame: Scenery, glow: Scenery, floor: (x: number, z: number
 
 function ripples(panels: Panels) {
   const tones = [0xb4b4aa, 0xd3d2c8, 0xe6e3d9, 0xf3f0e7, 0xf4f1e8, 0xe5e1d7]
-  for (const [start, end, z, bottom, top] of [[101, 136, 10, 1, 29], [78, 149, -13.95, 22, 33]]) {
+  for (const [part, start, bottom] of [[whiteWing, 101, 1], [annex, 78, 22]] as const) {
+    const [x, center, w, depth, top] = part
+    const end = x + w / 2, z = center + depth / 2
     const rowCount = Math.round((top - bottom) / .51)
     for (let j = 0; j < rowCount; j++) {
       const p = (i: number, ridge: number): XYZ => {
@@ -281,13 +283,14 @@ export function buildSfmoma(root: T.Group, assets: Assets, city: City, founder: 
   oculus(panels)
   ripples(panels)
   const [x, z, width, depth] = somaPool
-  paving(panels, floor, x - 13, z - 12, 11, 12, 2.2, randomSource(93))
+  paving(panels, floor, x - 10, z - 12, 9, 12, 2.2, randomSource(93))
   const y = floor(x, z)
   fountain(frame, water, x, y, z, width, depth)
   for (const side of [-1, 1]) {
-    frame.box([x + side * 7, y + .58, z - 3.8], [6.2, 1.4, .6], 0xb6a28a)
+    const bank = x + side * (width / 2 - 3.3)
+    frame.box([bank, y + .58, z - 3.8], [6.2, 1.4, .6], 0xb6a28a)
     for (let i = 0; i < 10; i++) {
-      const px = x + side * 7 + (i - 4.5) * .59
+      const px = bank + (i - 4.5) * .59
       water.tube([px, y + 1.14, z - 3.45], [px, y + .42, z - 2.66], .034, 0xa8d7d3)
     }
   }
