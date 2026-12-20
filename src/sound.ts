@@ -1,6 +1,7 @@
 import { bearing, clamp, distance, randomSource, smoothstep } from './math'
 import { fetchAsset } from './city'
 import { redwoodBirdMix, redwoodPark } from './redwood-park'
+import { seaLionRaft } from './pier-sea-lions'
 import type { Point } from './math'
 import visemes from './visemes.json'
 
@@ -12,7 +13,7 @@ export type Music = typeof tracks[number]
 const effects = ['rubber0', 'rubber1', 'rubber2', 'gravel0', 'gravel1', 'gravel2', 'surf', 'city', 'park',
   'sand0', 'sand1', 'sand2', 'splash0', 'splash1', 'splash2',
   'wind', 'take', 'unlock', 'bell', 'horn', 'screech', 'bump', 'sting', 'pager', 'passby', 'whoosh', 'gull', 'fail',
-  'skid', 'door', 'ignition', 'engine', 'motor', 'shift', 'turn', 'crosswalk', 'foley', 'map', 'cafe', 'seals',
+  'skid', 'door', 'ignition', 'engine', 'motor', 'shift', 'turn', 'crosswalk', 'foley', 'map', 'cafe',
   'streetcar', 'grip', 'brakes']
 
 export interface Line {
@@ -48,6 +49,10 @@ export function bayLapMix(point: Point, source: Point | undefined, indoors: bool
   return source && !indoors ? 0.16 * (1 - smoothstep(6, 28, distance(point, source))) : 0
 }
 
+export function seaLionMix(point: Point, indoors: boolean) {
+  return indoors ? 0 : 0.14 * (1 - smoothstep(13, 37, distance(point, seaLionRaft)))
+}
+
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
@@ -70,6 +75,7 @@ export class Sound {
   private birdsIn = 0.4
   private playaSilentSince?: number
   private songbirdIn = 0.6
+  private barkIn = 0.35
   muted = false
   line?: Line
 
@@ -258,6 +264,36 @@ export class Sound {
     }
     this.play('songbird', mix * 0.034, 0.96 + 0.08 * Math.sin(this.clock), false, -0.22)
     this.songbirdIn = 5.8 + 1.1 * Math.sin(this.clock * 0.51)
+  }
+
+  private seaLionBark(dt: number, point: Point, indoors: boolean, yaw: number) {
+    const mix = seaLionMix(point, indoors)
+    const context = this.context
+    if (mix < .003 || !this.playing || this.muted || this.pauses.size || context?.state !== 'running') return
+    this.barkIn -= dt
+    if (this.barkIn > 0) return
+    if (!this.buffers.has('seaLionBark')) {
+      const rate = 12000
+      const buffer = context.createBuffer(1, rate, rate)
+      const samples = buffer.getChannelData(0)
+      const random = randomSource(39)
+      let noise = 0
+      for (let i = 0; i < samples.length; i++) {
+        const t = i / rate
+        const second = t > .48
+        const u = t - (second ? .48 : 0)
+        if (u > .31) continue
+        noise = noise * .66 + (random() - .5) * .34
+        const phase = 2 * Math.PI * ((second ? 238 : 209) * u + 11 * (1 - Math.exp(-13 * u)))
+        const envelope = smoothstep(0, .035, u) * (1 - smoothstep(.065, .31, u))
+        samples[i] = (.42 * Math.sin(phase) + .27 * Math.sin(2 * phase) + .16 * Math.sin(3 * phase)
+          + .12 * Math.sin(5 * phase) + .42 * noise) * envelope * (second ? .73 : 1)
+      }
+      this.buffers.set('seaLionBark', buffer)
+    }
+    this.play('seaLionBark', (this.line ? .48 : 1) * mix, .94 + .08 * Math.sin(this.clock), false,
+      .62 * Math.sin(bearing(point, seaLionRaft) - yaw))
+    this.barkIn = 4.3 + 1.3 * Math.sin(this.clock * .76)
   }
 
   async load(files: string[]) {
@@ -470,7 +506,7 @@ export class Sound {
         this.birdsIn = 5.8 + 2.1 * Math.sin(this.clock * 0.73)
       }
     }
-    this.loop('seals', 0.18 * clamp(1 - Math.hypot(point.x - 3480, point.z + 5500) / 295, 0, 1))
+    this.seaLionBark(dt, point, indoors, yaw)
     const market = Math.hypot(point.x - 4956, point.z + 3928)
     const pier = Math.hypot(point.x - 3447, point.z + 5447)
     this.loop('cafe', 0.16 * clamp(1 - Math.min(pier, market) / 95, 0, 1))

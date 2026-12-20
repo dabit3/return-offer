@@ -2,12 +2,30 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
-import { distance, randomSource } from './math'
+import { distance, randomSource, smoothstep } from './math'
 import type { Point } from './math'
 import { label, placeBatch, Scenery } from './scenery'
+import { seaLionRaft } from './pier-sea-lions'
 import { wharf } from './wharf'
 
 export const boardwalk = { x: 3443, z: -5423 }
+
+function headMotion(mesh: T.Mesh) {
+  const geometry = mesh.geometry.clone()
+  geometry.computeBoundingBox()
+  const { min, max } = geometry.boundingBox!
+  const position = geometry.attributes.position
+  const lift = new Float32Array(position.count * 3)
+  const height = max.y - min.y
+  for (let i = 0; i < position.count; i++) {
+    const head = smoothstep(.47, .9, (position.getY(i) - min.y) / height)
+    lift[i * 3] = .065 * height * head
+    lift[i * 3 + 1] = .21 * height * head
+  }
+  geometry.morphAttributes.position = [new T.Float32BufferAttribute(lift, 3)]
+  geometry.morphTargetsRelative = true
+  return geometry
+}
 
 function pontoon() {
   const deck = new Scenery()
@@ -18,6 +36,7 @@ function pontoon() {
   }
   for (const end of [-1, 1]) {
     deck.box([0, 0.215, 1.62 * end], [4.89, 0.25, 0.085], '#745b43')
+    for (const x of [-1.5, 0, 1.5]) deck.box([x, .098, 1.68 * end], [.34, .21, .16], '#393b3d')
     for (const side of [-1, 1]) {
       deck.cylinder([2.26 * side, 0.41, end * 1.44], 0.08, 0.15, '#575656')
       deck.box([2.26 * side, 0.48, end * 1.44], [0.23, 0.039, 0.08], '#948982')
@@ -58,6 +77,7 @@ export class Marina {
   readonly lion: T.Group
   readonly investor: T.Group
   private floats: T.Group[] = []
+  private seals: T.Mesh[] = []
   private birds: T.Group[] = []
   private promenade: ReturnType<typeof wharf>
 
@@ -86,9 +106,20 @@ export class Marina {
     }
     this.lion = animal(add(3434, -5439.4, 0.04), false, 1.36, 0, 0, 0.28)
     this.investor = animal(add(3455, -5433.8, -0.07), true, 1.45, 0, 0, 0.18)
-    for (const [x, z] of [[3431, -5445], [3438, -5447], [3447, -5438], [3463, -5439], [3468, -5434]]) {
+    let animated: T.BufferGeometry | undefined
+    for (const [x, z] of [[3431, -5445], [3438, -5447], [seaLionRaft.x, seaLionRaft.z], [3463, -5439], [3468, -5434]]) {
       const float = add(x, z, random() * 0.24 - 0.12)
-      for (const side of [-1, 1]) animal(float, false, 0.78 + random() * 0.52, side * 1.03, random() - 0.5, random() * 6.28)
+      for (const side of [-1, 1]) {
+        const seal = animal(float, false, 0.78 + random() * 0.52, side * 1.03, random() - 0.5, random() * 6.28)
+        seal.scale.y = side === 1 ? .61 : .93
+        seal.scale.x = side === 1 ? 1.14 : 1
+        seal.traverse(node => {
+          if (!(node instanceof T.Mesh)) return
+          node.geometry = animated ??= headMotion(node)
+          node.updateMorphTargets()
+          this.seals.push(node)
+        })
+      }
     }
     const dock = (x: number, z: number, n: number) => {
       for (let i = 0; i < n; i++) {
@@ -171,6 +202,12 @@ export class Marina {
       group.position.y = Math.sin(time * 1.15 + i * 1.7) * 0.08
       group.rotation.x = 0.026 * Math.cos(time * 1.39 + i)
       group.rotation.z = 0.032 * Math.sin(time + i)
+    }
+    if (distance(p, seaLionRaft) < 85) {
+      for (const [i, seal] of this.seals.entries()) {
+        const cycle = time * (1.5 + i * .09) + i * 1.67
+        seal.morphTargetInfluences![0] = i % 2 === 0 ? .24 * Math.sin(cycle) - .18 : .49 * Math.sin(cycle) ** 3
+      }
     }
     for (const [i, gull] of this.birds.entries()) {
       const theta = time * (0.29 + 0.03 * (i % 3)) + i * 2.7

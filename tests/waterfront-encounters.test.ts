@@ -10,16 +10,18 @@ import type { Job } from '../src/career'
 import { City } from '../src/city'
 import { CoffeeRun, coffeePickup } from '../src/coffee-run'
 import { Collision } from '../src/collision'
+import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza'
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
 import { FirstHire } from '../src/first-hire'
 import { IncidentReview } from '../src/incident-review'
-import { neighborhoods } from '../src/locations'
+import { arrival, neighborhoods } from '../src/locations'
 import { stalls } from '../src/market'
 import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '../src/mccovey-cove'
 import { distance, offset } from '../src/math'
 import { MorningAfter } from '../src/morning-after'
 import { NotAFeature } from '../src/not-a-feature'
 import { PaidPilot } from '../src/paid-pilot'
+import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
 import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
 import { ReturnOffer } from '../src/return-offer'
@@ -27,7 +29,7 @@ import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
-import { bayLapMix } from '../src/sound'
+import { bayLapMix, seaLionMix } from '../src/sound'
 import { parkEncounter, parkPoint } from '../src/south-park'
 import { StealthDemo } from '../src/stealth-demo'
 import { TermSheetWar } from '../src/term-sheet-war'
@@ -285,4 +287,47 @@ it('fades the bay laps with distance and mutes them indoors or without a source'
   expect(mix(28)).toBe(0)
   expect(bayLapMix(splashKayak, splashKayak, true)).toBe(0)
   expect(bayLapMix(splashKayak, undefined, false)).toBe(0)
+})
+
+it.each([
+  [marineFounder, 'pier39-sea-lion-docks', 'Marine-Consensus AI Founder', 'zero fish burned'],
+  [spatialFounder, 'union-square-dewey-plaza', 'Spatial-Commerce Visionary Founder', '$480 hoodie in 120Hz passthrough'],
+] as const)('registers a dry fast-travel approach and cycles three lines for %s', (create, id, speaker, quote) => {
+  const encounter = create()
+  const collision = new Collision(city)
+  deweyObstacles(city.sites.find(isDeweyPlaza)!, collision)
+  encounter.obstacle(collision)
+  const landing = arrival(encounter.place, city)
+  expect(encounter.place.id).toBe(id)
+  expect(neighborhoods(city).some(place => place.id === id)).toBe(false)
+  expect(landing).toEqual(encounter.place)
+  expect(city.ground(landing)).toBeGreaterThan(city.waterLevel(landing))
+  expect(collision.blocked(landing)).toBe(false)
+  expect(collision.blocked(encounter.spot)).toBe(true)
+  expect(encounter.near(landing)?.title).toBe(speaker)
+  expect(encounter.near(offset(encounter.spot, 0, 2.9))?.title).toBe(speaker)
+  expect(encounter.interact(offset(encounter.spot, 0, 3.1))).toEqual([])
+  const lines = [0, 1, 2].map(() => encounter.interact(landing)[0])
+  expect(lines[0]).toMatchObject({ speaker, text: expect.stringContaining(quote) })
+  expect(new Set(lines.map(line => line.text)).size).toBe(3)
+  expect(encounter.interact(landing)[0]).toEqual(lines[0])
+})
+
+it('protects the existing monument footprint and leaves the Series A Room approach clear', () => {
+  const collision = new Collision(city)
+  const site = city.sites.find(isDeweyPlaza)!
+  deweyObstacles(site, collision)
+  spatialFounder().obstacle(collision)
+  expect(collision.blocked({ x: site.x, z: site.z })).toBe(true)
+  const mission = new SeriesARoom({} as Crew).job
+  expect(collision.blocked(mission, .85)).toBe(false)
+  expect(collision.blocked(offset(mission, mission.yaw!, -5, -1.3), .85)).toBe(false)
+})
+
+it('keeps barks close to the floating docks and audible from the founder’s railing', () => {
+  const rail = marineFounder().spot
+  expect(city.ground(seaLionRaft)).toBeLessThan(city.waterLevel(seaLionRaft))
+  expect(seaLionMix(rail, false)).toBeGreaterThan(seaLionMix(offset(rail, Math.PI / 2, 24), false))
+  expect(seaLionMix(rail, true)).toBe(0)
+  expect(seaLionMix(offset(seaLionRaft, 0, 38), false)).toBe(0)
 })

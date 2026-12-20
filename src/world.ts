@@ -18,6 +18,8 @@ import { barkFounder, hardwareFounder } from './overlook-founders'
 import { Pier14Founder } from './pier-14'
 import { dessertFounder } from './ghirardelli-square'
 import { rooftopFounder } from './salesforce-park'
+import { marineFounder } from './pier-sea-lions'
+import { spatialFounder } from './dewey-plaza'
 import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
@@ -125,6 +127,7 @@ export class World {
     pier14: new Pier14Founder(),
     bark: barkFounder(), hardware: hardwareFounder(),
     dessert: dessertFounder(), rooftop: rooftopFounder(),
+    marine: marineFounder(), spatial: spatialFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
@@ -161,7 +164,7 @@ export class World {
     this.neighborhoodSatire = new NeighborhoodSatire()
     this.slalomCourse = slalomCourse(city)
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
-      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial, this.slalomCourse)
+      this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial, this.slalomCourse, dusk)
     const bridge = goldenGate()
     this.beacons = bridgeBeacons(bridge, dusk, fog)
     const easternBridge = bayBridge(this.time, dusk)
