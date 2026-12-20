@@ -39,6 +39,7 @@ import { NotAFeature } from '../src/not-a-feature'
 import { coldPlungeFounder } from '../src/ocean-bonfire'
 import { windTokenFounder } from '../src/dutch-windmill'
 import { beatPoetFounder } from '../src/north-beach'
+import { circuits, rail } from '../src/pager-deck'
 import { paidPilotJob } from '../src/paid-pilot'
 import { mindfulnessFounder } from '../src/park-and-haight'
 import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
@@ -185,14 +186,15 @@ const finaleMissions = [AcquiHireRumor, TheKeynote, TermSheetWar, ReturnOffer]
 const laterMissions = [...growthMissions, ...finaleMissions]
 
 it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
-  'keeps %s and its workstation approach clear of existing stations and landmarks',
+  'keeps %s and its approach clear of existing stations and landmarks',
   (_, Mission) => {
-    const crew = {} as Crew
+    const crew = { scene: new Group(), city } as unknown as Crew
     const collision = new Collision(city)
     wharfWalk(city, collision)
     mccoveyObstacles(collision)
     sourdoughObstacles(collision)
-    const { job } = new Mission(crew)
+    const mission = new Mission(crew)
+    const { job } = mission
     const stations = [FirstHire, PublicBeta, BoardBudget, IncidentReview, Renewal, NotAFeature,
       ...laterMissions.filter(Other => Other !== Mission)]
     const pins = [
@@ -205,6 +207,21 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
     coffee.interact(coffeePickup)
     const handoff = coffee.objective(coffeePickup, true)!.destination!
     for (const pin of pins) expect(distance(pin, job), pin.name).toBeGreaterThan(10)
+    if (mission instanceof SecondShift) {
+      const { spawn } = mission
+      for (const { post, box } of circuits) {
+        for (const [x, forward] of [[post, rail], [box, -rail]]) {
+          for (const d of [0, forward / 2, forward]) {
+            const point = offset(spawn, spawn.yaw, d, x - circuits[0].post)
+            expect(city.ground(point)).toBeCloseTo(city.ground(spawn))
+            expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
+            expect(collision.blocked(point, 0.4)).toBe(false)
+            for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+          }
+        }
+      }
+      return
+    }
     const yaw = job.yaw!
     const desk = offset(job, yaw, 0, -1.3)
     const approach = offset(desk, yaw, -1.25)
