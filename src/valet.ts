@@ -16,6 +16,7 @@ export function valetSpot(city: Pick<City, 'nearby' | 'ground' | 'waterLevel'>, 
   const blocks = city.nearby(player, reach)
   const roads = new Set(blocks.flatMap(block => block.streets))
   const tracks = [...new Set(blocks.flatMap(block => block.tracks))]
+  const railSearchRadius = Math.hypot(car.halfLength, car.radius) + railClearance
   const candidates: { pose: LanePose, gap: number }[] = []
   for (const street of roads) {
     if (!localStreet(street) || street.reserved || street.id === closedStreet) continue
@@ -41,7 +42,7 @@ export function valetSpot(city: Pick<City, 'nearby' | 'ground' | 'waterLevel'>, 
   for (const { pose } of candidates) {
     const onTracks = tracks.some(track => {
       const near = track.closest(pose)
-      if (near.distance > car.halfLength + railClearance) return false
+      if (near.distance > railSearchRadius) return false
       const angle = pose.yaw - roadPose(track, near.s).yaw
       const width = car.radius * Math.abs(Math.cos(angle)) + car.halfLength * Math.abs(Math.sin(angle))
       return near.distance < width + railClearance

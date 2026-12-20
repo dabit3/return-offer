@@ -53,4 +53,13 @@ describe('valet', () => {
     expect(valetSpot(city([street]), player, car, () => true)?.x).toBeCloseTo(x)
     expect(valetSpot(city([street], { tracks: [track] }), player, car, () => true)?.x).toBeCloseTo(-x)
   })
+
+  it('skips a pose whose diagonal corner reaches the rail clearance', () => {
+    const street = road(0, true)
+    const track = new Street(['rail-f', 'F', '', 7, 0, 0, 1, -202, -120, 278, 120])
+    const nearest = valetSpot(city([street]), player, car, () => true)!
+    const clear = valetSpot(city([street], { tracks: [track] }), player, car, () => true)!
+    expect(nearest.z).toBeCloseTo(0)
+    expect(clear.z).toBeCloseTo(2)
+  })
 })
