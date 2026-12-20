@@ -23,6 +23,8 @@ import { muralFounder } from './clarion-alley'
 import { moneyballFounder } from './giant-glove'
 import { rooftopFounder } from './salesforce-park'
 import { artProvenanceFounder, copperArchitectureFounder } from './museums'
+import { biotechLongevityFounder } from './cal-academy'
+import { courtsideFounder } from './chase-center'
 import { marineFounder } from './pier-sea-lions'
 import { spatialFounder } from './dewey-plaza'
 import { govTechFounder } from './city-hall'
@@ -172,6 +174,7 @@ export class World {
     verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
     windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
     artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
+    biotechLongevity: biotechLongevityFounder(), courtside: courtsideFounder(),
     philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>

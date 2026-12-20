@@ -41,6 +41,8 @@ import { graceCathedral } from './nob-hill-sites'
 import { buildSalesforcePark, salesforcePark, salesforceParkObstacles } from './salesforce-park'
 import { deYoung, sfmoma } from './museum-sites'
 import { buildDeYoung, buildSfmoma, museumObstacles } from './museums'
+import { buildCalAcademy, calAcademy, calAcademyObstacles } from './cal-academy'
+import { buildChaseCenter, chaseCenter, chaseCenterObstacles } from './chase-center'
 import { buildDeweyPlaza, deweyObstacles, isDeweyPlaza, plazaModels } from './dewey-plaza'
 import { buildCityHall, cityHallSteps, isCityHall } from './city-hall'
 import { buildCrissyKites, crissyKites } from './crissy-kites'
@@ -149,6 +151,10 @@ export class Landmarks {
     museumObstacles(collision)
     this.optionalEncounters.artProvenance.obstacle(collision)
     this.optionalEncounters.copperArchitecture.obstacle(collision)
+    calAcademyObstacles(collision)
+    chaseCenterObstacles(collision)
+    this.optionalEncounters.biotechLongevity.obstacle(collision)
+    this.optionalEncounters.courtside.obstacle(collision)
     dragonGateObstacles(collision)
     bonfireObstacle(collision)
     literaryCornerObstacles(collision)
@@ -173,7 +179,7 @@ export class Landmarks {
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
       ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, crissyKites, oceanBonfire, literaryCorner,
-      sfmoma, deYoung, graceCathedral, ...satireSites, ...matchaCarts].map(site => {
+      sfmoma, deYoung, calAcademy, chaseCenter, graceCathedral, ...satireSites, ...matchaCarts].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -240,6 +246,8 @@ export class Landmarks {
       if (site === graceCathedral) district.animate = buildGraceCathedral(group, this.assets, this.city, this.optionalEncounters.philanthropy)
       if (site === sfmoma) district.animate = buildSfmoma(group, this.assets, this.city, this.optionalEncounters.artProvenance, this.dusk)
       if (site === deYoung) district.animate = buildDeYoung(group, this.assets, this.city, this.optionalEncounters.copperArchitecture, this.dusk)
+      if (site === calAcademy) district.animate = buildCalAcademy(group, this.assets, this.city, this.optionalEncounters.biotechLongevity)
+      if (site === chaseCenter) district.animate = buildChaseCenter(group, this.assets, this.city, this.optionalEncounters.courtside)
       if (site === seaLionDocks) district.animate = this.optionalEncounters.marine.build(group, this.assets, this.city, 'gabe', 0x296971)
       if (isDeweyPlaza(site)) district.animate = buildDeweyPlaza(group, site, this.assets, this.city, this.optionalEncounters.spatial, this.dusk)
       if (isCityHall(site)) district.animate = buildCityHall(group, this.assets, this.city, this.optionalEncounters.govTech, this.dusk)

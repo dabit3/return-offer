@@ -14,6 +14,8 @@ import { verticalFarmingFounder } from '../src/conservatory'
 import { hydrofoilFounder } from '../src/crissy-kites'
 import { spatialFounder } from '../src/dewey-plaza'
 import { dessertFounder, ghirardelliObstacles } from '../src/ghirardelli-square'
+import { biotechLongevityFounder } from '../src/cal-academy'
+import { courtsideFounder } from '../src/chase-center'
 import { giantGlove, gloveObstacles, moneyballFounder } from '../src/giant-glove'
 import { Landmarks } from '../src/landmarks'
 import { arrival, neighborhoods, stuntCrests } from '../src/locations'
@@ -240,6 +242,7 @@ it('blocks the Salesforce plaza planters and posts without blocking its entrance
     windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
     artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
     philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
+    biotechLongevity: biotechLongevityFounder(), courtside: courtsideFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
   expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
@@ -265,6 +268,7 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
       windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
       artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
       philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
+      biotechLongevity: biotechLongevityFounder(), courtside: courtsideFounder(),
     } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
 })
@@ -282,6 +286,7 @@ it('keeps both founders grounded on dry approaches before the landmark geometry 
     windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
     artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
     philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
+    biotechLongevity: biotechLongevityFounder(), courtside: courtsideFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   const hall = city.sites.find(isCityHall)!
   expect(collision.building(hall, .32)?.code).toBe(4)
