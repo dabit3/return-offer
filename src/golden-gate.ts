@@ -8,6 +8,43 @@ const stone = 0x8b8176
 const pier = 0x665e56
 export const bridgeCenter = { x: -2519.5, z: -6607 }
 const angle = 0.1005
+const towerLeg = 13.9
+const towerSpan = 640
+
+export function bridgeBeacons(bridge: T.Group, dusk: { value: number }, fog: { value: number }) {
+  const size = 32
+  const pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const r = Math.hypot(x + .5 - size / 2, y + .5 - size / 2) / (size / 2)
+      const core = 1 - T.MathUtils.smoothstep(r, .10, .25)
+      const halo = (1 - T.MathUtils.smoothstep(r, .12, 1)) ** 2
+      pixels.set([255, 64 * core + 7, 31 * core + 4, 255 * Math.max(core, .36 * halo)], (y * size + x) * 4)
+    }
+  }
+  const map = new T.DataTexture(pixels, size, size)
+  map.colorSpace = T.SRGBColorSpace
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  const materials = [-1, 1].map(tower => {
+    const material = new T.SpriteMaterial({ map, toneMapped: false, depthWrite: false })
+    for (const side of [-1, 1]) {
+      const lamp = new T.Sprite(material)
+      lamp.position.set(side * towerLeg, 232, tower * towerSpan)
+      lamp.scale.setScalar(34)
+      bridge.add(lamp)
+    }
+    return material
+  })
+  return (time: number) => {
+    for (const [i, light] of materials.entries()) {
+      const phase = (time + i * .18) % 1.6
+      const pulse = 1 - T.MathUtils.smoothstep(phase, .29, .49)
+      light.opacity = .06 + .94 * pulse
+      light.color.setRGB(1.6 + 1.8 * dusk.value + 10 * fog.value, .52, .37)
+    }
+  }
+}
 
 export function deck(y: number) {
   return 76.2 - 13.4 * (y / 1060) ** 2
@@ -95,7 +132,7 @@ function tower(frame: Scenery, z: number) {
   frame.box([0, 12, z], [47, 4, 22], stone)
   frame.box([0, 15, z], [45, 2.3, 20], 0xb1a194)
   for (const side of [-1, 1]) {
-    const x = 13.9 * side
+    const x = towerLeg * side
     for (let i = 0; i < 9; i++) {
       const a = 16 + i * 23.3
       const w = 7.4 - i * 0.31
@@ -187,7 +224,7 @@ export function goldenGate() {
   root.rotation.y = angle
   const frame = new Scenery()
   for (const s of [-1, 1]) {
-    tower(frame, 640 * s)
+    tower(frame, towerSpan * s)
     if (s < 0) {
       frame.box([0, 35, -1060], [42, 68, 36], stone)
       frame.box([0, 62, -1060], [37, 15, 34], 0xa4977f)

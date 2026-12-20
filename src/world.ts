@@ -3,6 +3,7 @@ import type { Assets } from './assets'
 import type { City, Block } from './city'
 import type { Collision } from './collision'
 import { Waterfront } from './waterfront'
+import { BayTraffic } from './bay-traffic'
 import { NorthBeach } from './north-beach'
 import { Landmarks } from './landmarks'
 import { MissionDistrict } from './mission-district'
@@ -13,6 +14,7 @@ import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
 import { McCoveyCove } from './mccovey-cove'
 import { FerrySourdough } from './ferry-sourdough'
+import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
 import { haightSwagEncounter, teaGardenEncounter } from './park-and-haight'
@@ -31,7 +33,7 @@ import { RoadReflection } from './road-reflection'
 import { prepareVehicles } from './bodywork'
 import { addSky } from './sky'
 import { Terrain } from './terrain'
-import { goldenGate } from './golden-gate'
+import { bridgeBeacons, goldenGate } from './golden-gate'
 import { sutroTower } from './sutro-tower'
 import { downtown } from './skyline'
 import { localRange, Neighborhoods } from './neighborhoods'
@@ -97,6 +99,8 @@ export class World {
   private crossings = new Set<Crossings>()
   private coast: T.Group
   private waterfront: Waterfront
+  private bayTraffic = new BayTraffic()
+  private beacons: ReturnType<typeof bridgeBeacons>
   private northBeach: NorthBeach
   private landmarks: Landmarks
   readonly missionDistrict: MissionDistrict
@@ -107,7 +111,7 @@ export class World {
     playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
     teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
     alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
-    mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(),
+    mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(), swimmer: new BaySwimmer(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
@@ -146,11 +150,13 @@ export class World {
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
       this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial, this.slalomCourse)
     const bridge = goldenGate()
+    this.beacons = bridgeBeacons(bridge, dusk, fog)
     const tower = sutroTower()
     const cityCore = downtown(city, dusk)
     const tracks = rails(city, assets, collision)
     for (const staticGroup of [this.distant, this.coast, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood]) freeze(staticGroup)
     scene.add(this.distant, this.coast, this.waterfront.root, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood)
+    scene.add(this.bayTraffic)
     // The skyline remains visible across the bay. Swap just the blocks we
     // approach for full-height shadow casters with detailed lobbies.
     for (const [id, towers] of city.towers) {
@@ -268,6 +274,8 @@ export class World {
     this.sky.update(time, p)
     this.terrain.tracks.update(p, time)
     this.waterfront.update(p, time)
+    this.bayTraffic.update(p, time)
+    this.beacons(time)
     this.northBeach.update(p)
     this.landmarks.update(p, time)
     const start = performance.now()
