@@ -48,7 +48,9 @@ it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i�
   }
 })
 
-it.each([[390, 844], [768, 432], [560, 380]])('selects a plan and holds the boost on touch at %i×%i', (width, height) => {
+it.each([
+  [390, 844], [768, 432], [560, 380], [430, 380], [480, 320],
+])('selects a plan and holds the boost on touch at %i×%i', (width, height) => {
   const { controls, canvas, fillText, hud } = touchHud(width, height)
   const run = new RunwayForecast({ buyer: true, deferred: 'shift', crews: 28 })
   const tap = (type: string, row: number) => {
@@ -61,9 +63,21 @@ it.each([[390, 844], [768, 432], [560, 380]])('selects a plan and holds the boos
   hud['runway'](run, 'Start quarter')
   expect(fillText.mock.calls.map(([text]) => text)).toContain('Buyer +$120k · 28 crews waiting on shift coverage')
   const { x, y, width: w, step } = controls.panel!
-  const next = controls.touchLayout().get('Space')!
-  if (width > height) expect(x + w).toBeLessThan(next.x - next.radius)
-  else expect(y + step * 3).toBeLessThan(next.y - next.radius)
+  const buttons = controls.touchLayout()
+  const next = buttons.get('Space')!
+  canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
+    pointerType: 'touch', pointerId: 1, clientX: next.x, clientY: next.y,
+  }))
+  expect(controls.pressed('KeyE')).toBe(false)
+  expect(controls.choice).toBeUndefined()
+  expect(controls.pressed('Space')).toBe(true)
+  tap('pointerup', 0)
+  controls.endFrame()
+  for (const button of [next, buttons.get('KeyE')!]) {
+    if (width < height) expect(y + step * 3).toBeLessThan(button.y - button.radius)
+    else if (button.x < width / 2) expect(x).toBeGreaterThan(button.x + button.radius)
+    else expect(x + w).toBeLessThan(button.x - button.radius)
+  }
   tap('pointerdown', 1)
   expect(controls.choice).toBe(1)
   expect(controls.pressed('KeyE')).toBe(false)

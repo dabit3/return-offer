@@ -567,12 +567,15 @@ export class Hud {
     const { c, controls, scale } = this
     const w = 512, h = 458
     const portrait = this.height > this.width
-    const right = controls.touch && !portrait ? 180 / scale : 32
+    // Narrow landscape puts NEXT on the left and ACT on the right.
+    const split = controls.touch && !portrait && innerWidth <= 550
+    const left = split ? 110 / scale : 16
+    const right = split ? left : controls.touch && !portrait ? 180 / scale : 32
     const top = Math.max(174, 70 / scale)
     const bottom = controls.touch && portrait ? 124 / scale : 20
-    const zoom = Math.min(Math.max(1, .94 / scale), (this.width - right - 16) / w,
+    const zoom = Math.min(Math.max(1, .94 / scale), (this.width - right - left) / w,
       (this.height - top - bottom) / h)
-    const x = portrait ? (this.width - w * zoom) / 2 : this.width - right - w * zoom
+    const x = portrait || split ? (this.width - w * zoom) / 2 : this.width - right - w * zoom
     const y = clamp((this.height - h * zoom) / 2, top, this.height - h * zoom - bottom)
     c.save()
     c.translate(x, y)
