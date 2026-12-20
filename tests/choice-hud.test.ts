@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { ClosingWires, wireCols, wireRows } from '../src/closing-wires'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
 import { plans, RunwayForecast } from '../src/runway-forecast'
@@ -105,6 +106,54 @@ function touchHud(width: number, height: number) {
   hud['resize']()
   return { controls, canvas, fillText, hud }
 }
+
+it.each([[390, 640], [568, 320]])('traces both wires on touch and rejects jumps through blocks at %i×%i', (width, height) => {
+  const { controls, canvas, fillText, hud } = touchHud(width, height)
+  const wires = new ClosingWires('independent', 'founder')
+  hud['closingWires'](wires)
+  const area = controls.dragArea!, undo = controls.panel!
+  expect(area.y + area.height).toBeLessThan(undo.y)
+  expect(undo.y + undo.step).toBeLessThan(height)
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  function tap(x: number, y: number) {
+    for (const type of ['pointerdown', 'pointerup']) {
+      canvas.dispatchEvent(Object.assign(new Event(type), {
+        pointerType: 'touch', pointerId: 1, clientX: x, clientY: y,
+      }))
+    }
+    const result = wires.trace(.016, controls)
+    controls.endFrame()
+    return result
+  }
+  const tile = (x: number, y: number) => tap(area.x + (x + .5) * area.width / wireCols, area.y + (y + .5) * area.height / wireRows)
+  expect(tile(5, 0)).toMatch(/Blocked/)
+  expect(wires.active?.path).toEqual([0, 1])
+  tap(undo.x + undo.width / 2, undo.y + undo.step / 2)
+  expect(wires.active?.path).toEqual([0])
+  for (const [x, y] of [[0, 1], [3, 1], [3, 0], [5, 0]]) expect(tile(x, y)).toBe('')
+  hud['closingWires'](wires)
+  expect(fillText.mock.calls.map(([text]) => text)).toContain('Harbor → Escrow → Team')
+  for (const [x, y] of [[0, 2], [2, 2], [2, 3], [3, 3], [3, 2], [5, 2], [5, 3]]) expect(tile(x, y)).toBe('')
+  expect(wires.active).toBeUndefined()
+})
+
+it('moves on standard pad stick input, respects repeat delay and undoes with A', () => {
+  const { controls } = touchHud(1280, 720)
+  const wires = new ClosingWires('acquired', 'founder')
+  const pad = { mapping: 'standard', connected: true, axes: [1, 0, 0, 0], buttons: [{ pressed: false }] }
+  vi.stubGlobal('navigator', { getGamepads: () => [pad] })
+  const frame = () => {
+    controls.pollGamepad(.016)
+    wires.trace(.016, controls)
+    controls.endFrame()
+  }
+  frame()
+  frame()
+  expect(wires.active?.path).toEqual([6, 7])
+  pad.buttons[0].pressed = true
+  frame()
+  expect(wires.active?.path).toEqual([6])
+})
 
 it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i×%i', (width, height) => {
   const { controls, canvas, fillText, hud } = touchHud(width, height)
@@ -216,6 +265,7 @@ it.each([
   const panelBottom = 189 * Math.min(scale, height / 320)
   expect(tape.y - tape.radius).toBeGreaterThan(panelBottom)
   expect(fillText.mock.calls[0][3]! * scale).toBeGreaterThan(50)
+  expect(badge[1] * scale).toBeGreaterThan(height * 0.77)
   expect(badge[1] + badge[3]).toBeLessThan(meter[1])
   for (const [x, y, w, h] of [badge, meter]) {
     expect(y * scale).toBeGreaterThan(panelBottom)
@@ -224,6 +274,16 @@ it.each([
     else expect((x + w) * scale).toBeLessThan(tape.x - tape.radius)
     expect((x + w) * scale).toBeLessThan(act.x - act.radius)
   }
+
+  box.mockClear()
+  controls.secondary = undefined
+  hud['challenge']({
+    title: 'The Keynote', goal: 'Backup rolling. Cue covered.', monitor: true,
+    cue: { text: 'YESTERDAY · DEC 19, 2026', warning: true },
+  }, 0)
+  const [timestamp] = box.mock.calls
+  expect(timestamp[1] * scale).toBeGreaterThan(height * 0.88)
+  expect((timestamp[1] + timestamp[3]) * scale).toBeLessThan(height)
 })
 
 it.each([

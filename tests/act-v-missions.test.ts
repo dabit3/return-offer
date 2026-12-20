@@ -260,13 +260,26 @@ it('can retry live and save the only tape for launch, even outside green', () =>
   expect(mission.objective?.timing?.secondary).toBe('TAPE')
 })
 
+function dealStation() {
+  const station24 = station(TermSheetWar)
+  const trace = (keys: string) => {
+    for (const key of keys) station24.input(undefined, .04, 'Key' + key)
+  }
+  const settle = () => {
+    expect(station24.mission.objective?.wires?.active).toBeUndefined()
+    station24.mission.step(1.3, 0)
+    station24.finish()
+  }
+  return { ...station24, trace, settle }
+}
+
 it.each([
-  [0, 0, 'founder', 'Independent Series B  ·  You $800,000  ·  Team $1,200,000 in 90 days'],
-  [1, 0, 'team', 'Independent Series B  ·  You $500,000  ·  Team $1,500,000 today'],
-  [0, 1, 'founder', 'Apex acquisition  ·  You $3,000,000  ·  Team $7,000,000 in 90 days'],
-  [1, 1, 'team', 'Apex acquisition  ·  You $2,000,000  ·  Team $8,000,000 today'],
-] as const)('locks extension %i before signing ending %i', (extension, ending, terms, receipt) => {
-  const { mission, open, input, finish } = station(TermSheetWar)
+  [0, 0, 'founder', 'DSDDWDD', 'WDDSDWDDS', 'Independent Series B  ·  You $800,000  ·  Team $1,200,000 in 90 days'],
+  [1, 0, 'team', 'WDDDDDS', 'DSDDWDD', 'Independent Series B  ·  You $500,000  ·  Team $1,500,000 today'],
+  [0, 1, 'founder', 'DDWDSDDW', 'SSDDWDDSD', 'Apex acquisition  ·  You $3,000,000  ·  Team $7,000,000 in 90 days'],
+  [1, 1, 'team', 'SSDDWDDDS', 'DDWDSDDW', 'Apex acquisition  ·  You $2,000,000  ·  Team $8,000,000 today'],
+] as const)('routes both wires after extension %i and ending %i', (extension, ending, terms, first, second, receipt) => {
+  const { mission, open, input, trace, settle } = dealStation()
   open()
   expect(mission.objective?.choices?.deal).toEqual({ terms: 'founder', locked: false })
   input(extension)
@@ -274,23 +287,88 @@ it.each([
   expect(mission.objective?.prompt).toBe('Sign final deal')
   expect(mission.venture.terms).toBeUndefined()
   input(ending)
-  finish()
+  const wires = mission.objective!.wires!
+  expect(wires.active?.payee).toBe(extension ? 'Team' : 'You')
+  const founder = wires.routes.find(route => route.payee === 'You')!
+  const team = wires.routes.find(route => route.payee === 'Team')!
+  expect([founder.bank, team.bank]).toEqual(ending ? ['Apex', 'Apex'] : ['Redwood', 'Harbor'])
+  expect(founder.via >= 0).toBe(ending === 1)
+  expect(team.via >= 0).toBe(terms === 'founder')
+  mission.step(30, 0)
+  input()
+  expect(mission.status).toBe('running')
+  expect(wires.active?.path).toHaveLength(1)
+  trace(first)
+  expect(wires.active?.payee).toBe(extension ? 'You' : 'Team')
+  expect(mission.venture).toEqual({})
+  expect(mission.result).toBe(mission.job.result)
+  trace(second)
+  expect(wires.routes[0].path.slice(1).some(cell => wires.routes[1].path.includes(cell))).toBe(false)
+  settle()
   expect(mission.alternate).toBe(ending === 1)
   expect(mission.venture).toEqual({ terms })
   expect(mission.result).toBe(receipt)
 })
 
-it('restores the extension on abort and replay without carrying over a signature', () => {
-  const { mission, start, open, input, finish } = station(TermSheetWar)
+it('rejects direct payroll on premium terms and lets Miles backtrack into escrow', () => {
+  const { mission, open, input, trace, settle } = dealStation()
+  open()
+  input(0)
+  input(0)
+  trace('DSDDWDD')
+  trace('WDDDDDS')
+  expect(mission.objective?.feedback).toBe('Route through Escrow first')
+  expect(mission.venture).toEqual({})
+  trace('AAASDWDDS')
+  settle()
+})
+
+it('prevents an Apex exit without handing over the keys, even on team terms', () => {
+  const { mission, open, input, trace, settle } = dealStation()
   open()
   input(1)
+  input(1)
+  trace('SSDDWDDDS')
+  trace('DDDDDW')
+  expect(mission.objective?.feedback).toBe('Route through Keys first')
+  expect(mission.venture).toEqual({})
+  trace('AAAWDSDDW')
+  settle()
+})
+
+it('blocks crossing an earlier wire and can reopen it without renegotiating', () => {
+  const { mission, open, input, trace, settle } = dealStation()
+  open()
+  input(1)
+  input(0)
+  trace('WWDDDSDDS')
+  expect(mission.objective?.wires?.active?.bank).toBe('Redwood')
+  trace('DS')
+  expect(mission.objective?.feedback).toMatch(/cannot cross/)
+  trace('EE')
+  expect(mission.objective?.wires?.active?.bank).toBe('Harbor')
+  trace('EEEEEEE')
+  trace('DDDDDS')
+  trace('DSDDWDD')
+  settle()
+  expect(mission.venture.terms).toBe('team')
+})
+
+it('restores the extension on abort and replay without carrying over a signature', () => {
+  const { mission, start, open, input, trace, settle } = dealStation()
+  open()
+  input(1)
+  input(0)
+  trace('WDDDDDS')
   mission.leave()
   start()
   open()
+  expect(mission.objective?.wires).toBeUndefined()
   expect(mission.objective?.prompt).toBe('Spend extension')
   input(0)
   input(1)
-  finish()
+  trace('DDWDSDDWSSDDWDDSD')
+  settle()
   mission.leave()
   start({ completed: [mission.job.id], discovered: [], outcome: 'acquired', terms: 'founder' })
   open()
@@ -298,7 +376,8 @@ it('restores the extension on abort and replay without carrying over a signature
   expect(mission.venture).toEqual({})
   input(1)
   input(0)
-  finish()
+  trace('WDDDDDSDSDDWDD')
+  settle()
   expect(mission.venture.terms).toBe('team')
   expect(mission.alternate).toBe(false)
 })

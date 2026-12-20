@@ -256,7 +256,8 @@ async function checkBranches() {
     ['acquired', 'founder', 'Apex acquisition  ·  You $3,000,000', 'Team: $7,000,000 in 90 days'],
   ]) {
     await resume('termsheetwar', true)
-    await run('termsheetwar', outcome)
+    const wire = terms === 'founder' ? 'Apex → Escrow → Team' : 'Redwood → You'
+    await run('termsheetwar', outcome, [{ name: outcome + '-wires', labels: ['WIRE 2 / 2', wire] }])
     await resume('returnoffer')
     const saved = await get()
     assert.equal(saved.outcome, outcome)
@@ -278,6 +279,7 @@ async function playCampaign() {
     secondshift: ['Patch Jobs to Toni'],
     showyourwork: ['H-204', 'Project proof'],
     seriesaroom: ['RIGHT BID  /  SWING LEFT'],
+    termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
     returnoffer: ['25/25 CAMPAIGN COMPLETE'],
   }
   let beforeActTwo, beforeActThree, beforeActFour, beforeActFive

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Assets } from './assets'
 import type { City } from './city'
+import { wireCols, wireRows, type ClosingWires } from './closing-wires'
 import type { Controls } from './controls'
 import { dealSplit } from './deal'
 import type { Turn } from './directions'
@@ -537,6 +538,72 @@ export class Hud {
     this.c.restore()
   }
 
+  private closingWires(wires: ClosingWires) {
+    const { routes, active, split, board } = wires
+    const { w, h, bottom } = this.choicePanel(428, 0, { step: 54, embeddedActions: true })
+    const panel = this.controls.panel!
+    const scale = panel.width / (w - 24)
+    const top = 92, cw = (w - 24) / wireCols, ch = 73
+    this.controls.dragArea = {
+      x: panel.x, y: panel.y - (bottom - top) * scale, width: panel.width, height: ch * wireRows * scale,
+    }
+    const ink = '#10282c', dim = '#afc5c5'
+    const color = (route: typeof routes[number]) => route.payee === 'You' ? yellow : mint
+    const title = active ? [active.bank, active.via >= 0 && active.gate, active.payee].filter(Boolean).join(' → ')
+      : 'Both wires connected'
+    this.box(0, 0, w, h, ink, 15)
+    this.c.shadowBlur = 0
+    this.text(title, 19, 28, '700 22px ' + sans, active ? color(active) : mint, 'left', w - 154)
+    this.text(active ? 'WIRE ' + (active === routes[0] ? 1 : 2) + ' / 2' : 'SETTLED', w - 19, 28, '600 17px ' + mono, white, 'right')
+    this.text('You  ' + dollars(split.founder), 19, 65, '600 17px ' + sans, yellow)
+    this.text('Team  ' + dollars(split.team) + (split.teamDays ? '  ·  Day ' + split.teamDays : '  ·  Today'),
+      w - 19, 65, '600 17px ' + sans, mint, 'right')
+    const x = (cell: number) => 12 + (cell % wireCols + .5) * cw
+    const y = (cell: number) => top + (Math.floor(cell / wireCols) + .5) * ch
+    const head = active?.path.at(-1)
+    for (let cell = 0; cell < board.length; cell++) {
+      const blocked = board[cell] === '#'
+      this.box(x(cell) - cw / 2 + 3, y(cell) - ch / 2 + 3, cw - 6, ch - 6, blocked ? '#612e32' : '#203f43', 9)
+      if (blocked) this.text('×', x(cell), y(cell), '700 33px ' + sans, '#ff9380', 'center')
+      else this.box(x(cell) - 4, y(cell) - 4, 8, 8, '#537578', 4)
+    }
+    for (const route of routes) {
+      route.path.forEach((cell, i) => {
+        if (!i) return
+        const prev = route.path[i - 1]
+        this.box(Math.min(x(cell), x(prev)) - 6, Math.min(y(cell), y(prev)) - 6,
+          Math.abs(x(cell) - x(prev)) + 12, Math.abs(y(cell) - y(prev)) + 12, color(route), 6)
+      })
+    }
+    for (const route of routes) {
+      const { bank, path, via, target } = route
+      const tag = (cell: number, label: string) => {
+        if (cell < 0) return
+        const fill = path.includes(cell)
+        const tint = color(route)
+        this.box(x(cell) - 33, y(cell) - 18, 66, 36, tint, 7)
+        if (!fill) this.box(x(cell) - 31, y(cell) - 16, 62, 32, ink, 5)
+        this.text(label, x(cell), y(cell), '700 16px ' + sans, fill ? ink : tint, 'center', 58)
+      }
+      if (bank !== 'Apex' || route === (active ?? routes[0])) tag(path[0], bank)
+      tag(via, route.gate)
+      tag(target, route.payee)
+    }
+    if (active && head !== undefined) {
+      this.box(x(head) - 34, y(head) - 31, 68, 62, white, 11)
+      this.box(x(head) - 30, y(head) - 27, 60, 54, color(active), 8)
+      this.text(head === active.path[0] ? active.bank : head === active.via ? active.gate : '●',
+        x(head), y(head), '700 17px ' + sans, ink, 'center', 55)
+    }
+    const touch = this.controls.touch
+    const guide = touch ? 'Drag or tap along a row or column' : 'WASD / Arrows / Left stick to route'
+    this.text(active ? guide : 'Both payouts secured', w / 2, 406, '500 18px ' + sans, dim, 'center')
+    this.box(12, bottom, w - 24, 51, active ? white : mint, 8)
+    this.text(active ? (touch ? 'Undo last step' : 'E / Pad A    Undo last step') : 'Deal closed',
+      w / 2, bottom + 26, '700 18px ' + sans, ink, 'center')
+    this.c.restore()
+  }
+
   private deal(choices: NonNullable<Objective['choices']>, action: string) {
     const { items, selected, deal } = choices
     if (!deal) return
@@ -583,8 +650,8 @@ export class Hud {
     })
     this.box(12, bottom + 4, w - 24, step - 4, yellow, 8)
     if (!this.controls.touch) {
-      this.text('A / D   Switch', 25, bottom + 27, '500 15px ' + mono, ink)
-      this.text('E', w - 192, bottom + 27, '600 17px ' + mono, ink)
+      this.text('A / D or Pad X', 25, bottom + 27, '500 15px ' + mono, ink)
+      this.text('E / Pad A', w - 192, bottom + 27, '600 16px ' + mono, ink, 'right')
     }
     this.text(action, this.controls.touch ? w / 2 : w - 26, bottom + 27,
       '700 18px ' + sans, ink, this.controls.touch ? 'center' : 'right')
@@ -833,28 +900,30 @@ export class Hud {
     const w = act
       ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
       : Math.min(385, this.width - 2 * inset)
-    const timingY = betweenButtons ? this.height - 34 : bottom - 66
+    // Keep the lower fifth of the live feed and the tape clock above the touch HUD.
+    const unit = betweenButtons ? Math.min(1, this.height / 430) : 1
+    const timingY = betweenButtons ? this.height - 34 * unit : bottom - 66
     if (task.cue) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
-      const y = betweenButtons ? timingY - (task.timing ? 38 : 0) :
+      const y = betweenButtons ? this.height - (task.timing ? 72 : 27) * unit :
         task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
-      const font = 'italic 800 29px ' + condensed
+      const font = 'italic 800 ' + 29 * unit + 'px ' + condensed
       this.c.font = font
       const left = task.seconds === undefined ? inset : missionLeft + timerWidth + 10
       const available = Math.min(w, this.width - left - inset)
       const center = Math.max(x, left + available / 2)
       const width = Math.min(available, this.c.measureText(task.cue.text).width + 44)
-      this.box(center - width / 2, y - 23, width, 46, task.cue.warning ? '#ff815e' : mint, 2)
+      this.box(center - width / 2, y - 23 * unit, width, 46 * unit, task.cue.warning ? '#ff815e' : mint, 2)
       this.text(task.cue.text, center, y, font, '#101515', 'center', width - 24)
     }
     if (task.timing) {
       const { center, cursor, tolerance } = task.timing
       const y = timingY
       const left = x - w / 2
-      this.box(left - 9, y - 10, w + 18, 40, black)
-      this.box(left, y, w, 20, '#4c5557')
-      this.box(left + (center - tolerance) * w, y, 2 * tolerance * w, 20, '#3ce8a4')
-      this.box(left + cursor * w - 3, y - 6, 6, 32, white, 1)
+      this.box(left - 9, y - 10 * unit, w + 18, 40 * unit, black)
+      this.box(left, y, w, 20 * unit, '#4c5557')
+      this.box(left + (center - tolerance) * w, y, 2 * tolerance * w, 20 * unit, '#3ce8a4')
+      this.box(left + cursor * w - 3, y - 6 * unit, 6, 32 * unit, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
     if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom)
@@ -1438,6 +1507,8 @@ export class Hud {
       this.switchboard(data.objective, data.time)
     } else if (data.objective?.receipt) {
       drawReceipt(c, this.controls, data.camera, this.scale, data.objective)
+    } else if (data.objective?.wires) {
+      this.closingWires(data.objective.wires)
     } else if (data.objective?.choices?.deal) {
       this.deal(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.sprint) {

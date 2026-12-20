@@ -5,6 +5,7 @@ import type { Assets, Character } from './assets'
 import type { BudgetBoard } from './board-budget'
 import type { Job, Progress, Venture } from './career'
 import type { City } from './city'
+import type { ClosingWires } from './closing-wires'
 import type { Collision, Obstacle } from './collision'
 import type { Controls } from './controls'
 import type { DealTerms } from './deal'
@@ -31,6 +32,7 @@ export interface Objective {
   lift?: number
   progress?: number
   seconds?: number
+  wires?: ClosingWires
   switchboard?: Switchboard
   timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
   runway?: Readonly<RunwayForecast>

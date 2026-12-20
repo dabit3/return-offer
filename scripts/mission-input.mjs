@@ -22,6 +22,8 @@ export function installMissionInput() {
     verified,
     taken,
   }) => {
+    const apex = cut.includes('acquired')
+    const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
       publicbeta: [['SEND NOW'], ['SEND NOW'], ['SEND NOW']],
       boardbudget: [
@@ -31,9 +33,7 @@ export function installMissionInput() {
       notafeature: [['0 / 2 SLOTS'], ['1 / 2 SLOTS', 'KeyD'], ['2 / 2 SLOTS']],
       runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
-      termsheetwar: cut.startsWith('acquired')
-        ? [['Spend extension'], ['Sign final deal', 'KeyD']]
-        : [['Spend extension', 'KeyD'], ['Sign final deal']],
+      termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
     }
     if (site === 'returnoffer') {
       if (action === 0 && time > .55 && cut !== 'miss') {
@@ -111,6 +111,18 @@ export function installMissionInput() {
           press('KeyE')
           action = 1
           taken = 0
+        }
+      } else if (site === 'termsheetwar' && action >= 3) {
+        if (labels.includes('WIRE 1 / 2') || labels.includes('WIRE 2 / 2')) {
+          const founder = apex ? 'DDWDSDDW' : 'DSDDWDD'
+          const team = apex ? (premium ? 'SSDDWDDSD' : 'SSDDWDDDS') : (premium ? 'WDDSDWDDS' : 'WDDDDDS')
+          const moves = premium ? founder + team : team + founder
+          if (!verified) verified = time
+          if (time - verified >= (action === 3 ? .85 : .3) && moves[action - 3]) {
+            press('Key' + moves[action - 3])
+            action++
+            verified = time
+          }
         }
       } else if (site === 'thekeynote' && (cut.includes('cover') || cut.includes('save'))) {
         const green = labels.includes('SHIP LIVE')
