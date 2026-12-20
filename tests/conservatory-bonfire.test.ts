@@ -39,7 +39,7 @@ it('has distinctive discovery stops with clear arrivals, nearby founders and thr
       const lines = Array.from({ length: 3 }, () => founder.interact(founder.place)[0].text)
       expect(lines[0]).toContain(quote)
       expect(new Set(lines).size).toBe(3)
-      expect(founder.interact(founder.place)[0].text).toBe(lines[0])
+      expect(founder.interact(founder.place)[0].text).not.toBe(lines[2])
     }
     const ids = [vertical.place.id, cold.place.id]
     expect(new Set(ids).size).toBe(2)

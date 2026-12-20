@@ -4,6 +4,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { fetchAsset } from './city'
+import type { Sound } from './sound'
 import { materialScan, relief } from './patina'
 
 const formats = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser => {
@@ -207,7 +208,7 @@ export class Assets {
   devinLogo = new Image()
   private readonly prefix: string
 
-  constructor(compact = false) {
+  constructor(compact = false, readonly speech?: Pick<Sound, 'line' | 'mouthShape'>) {
     this.prefix = compact ? 'mobile/' : ''
   }
 

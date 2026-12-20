@@ -123,6 +123,7 @@ export class Actor {
   leftGrip?: () => void
   rightGrip?: () => void | 'support'
   readonly expression: Face
+  private dialogue?: Assets['speech']
   private skull: T.Object3D
   private neck: T.Object3D
   private chest: T.Object3D
@@ -139,11 +140,13 @@ export class Actor {
   yaw = 0
   lift = 0
 
-  constructor(assets: Assets, name: Character, clothing?: number) {
+  constructor(assets: Assets, name: Character, clothing?: number, role?: string) {
     this.name = name
     this.model = assets.character(name, clothing)
     this.handset = assets.models.handset.scene
-    this.expression = new Face(this.model, name, assets.textures.concern)
+    this.expression = new Face(this.model, name, assets.textures.concern, role)
+    // Only the named encounter actor speaks, not every pedestrian sharing the rig.
+    if (role) this.dialogue = assets.speech
     // Gloved characters have their hands skinned directly to the jacket.
     if (this.model.getObjectByName('LeftHand')!.userData.palm) {
       this.left = new Hand(assets, this.model, 'Left')
@@ -325,7 +328,7 @@ export class Actor {
       turnJoint(this.skull, rest * 0.63)
     }
     this.skull.rotateX(this.nod)
-    this.expression.animate(dt, sound, this.glance - look, down - this.nod)
+    this.expression.animate(dt, sound ?? this.dialogue, this.glance - look, down - this.nod)
   }
 
   // One stride runs from the left strike at 0 through the right at 1.

@@ -21,9 +21,9 @@ export class Face {
   private blink = 0.8 + Math.random() * 3.1
   private glasses: boolean
 
-  constructor(model: T.Object3D, name: Character, concernMap: T.Texture) {
+  constructor(model: T.Object3D, name: Character, concernMap: T.Texture, role?: string) {
     this.reaction.y = name === 'casey' ? 0.25 : name === 'miles' ? 0.75 : 0
-    this.speaker = name === 'earl' ? 'Conductor' : name === 'juno' ? 'Vendor' : name[0].toUpperCase() + name.slice(1)
+    this.speaker = role ?? (name === 'earl' ? 'Conductor' : name === 'juno' ? 'Vendor' : name[0].toUpperCase() + name.slice(1))
     this.glasses = ['blake', 'kyle', 'max', 'asha', 'otto', 'nik'].includes(name)
     model.traverse(node => {
       if (!(node instanceof T.SkinnedMesh) || node.material.name !== 'Face') return
@@ -42,7 +42,7 @@ export class Face {
     this.reaction.x = this.concern = 0
   }
 
-  animate(dt: number, sound: Sound | undefined, look: number, down: number) {
+  animate(dt: number, sound: Pick<Sound, 'line' | 'mouthShape'> | undefined, look: number, down: number) {
     if (this.reaction.y) {
       const rate = this.concern > this.reaction.x ? 11 : 3.6
       this.reaction.x = damp(this.reaction.x, this.concern, rate, dt)

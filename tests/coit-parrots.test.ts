@@ -93,8 +93,10 @@ describe('Telegraph Hill parrot overlook', () => {
     const first = encounter.interact(encounter.place)
     expect(first[0]).toMatchObject({ speaker: 'Angel Investor', text: expect.stringContaining('founder aura') })
     expect(first[1].text).toContain('investment committee')
-    expect(encounter.interact(encounter.place)[0].text).toContain('red mask')
-    expect(encounter.interact(encounter.place)[0].text).toContain('sunflower seed')
-    expect(encounter.interact(encounter.place)).toEqual(first)
+    const rest = [encounter.interact(encounter.place)[0], encounter.interact(encounter.place)[0]]
+    expect(rest.map(line => line.text)).toEqual(expect.arrayContaining([
+      expect.stringContaining('red mask'), expect.stringContaining('sunflower seed'),
+    ]))
+    expect(encounter.interact(encounter.place)[0]).not.toEqual(rest[1])
   })
 })

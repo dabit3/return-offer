@@ -9,6 +9,8 @@ import { distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
 import { parkPoint, parkYaw } from './south-park'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Stealth AI Demo Day'
 const yaw = parkYaw + Math.PI / 2
@@ -43,7 +45,7 @@ export class StealthDemo {
     keywords: 'SoMa SOMA South Park Stealth AI Demo Day startup pitch VC Patagonia roast',
     ...audience, yaw, pitch: 0.09,
   }
-  private queued = 0
+  private order?: Shuffle
   private selected?: number
   private dialogue: Line[] = []
 
@@ -57,12 +59,12 @@ export class StealthDemo {
 
   interact(point: Point, time: number): Line[] {
     if (!this.near(point)) return []
-    this.selected = this.selected === undefined ? this.slide(time) : this.queued
-    this.queued = (this.selected + 1) % pitches.length
+    this.order ??= Shuffle.pitch(pitches.length, this.slide(time))
+    this.selected = this.order.next()
     const pitch = pitches[this.selected]
     this.dialogue = [
-      { speaker: 'Stealth Founder', text: pitch.pitch, duration: 3.5, audio: '' },
-      { speaker: pitch.investor, text: pitch.roast, duration: 4.1, audio: '' },
+      spoken('Stealth Founder', pitch.pitch),
+      spoken(pitch.investor, pitch.roast),
     ]
     return this.dialogue
   }
@@ -148,7 +150,8 @@ export function buildStealthDemo(root: T.Group, assets: Assets, city: City, coll
   })
   deskBanner.position.set(0.65, 0.43, 0.767)
   stage.add(deskBanner)
-  const founder = new Actor(assets, 'juno')
+  const founder = new Actor(assets, 'juno', undefined, 'Stealth Founder')
+  const panel: Actor[] = []
   founder.place(city, at(-2.63, 1.01), yaw + Math.PI)
   founder.position.y = y
   founder.pose('talk', 0)
@@ -160,7 +163,8 @@ export function buildStealthDemo(root: T.Group, assets: Assets, city: City, coll
     ['asha', '#314b4d', '#ffad5c'],
   ] as const).entries()) {
     const x = -0.74 + i * 1.38
-    const actor = new Actor(assets, name)
+    const actor = new Actor(assets, name, undefined, pitches[i].investor)
+    panel.push(actor)
     actor.place(city, at(x, -0.22), yaw + Math.PI)
     actor.position.y = y
     actor.sit(assets, 0.45 + i * 0.93)
@@ -186,6 +190,9 @@ export function buildStealthDemo(root: T.Group, assets: Assets, city: City, coll
     }
     const dt = Math.min(0.08, Math.max(0, time - last))
     last = time
-    if (distance(point, center) < 22) founder.animate(dt)
+    if (distance(point, center) < 22) {
+      founder.animate(dt)
+      for (const investor of panel) investor.animate(dt)
+    }
   }
 }

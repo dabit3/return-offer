@@ -8,6 +8,8 @@ import type { Place } from './locations'
 import { distance, offset, randomSource, type Point } from './math'
 import { label, Scenery, type XYZ } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Playa Tech Art Car & Onewheel Founder'
 const center = { x: 5067, z: -3886 }
@@ -32,7 +34,7 @@ export class PlayaArtCar {
     keywords: 'Ferry Building waterfront Burning Man mutant vehicle neon Decompression-as-a-Service',
     ...audience, yaw, pitch: -0.06,
   }
-  private next = 0
+  private order = Shuffle.pitch(exchanges.length)
   speaking = false
 
   near(point: Point) {
@@ -43,9 +45,8 @@ export class PlayaArtCar {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    const lines = exchanges[this.next]
-    this.next = (this.next + 1) % exchanges.length
-    return lines.map((text, i) => ({ speaker, text, duration: i ? 3.5 : 4.9, audio: '' }))
+    const lines = exchanges[this.order.next()]
+    return lines.map(text => spoken(speaker, text))
   }
 
   update(line?: Line) {
@@ -158,7 +159,7 @@ export function buildPlayaArtCar(root: T.Group, assets: Assets, city: City, coll
   stage.add(body.build(undefined, false), led.build(steady, false), chase.build(pulsing, false))
   collision.objects.add({ ...center, yaw: yaw + Math.PI / 2, radius: 1.48, halfLength: 3.37, height: 2.72 })
 
-  const founder = new Actor(assets, 'toni', 0xc6a887)
+  const founder = new Actor(assets, 'toni', 0xc6a887, speaker)
   founder.place(city, at(-1.45, 3.02), yaw + Math.PI + 0.22)
   founder.animate(0.12)
   root.add(founder.root)

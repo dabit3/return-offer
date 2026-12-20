@@ -7,6 +7,8 @@ import type { Place } from './locations'
 import { bearing, distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'EMF-Shielded Bio-Sovereign Founder'
 export const sutroFounderSite: Site = { name: 'Sutro Overlook', x: -247, z: 523, range: 95, models: [] }
@@ -24,7 +26,7 @@ export class SutroFounder {
     keywords: 'Sutro Tower Twin Peaks Faraday Pod', ...approach, yaw: bearing(approach, sutroFounderSite),
   }
   private elevation?: number
-  private next = 0
+  private order = Shuffle.pitch(dialogue.length)
   speaking = false
 
   open(city: Pick<City, 'ground'>) {
@@ -39,9 +41,8 @@ export class SutroFounder {
 
   interact(point: Point & { y: number }): Line[] {
     if (!this.near(point)) return []
-    const text = dialogue[this.next]
-    this.next = (this.next + 1) % dialogue.length
-    return [{ speaker: title, text, duration: 4.5, audio: '' }]
+    const text = dialogue[this.order.next()]
+    return [spoken(title, text)]
   }
 
   update(line?: Line) {
@@ -104,7 +105,7 @@ function pitchSign() {
 }
 
 export function buildSutroFounder(root: T.Group, assets: Assets, city: City, encounter: SutroFounder) {
-  const founder = new Actor(assets, 'toni', 0x30364d)
+  const founder = new Actor(assets, 'toni', 0x30364d, title)
   founder.place(city, sutroFounderSite, facing)
   foilHood(founder)
   founder.animate(.03)

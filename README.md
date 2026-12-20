@@ -69,6 +69,37 @@ For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and th
 
 The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.
 
+## Voice and dialogue
+
+The game ships its ElevenLabs performances in `public/audio`. No speech service or API key is needed to play. Rhubarb mouth tracks in `src/visemes.json` use one character per 20 ms and supply subtitle timing even when audio is unavailable.
+
+Group a setup and its replies in one `sound.say(...lines)` call. Each column of `src/retakes.ts` is one alternate exchange, with matching `-2.mp3` and `-3.mp3` takes. The game exhausts the choices before reshuffling and keeps the previous choice across retries. Mission cameras still see the original cue ID. Walk-up pitches introduce the product first, then shuffle the follow-ups. The podcast's quoted choices and editable recording stay literal.
+
+Keep the base cue when re-recording scripted lines. For scene-local dialogue, `spoken(speaker, text)` derives the cue from both fields, so edits need a new recording and track. Run `npm test -- tests/voice.test.ts` to check the local bank and retry behavior.
+
+### Author a voice line
+
+`scripts/voice-cast.json` records the actual ElevenLabs voice IDs and library names for this pass, the model (`eleven_v4`), English, seed 488, stability 0.5, similarity boost 0.85 and the 44.1 kHz / 192 kbps source format. IDs, not library names, identify a voice. The settings were checked against the synthesis requests; a seed does not guarantee identical future provider output. The previous recordings’ cast is unknown.
+
+Use the exact role name. `Stealth Founder` is the Twin Peaks tourist; `Demo Founder` is the South Park presenter. `chat0`–`chat7` follow the original order of `overheard` in `src/street-banter.ts`. The manifest maps these aliases back to their in-game speaker names. Radio uses the bulletin’s kind. The podcast playback is an edit, not another actor.
+
+The Python tool **does not access the network, use credentials or spend credits**. Without `--source` it only prints the cue, normalized text and request settings. ElevenLabs synthesis itself is hosted: for new words, obtain a dry MP3 separately through an approved production session. To repeat the local build exactly, keep the original dry exports outside the repository.
+
+```sh
+# Plan a scene-local cue, or an alternate of a known base cue.
+python3 scripts/voice.py Priya "Meet Mei at the lab."
+python3 scripts/voice.py Miles "Where do I sit?" --cue driver02 --take 2
+
+# With a local dry export: audition the MP3 and inspect the track in shots/voices/.
+python3 scripts/voice.py Priya "Meet Mei at the lab." --source /path/to/dry.mp3
+# Install a new recording and its track. Only add --replace to replace a known voice.
+python3 scripts/voice.py Priya "Meet Mei at the lab." --source /path/to/dry.mp3 --install
+```
+
+Planning needs Python 3.10+. Import also needs NumPy, FFmpeg with libmp3lame and [Rhubarb Lip Sync 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) on PATH. It applies the voice mix, encodes mono MP3 and samples Rhubarb’s phonetic cues at 50 Hz. Individual mouth shapes can differ slightly from the original batched alignment. Update the subtitle and its paired takes in the game too, then run the voice tests. Never pass an already-mastered clip through the mix a second time.
+
+`podcast20` and `podcast-cut` are protected from single-line installation. For a new answer, edit the **same** mastered performance, measure the new name boundaries, replace the name with a tone, and update both tracks and the edit window in `src/podcast.ts` together. The current 960 Hz bleep runs from 1.23 to 2.52 seconds.
+
 ## Record gameplay
 
 Install Google Chrome with WebGL 2 and H.264 encoding support. Put FFmpeg on your PATH. The recorder uses Playwright Core from `npm ci`. It uses the local Chrome debugging service on port 29229 when available. Otherwise it starts installed Chrome in headless mode. Set `CDP_URL` to select a running browser.
@@ -82,6 +113,9 @@ npm run record -- ultracinemafortwalk_gate 60 1920 10.5 3000
 # Chase the robotaxi with keyboard or emulated touch input.
 npm run record -- opening 60 1920 60 3000
 npm run record -- thumb 60 1920 60 3000
+
+# Restart the waterfront mission twice and verify three different briefings.
+npm run record -- retries-driver 24 1280 34 3000
 
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000
@@ -98,21 +132,21 @@ npm run record -- stunt 30 1280 8 5181
 # Visit the Castro premiere and race the Valencia slalom.
 npm run record -- castroslalom 30 1280 30 3000
 
-# Record a one-minute Act II reel, or play and record each mission individually.
-npm run record -- actii 30 1280 60 3000
-npm run record -- mission-firsthire 30 1280 15 3000
-npm run record -- mission-publicbeta 30 1280 15 3000
-npm run record -- mission-boardbudget 30 1280 15 3000
-npm run record -- mission-incidentreview 30 1280 15 3000
+# Allow for the longest voiced takes in each reel.
+npm run record -- actii 30 1280 95 3000
+npm run record -- mission-firsthire 30 1280 28 3000
+npm run record -- mission-publicbeta 30 1280 22 3000
+npm run record -- mission-boardbudget 30 1280 22 3000
+npm run record -- mission-incidentreview 30 1280 23 3000
 
 # Record Act III gameplay with one named screenshot per mission.
-npm run record -- actiii 30 1280 85 3000
+npm run record -- actiii 30 1280 130 3000
 
 # Record Act IV gameplay with one named screenshot per mission.
-npm run record -- activ 30 1280 85 3000
+npm run record -- activ 30 1280 110 3000
 
 # Record Act V finale gameplay with one named screenshot per mission.
-npm run record -- actv 30 1280 95 3000
+npm run record -- actv 30 1280 135 3000
 
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000

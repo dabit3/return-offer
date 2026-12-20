@@ -43,7 +43,7 @@ it.each(museums)('tracks and cycles the local founder pitch at %j',
     const second = founder.interact(onFarSide)
     const third = founder.interact(founder.spot)
     expect(new Set([...first, ...second, ...third].map(line => line.text)).size).toBe(3)
-    expect(founder.interact(founder.place)).toEqual(first)
+    expect(founder.interact(founder.place)).not.toEqual(third)
     const places = museums.map(([, , make]) => make().place)
     expect(encounterProgress(places, [id]).entries.map(entry => [entry.place.id, entry.found]))
       .toEqual(places.map(place => [place.id, place.id === id]))

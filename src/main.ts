@@ -4,7 +4,7 @@ import { Assets } from './assets'
 import { City } from './city'
 import { Controls } from './controls'
 import { Game } from './game'
-import { openingLines } from './opening'
+import { openingLines } from './dialogue'
 import { View } from './render'
 import { Sound } from './sound'
 
@@ -17,8 +17,8 @@ async function launch() {
   const controls = new Controls(canvas)
   const world = document.querySelector<HTMLCanvasElement>('#world')!
   const view = new View(world)
-  const assets = new Assets(controls.touch)
   const sound = new Sound()
+  const assets = new Assets(controls.touch, sound)
   world.addEventListener('webglcontextlost', () => sound.pause(true, 'webgl'))
   world.addEventListener('webglcontextrestored', () => sound.pause(false, 'webgl'))
   window.addEventListener('pagehide', event => {

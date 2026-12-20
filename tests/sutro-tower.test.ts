@@ -38,9 +38,11 @@ describe('Sutro Tower', () => {
     expect(founder.interact({ ...nearby, y: nearby.y + 2 })).toEqual([])
     const first = founder.interact(nearby)
     expect(first[0].text).toContain('$12,000 Faraday Pod for Deep Work')
-    expect(founder.interact(nearby)[0].text).toContain('under Sutro Tower')
-    expect(founder.interact(nearby)[0].text).toContain('founder mode')
-    expect(founder.interact(nearby)).toEqual(first)
+    const rest = [founder.interact(nearby)[0], founder.interact(nearby)[0]]
+    expect(rest.map(line => line.text)).toEqual(expect.arrayContaining([
+      expect.stringContaining('under Sutro Tower'), expect.stringContaining('founder mode'),
+    ]))
+    expect(founder.interact(nearby)[0]).not.toEqual(rest[1])
     founder.update(first[0])
     expect(founder.speaking).toBe(true)
     founder.update()

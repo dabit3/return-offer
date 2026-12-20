@@ -293,7 +293,7 @@ export class LocalChanges extends Assignment {
       case 'backup':
         this.face(dt, this.contact.position, sound.line?.speaker === 'Miles' ? 'talk' : 'listen')
         this.contact.pose(sound.line?.speaker === 'Casey' ? 'talk' : 'listen')
-        if (sound.line === this.lines[9]) {
+        if (sound.line?.audio === this.lines[9].audio) {
           // He breaks eye contact for a moment before admitting what he pushed.
           const glance = smoothstep(0, 0.31, sound.lineTime) * (1 - smoothstep(0.89, 1.51, sound.lineTime))
           this.downcast.copy(this.contact.eyePosition)

@@ -8,6 +8,8 @@ import type { Place } from './locations'
 import { bearing, distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Exited Founder Yacht & Brass IPO Bell'
 const founderSpeaker = 'Exited Founder'
@@ -66,7 +68,8 @@ export class FounderYacht {
     yaw: dockYaw,
     pitch: -0.05,
   }
-  private nextExchange = 0
+  private order = Shuffle.pitch(founderExchanges.length)
+  private bellOrder = Shuffle.pitch(bellAnnouncements.length)
   rings = 0
   ringAge = Infinity
   speaking = false
@@ -96,19 +99,18 @@ export class FounderYacht {
     const prompt = this.near(point)
     if (!prompt) return
     if (prompt.kind === 'bell') {
-      const text = bellAnnouncements[this.rings % bellAnnouncements.length]
+      const text = bellAnnouncements[this.bellOrder.next()]
       this.rings++
       this.ringAge = 0
       return {
         kind: 'bell',
-        lines: [{ speaker: bellSpeaker, text, duration: 4.1, audio: '' }],
+        lines: [spoken(bellSpeaker, text)],
       }
     }
-    const lines = founderExchanges[this.nextExchange]
-    this.nextExchange = (this.nextExchange + 1) % founderExchanges.length
+    const lines = founderExchanges[this.order.next()]
     return {
       kind: 'founder',
-      lines: lines.map((text, i) => ({ speaker: founderSpeaker, text, duration: i ? 3.8 : 4.8, audio: '' })),
+      lines: lines.map(text => spoken(founderSpeaker, text)),
     }
   }
 
@@ -290,7 +292,7 @@ export function buildFounderYacht(
   dockGroup.add(yacht)
 
   // Exited Founder standing on the pier facing approaching players
-  const founder = new Actor(assets, 'kyle', 0x243447)
+  const founder = new Actor(assets, 'kyle', 0x243447, founderSpeaker)
   founder.place(city, founderSpot, bearing(founderSpot, approach))
   founder.animate(0.18)
   const shade = contact(1.1, 1.1, 0.45)

@@ -3,10 +3,7 @@ import { fetchAsset } from './city'
 import { redwoodBirdMix, redwoodPark } from './redwood-park'
 import { seaLionRaft } from './pier-sea-lions'
 import type { Point } from './math'
-import visemes from './visemes.json'
-
-// One mouth shape per 20 ms of recorded dialogue, aligned with Rhubarb.
-const mouthTracks: Record<string, string> = visemes
+import { mouthTracks, spoken, type Take, VoiceDirector } from './voice'
 
 const tracks = ['chase', 'cruise', 'mission', 'incident', 'valley', 'launch', 'supper', 'equity', 'steiner'] as const
 export type Music = typeof tracks[number]
@@ -69,7 +66,11 @@ export class Sound {
   private radio?: Channel
   private music: Music = 'chase'
   private nextStep = 0
-  private queue: Line[] = []
+  private director = new VoiceDirector()
+  private queue: Take[] = []
+  private sample = ''
+  private waiting = 0
+  private aside?: { sample: string, channel?: Channel, until: number }
   private clock = 0
   private remaining = 0
   private lineStart = 0
@@ -392,7 +393,8 @@ export class Sound {
         .then(response => response.arrayBuffer())
         .then(data => this.context?.decodeAudioData(data))
         .then(buffer => {
-          if (buffer && (this.sharedSamples.has(name) || this.missionDialogue.has(name))) this.buffers.set(name, buffer)
+          if (buffer && (this.sharedSamples.has(name) || this.missionDialogue.has(name) ||
+            this.queue.some(take => take.sample === name) || this.aside?.sample === name)) this.buffers.set(name, buffer)
         })
         .catch(() => console.warn('Sound unavailable', name))
         .finally(() => this.loading.delete(name))
@@ -549,7 +551,50 @@ export class Sound {
   }
 
   say(...lines: Line[]) {
-    this.queue.push(...lines)
+    if (!lines.length) return
+    this.stopAside()
+    const takes = this.director.cast(lines)
+    this.queue.push(...takes)
+    // Only fetch the chosen exchange. A free-roam clip only stays resident
+    // until its source starts; travelling cancels even an in-flight decode.
+    if (this.context) void this.loadSamples(takes.map(take => take.sample))
+  }
+
+  private discard(sample: string) {
+    if (!this.sharedSamples.has(sample) && !this.missionDialogue.has(sample) &&
+      !this.queue.some(take => take.sample === sample)) this.buffers.delete(sample)
+  }
+
+  private stopAside() {
+    if (!this.aside) return
+    this.aside.channel?.source.stop()
+    this.discard(this.aside.sample)
+    this.aside = undefined
+  }
+
+  get commenting() {
+    return !!this.aside
+  }
+
+  // Timed race callouts and street bubbles cannot block mission input or
+  // queue up to play long after the car has passed a checkpoint.
+  comment(speaker: string, text: string, gain = .8) {
+    const [{ line, sample }] = this.director.cast([spoken(speaker, text)])
+    if (!this.speaking && this.context && !this.muted && this.playing && mouthTracks[sample]) {
+      void this.playAside(sample, gain)
+    }
+    return line
+  }
+
+  private async playAside(sample: string, gain: number) {
+    this.stopAside()
+    const aside = { sample, until: this.clock + 2 }
+    this.aside = aside
+    await this.loadSamples([sample])
+    if (this.aside !== aside) return
+    this.aside.channel = this.play(sample, gain)
+    this.aside.until = this.clock + (this.buffers.get(sample)?.duration ?? 0)
+    this.discard(sample)
   }
 
   playRadio(name: string) {
@@ -564,12 +609,19 @@ export class Sound {
   }
 
   clear() {
-    this.queue.length = 0
+    const queued = this.queue
+    this.queue = []
+    for (const take of queued.reverse()) {
+      take.cancel?.()
+      this.discard(take.sample)
+    }
+    this.stopAside()
     this.stopRadio()
     this.voice?.source.stop()
     this.voice = undefined
     this.line = undefined
     this.remaining = 0
+    this.waiting = 0
   }
 
   get speaking() {
@@ -585,7 +637,27 @@ export class Sound {
 
   get mouthShape() {
     if (!this.line) return 'X'
-    return mouthTracks[this.line.audio]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
+    return mouthTracks[this.sample]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
+  }
+
+  private advanceVoice(dt: number) {
+    this.remaining -= dt
+    if (this.remaining > 0) return
+    this.line = undefined
+    this.voice = undefined
+    const take = this.queue[0]
+    if (!take) return
+    // A slow or failed download must not hold the mission clock forever.
+    if (this.loading.has(take.sample) && !this.muted && this.playing && (this.waiting += dt) < 2) return
+    this.waiting = 0
+    this.queue.shift()
+    this.line = take.line
+    this.sample = take.sample
+    this.lineStart = this.clock
+    this.voiceStart = this.context?.currentTime ?? 0
+    this.voice = this.play(take.sample, 1.05)
+    this.remaining = Math.max(take.line.duration, this.buffers.get(take.sample)?.duration ?? 0) + 0.14
+    this.discard(take.sample)
   }
 
   update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point, baySource?: Point, bonfireSource?: Point) {
@@ -595,17 +667,8 @@ export class Sound {
       this.voice = undefined
     }
     this.clock += dt
-    this.remaining -= dt
-    if (this.remaining <= 0) {
-      this.line = this.queue.shift()
-      if (this.line) {
-        const line = this.line
-        this.lineStart = this.clock
-        this.voiceStart = this.context?.currentTime ?? 0
-        this.voice = this.play(line.audio, 1.05)
-        this.remaining = Math.max(line.duration, this.buffers.get(line.audio)?.duration ?? 0) + 0.14
-      }
-    }
+    if (this.aside && this.clock >= this.aside.until) this.stopAside()
+    this.advanceVoice(dt)
     const coast = coastalMix(point)
     const park = clamp((-point.x + 520) / 1400, 0, 1)
     this.loop('surf', coast * (indoors ? .036 : .125))

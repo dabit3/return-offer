@@ -51,7 +51,7 @@ describe('Golden Gate Park and Haight-Ashbury', () => {
     })
     expect(lines[0].text).toContain(first)
     expect(new Set(lines.map(line => line.text)).size).toBe(3)
-    expect(stop.interact(stop.place)).toEqual([lines[0]])
+    expect(stop.interact(stop.place)).not.toEqual([lines[2]])
     expect(factory().interact(stop.place)).toEqual([lines[0]])
   })
 

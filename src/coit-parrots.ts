@@ -10,6 +10,8 @@ import type { Place } from './locations'
 import { clamp, distance, offset, smoothstep, type Point } from './math'
 import { label, Scenery, type XYZ } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Wild Parrots & Angel Investor Overlook'
 const speaker = 'Angel Investor'
@@ -34,7 +36,7 @@ export class CoitParrots {
     keywords: 'Coit Tower Filbert Steps wild parrots red masked parakeet Patagonia founder aura',
     ...audience, yaw, pitch: 0.035,
   }
-  private next = 0
+  private order = Shuffle.pitch(exchanges.length)
   speaking = false
 
   near(point: Point) {
@@ -45,9 +47,8 @@ export class CoitParrots {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    const lines = exchanges[this.next]
-    this.next = (this.next + 1) % exchanges.length
-    return lines.map((text, i) => ({ speaker, text, duration: i ? 3.9 : 4.8, audio: '' }))
+    const lines = exchanges[this.order.next()]
+    return lines.map(text => spoken(speaker, text))
   }
 
   update(line?: Line) {
@@ -257,7 +258,7 @@ export function buildCoitParrots(root: T.Group, assets: Assets, city: City, coll
   seed.visible = false
   stage.add(buckets.build(undefined, false), seed)
 
-  const investor = new Actor(assets, 'isaac', 0x767c8a)
+  const investor = new Actor(assets, 'isaac', 0x767c8a, speaker)
   investor.place(city, at(1.02, -0.37), yaw + Math.PI - 0.67)
   investorVest(investor)
   investor.animate(0.12)

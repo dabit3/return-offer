@@ -8,6 +8,8 @@ import type { Place } from './locations'
 import { bearing, distance, type Point } from './math'
 import { freezeScenery, label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'McCovey Cove · IPO Splash Hit'
 const speaker = 'Splash Hit Founder'
@@ -29,7 +31,7 @@ export class McCoveyCove {
     keywords: 'Oracle Park ballpark waterfront kayak kayaker Patagonia founder baseball glove splash hit',
     ...overlook, yaw: bearing(overlook, { x: 5428, z: -1990.5 }), pitch: -0.28,
   }
-  private next = 0
+  private order = Shuffle.pitch(dialogue.length)
   speaking = false
 
   near(point: Point) {
@@ -40,9 +42,8 @@ export class McCoveyCove {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    const text = dialogue[this.next]
-    this.next = (this.next + 1) % dialogue.length
-    return [{ speaker, text, duration: 4.4, audio: '' }]
+    const text = dialogue[this.order.next()]
+    return [spoken(speaker, text)]
   }
 
   update(line?: Line) {
@@ -78,7 +79,7 @@ export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, enco
   }
   afloat.add(kayak.buildMerged())
 
-  const founder = new Actor(assets, 'toni', 0xb1b9be)
+  const founder = new Actor(assets, 'toni', 0xb1b9be, speaker)
   founder.yaw = bearing(splashKayak, overlook) + afloat.rotation.y
   founder.root.position.set(0, 0.27, 0)
   founder.shadow.visible = false

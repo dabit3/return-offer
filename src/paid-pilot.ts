@@ -2,6 +2,7 @@ import type { Crew, Objective } from './assignment'
 import { FounderStation } from './founder-station'
 import { bearing, offset } from './math'
 import { parkPoint, parkYaw } from './south-park'
+import { spoken } from './voice'
 
 const scopes = [
   { name: 'Custom portal', slots: 3 },
@@ -50,9 +51,9 @@ export class PaidPilot extends FounderStation {
     this.block(p, 0.36)
     this.updateScreen('LIVE SHIFT HANDOFF')
     this.crew.sound.say(
-      { speaker: 'Carmen', text: 'I sent the shift list. Kim, can you see who owns the first job?', audio: '', duration: 2.7 },
-      { speaker: 'Kim', text: 'I have the list, but no owner. Did you get a receipt?', audio: '', duration: 2.5 },
-      { speaker: 'Carmen', text: 'No. Just fix that for one crew and we’ll pay $500 to try it.', audio: '', duration: 2.7 },
+      spoken('Carmen', 'I sent the shift list. Kim, can you see who owns the first job?'),
+      spoken('Kim', 'I have the list, but no owner. Did you get a receipt?'),
+      spoken('Carmen', 'No. Just fix that for one crew and we’ll pay $500 to try it.'),
     )
   }
 

@@ -8,6 +8,7 @@ import type { Place } from './locations'
 import { bearing, clamp, distance, offset, randomSource, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
 
 const title = 'Alcatraz Ferry Dock & Bay Binoculars'
 const area = 'North Waterfront · Ferry landing'
@@ -51,10 +52,9 @@ export class AlcatrazDock {
   }
 
   interact(point: Point): Line[] {
-    return this.near(point) ? [{
-      speaker, audio: '', duration: 5.3,
-      text: 'We’re moving the office to Alcatraz. Zero distractions. The last ferry is our retention strategy.',
-    }] : []
+    return this.near(point) ? [
+      spoken(speaker, 'We’re moving the office to Alcatraz. Zero distractions. The last ferry is our retention strategy.'),
+    ] : []
   }
 
   update(line?: Line) {
@@ -291,7 +291,7 @@ export function buildAlcatrazDock(root: T.Group, assets: Assets, city: City, enc
   sign.position.set(-1.42, 2.02, -6.89)
   stage.add(timber.build(), sign)
 
-  const actor = new Actor(assets, 'kyle')
+  const actor = new Actor(assets, 'kyle', undefined, speaker)
   actor.place(city, founder, bearing(founder, audience))
   root.add(actor.root)
   let last = 0

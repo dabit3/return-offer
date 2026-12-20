@@ -234,15 +234,18 @@ it.each([
   expect(encounter.near(encounter.place)?.prompt).toBeTruthy()
   expect(encounter.near(coffeePickup)).toBeUndefined()
   expect(encounter.interact(coffeePickup)).toEqual([])
-  for (const text of copy) {
+  const heard = copy.map(() => {
     const lines = encounter.interact(encounter.place)
-    expect(lines).toEqual([expect.objectContaining({ speaker, text: expect.stringContaining(text) })])
+    expect(lines).toEqual([expect.objectContaining({ speaker })])
     encounter.update(lines[0])
     expect(encounter.speaking).toBe(true)
-  }
+    return lines[0].text
+  })
+  expect(heard[0]).toContain(copy[0])
+  expect(heard).toEqual(expect.arrayContaining(copy.map(text => expect.stringContaining(text))))
   encounter.update()
   expect(encounter.speaking).toBe(false)
-  expect(encounter.interact(encounter.place)[0].text).toContain(copy[0])
+  expect(encounter.interact(encounter.place)[0].text).not.toBe(heard.at(-1))
 })
 
 it('places the kayak afloat at a reachable dry overlook next to the ballpark', () => {
@@ -339,7 +342,7 @@ it.each([
   const lines = [0, 1, 2].map(() => encounter.interact(landing)[0])
   expect(lines[0]).toMatchObject({ speaker, text: expect.stringContaining(quote) })
   expect(new Set(lines.map(line => line.text)).size).toBe(3)
-  expect(encounter.interact(landing)[0]).toEqual(lines[0])
+  expect(encounter.interact(landing)[0]).not.toEqual(lines[2])
 })
 
 it('leaves the entire Mission 23 console and spawn approach clear of City Hall additions', () => {

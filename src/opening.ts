@@ -7,27 +7,12 @@ import type { Assets } from './assets'
 import type { Street, City } from './city'
 import type { Collision } from './collision'
 import { Route } from './directions'
-import type { Line, Sound } from './sound'
+import type { Sound } from './sound'
+import { openingLines } from './dialogue'
 import { bearing, clamp, damp, distance, offset, smoothstep, turn } from './math'
 import { roadPose } from './streets'
 import { Scenery } from './scenery'
 import { Liftgate } from './liftgate'
-
-const dialogue: [string, string, number][] = [
-  ['Priya', 'Miles! The car just drove off with our demo laptop. Run!', 3.85],
-  ['Miles', 'Wait. Can we just pull it from Git?', 2.9],
-  ['Priya', 'That laptop is production.', 1.73],
-  ['Robotaxi', 'Please confirm that you are not a robot.', 2.2],
-  ['Miles', 'You are a robot!', 1.89],
-  ['Robotaxi', 'Thank you for your feedback.', 1.42],
-  ['Priya', 'Bring it back to the Warming Hut. The investors are here.', 3.1],
-  ['Priya', 'Great work. We just closed twelve million dollars.', 3.4],
-  ['Miles', 'So I got the job?', 1.8],
-  ['Priya', 'You got a second interview.', 2.2],
-]
-export const openingLines: Line[] = dialogue.map(([speaker, text, duration], i) => ({
-  speaker, text, duration, audio: 'cab' + String(i + 1).padStart(2, '0'),
-}))
 
 export type Stage = 'ready' | 'chase' | 'verify' | 'dance' | 'unlocked' | 'take' | 'return' | 'pitch' | 'done'
 

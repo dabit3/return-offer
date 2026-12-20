@@ -9,6 +9,7 @@ import { bearing, distance, offset, type Point } from './math'
 import { label, ModelBatch, Scenery } from './scenery'
 import type { Line } from './sound'
 import { buildStealthDemo, StealthDemo, stealthDemo } from './stealth-demo'
+import { spoken } from './voice'
 
 export const marinaRunClub: Site = { name: 'Marina Run Club', x: 760, z: -5145, range: 150, models: [] }
 export const hayesCafe: Site = { name: 'Hayes Valley Cafe', x: 2251, z: -1818, range: 125, models: [] }
@@ -124,7 +125,7 @@ export class NeighborhoodSatire {
 
   interact(stop: Encounter): Line[] {
     this.revealed.add(stop.id)
-    return stop.dialogue.map(([speaker, text]) => ({ speaker, text, audio: '', duration: 4.1 }))
+    return stop.dialogue.map(([speaker, text]) => spoken(speaker, text))
   }
 
   hasRevealed(id: string) {
@@ -138,7 +139,7 @@ export class NeighborhoodSatire {
     const fixtures = new Scenery()
     const cast: Actor[] = []
 
-    const host = new Actor(assets, stop.actor)
+    const host = new Actor(assets, stop.actor, undefined, stop.dialogue[0][0])
     host.place(city, stop.position, stop.yaw + Math.PI)
     host.pose(stop.pose, 0)
     if (site === marinaRunClub) attachVest(host, '#262d36', '#c9ff59')

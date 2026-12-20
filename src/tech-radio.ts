@@ -1,4 +1,5 @@
 import type { Sound } from './sound'
+import { Shuffle } from './shuffle'
 
 export const bulletins = [
   { kind: 'Tech flash', audio: 'radio-news-demo', text: 'Breaking from North Beach: a startup raised forty million dollars to make meetings shorter. Its launch demo is running twenty minutes over.' },
@@ -13,7 +14,8 @@ type RadioAudio = Pick<Sound, 'load' | 'playRadio' | 'stopRadio'>
 
 export class TechRadio {
   enabled = false
-  private index = 0
+  private order = new Shuffle(bulletins.length)
+  private index = this.order.next()
   private elapsed = 0
   private duration?: number
 
@@ -33,8 +35,8 @@ export class TechRadio {
   }
 
   clear() {
+    if (this.enabled) this.index = this.order.next()
     this.enabled = false
-    this.index = 0
     this.interrupt()
   }
 
@@ -47,7 +49,10 @@ export class TechRadio {
   update(dt: number, available: boolean, interrupted: boolean) {
     if (!this.enabled) return
     if (!available) return this.clear()
-    if (interrupted) return this.interrupt()
+    if (interrupted) {
+      if (this.duration !== undefined) this.index = this.order.next()
+      return this.interrupt()
+    }
     if (this.duration === undefined) {
       this.duration = this.audio.playRadio(this.bulletin.audio)
       if (this.duration !== undefined) this.elapsed = 0
@@ -55,6 +60,6 @@ export class TechRadio {
     this.elapsed += dt
     if (this.elapsed < (this.duration ?? 10) + 1) return
     this.interrupt()
-    this.index = (this.index + 1) % bulletins.length
+    this.index = this.order.next()
   }
 }

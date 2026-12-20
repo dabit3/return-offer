@@ -68,9 +68,11 @@ describe('Embarcadero playa art car', () => {
     const first = encounter.interact(encounter.place)
     expect(first[0]).toMatchObject({ speaker: 'Onewheel Founder', text: expect.stringContaining('Decompression-as-a-Service') })
     expect(first[1].text).toContain('Onewheel')
-    expect(encounter.interact(encounter.place)[0].text).toContain('dust')
-    expect(encounter.interact(encounter.place)[0].text).toContain('SAFE note')
-    expect(encounter.interact(encounter.place)).toEqual(first)
+    const rest = [encounter.interact(encounter.place)[0], encounter.interact(encounter.place)[0]]
+    expect(rest.map(line => line.text)).toEqual(expect.arrayContaining([
+      expect.stringContaining('dust'), expect.stringContaining('SAFE note'),
+    ]))
+    expect(encounter.interact(encounter.place)[0]).not.toEqual(rest[1])
   })
 
   it('attenuates the low synth by distance and when indoors, with silence outside the radius', () => {

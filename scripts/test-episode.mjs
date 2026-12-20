@@ -72,8 +72,10 @@ try {
       const state = () => {
         const m = game.active
         if (until === 'near') return m?.near
-        if (until === 'too late') return m.cursor > 0.88
-        if (until === 'time') return m.cursor > 0.61
+        if (until === 'too late' || until === 'time') {
+          const { start, end } = m.objective.choices.recording.waveform
+          return m.cursor > (until === 'too late' ? end : (start + end) / 2)
+        }
         return (
           [m?.phase, m?.status, m?.objective?.cue?.text, m?.objective?.prompt].includes(until) ||
           (until === 'roam' && !m)

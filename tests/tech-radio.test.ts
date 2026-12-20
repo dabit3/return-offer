@@ -14,26 +14,32 @@ describe('SF Tech Radio', () => {
     radio.toggle(true)
     expect(audio.load).toHaveBeenCalledWith(bulletins.map(b => b.audio))
     radio.update(0.1, true, false)
-    expect(audio.playRadio).toHaveBeenCalledWith(bulletins[0].audio)
+    const first = radio.bulletin
+    expect(audio.playRadio).toHaveBeenCalledWith(first.audio)
     radio.update(0.1, false, false)
     expect(radio.enabled).toBe(false)
     expect(audio.stopRadio).toHaveBeenCalledOnce()
+    radio.toggle(true)
+    expect(radio.bulletin).not.toBe(first)
   })
 
   it('cycles through the bulletins, pauses for story audio, and supports manual mute', () => {
     const { audio, radio } = setup()
     radio.toggle(true)
-    for (const bulletin of bulletins) {
-      expect(radio.bulletin).toBe(bulletin)
+    const cycle = []
+    for (let i = 0; i < bulletins.length; i++) {
+      cycle.push(radio.bulletin)
       radio.update(6, true, false)
     }
-    expect(radio.bulletin).toBe(bulletins[0])
+    expect(new Set(cycle)).toEqual(new Set(bulletins))
+    expect(radio.bulletin).not.toBe(cycle.at(-1))
+    const interrupted = radio.bulletin
     radio.update(0.1, true, false)
     radio.update(30, true, true)
-    expect(radio.bulletin).toBe(bulletins[0])
+    expect(radio.bulletin).not.toBe(interrupted)
     expect(audio.playRadio).toHaveBeenCalledTimes(bulletins.length + 1)
     radio.update(0.1, true, false)
-    expect(audio.playRadio).toHaveBeenLastCalledWith(bulletins[0].audio)
+    expect(audio.playRadio).toHaveBeenLastCalledWith(radio.bulletin.audio)
     radio.toggle(true)
     expect(radio.enabled).toBe(false)
   })

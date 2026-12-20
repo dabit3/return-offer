@@ -36,16 +36,16 @@ describe('Palace of Fine Arts longevity protocol', () => {
   it('cycles three distinct founder exchanges with matching scoreboard slides', () => {
     const protocol = new PalaceLongevity()
     expect([0, 5, 10, 15].map(time => protocol.slide(time))).toEqual([0, 1, 2, 0])
-    const exchanges = [0, 1, 2, 0].map(slide => {
+    const exchanges = Array.from({ length: 4 }, () => {
       const lines = protocol.interact(protocol.place)
       expect(lines.map(line => line.speaker)).toEqual(['Longevity Founder', 'Protocol Coach'])
-      expect(protocol.slide(15)).toBe(slide)
-      return lines[0].text
+      const slide = protocol.slide(15)
+      expect(lines[0].text).toContain(['vesting', 'mitochondria', 'LinkedIn'][slide])
+      expect(lines[1].text).toContain(['thermometer', 'standing in the sun', 'sleep score'][slide])
+      return slide
     })
-    expect(exchanges[0]).toContain('vesting')
-    expect(exchanges[1]).toContain('mitochondria')
-    expect(exchanges[2]).toContain('LinkedIn')
-    expect(exchanges[3]).toBe(exchanges[0])
+    expect(new Set(exchanges.slice(0, 3)).size).toBe(3)
+    expect(exchanges[3]).not.toBe(exchanges[2])
   })
 
   it('holds the dialogue slide when walking away, then resumes automatic rotation', () => {

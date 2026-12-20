@@ -26,7 +26,7 @@ it.each([
   const second = encounter.interact(encounter.place)[0]
   const third = encounter.interact(encounter.place)[0]
   expect(new Set([first[0].text, second.text, third.text]).size).toBe(3)
-  expect(encounter.interact(encounter.place)).toEqual(first)
+  expect(encounter.interact(encounter.place)).not.toEqual([third])
   encounter.update(second)
   expect(encounter.speaking).toBe(true)
   encounter.update({ ...second, speaker: 'Other founder' })

@@ -9,6 +9,7 @@ import { bearing, distance, randomSource, type Point } from './math'
 import { reachArm } from './reach'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
 
 const title = 'Dawn Patrol Surf Founder'
 const center = { x: -5520, z: -1113 }
@@ -27,7 +28,7 @@ export const surfFounderLines: readonly Line[] = [
   'Cold-Water Clarity. It’s like a founder retreat, but the ocean is your board and it can fire you.',
   'The surfboard is AI-shaped. I told it to optimize for retention. It gave me a leash.',
   'We were going to raise a seed round, but Karl rolled in and nobody could see the deck.',
-].map(text => ({ speaker: 'Surf Founder', text, duration: 4.8, audio: '' }))
+].map(text => spoken('Surf Founder', text))
 
 export function surfFounderEncounter(player: Point & { y: number }, city: Pick<City, 'ground'>) {
   if (distance(player, center) < 4.3 && Math.abs(player.y - city.ground(center)) < 1.2) return approach
@@ -198,7 +199,7 @@ export function buildSurfFounder(root: T.Group, assets: Assets, city: City, coll
     root.add(tree)
     collision.objects.add({ ...p, yaw, radius: .27, halfLength: .27, height: 2.2 })
   }
-  const actor = new Actor(assets, 'gabe')
+  const actor = new Actor(assets, 'gabe', undefined, 'Surf Founder')
   actor.place(city, center, 0)
   wetsuit(actor)
   root.add(actor.root)

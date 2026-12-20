@@ -8,6 +8,8 @@ import type { Place } from './locations'
 import { bearing, distance, offset, randomSource, smoothstep, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Transamerica Redwood Park'
 const session = 'Walking 1:1 on Asynchronous Alignment'
@@ -37,7 +39,7 @@ export class RedwoodPark {
   }
   walker = center
   speaking = false
-  private next = 0
+  private order = Shuffle.pitch(dialogue.length)
 
   near(point: Point) {
     if (distance(point, this.walker) < 4.1) {
@@ -47,9 +49,8 @@ export class RedwoodPark {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    const text = dialogue[this.next]
-    this.next = (this.next + 1) % dialogue.length
-    return [{ speaker, text, audio: '', duration: 4.8 }]
+    const text = dialogue[this.order.next()]
+    return [spoken(speaker, text)]
   }
 
   update(line?: Line) {
@@ -153,7 +154,7 @@ export function buildRedwoodPark(root: T.Group, assets: Assets, city: City, coll
   sign.position.set(signX, signY + 1.59, signZ + 0.052)
   stage.add(stone.build(), grove.build(), ferns.build(undefined, false), sign)
 
-  const actor = new Actor(assets, 'joy')
+  const actor = new Actor(assets, 'joy', undefined, speaker)
   actor.place(city, center, yaw)
   root.add(actor.root)
   let last = 0, progress = 0

@@ -9,6 +9,8 @@ import { bearing, distance, offset, type Point } from './math'
 import { gripBar } from './reach'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const yaw = 1.24
 const origin = { x: 5168.62, z: -3668.27 }
@@ -39,7 +41,7 @@ export class Pier14Founder {
   }
   elevation?: number
   speaking = false
-  private next = 0
+  private order = Shuffle.pitch(dialogue.length)
 
   near(point: Point & { y: number }) {
     if (this.elevation !== undefined && Math.abs(point.y - this.elevation) < 1 && distance(point, approach) < 2.7) {
@@ -49,9 +51,8 @@ export class Pier14Founder {
 
   interact(point: Point & { y: number }): Line[] {
     if (!this.near(point)) return []
-    const text = dialogue[this.next]
-    this.next = (this.next + 1) % dialogue.length
-    return [{ speaker, text, duration: 5.6, audio: '' }]
+    const text = dialogue[this.order.next()]
+    return [spoken(speaker, text)]
   }
 
   update(line?: Line) {
@@ -148,7 +149,7 @@ export function buildPier14(root: T.Group, assets: Assets, city: City, encounter
   stage.add(structure.build(undefined, false))
   root.add(stage)
 
-  const founder = new Actor(assets, 'toni', 0x3b7475)
+  const founder = new Actor(assets, 'toni', 0x3b7475, speaker)
   founder.place(city, founderSpot, bearing(founderSpot, approach))
   founder.model.rotation.z = -.09
   const railGrip = new T.Object3D()

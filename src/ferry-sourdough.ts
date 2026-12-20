@@ -8,6 +8,8 @@ import type { Place } from './locations'
 import { bearing, distance, offset, randomSource, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Ferry Building Farmers Market · Sourdough Stand'
 const speaker = 'Artisanal Baker'
@@ -29,7 +31,7 @@ export class FerrySourdough {
     keywords: 'weekend canopy bread 22 pre-seed sourdough seed-stage olive oil artisanal baker',
     ...approach, yaw: bearing(approach, bakerSpot), pitch: -0.035,
   }
-  private next = 0
+  private order = Shuffle.pitch(dialogue.length)
   speaking = false
 
   near(point: Point) {
@@ -40,9 +42,8 @@ export class FerrySourdough {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    const text = dialogue[this.next]
-    this.next = (this.next + 1) % dialogue.length
-    return [{ speaker, text, duration: 5.3, audio: '' }]
+    const text = dialogue[this.order.next()]
+    return [spoken(speaker, text)]
   }
 
   update(line?: Line) {
@@ -152,7 +153,7 @@ export function buildFerrySourdough(root: T.Group, assets: Assets, city: City, e
   menu.position.set(0, 0.62, 1.176)
   stage.add(header, menu)
 
-  const baker = new Actor(assets, 'carmen', 0x9b5d50)
+  const baker = new Actor(assets, 'carmen', 0x9b5d50, speaker)
   baker.place(city, bakerSpot, bearing(bakerSpot, approach))
   const apron = label(26, 30, 192, (ctx, w, h) => {
     ctx.fillStyle = '#c6b194'

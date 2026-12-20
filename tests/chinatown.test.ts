@@ -90,7 +90,7 @@ it('keeps Grant Avenue, Bush Street and the sidewalks clear at the Dragon Gate',
     const lines = Array.from({ length: 3 }, () => founder.interact(founder.place)[0].text)
     expect(lines[0]).toContain('sub-millisecond bamboo-steamer telemetry')
     expect(new Set(lines).size).toBe(3)
-    expect(founder.interact(founder.place)[0].text).toBe(lines[0])
+    expect(founder.interact(founder.place)[0].text).not.toBe(lines[2])
   } finally {
     vi.unstubAllGlobals()
   }
