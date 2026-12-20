@@ -1992,7 +1992,7 @@ await p.addInitScript(
             arcX = arcY = 0
           }
           if (at(1.2) || at(9.2)) press('KeyE')
-          if (time < .36 || (time >= 8.2 && time < 8.55)) down('KeyS')
+          down('KeyS', time < .36 || (time >= 8.2 && time < 8.55))
           drag(time < 8 ? .12 - .20 * Math.min(time / 7, 1) : .08 * Math.min((time - 8) / 7, 1),
             time < 8 ? -.05 : -.015)
         } else if (parkHaightTour) {
