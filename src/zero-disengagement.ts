@@ -24,6 +24,7 @@ export const demoTrialSite: Site = {
 const limit = 30
 const cleanBonus = 2
 const halfGate = 4.5
+const postWidth = 0.3
 const startRadius = 12
 const saveKey = 'return-offer.zero-disengagement.best.v1'
 const leaderboard = [15.5, 19.5, 24]
@@ -44,16 +45,16 @@ function loadBest() {
   }
 }
 
-function crossedGate(from: Point, to: Point, gate: typeof demoGates[number]) {
+function gateCrossingOffset(from: Point, to: Point, gate: typeof demoGates[number]) {
   const fx = Math.sin(gate.yaw)
   const fz = -Math.cos(gate.yaw)
   const before = (from.x - gate.x) * fx + (from.z - gate.z) * fz
   const after = (to.x - gate.x) * fx + (to.z - gate.z) * fz
-  if (before >= 0 || after < 0) return false
+  if (before >= 0 || after < 0) return
   const t = -before / (after - before)
   const x = from.x + (to.x - from.x) * t - gate.x
   const z = from.z + (to.z - from.z) * t - gate.z
-  return Math.abs(z * fx - x * fz) < halfGate
+  return Math.abs(z * fx - x * fz)
 }
 
 export class ZeroDisengagement {
@@ -109,14 +110,17 @@ export class ZeroDisengagement {
     return this.seconds !== undefined && this.fail('Demo aborted  ·  Stay in the car through all six gates')
   }
 
-  advance(from: Point, car: Point, bumped: boolean) {
+  advance(from: Point, car: Point & { radius: number }, bumped: boolean) {
     if (this.seconds === undefined) return
-    const lostBonus = this.clean && bumped
+    const lateral = gateCrossingOffset(from, car, demoGates[this.checkpoint])
+    const clippedPost = lateral !== undefined &&
+      lateral + car.radius >= halfGate && lateral - car.radius <= halfGate + postWidth
+    const lostBonus = this.clean && (bumped || clippedPost)
     if (lostBonus) {
       this.clean = false
       this.speak('That bump stays out of the board deck.')
     }
-    if (!crossedGate(from, car, demoGates[this.checkpoint])) return
+    if (lateral === undefined || lateral >= halfGate) return
     const callout = passenger[this.checkpoint]
     this.checkpoint++
     if (this.checkpoint < demoGates.length) {
@@ -179,7 +183,7 @@ function arch(width: number, depth: number) {
 
 export function buildZeroDisengagement(root: T.Group, city: City) {
   const positions = [demoStart, ...demoGates]
-  const housing = new T.InstancedMesh(arch(0.3, 0.44),
+  const housing = new T.InstancedMesh(arch(postWidth, 0.44),
     new T.MeshBasicMaterial({ color: 0x102c3b }), positions.length)
   const light = new T.InstancedMesh(arch(0.14, 0.5),
     new T.MeshBasicMaterial({ color: 0x5cfcff, toneMapped: false }), positions.length)

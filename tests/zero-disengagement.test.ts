@@ -9,7 +9,7 @@ import { demoGates, demoStart, ZeroDisengagement, zeroDisengagementId } from '..
 afterEach(() => vi.unstubAllGlobals())
 
 function cross(trial: ZeroDisengagement, gate: typeof demoGates[number], right = 1.5, bumped = false) {
-  return trial.advance(offset(gate, gate.yaw, -3, right), offset(gate, gate.yaw, 3, right), bumped)
+  return trial.advance(offset(gate, gate.yaw, -3, right), { ...offset(gate, gate.yaw, 3, right), radius: 1 }, bumped)
 }
 
 it('puts all six gates on Mason Street and fast-travels to the start on the roadside', () => {
@@ -42,9 +42,9 @@ it('requires all six gates in order and saves a two-second clean-run bonus to th
   expect(trial.commentary).toMatchObject({ text: "Don't touch the wheel, the board is watching!" })
   expect(trial.objective(demoStart, true, false)).toMatchObject({ seconds: 30, destination: demoGates[0] })
   expect(cross(trial, demoGates[1])).toBeUndefined()
-  expect(cross(trial, demoGates[0], 5)).toBeUndefined()
+  expect(cross(trial, demoGates[0], 6)).toBeUndefined()
   const first = demoGates[0]
-  expect(trial.advance(offset(first, first.yaw, 3), offset(first, first.yaw, -3), false)).toBeUndefined()
+  expect(trial.advance(offset(first, first.yaw, 3), { ...offset(first, first.yaw, -3), radius: 1 }, false)).toBeUndefined()
   for (const [i, gate] of demoGates.slice(0, -1).entries()) {
     trial.tick(3)
     expect(cross(trial, gate)).toMatchObject({ kind: 'gate', index: i + 1 })
@@ -56,7 +56,7 @@ it('requires all six gates in order and saves a two-second clean-run bonus to th
   expect(setItem).toHaveBeenCalledOnce()
 
   expect(trial.start(demoStart)).toBe(true)
-  trial.advance(demoStart, demoStart, true)
+  trial.advance(demoStart, { ...demoStart, radius: 1 }, true)
   expect(trial.commentary?.text).toContain('bump')
   expect(trial.objective(demoStart, true, false)?.goal).toContain('Clean bonus lost')
   for (const gate of demoGates) {
@@ -67,6 +67,19 @@ it('requires all six gates in order and saves a two-second clean-run bonus to th
   }
   expect(setItem).toHaveBeenCalledOnce()
   expect(trial.best).toBe(16)
+})
+
+it('awards a gate but removes the clean bonus if the car clips a post on the way through', () => {
+  const trial = new ZeroDisengagement()
+  trial.start(demoStart)
+  for (const gate of demoGates.slice(0, -1)) {
+    trial.tick(3)
+    cross(trial, gate, 3)
+  }
+  expect(trial.clean).toBe(true)
+  trial.tick(3)
+  expect(cross(trial, demoGates[5], -4)).toEqual({ kind: 'finish', elapsed: 18, score: 18, clean: false, record: true })
+  expect(trial.result?.text).not.toContain('Zero bumps')
 })
 
 it('times out or aborts on exit without recording, and can be replayed', () => {
