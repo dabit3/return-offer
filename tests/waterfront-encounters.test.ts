@@ -5,6 +5,7 @@ import type { Assets } from '../src/assets'
 import type { Crew } from '../src/assignment'
 import { Atlas } from '../src/atlas'
 import { BoardBudget } from '../src/board-budget'
+import type { Job } from '../src/career'
 import { City } from '../src/city'
 import { CoffeeRun, coffeePickup } from '../src/coffee-run'
 import { Collision } from '../src/collision'
@@ -12,16 +13,24 @@ import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles
 import { FirstHire } from '../src/first-hire'
 import { IncidentReview } from '../src/incident-review'
 import { neighborhoods } from '../src/locations'
+import { stalls } from '../src/market'
 import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '../src/mccovey-cove'
-import { distance } from '../src/math'
+import { distance, offset } from '../src/math'
+import { MorningAfter } from '../src/morning-after'
+import { NotAFeature } from '../src/not-a-feature'
+import { PaidPilot } from '../src/paid-pilot'
 import { PublicBeta } from '../src/public-beta'
+import { Renewal } from '../src/renewal'
 import { bayLapMix } from '../src/sound'
-import { parkPoint } from '../src/south-park'
+import { parkEncounter, parkPoint } from '../src/south-park'
 import { StealthDemo } from '../src/stealth-demo'
+import { wharfWalk } from '../src/warming-hut'
 
 vi.mock('../src/founder-station', () => ({
   FounderStation: class {
-    constructor(_crew: Crew, readonly job: BoardBudget['job']) {}
+    constructor(_crew: Crew, readonly job: Job) {}
+    set = new Group()
+    character() { return { root: new Group() } }
   },
 }))
 
@@ -90,6 +99,47 @@ it('keeps the public beta and first hire clear of the nearby free-roam encounter
   }
   expect(distance(beta, new StealthDemo().place)).toBeGreaterThanOrEqual(5 + 3.15)
   expect(distance(hire, new FerrySourdough().place)).toBeGreaterThanOrEqual(5 + 2.35)
+})
+
+it('keeps Act III stations and their approaches clear of existing pins, encounters and buildings', () => {
+  const crew = {} as Crew
+  const collision = new Collision(city)
+  wharfWalk(city, collision)
+  mccoveyObstacles(collision)
+  sourdoughObstacles(collision)
+  const missions = [new MorningAfter(crew).job, new PaidPilot(crew).job, new Renewal(crew).job, new NotAFeature(crew).job]
+  const actTwo = [new FirstHire(crew).job, new PublicBeta(crew).job, new BoardBudget(crew).job, new IncidentReview(crew).job]
+  const pins = [
+    ...neighborhoods(city), ...actTwo, new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
+  ]
+  const avocado = stalls(city)[0]
+  const checkout = offset(avocado, avocado.yaw, -1.86, 0.59)
+  const coffee = new CoffeeRun()
+  coffee.interact(coffeePickup)
+  const handoff = coffee.objective(coffeePickup, true)!.destination!
+
+  for (const job of missions) {
+    const otherPins = [...pins, ...missions.filter(mission => mission !== job)]
+    for (const pin of otherPins) expect(distance(pin, job), job.name + ' / ' + pin.name).toBeGreaterThan(10)
+    for (const point of [checkout, handoff, parkPoint(7.76, 4.84)]) expect(distance(point, job)).toBeGreaterThan(10)
+    const marker = offset(job, job.yaw!, 0, -1.3)
+    const path = [job, marker, ...[1.25, 2.25, 3.25, 4.25, 4.85].map(d => offset(marker, job.yaw!, -d))]
+    const nearbyRoads = [...city.streets.values()].filter(street => street.grade !== 7 && street.closest(job).distance < 32)
+    for (const point of path) {
+      expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
+      expect(collision.blocked(point, 0.85), job.name).toBe(false)
+      expect(nearbyRoads.some(street => street.closest(point).distance < street.halfWidth + 0.85)).toBe(false)
+      expect(parkEncounter(point)).toBeUndefined()
+      for (const pin of otherPins) expect(distance(pin, point)).toBeGreaterThan(5)
+    }
+    const approach = path[2]
+    let player = path.at(-1)!
+    for (let step = 0; step < 45 && distance(player, approach) >= 0.8; step++) {
+      const next = offset(player, job.yaw!, 0.08)
+      player = collision.move(player, next.x - player.x, next.z - player.z, false, city.ground(player))
+    }
+    expect(distance(player, approach), job.name).toBeLessThan(0.8)
+  }
 })
 
 it.each([

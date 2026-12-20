@@ -1,6 +1,7 @@
 // Playwright installs this function in the page. Each mission gets its own
 // input state, shared between frames by the recording or campaign driver.
 export const actTwo = ['firsthire', 'publicbeta', 'boardbudget', 'incidentreview']
+export const actThree = ['morningafter', 'paidpilot', 'renewal', 'notafeature']
 
 export function installMissionInput() {
   window.playMissionFrame = async ({
@@ -24,6 +25,10 @@ export function installMissionInput() {
       publicbeta: [['SEND NOW'], ['SEND NOW'], ['SEND NOW']],
       boardbudget: [['Fund Reliability', 'KeyD'], ['Fund Support', 'KeyD'], ['Fund Growth']],
       incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
+      morningafter: [['File report', 'KeyD'], ['File report'], ['File report', 'KeyA']],
+      paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
+      renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
+      notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
     }
     if (site in founderChoices) {
       if (action === 0) {

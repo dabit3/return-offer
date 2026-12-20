@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { AlcatrazDock } from '../src/alcatraz-dock'
+import { Career } from '../src/career'
 import { CastroPremiere } from '../src/castro-theatre'
 import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
@@ -44,7 +45,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     deckDrop: new DeckDrop(),
     slalom: slalom(),
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
-    city: { closestStreet: () => undefined }, career: { available: [], state: {} },
+    city: { closestStreet: () => undefined }, career: new Career([], []),
     view: { weather: { mood: 'golden-hour' } }, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),

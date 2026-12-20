@@ -1,5 +1,5 @@
 import { openBrowser, useCompactAssets } from './browser.mjs'
-import { actTwo, installMissionInput } from './mission-input.mjs'
+import { actTwo, actThree, installMissionInput } from './mission-input.mjs'
 import { execFileSync } from 'node:child_process'
 import { finished } from 'node:stream/promises'
 import { writeFile, mkdir } from 'node:fs/promises'
@@ -37,8 +37,10 @@ const ready = [
   'podcast',
   'pitch',
   ...actTwo,
+  ...actThree,
 ]
-const before = ready.indexOf(cut === 'actii' ? actTwo[0] : cut.split('-')[1])
+const reel = cut === 'actii' ? actTwo : cut === 'actiii' ? actThree : undefined
+const before = ready.indexOf(reel?.[0] ?? cut.split('-')[1])
 await mkdir(out, { recursive: true })
 const b = await openBrowser()
 const phone = cut.includes('thumb')
@@ -97,7 +99,7 @@ await p.exposeFunction('buttons', async () => {
 })
 await p.addInitScript(installMissionInput)
 await p.addInitScript(
-  ({ duration, completed, cut, actTwo }) => {
+  ({ duration, completed, cut, reel }) => {
     window.addEventListener(
       'blur',
       (e) => {
@@ -784,9 +786,8 @@ await p.addInitScript(
         while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
       }
       const alcatrazRedwoodTour = cut.endsWith('alcatrazredwood')
-      const reel = cut === 'actii'
       const [, requestedSite, destination] = alcatrazRedwoodTour ? [] : cut.split('-')
-      let site = reel ? actTwo[0] : requestedSite
+      let site = reel?.[0] ?? requestedSite
       const reelScreens = new Set()
       const parkTour = cut.endsWith('southpark')
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
@@ -982,11 +983,15 @@ await p.addInitScript(
       if (cut.includes('carry')) for (let t = 18; t < duration; t += 0.23) shots.push(Math.round(t * fps))
       let reelIndex = 0
       let reelStart = 0
+      let reelCompleted
       for (let i = 0; i < duration * fps; i++) {
         time = i / fps
-        if (reel && reelIndex < actTwo.length - 1 && labels.includes('MISSION COMPLETE') && time - reelStart >= 13) {
+        if (reel && labels.includes('MISSION COMPLETE')) reelCompleted ??= time
+        if (reel && reelIndex < reel.length - 1 && reelCompleted !== undefined &&
+            (cut === 'actii' ? time - reelStart >= 13 : time - reelCompleted >= 1.5)) {
           reelStart = time
-          site = actTwo[++reelIndex]
+          reelCompleted = undefined
+          site = reel[++reelIndex]
           await atlas(site)
           action = approached = verified = taken = 0
           labels = []
@@ -2673,8 +2678,8 @@ await p.addInitScript(
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (reel) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
-        if (actTwo.some(id => !saved.completed.includes(id) || !reelScreens.has(id))) {
-          throw Error('Act II reel did not capture all four missions')
+        if (reel.some(id => !saved.completed.includes(id) || !reelScreens.has(id))) {
+          throw Error(cut + ' reel did not capture all four missions')
         }
       }
       if (missionTour && duration >= 30 && missionLines.size !== 3)
@@ -2712,7 +2717,7 @@ await p.addInitScript(
       return { action, approached, verified, taken, save: localStorage.getItem('return-offer.progress.v1') }
     }
   },
-  { duration, completed: ready.slice(0, Math.max(0, before)), cut, actTwo },
+  { duration, completed: ready.slice(0, Math.max(0, before)), cut, reel },
 )
 try {
   await p.goto('http://localhost:' + port + '/', { waitUntil: 'load' })

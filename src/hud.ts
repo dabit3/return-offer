@@ -26,6 +26,8 @@ export interface Display {
   remaining: number
   drive?: { speed: number, gear: number, name: string, yaw: number, cockpit: boolean }
   title: string
+  missionLabel?: string
+  actComplete?: string
   street: string
   district: string
   mood: Mood
@@ -226,7 +228,7 @@ export class Hud {
     c.fillRect(x, y, w + 55, 103)
     const accent = data.transit ? (data.transit === 'Stop requested' ? yellow : mint) : yellow
     this.box(x, y, 3, 103, accent, 1.5)
-    this.text((data.transit ? 'MUNI  /  ' + data.transit : data.title).toUpperCase(),
+    this.text((data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase(),
       x + 20, y + 20, '500 14px ' + mono, accent)
     this.text(task.title.toUpperCase(), x + 19, y + 49, 'italic 800 35px ' + condensed, white, 'left', w)
     this.text(task.goal, x + 20, y + 82, '600 18px ' + sans, white, 'left', w)
@@ -708,6 +710,12 @@ export class Hud {
       if (data.objective?.viewfinder) this.viewfinder()
       else this.radar(data)
     }
+    if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
+        (!data.objective || data.objective.dialogue)) {
+      this.box(38, 36, 178, 40, black, 2)
+      this.box(38, 36, 3, 40, yellow, 1.5)
+      this.text(data.missionLabel.toUpperCase(), 58, 56, '500 14px ' + mono, yellow)
+    }
     if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
     if (data.line) this.subtitle(data.line)
     else if (data.streetLine) this.streetBubble(data.camera, data.streetLine)
@@ -736,11 +744,14 @@ export class Hud {
       this.text(data.tip, right - width / 2, 61, '600 16px ' + sans, white, 'center', width - 18)
     }
     if (data.completion || data.failure) {
-      this.box(0, this.height * 0.24, this.width, 112, 'rgba(11,14,13,0.75)', 0)
-      this.text(data.failure ? 'MISSION FAILED' : 'MISSION COMPLETE', this.width / 2, this.height * 0.24 + 41,
+      const top = this.height * 0.24
+      const act = !data.failure && data.actComplete
+      this.box(0, top, this.width, act ? 140 : 112, 'rgba(11,14,13,0.75)', 0)
+      this.text(data.failure ? 'MISSION FAILED' : 'MISSION COMPLETE', this.width / 2, top + 41,
         'italic 800 55px ' + condensed, data.failure ? '#ff8768' : yellow, 'center', this.width - 28)
-      this.text(data.failure || data.completion!, this.width / 2, this.height * 0.24 + 85, '600 21px ' + sans,
+      this.text(data.failure || data.completion!, this.width / 2, top + 85, '600 21px ' + sans,
         white, 'center', this.width - 36)
+      if (act) this.text(act.toUpperCase(), this.width / 2, top + 116, '600 15px ' + mono, mint, 'center')
     }
     if (touch) {
       c.save()
