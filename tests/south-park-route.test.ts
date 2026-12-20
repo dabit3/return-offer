@@ -14,6 +14,7 @@ import { offset } from '../src/math'
 import { McCoveyCove } from '../src/mccovey-cove'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { PalaceLongevity } from '../src/palace-longevity'
+import { Pier14Founder } from '../src/pier-14'
 import { PlayaArtCar } from '../src/playa-art-car'
 import { RedwoodPark } from '../src/redwood-park'
 import { ScooterSlalom } from '../src/scooter-slalom'
@@ -31,7 +32,7 @@ vi.mock('../src/world', () => ({ World: vi.fn() }))
 const optionalEncounters = () => ({
   playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
   alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
-  mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(),
+  mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(), pier14: new Pier14Founder(),
 })
 const slalom = () => new ScooterSlalom({ x: 2514, z: 105, yaw: 3 }, [{ x: 2514, z: 145, callout: '' }])
 
@@ -214,4 +215,28 @@ it('dispatches the Brass IPO Bell and Exited Founder via E without affecting sto
     expect.objectContaining({ speaker: 'Exited Founder' }),
     expect.objectContaining({ speaker: 'Exited Founder' }),
   )
+})
+
+it('cycles all three Pier 14 pitches through E in free roam', async () => {
+  const { Game } = await import('../src/game')
+  const encounters = optionalEncounters()
+  encounters.pier14.elevation = 2.4
+  const say = vi.fn()
+  const game = Object.assign(Object.create(Game.prototype), {
+    coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play: vi.fn() },
+    driving: {}, railway: {}, controls: { pressed: (code: string) => code === 'KeyE' },
+    runner: { position: { ...encounters.pier14.place, y: 2.4 }, look: vi.fn(), move: vi.fn() },
+    career: { available: [], state: {}, discover: vi.fn() },
+    world: {
+      missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
+      lombardTrial: new LombardTrial(), optionalEncounters: encounters,
+    },
+    twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
+  })
+  expect(game.objective.prompt).toBe('Hear the Bay Lights pitch')
+  for (let i = 0; i < 4; i++) game.updateRoam(1 / 30)
+  const lines = say.mock.calls.map(([line]) => line)
+  expect(lines.every(line => line.speaker === 'Post-Pivot Web3-to-AI Founder')).toBe(true)
+  expect(new Set(lines.slice(0, 3).map(line => line.text)).size).toBe(3)
+  expect(lines[3]).toEqual(lines[0])
 })

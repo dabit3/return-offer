@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Career, type Job } from '../src/career'
 import type { Place } from '../src/locations'
+import { Pier14Founder } from '../src/pier-14'
 import { campaignProgress, encounterProgress, hustleStatus } from '../src/tracker'
 
 const position = { x: 0, z: 0, yaw: 0 }
@@ -60,6 +61,14 @@ it('counts only optional encounters using existing saved discoveries', () => {
   expect(encounterProgress([a, b], career().state.discovered)).toEqual({
     count: 1, entries: [{ place: a, found: true }, { place: b, found: false }],
   })
+})
+
+it('counts a discovery of Pier 14 as an optional encounter', () => {
+  const { place } = new Pier14Founder()
+  const gameCareer = new Career([], [place])
+  expect(encounterProgress([place], gameCareer.state.discovered).count).toBe(0)
+  expect(gameCareer.discover(place, place.yaw!)).toEqual(place)
+  expect(encounterProgress([place], gameCareer.state.discovered)).toEqual({ count: 1, entries: [{ place, found: true }] })
 })
 
 it('reports recorded times and runs in progress without inventing a best time', () => {

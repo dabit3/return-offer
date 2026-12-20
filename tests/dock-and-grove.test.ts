@@ -7,6 +7,7 @@ import { City } from '../src/city'
 import { Collision } from '../src/collision'
 import { Landmarks } from '../src/landmarks'
 import { distance, offset } from '../src/math'
+import { Pier14Founder, pier14Walk } from '../src/pier-14'
 import { buildRedwoodPark, redwoodBirdMix, RedwoodPark, redwoodPark } from '../src/redwood-park'
 import type { World } from '../src/world'
 
@@ -49,8 +50,26 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
   const floor = 2.12
   expect(savedCity.ground(position)).toBeLessThan(0.24)
   new Landmarks(new Scene(), {} as Assets, savedCity, null!, collision, null!, null!, null!, null!,
-    { alcatraz: dock } as World['optionalEncounters'], null!, null!)
+    { alcatraz: dock, pier14: new Pier14Founder() } as World['optionalEncounters'], null!, null!)
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
+})
+
+it('connects the Pier 14 approach to dry land and preserves the saved spawn over water', () => {
+  const pier14 = new Pier14Founder()
+  const waterfront = new City(city.heights, city.bay)
+  const collision = new Collision(waterfront)
+  const { x, z } = pier14.place
+  expect(waterfront.ground({ x, z })).toBeLessThan(0)
+  pier14Walk(waterfront, collision, pier14)
+  expect(collision.blocked({ x: 5163.12, z: -3662.74 })).toBe(false)
+  expect(collision.safePoint({ x, z })).toEqual({ x, z })
+  const yaw = 1.24
+  let point = offset({ x, z }, yaw, -86)
+  const advance = offset({ x: 0, z: 0 }, yaw, .25)
+  for (let i = 0; i < 344; i++) point = collision.move(point, advance.x, advance.z, false)
+  expect(distance(point, { x, z })).toBeLessThan(.01)
+  expect(pier14.near({ x, z, y: waterfront.ground({ x, z }) })).toBeDefined()
+  expect(pier14.near({ x, z, y: 0 })).toBeUndefined()
 })
 
 it('puts the pier pitch and binocular view on a walkable optional dock beside the Bay', () => {
