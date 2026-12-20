@@ -41,6 +41,7 @@ const acts = [
   { last: 9, label: 'Act I' },
   { last: 13, label: 'Act II' },
   { last: 17, label: 'Act III' },
+  { last: 21, label: 'Act IV' },
 ]
 
 function strings(value: unknown) {

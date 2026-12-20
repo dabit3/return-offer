@@ -53,10 +53,14 @@ import { Railway } from './railway'
 import { Renewal } from './renewal'
 import type { View } from './render'
 import { Runner } from './runner'
+import { RunwayWeather } from './runway-weather'
 import { RoadTest } from './road-test'
 import { TechRadio } from './tech-radio'
 import { Release } from './release'
 import { Residence } from './residence'
+import { SecondShift } from './second-shift'
+import { SeriesARoom } from './series-a-room'
+import { ShowYourWork } from './show-your-work'
 import { Startup } from './startup'
 import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
@@ -172,6 +176,7 @@ export class Game {
       new Release(crew), new Startup(crew), new Podcast(crew, this.house), new Pitch(crew, this.marina),
       new FirstHire(crew), new PublicBeta(crew), new BoardBudget(crew), new IncidentReview(crew),
       new MorningAfter(crew), new PaidPilot(crew), new Renewal(crew), new NotAFeature(crew),
+      new RunwayWeather(crew), new SecondShift(crew), new ShowYourWork(crew), new SeriesARoom(crew),
       new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]

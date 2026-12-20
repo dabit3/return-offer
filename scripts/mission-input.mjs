@@ -2,6 +2,7 @@
 // input state, shared between frames by the recording or campaign driver.
 export const actTwo = ['firsthire', 'publicbeta', 'boardbudget', 'incidentreview']
 export const actThree = ['morningafter', 'paidpilot', 'renewal', 'notafeature']
+export const actFour = ['runwayweather', 'secondshift', 'showyourwork', 'seriesaroom']
 
 export function installMissionInput() {
   window.playMissionFrame = async ({
@@ -29,6 +30,10 @@ export function installMissionInput() {
       paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
       renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
       notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
+      runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
+      secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
+      showyourwork: [['Submit evidence', 'KeyD'], ['Submit evidence'], ['Submit evidence', 'KeyA']],
+      seriesaroom: [['Answer investors', 'KeyD'], ['Answer investors', 'KeyA'], ['Answer investors'], ['Sign term sheet']],
     }
     if (site in founderChoices) {
       if (action === 0) {
