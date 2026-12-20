@@ -254,7 +254,7 @@ export class Incident extends Assignment {
   }
 
   protected get task(): Objective {
-    if (this.phase === 'call') return { title: name, goal: 'Take the incident call.' }
+    if (this.phase === 'call') return { title: name, goal: 'Take the incident call.', prompt: this.introPrompt }
     if (this.phase === 'answer') return { title: name, goal: 'Check in with the team.' }
     return {
       title: name, goal: 'Cool the GPU racks   ·   ' + this.index + ' / 3',
@@ -335,7 +335,7 @@ export class Incident extends Assignment {
     if (this.phase === 'run') return this.vent(dt)
     if (this.phase === 'call') {
       this.face(dt, this.job, 'phone')
-      if (this.clock > 7.7) {
+      if (this.skipIntro() || this.clock > 7.7) {
         this.phase = 'run'
         runner.yawView = bearing(runner.position, this.cable)
       }

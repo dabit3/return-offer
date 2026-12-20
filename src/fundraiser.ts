@@ -1,4 +1,4 @@
-import { dollars, openBook, takeBid } from './fundraising'
+import { dollars, openBook, pitchPrompts, takeBid } from './fundraising'
 import type { Book, Result, Step } from './fundraising'
 
 const pick = (count: number) => Math.floor(Math.random() * count)
@@ -28,6 +28,7 @@ export class Fundraiser {
   constructor(company: string) {
     this.queued = post('', { company }).then(result => {
       this.id = result.id
+      this.opened = performance.now()
     }).catch(() => { this.online = false })
   }
 
@@ -45,6 +46,12 @@ export class Fundraiser {
     this.queued = this.queued.then(async () => {
       if (this.online) {
         try {
+          // Skipping the intro can put the player ahead of the ledger. Pace requests, not gameplay.
+          const prompt = pitchPrompts.get(String(step))
+          if (prompt) {
+            const wait = Math.ceil(prompt.delay - this.elapsed)
+            if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait))
+          }
           const result = await post('/' + this.id, { step, choice })
           this.book = result.book
           this.receipt = result.receipt

@@ -139,6 +139,16 @@ it.each([[320, 180], [390, 844], [852, 393]])('keeps cable car bell and stop con
   }
 })
 
+it('keeps ACT available only for dialogue with an action', () => {
+  vi.stubGlobal('innerWidth', 390)
+  vi.stubGlobal('innerHeight', 844)
+  const controls = input()
+  controls.dialogue = true
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  controls.actionOnly = true
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyE', 'KeyM'])
+})
+
 it('shows the streetcar bell without a seat toggle', () => {
   vi.stubGlobal('innerWidth', 390)
   vi.stubGlobal('innerHeight', 844)

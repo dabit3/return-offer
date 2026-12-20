@@ -49,7 +49,7 @@ export class Labeling extends Assignment {
 
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Meet Casey at the pier.', dialogue: this.phase === 'brief' }
-    if (this.phase === 'brief') return task
+    if (this.phase === 'brief') return { ...task, prompt: this.introPrompt }
     task.progress = (this.shot + Number(this.phase === 'snap' || this.phase === 'review')) / 3
     if (this.phase === 'walk') {
       task.destination = viewpoints[this.shot]
@@ -109,7 +109,7 @@ export class Labeling extends Assignment {
     this.contact.pose(speaking === 'Casey' ? 'talk' : 'listen')
     if (this.phase === 'brief') {
       this.face(dt, this.job, speaking === 'Miles' ? 'shrug' : 'listen')
-      if (this.clock > 8.84) this.advance()
+      if (this.skipIntro() || this.clock > 8.84) this.advance()
     } else if (this.phase === 'walk') {
       this.walk(dt, viewpoints[this.shot])
       if (this.close && this.use) {

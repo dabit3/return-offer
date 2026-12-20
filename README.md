@@ -55,6 +55,8 @@ npm start
 
 Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for the Campaign & SF Discovery Tracker, F to drive and B to change the camera. Career remains available from the pause menu.
 
+After failing a story mission, retry it and press E or Enter (A on a gamepad, ACT on touchscreens) when **Skip intro** appears. Ignore the prompt to watch the briefing again.
+
 Press V (or use Weather under Controls in the pause menu) to cycle Golden Hour, Karl the Fog Roll-In, and Neon Dusk. The game remembers your selection; L still toggles dusk. To ride a cable car, use the map to travel to a line and board with E. On board, F switches between the cabin and running board, H rings the bell without changing your stop, and Space requests or cancels an automatic exit at the next stop.
 
 While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint, and Start for the map.

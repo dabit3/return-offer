@@ -67,6 +67,7 @@ export abstract class Assignment {
   protected music: Music
   protected sounds: string[]
   private obstacles: Obstacle[] = []
+  private failedBefore = false
   readonly job: Job
   closedStreet?: string
   ride?: Vehicle
@@ -172,6 +173,16 @@ export abstract class Assignment {
     return this.crew.controls.pressed('KeyE', 'Enter')
   }
 
+  protected get introPrompt() {
+    return this.failedBefore ? 'Skip intro' : undefined
+  }
+
+  protected skipIntro() {
+    if (!this.failedBefore || !this.use) return false
+    this.crew.sound.clear()
+    return true
+  }
+
   protected select(count: number) {
     const { controls, sound } = this.crew
     const left = controls.pressed('KeyA', 'ArrowLeft', 'ArrowUp')
@@ -209,6 +220,7 @@ export abstract class Assignment {
     this.set.visible = this.site.visible = true
     this.status = 'running'
     this.failure = ''
+    this.failedBefore = !!progress.failed?.includes(this.job.id)
     this.elapsed = this.clock = this.selected = 0
     this.alternate = false
     this.venture = {}
