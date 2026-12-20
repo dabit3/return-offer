@@ -3,7 +3,7 @@ import { Vehicle } from './actors'
 import type { Assets, Car } from './assets'
 import { blockId, signalColor } from './city'
 import type { City, Intersection, Street } from './city'
-import { touches } from './collision'
+import { clearance, touches } from './collision'
 import type { Collision } from './collision'
 import { Directions, localStreet } from './directions'
 import { angleDelta, approach, bearing, clamp, distance, mix, offset, randomSource, smoothstep, turn } from './math'
@@ -487,6 +487,33 @@ export class Traffic {
 
   warningHorn(driver: Driver, player: Point, yaw: number, time: number) {
     if (time >= (driver.nextHorn ?? 0)) this.horn(driver, player, yaw, time, distance(player, driver.car))
+  }
+
+  nearestRobotaxi(vehicle: Vehicle): { gap: number, moving: boolean } | undefined {
+    const reach = vehicle.halfLength - vehicle.radius
+    const front = offset(vehicle, vehicle.yaw, reach)
+    const rear = offset(vehicle, vehicle.yaw, -reach)
+    const bodyGap = (other: Vehicle) =>
+      Math.min(clearance(vehicle, other, 8), clearance(front, other, 8), clearance(rear, other, 8)) - vehicle.radius
+    let best = Infinity
+    let moving = false
+    for (const d of this.moving) {
+      if (!d.scan || !d.car.root.visible || d.car === vehicle) continue
+      const gap = bodyGap(d.car)
+      if (gap < best) {
+        best = gap
+        moving = true
+      }
+    }
+    for (const car of this.parked) {
+      if (car.kind !== 'car' || !car.root.visible || car === vehicle) continue
+      const gap = bodyGap(car)
+      if (gap < best) {
+        best = gap
+        moving = false
+      }
+    }
+    return best < Infinity ? { gap: best, moving } : undefined
   }
 
   private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip) {

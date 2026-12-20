@@ -118,10 +118,11 @@ export class Railway {
 
   clang() {
     const car = this.aboard
-    if (!car || this.bellCooldown > 0) return
+    if (!car || this.bellCooldown > 0) return false
     car.clang(this.sound, .64, -.26)
     this.bellCooldown = .22
     this.bellNotice = 1.55
+    return true
   }
 
   get bellRecent() { return this.bellNotice > 0 }
