@@ -28,6 +28,7 @@ export interface Display {
   title: string
   missionLabel?: string
   actComplete?: string
+  campaignComplete?: string
   street: string
   district: string
   mood: Mood
@@ -746,12 +747,14 @@ export class Hud {
     if (data.completion || data.failure) {
       const top = this.height * 0.24
       const act = !data.failure && data.actComplete
-      this.box(0, top, this.width, act ? 140 : 112, 'rgba(11,14,13,0.75)', 0)
+      const campaign = !data.failure && data.campaignComplete
+      this.box(0, top, this.width, campaign ? 166 : act ? 140 : 112, 'rgba(11,14,13,0.75)', 0)
       this.text(data.failure ? 'MISSION FAILED' : 'MISSION COMPLETE', this.width / 2, top + 41,
         'italic 800 55px ' + condensed, data.failure ? '#ff8768' : yellow, 'center', this.width - 28)
       this.text(data.failure || data.completion!, this.width / 2, top + 85, '600 21px ' + sans,
         white, 'center', this.width - 36)
       if (act) this.text(act.toUpperCase(), this.width / 2, top + 116, '600 15px ' + mono, mint, 'center')
+      if (campaign) this.text(campaign.toUpperCase(), this.width / 2, top + 142, '700 16px ' + mono, yellow, 'center')
     }
     if (touch) {
       c.save()

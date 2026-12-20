@@ -1,5 +1,5 @@
 import { openBrowser, useCompactAssets } from './browser.mjs'
-import { actTwo, actThree, actFour, installMissionInput } from './mission-input.mjs'
+import { actTwo, actThree, actFour, actFive, installMissionInput } from './mission-input.mjs'
 import { execFileSync } from 'node:child_process'
 import { finished } from 'node:stream/promises'
 import { writeFile, mkdir } from 'node:fs/promises'
@@ -39,8 +39,9 @@ const ready = [
   ...actTwo,
   ...actThree,
   ...actFour,
+  ...actFive,
 ]
-const reel = cut === 'actii' ? actTwo : cut === 'actiii' ? actThree : cut === 'activ' ? actFour : undefined
+const reel = cut === 'actii' ? actTwo : cut === 'actiii' ? actThree : cut === 'activ' ? actFour : cut === 'actv' ? actFive : undefined
 const before = ready.indexOf(reel?.[0] ?? cut.split('-')[1])
 await mkdir(out, { recursive: true })
 const b = await openBrowser()

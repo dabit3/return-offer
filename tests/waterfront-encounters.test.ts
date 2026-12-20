@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { Group, Mesh, MeshStandardMaterial } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
+import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import type { Assets } from '../src/assets'
 import type { Crew } from '../src/assignment'
 import { Atlas } from '../src/atlas'
@@ -21,6 +22,7 @@ import { NotAFeature } from '../src/not-a-feature'
 import { PaidPilot } from '../src/paid-pilot'
 import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
+import { ReturnOffer } from '../src/return-offer'
 import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
@@ -28,6 +30,8 @@ import { ShowYourWork } from '../src/show-your-work'
 import { bayLapMix } from '../src/sound'
 import { parkEncounter, parkPoint } from '../src/south-park'
 import { StealthDemo } from '../src/stealth-demo'
+import { TermSheetWar } from '../src/term-sheet-war'
+import { TheKeynote } from '../src/the-keynote'
 import { wharfWalk } from '../src/warming-hut'
 
 vi.mock('../src/founder-station', () => ({
@@ -147,8 +151,10 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
 })
 
 const growthMissions = [RunwayWeather, SecondShift, ShowYourWork, SeriesARoom]
+const finaleMissions = [AcquiHireRumor, TheKeynote, TermSheetWar, ReturnOffer]
+const laterMissions = [...growthMissions, ...finaleMissions]
 
-it.each(growthMissions.map(Mission => [Mission.name, Mission] as const))(
+it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
   'keeps %s and its workstation approach clear of existing stations and landmarks',
   (_, Mission) => {
     const crew = {} as Crew
@@ -158,7 +164,7 @@ it.each(growthMissions.map(Mission => [Mission.name, Mission] as const))(
     sourdoughObstacles(collision)
     const { job } = new Mission(crew)
     const stations = [FirstHire, PublicBeta, BoardBudget, IncidentReview, MorningAfter, PaidPilot, Renewal, NotAFeature,
-      ...growthMissions.filter(Other => Other !== Mission)]
+      ...laterMissions.filter(Other => Other !== Mission)]
     const pins = [
       ...neighborhoods(city), ...stations.map(Station => new Station(crew).job),
       new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,

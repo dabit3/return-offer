@@ -1,3 +1,4 @@
+import { AcquiHireRumor } from './acqui-hire-rumor'
 import { modelNames } from './actors'
 import type { AlcatrazDock } from './alcatraz-dock'
 import type { Assets } from './assets'
@@ -58,12 +59,15 @@ import { RoadTest } from './road-test'
 import { TechRadio } from './tech-radio'
 import { Release } from './release'
 import { Residence } from './residence'
+import { ReturnOffer } from './return-offer'
 import { SecondShift } from './second-shift'
 import { SeriesARoom } from './series-a-room'
 import { ShowYourWork } from './show-your-work'
 import { Startup } from './startup'
 import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
+import { TermSheetWar } from './term-sheet-war'
+import { TheKeynote } from './the-keynote'
 import { satireDialogue, satireEncounter } from './tech-satire'
 import { surfFounderEncounter, surfFounderLines } from './surf-founder'
 import { SutroOverlook, sutroBridgeOverlook, sutroOverlook } from './sutro-detox'
@@ -177,6 +181,7 @@ export class Game {
       new FirstHire(crew), new PublicBeta(crew), new BoardBudget(crew), new IncidentReview(crew),
       new MorningAfter(crew), new PaidPilot(crew), new Renewal(crew), new NotAFeature(crew),
       new RunwayWeather(crew), new SecondShift(crew), new ShowYourWork(crew), new SeriesARoom(crew),
+      new AcquiHireRumor(crew), new TheKeynote(crew), new TermSheetWar(crew), new ReturnOffer(crew),
       new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
@@ -946,6 +951,8 @@ export class Game {
     const mission = this.career.mission(this.inOpening ? this.firstJob : this.active ? this.active.job : this.target)
     const missionLabel = mission && (mission.act ? mission.act + ' · ' : 'Mission ') + mission.number + '/' + mission.total
     const actComplete = this.active?.status === 'done' && mission?.endsAct ? mission.act + ' complete' : undefined
+    const campaignComplete = this.active?.status === 'done' && mission && mission.number === mission.total
+      ? mission.total + '/' + mission.total + ' campaign complete' : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
     this.hud.draw({
       telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading
@@ -957,7 +964,7 @@ export class Game {
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line, streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
-      missionLabel, actComplete,
+      missionLabel, actComplete, campaignComplete,
       mood: this.view.weather.mood,
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
         : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',

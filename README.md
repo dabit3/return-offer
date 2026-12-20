@@ -1,6 +1,6 @@
 # Return Offer
 
-Play as Miles, a software engineering intern in San Francisco. Follow 21 story missions from the first interview to closing your startup’s Series A term sheet, or open the map to explore the city.
+Play as Miles, a software engineering intern in San Francisco. Follow 25 story missions from the first interview to ringing the ceremonial bell at the Golden Gate, or open the map to explore the city.
 
 **Act I (1–9)** ends at The Lead Investor. **Act II (10–13)** starts after the raise:
 
@@ -29,7 +29,16 @@ Play as Miles, a software engineering intern in San Francisco. Follow 21 story m
 | 20 · Show Your Work | Trace a sample handoff record and show evidence that access and retention controls work. |
 | 21 · Series A Room | Defend unit economics, retention and the roadmap to close the Series A term sheet. |
 
-Existing Act I, Act II and Act III saves continue at Missions 10, 14 and 18 respectively; side gigs remain optional.
+**Act V: The Return Offer (22–25)** closes out the founder arc after the Series A:
+
+| Mission | What you do |
+| --- | --- |
+| 22 · Acqui-Hire Rumor | Intercept Parallax’s poaching rumor at Dolores Park and counter-pitch key engineers with real retention terms. |
+| 23 · The Keynote | Run the live flagship product demo at Civic Center through escalating timed windows while backstage chaos hits. |
+| 24 · Term Sheet War | Navigate a three-way diligence gauntlet at the Palace of Fine Arts and choose between independence or a strategic exit. |
+| 25 · Return Offer | Close out the founder arc near the Golden Gate, ring the ceremonial bell, and unlock free roam and replay across the city. |
+
+Existing Act I, Act II, Act III and Act IV saves continue at Missions 10, 14, 18 and 22 respectively; side gigs remain optional.
 
 ## Build and run
 
@@ -97,6 +106,9 @@ npm run record -- actiii 30 1280 85 3000
 # Record Act IV gameplay with one named screenshot per mission.
 npm run record -- activ 30 1280 85 3000
 
+# Record Act V finale gameplay with one named screenshot per mission.
+npm run record -- actv 30 1280 95 3000
+
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
 ```
@@ -115,7 +127,7 @@ The editor writes `shots/gate-short.mp4` and decodes the result to catch errors.
 
 ## Run gameplay tests
 
-Keep the production server running for these tests. The first two commands test map travel and model loading in mobile and desktop browser layouts. The campaign test plays through all 21 story missions, retries the pitch and launch, opens the fundraising receipt in a second browser context, and checks that Act I, Act II and Act III saves resume at Missions 10, 14 and 18.
+Keep the production server running for these tests. The first two commands test map travel and model loading in mobile and desktop browser layouts. The campaign test plays through all 25 story missions, retries the pitch and launch, opens the fundraising receipt in a second browser context, and checks that Act I, Act II, Act III and Act IV saves resume at Missions 10, 14, 18 and 22.
 
 ```sh
 npm run test:smoke
