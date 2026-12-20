@@ -574,7 +574,8 @@ export class Game {
     if (car) {
       const speed = Math.abs(car.speed)
       const pitch = car.root.rotation.x
-      if (speed > 15 && ((this.lastCarPitch !== undefined && this.lastCarPitch - pitch > 0.055) || (speed > 20 && pitch < -0.14))) {
+      if (speed > 15 && this.lastCarPitch !== undefined
+        && (this.lastCarPitch - pitch > 0.055 || (this.lastCarPitch > 0.02 && pitch < -0.02))) {
         this.triggerHeat('hill-jump')
       }
       this.lastCarPitch = pitch
