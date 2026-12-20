@@ -28,7 +28,6 @@ export function installMissionInput() {
         ['Place 2 extra credits', 'KeyD'], ['Place 1 more credit', cut.includes('split') ? 'KeyD' : null],
         ['DEMAND SPIKE  /  1 OF 2', cut.includes('split') ? 'KeyD' : 'KeyA'], ['DEMAND SPIKE  /  2 OF 2', 'KeyA'],
       ],
-      incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
       notafeature: [['0 / 2 SLOTS'], ['1 / 2 SLOTS', 'KeyD'], ['2 / 2 SLOTS']],
       runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
@@ -290,6 +289,47 @@ export function installMissionInput() {
             action++
           }
         }
+      }
+    } else if (site === 'incidentreview') {
+      const ready = labels.includes('Move left or right along the rail.') || labels.includes('Drag your left thumb to move.')
+      if (!action && cut !== 'miss' && ready) {
+        down(cut.includes('safe') ? 'KeyA' : 'KeyD')
+        action = 1
+      } else if (action === 1 && labels.includes('Hold to stop feed')) {
+        up('KeyA')
+        down('KeyE')
+        action = 2
+      } else if (action === 2 && labels.includes('Move right to the rollback switch →')) {
+        up('KeyE')
+        down('KeyD')
+        action = 1
+      } else if (action === 1 && labels.includes('Grab the switch and pull left.')) {
+        up('KeyD')
+        down('KeyE')
+        action = 3
+      } else if (action === 3 && labels.includes('Let go before the switch jams!')) {
+        down('KeyA')
+        action = 4
+      } else if (action === 3 && labels.includes('Keep holding and move left')) {
+        if (!verified) verified = time
+        if (time - verified > 0.25 && (!cut.includes('jam') || taken)) {
+          down('KeyA')
+          action = 4
+        }
+      } else if (action === 4 && labels.includes('Jammed! Let go and try again.')) {
+        up('KeyA')
+        verified = time
+        taken = 1
+        action = 5
+      } else if (action === 4 && !labels.includes('Keep holding and move left') && !labels.includes('Let go before the switch jams!')) {
+        up('KeyA')
+        up('KeyE')
+        action = 6
+      } else if (action === 5 && time - verified > 0.9) {
+        up('KeyE')
+        down('KeyD')
+        action = 1
+        verified = 0
       }
     } else if (site === 'podcast') {
       const at = (t) => i === Math.round(t * fps)

@@ -176,6 +176,11 @@ try {
         if(site==='pitch'&&cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
         if(site==='boardbudget'&&!labels.includes('1 credit saved · Waiting: Fog Cabs & Surf Club'))
           throw Error('Wrong budget outcome: '+labels.join(' '))
+        if(site==='incidentreview'){
+          if(cut==='jam'&&!taken)throw Error('Missed the live rollback jam')
+          const route=cut==='safe'?'Feed stopped':'Live rollback'
+          if(!labels.some(label=>label.includes(route)))throw Error('Wrong rollback route: '+labels.join(' '))
+        }
         const act = ${JSON.stringify(actEnds)}[site]
         if(act&&!labels.includes(act))throw Error('Missing completion banner: '+act)
         if(site==='pitch'&&cut==='ok'&&!document.getElementById('fast-travel').textContent.includes('Fast travel to Headcount of One'))
@@ -229,11 +234,11 @@ try {
       assert.equal((await get()).round, undefined)
       await press('e')
     }
-    if (site === 'publicbeta') {
+    if (site === 'publicbeta' || site === 'incidentreview') {
       assert.match(await run(site, 'miss'), /Retry mission/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
       assert.match(await press('e'), /Skip intro/)
-      await shot('skip-intro')
+      await shot(site === 'publicbeta' ? 'skip-intro' : 'rollback-retry')
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     if (site === 'paidpilot') {
@@ -249,12 +254,20 @@ try {
       assert.match(await press('e'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
-    const next = await run(site, site === 'alignment' ? 'safe' : 'ok')
+    const next = await run(site, site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok')
     console.log('next', next)
     await sampleMemory('end:' + site)
     assert.deepEqual((await get()).completed, list.slice(0, i + 1))
     if (site === 'pitch') beforeActTwo = await get()
-    if (site === 'incidentreview') beforeActThree = await get()
+    if (site === 'incidentreview') {
+      beforeActThree = await get()
+      await openCareer()
+      await p.locator('.history button').filter({ hasText: 'Everything Is Fine' }).click()
+      await p.locator('[data-action="travel"]').click()
+      await tick(3)
+      await run(site, 'safe')
+      assert.deepEqual((await get()).completed, beforeActThree.completed)
+    }
     if (site === 'renewal') assert.deepEqual((await get()).renewal, { days: 90, first: 'dispatch' })
     if (site === 'notafeature') beforeActFour = await get()
     if (site === 'seriesaroom') beforeActFive = await get()
