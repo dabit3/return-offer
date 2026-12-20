@@ -16,7 +16,7 @@ export class TermSheetWar extends FounderStation {
     super(crew, {
       id: 'termsheetwar', name: 'Term Sheet War', area: 'Palace of Fine Arts', type: 'story',
       x: 256, z: -4804, yaw: -1.44, payout: 0, result: 'Final deal signed',
-      brief: 'Spend one extension on a bigger cut or an early team payout. Sign a Series B or sell to Apex.',
+      brief: 'Compare offers at the workstation.',
     }, 'mei', 'equity', '#ffd97d', 'TERM SHEET WAR')
   }
 
