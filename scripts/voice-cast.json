@@ -103,7 +103,9 @@
     "chat4": { "voice_id": "1FmDfZG0Nx2dCk793S1a", "name": "Megan" },
     "chat5": { "voice_id": "N2lVS1w4EtoT3dr4eOWO", "name": "Callum" },
     "chat6": { "voice_id": "TX3LPaxmHKxFdv7VOQHJ", "name": "Liam" },
-    "chat7": { "voice_id": "WZlYpi1yf6zJhNWXih74", "name": "Hope" }
+    "chat7": { "voice_id": "WZlYpi1yf6zJhNWXih74", "name": "Hope" },
+    "chat8": { "voice_id": "TX3LPaxmHKxFdv7VOQHJ", "name": "Liam" },
+    "chat9": { "voice_id": "cgSgspJ2msm6clMCkdW9", "name": "Jessica" }
   },
   "subtitle_speakers": {
     "Demo Founder": "Stealth Founder",
@@ -114,6 +116,8 @@
     "chat4": "pedestrian",
     "chat5": "pedestrian",
     "chat6": "pedestrian",
-    "chat7": "pedestrian"
+    "chat7": "pedestrian",
+    "chat8": "pedestrian",
+    "chat9": "pedestrian"
   }
 }

@@ -22,6 +22,8 @@ export const overheard = [
   'It’s not a layoff. We’re migrating people to the cloud.',
   'We’re in stealth until we figure out what we do.',
   'My oat milk has a better cap table than I do.',
+  'Meat proxy, fine. Sub-agent, fine. Call me a CMO again and we’re going outside.',
+  'I was a ten in L.A. Then I moved here and they found out I can’t code.',
 ]
 
 export const streetReplies: Record<StreetSpeaker, string[]> = {

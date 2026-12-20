@@ -35,6 +35,10 @@ const founderExchanges = [
     'People ask what I’m building next. Mostly a teak deck and an angel syndicate for people who own boat shoes.',
     'If the bell rings three times, a clean term sheet washes up at Pier 39.',
   ],
+  [
+    'Guy at a party walks up. “What’d they buy you for? Cash or stock? What price per share?”',
+    'I said, “Sorry, I didn’t catch your name.” He said, “I didn’t give it.”',
+  ],
 ] as const
 
 const bellAnnouncements = [

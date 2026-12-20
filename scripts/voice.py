@@ -39,6 +39,10 @@ def pronunciation(text):
         "$49/mo": "forty-nine dollars per month", "$29/seat": "twenty-nine dollar per seat",
         "H100s": "H one hundreds", "A/B": "A B", "YC W14": "Y C winter fourteen",
         "GPU-adjusted EBITDA": "G P U adjusted ebitda", " #1": " number one",
+        "$10,000 sale": "ten thousand dollar sale", "$8,000 tip": "eight thousand dollar tip",
+        "$10,000": "ten thousand dollars", "$3.65M ARR": "three point six five million A R R",
+        "$6,000": "six thousand dollars", "$8,000": "eight thousand dollars",
+        "$400,000": "four hundred thousand dollars", "CMO": "C M O", "L.A.": "L A.",
     }.items():
         text = text.replace(word, reading)
     text = re.sub(r"^(\d+)s · ", r"\1 seconds. ", text)

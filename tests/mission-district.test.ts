@@ -3,6 +3,7 @@ import { City, Street, roadPose } from '../src/city'
 import { MissionDistrict, doloresPark, valenciaStreet } from '../src/mission-district'
 import { parkPoint } from '../src/south-park'
 import { distance, offset } from '../src/math'
+import { mouthTracks, VoiceDirector } from '../src/voice'
 
 function district() {
   const city = new City(new Int16Array(), new Int16Array())
@@ -40,6 +41,20 @@ describe('Mission District pop-ups', () => {
     expect(mission.hasRevealed(yoga.id)).toBe(false)
     expect(mission.interact(stop)).toEqual(dialogue)
     expect(district().hasRevealed(picnic.id)).toBe(false)
+  })
+
+  it('offers three voiced cat-sitting pitches at the Valencia rental kiosk', () => {
+    const mission = district()
+    const stop = mission.near(mission.places[2])!
+    const director = new VoiceDirector()
+    const pitches = Array.from({ length: 3 }, () => director.cast(mission.interact(stop)))
+    for (const [pitch, reply] of pitches) {
+      expect(pitch.line.text).toContain('cat')
+      expect(mouthTracks[pitch.sample]).toBeTruthy()
+      expect(mouthTracks[reply.sample]).toBeTruthy()
+    }
+    expect(new Set(pitches.map(([, reply]) => reply.sample)).size).toBe(3)
+    expect(mission.hasRevealed('rent-service')).toBe(true)
   })
 
   it('does not intercept South Park or the Contactless gig start', () => {
