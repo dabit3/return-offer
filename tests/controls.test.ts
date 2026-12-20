@@ -126,8 +126,8 @@ it.each([[320, 180], [390, 844], [852, 393]])('keeps cable car bell and stop con
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   const controls = input()
-  controls.riding = true
   expect(controls.touchLayout().has('KeyH')).toBe(false)
+  controls.riding = true
   controls.seat = 'SEAT'
   const layout = controls.touchLayout()
   const bell = layout.get('KeyH')!
@@ -137,4 +137,15 @@ it.each([[320, 180], [390, 844], [852, 393]])('keeps cable car bell and stop con
     if (code === 'KeyH') continue
     expect(Math.hypot(bell.x - button.x, bell.y - button.y)).toBeGreaterThan((bell.radius + button.radius) * 1.25)
   }
+})
+
+it('shows the streetcar bell without a seat toggle', () => {
+  vi.stubGlobal('innerWidth', 390)
+  vi.stubGlobal('innerHeight', 844)
+  const controls = input()
+  controls.riding = true
+  controls.seat = undefined
+  const layout = controls.touchLayout()
+  expect(layout.get('KeyH')?.text).toBe('BELL')
+  expect(layout.has('KeyF')).toBe(false)
 })

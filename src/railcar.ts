@@ -38,7 +38,28 @@ function coach(assets: Assets, line: RailLine) {
   body.scale.set(1, (electric ? 5.8 : 3.64) / size.y, (electric ? 2.58 : 2.38) / size.z)
   body.rotation.y = Math.PI / 2
   const trim = new Scenery()
-  if (!electric) {
+  if (electric) {
+    const livery = label(5.8, 0.57, 1024, (c, w, h) => {
+      c.fillStyle = '#f7ebd2'
+      c.fillRect(0, 0, w, h)
+      c.fillStyle = '#e05a2b'
+      c.fillRect(0, h * 0.53, w, h * 0.47)
+      c.fillRect(0, 0, w, h * 0.08)
+      c.textAlign = 'center'
+      c.fillStyle = '#5a3023'
+      c.font = 'bold 38px Georgia'
+      c.fillText('F  MARKET  &  WHARVES', w / 2, h * 0.45)
+      c.fillStyle = '#fff3da'
+      c.font = 'bold 24px Georgia'
+      c.fillText('SAN FRANCISCO MUNICIPAL RAILWAY', w / 2, h * 0.86)
+    })
+    for (const side of [-1, 1]) {
+      const panel = side < 0 ? livery : livery.clone()
+      panel.position.set(1.29 * side, 1.28, 0)
+      panel.rotation.y = side * Math.PI / 2
+      root.add(panel)
+    }
+  } else {
     const livery = label(3.56, 0.596, 1024, (c, w, h) => {
       c.fillStyle = '#512923'
       c.fillRect(0, 0, w, h)
@@ -70,6 +91,9 @@ function coach(assets: Assets, line: RailLine) {
     destination.position.set(0, 2.834, 6.65)
     destination.rotation.y = 0
     root.add(destination)
+    trim.sphere([0, 1.17, -6.55], [0.198, 0.198, 0.13], 0xa58150)
+    lights.sphere([0, 1.17, -6.62], [0.158, 0.158, 0.078], 0xf4b469)
+    lights.sphere([0, 1.17, -6.67], [0.123, 0.123, 0.043], 0xffedbd)
     for (const side of [-1, 1]) {
       lights.sphere([side * 0.78, 1.078, -6.47], [0.096, 0.103, 0.094], 0xffe3a9)
       trim.sphere([side * 0.73, 1.02, 6.74], [0.119, 0.119, 0.096], 0x9b9383)

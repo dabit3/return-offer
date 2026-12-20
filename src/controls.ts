@@ -203,7 +203,7 @@ export class Controls {
       ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
       ['KeyB', { x: x - (stackedView ? 103 : 149), y: stackedView ? 89 : 39, radius: 22, text: 'VIEW' }],
     ])
-    if (this.riding && this.seat) buttons.set('KeyH', {
+    if (this.riding) buttons.set('KeyH', {
       x: x - (short ? 274 : 138), y: y - (short ? 52 : 188), radius: 26, text: 'BELL',
     })
     if (this.dialogue) {
