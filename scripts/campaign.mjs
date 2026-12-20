@@ -84,6 +84,9 @@ const openCareer = async () => {
 }
 const run = async (site, cut = 'ok') => p.evaluate(({ site, cut }) => window.run(site, cut), { site, cut })
 try {
+  await p.exposeFunction('captureGuidance', async (name) => {
+    await p.screenshot({ path: out + '/' + name + '.png' })
+  })
   await p.addInitScript(installMissionInput)
   await p.addInitScript({
     content: `
@@ -123,6 +126,14 @@ try {
  window.run=async(site,cut)=>{
    let action=0,approached=0,verified=0,taken=0
    let done=-1
+   const guidance=site==='publicbeta'&&cut==='miss' ? {
+     prompt:'Release batch', goal:'Release 3 batches. Wait for green.',
+     detail:'0 / 3 batches released', feedback:'Outside green · 2 misses until shutdown'
+   } : site==='boardbudget' ? {
+     prompt:'Fund Reliability', goal:'Reliability 2 · Support 2 · Growth 1 · Reserve 1',
+     detail:'6 credits left · Reliability needs 2', feedback:'Too little for reliability.'
+   } : undefined
+   let guidanceShots=0
    const start=performance.now()
    for(let i=0;i<fps*105;i++){
      const time=i/fps
@@ -138,11 +149,21 @@ try {
        ;({ action, approached, verified, taken } = state)
      }
      await window.step(1)
+     if(guidance&&guidanceShots<2&&labels.includes(guidance.prompt)&&
+         (guidanceShots===0||labels.includes(guidance.feedback))){
+       if(!labels.includes(guidance.goal)||!labels.includes(guidance.detail))
+         throw Error('missing guidance '+site+' '+labels.join(' '))
+       await window.captureGuidance(site+(guidanceShots===0?'-normal':'-rejected'))
+       if(guidanceShots===0&&site==='boardbudget')press('KeyE')
+       guidanceShots++
+     }
      if(labels.includes('MISSION FAILED')){
+       if(guidance&&guidanceShots!==2)throw Error('missing rejection capture '+site)
        if(cut.includes('miss')||cut.includes('late'))return labels.join(' ')
        throw Error('unexpected failure '+site+' '+labels.join(' '))
      }
      if(labels.includes('MISSION COMPLETE')&&done<0){
+        if(guidance&&guidanceShots!==2)throw Error('missing rejection capture '+site)
         done=time
         console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
         if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
