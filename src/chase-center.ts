@@ -13,7 +13,7 @@ export const chaseCenter: Site = {
 }
 const yaw = .075
 const rx = 43, rz = 32, height = 23
-const facadeScale = 1.017
+const groundFacadeScale = .975
 const sculpture: XYZ = [22, 0, 47]
 const screen: XYZ = [-20, 0, 37]
 const point = (x: number, z: number) => offset(chaseCenter, -yaw, -z, x)
@@ -30,16 +30,19 @@ export const courtsideFounder = () => new LandmarkFounder(point(5, 41), point(5,
 ])
 
 export function chaseCenterObstacles(collision: Collision) {
-  const add = (x: number, z: number, radius: number, halfLength: number, h: number) =>
-    collision.objects.add({ ...point(x, z), yaw: -yaw, radius, halfLength, height: h })
-  const slices = 16
-  for (let i = 0; i < slices; i++) {
-    const inner = i * Math.PI / (2 * slices), outer = (i + 1) * Math.PI / (2 * slices)
-    const near = rz * facadeScale * Math.sin(inner), far = rz * facadeScale * Math.sin(outer)
-    const radius = rx * facadeScale * Math.cos(inner) + .09
-    const z = (near + far) / 2, halfLength = (far - near) / 2 + .27
-    add(0, z, radius, halfLength, height)
-    add(0, -z, radius, halfLength, height)
+  const add = (x: number, z: number, radius: number, halfLength: number, h: number, heading = 0) =>
+    collision.objects.add({ ...point(x, z), yaw: heading - yaw, radius, halfLength, height: h })
+  const segments = 48, step = 2 * Math.PI / segments
+  const sagitta = rx * groundFacadeScale * (1 - Math.cos(step / 2)) + .005
+  for (let i = 0; i < segments; i++) {
+    const [ax, , az] = radial(i * step, 0, groundFacadeScale)
+    const [bx, , bz] = radial((i + 1) * step, 0, groundFacadeScale)
+    const dx = bx - ax, dz = bz - az, chord = Math.hypot(dx, dz)
+    const nx = -dz / chord, nz = dx / chord
+    const x = (ax + bx) / 2, z = (az + bz) / 2
+    const halfDepth = (x * nx + z * nz + sagitta) / 2
+    const shift = sagitta - halfDepth
+    add(x + shift * nx, z + shift * nz, chord / 2 + .27, halfDepth, height, Math.atan2(dz, dx))
   }
   add(sculpture[0], sculpture[2], 2.8, 2.3, .42)
   add(sculpture[0], sculpture[2], 1.4, .66, 9.5)
@@ -55,7 +58,7 @@ function facade(metal: Scenery, glass: Scenery, lighting: Scenery) {
     const shape = new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 96)
     batch.solid(shape, [0, 0, 0], [rx, 1, rz], color)
   }
-  shell([[0, -1], [.975, -1], [.975, 3.4], [.97, 11.6], [0, 12]], 0x303e4a)
+  shell([[0, -1], [groundFacadeScale, -1], [groundFacadeScale, 3.4], [.97, 11.6], [0, 12]], 0x303e4a)
   shell([[.95, 11.7], [1, 12.8], [1.012, 16.2], [.994, 16.7], [.977, 17.4], [.976, 21.75], [.932, height], [0, height]], 0xc0ced3)
   shell([[.985, 17.04], [.989, 17.05], [.989, 17.24], [.983, 17.25]], 0x8dc6ff, lighting)
   shell([[.949, 3.2], [.992, 3.44], [.995, 3.92], [.949, 4.06]], 0xb9c1c4)
@@ -64,7 +67,7 @@ function facade(metal: Scenery, glass: Scenery, lighting: Scenery) {
     const a = i * Math.PI * 2 / count, b = (i + 1) * Math.PI * 2 / count, m = (a + b) / 2
     glass.beam(radial(a + .001, 7.83, .979), radial(b - .001, 7.83, .979), .19, i % 7 < 2 ? 0x6387a7 : 0x284d66, 7.61)
     metal.beam(radial(a, .15, .985), radial(a, 12.35, .99), i % 5 === 0 ? .32 : .13, 0xa6bcc7)
-    if (i % 2 === 0) metal.beam(radial(a, 12.58, 1.007), radial(m, 16.51, facadeScale), .12, 0x8d9da8)
+    if (i % 2 === 0) metal.beam(radial(a, 12.58, 1.007), radial(m, 16.51, 1.017), .12, 0x8d9da8)
     if (i % 4 === 0) {
       lighting.beam(radial(a, 4.32, .988), radial(b, 4.32, .988), .12, 0x77b8ff, .1)
       lighting.beam(radial(a, 10.66, .985), radial(b, 10.66, .985), .11, 0xc59550, .095)

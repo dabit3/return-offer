@@ -110,10 +110,15 @@ it('blocks the full Chase Center facade without blocking the Thrive City approac
   const groundFacade = 32 * Math.sqrt(.975 ** 2 - (8 / 43) ** 2)
   expect(distance(player, start)).toBeLessThanOrEqual(34 - groundFacade)
 
+  const arena = [...collision.objects].filter(obstacle => obstacle.height === 23)
   for (let i = 0; i < 720; i++) {
     const angle = i * Math.PI / 360
-    const facade = at(43 * 1.017 * Math.sin(angle), 32 * 1.017 * Math.cos(angle))
-    expect([...collision.objects].some(obstacle => touches(facade, obstacle, 0))).toBe(true)
+    const x = 43 * .975 * Math.sin(angle), z = 32 * .975 * Math.cos(angle)
+    const nx = x / 43 ** 2, nz = z / 32 ** 2
+    const scale = .5 / Math.hypot(nx, nz)
+    const approach = at(x + scale * nx, z + scale * nz)
+    expect(arena.some(obstacle => touches(approach, obstacle, .3)), `approach at ${i / 2}°`).toBe(false)
+    expect(arena.some(obstacle => touches(at(x, z), obstacle, 0)), `facade at ${i / 2}°`).toBe(true)
   }
   for (let x = -35; x <= 35; x++) {
     expect(collision.blocked(at(x, 34))).toBe(false)
