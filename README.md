@@ -34,7 +34,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | Mission | What you do |
 | --- | --- |
 | 22 · Acqui-Hire Rumor | Intercept Parallax’s poaching rumor at Dolores Park and counter-pitch key engineers with real retention terms. |
-| 23 · The Keynote | Run the live flagship product demo at Civic Center through escalating timed windows while backstage chaos hits. |
+| 23 · The Keynote | Hit four live cues at Civic Center in green. Play one backup tape (Space, gamepad X or TAPE) to cover the latest miss on this cue, or save it for the fastest cue. Three misses drop the stream. |
 | 24 · Term Sheet War | Navigate a three-way diligence gauntlet at the Palace of Fine Arts and choose between independence or a strategic exit. |
 | 25 · Return Offer | Close out the founder arc near the Golden Gate, ring the ceremonial bell, and unlock free roam and replay across the city. |
 
@@ -154,6 +154,10 @@ npm run record -- activ 30 1280 110 3000
 
 # Record Act V finale gameplay with one named screenshot per mission.
 npm run record -- actv 30 1280 135 3000
+
+# The Keynote: cover a missed benchmark or save the tape for launch.
+npm run record -- cover-thekeynote 30 1280 32 3000
+npm run record -- save-thekeynote 30 1280 32 3000
 
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000

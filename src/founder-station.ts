@@ -10,7 +10,7 @@ export abstract class FounderStation extends Assignment {
   private station = new T.Group()
   private display = document.createElement('canvas')
   private screen = new T.CanvasTexture(this.display)
-  private phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
+  protected phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
   private company = ''
   protected hint = ''
 
@@ -38,7 +38,7 @@ export abstract class FounderStation extends Assignment {
     this.set.add(this.station)
   }
 
-  private get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
+  protected get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
   private get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
 
   override get spawn() {
@@ -99,8 +99,16 @@ export abstract class FounderStation extends Assignment {
     }
   }
 
+  protected paintScreen(draw: (ctx: CanvasRenderingContext2D) => void) {
+    draw(this.display.getContext('2d')!)
+    this.screen.needsUpdate = true
+  }
+
   protected updateScreen(status: string) {
-    const ctx = this.display.getContext('2d')!
+    this.paintScreen(ctx => this.drawStatus(ctx, status))
+  }
+
+  private drawStatus(ctx: CanvasRenderingContext2D, status: string) {
     ctx.fillStyle = '#111b24'
     ctx.fillRect(0, 0, 768, 384)
     ctx.fillStyle = this.ink
@@ -114,7 +122,6 @@ export abstract class FounderStation extends Assignment {
     ctx.fillRect(43, 222, 682, 2)
     ctx.font = 'bold 37px monospace'
     ctx.fillText(status, 43, 298, 682)
-    this.screen.needsUpdate = true
   }
 
   protected talk(line: string) {

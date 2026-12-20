@@ -26,7 +26,7 @@ export interface Objective {
   lift?: number
   progress?: number
   seconds?: number
-  timing?: { cursor: number, center: number, tolerance: number }
+  timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
   cue?: { text: string, warning?: boolean }
   choices?: {
     items: string[]
