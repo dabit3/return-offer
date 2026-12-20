@@ -79,7 +79,7 @@ Keep the base cue when re-recording scripted lines. For scene-local dialogue, `s
 
 ### Author a voice line
 
-`scripts/voice-cast.json` records the actual ElevenLabs voice IDs and library names for this pass, the model (`eleven_v4`), English, seed 488, stability 0.5, similarity boost 0.85 and the 44.1 kHz / 192 kbps source format. IDs, not library names, identify a voice. The settings were checked against all 1,431 synthesis requests; a seed does not guarantee identical future provider output. The previous recordings’ cast is unknown.
+`scripts/voice-cast.json` records the actual ElevenLabs voice IDs and library names for this pass, the model (`eleven_v4`), English, seed 488, stability 0.5, similarity boost 0.85 and the 44.1 kHz / 192 kbps source format. IDs, not library names, identify a voice. The settings were checked against the synthesis requests; a seed does not guarantee identical future provider output. The previous recordings’ cast is unknown.
 
 Use the exact role name. `Stealth Founder` is the Twin Peaks tourist; `Demo Founder` is the South Park presenter. `chat0`–`chat7` follow the original order of `overheard` in `src/street-banter.ts`. The manifest maps these aliases back to their in-game speaker names. Radio uses the bulletin’s kind. The podcast playback is an edit, not another actor.
 

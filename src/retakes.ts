@@ -517,4 +517,23 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1o2x2qg': ['Last gate. Prove the slide.', 'One more. Make it look autonomous.'],
   'vo-pqyagk': ['Hands off. The board’s watching.', 'No hands. We’re live with the board.'],
   'vo-1mg2104': ['Cut that from the deck.', 'Let’s leave that bump off the slide.'],
+
+  // SF Tech Radio: Lombard and Stealth Deck Drop.
+  'vo-zk5gha': ['Hairpin 1/4. The robotaxis are still waving each other through.', 'First turn. A robotaxi just yielded to a shrub.'],
+  'vo-40zk8e': ['Hairpin 2/4. Those flowers cost more than the car.', 'Second turn. The hydrangeas have a lawyer.'],
+  'vo-s5dr6p': ['Hairpin 3/4. Smile for LinkedIn.', 'Third turn. You’re trending on the stairs.'],
+  'vo-1jquqq9': ['Last bend. Straight to the Leavenworth arch!', 'One straight shot to Leavenworth. Try to keep it straight.'],
+  'vo-d26bm4': ['10s · The neighbors are taking minutes.', '10s · Russian Hill would like a word.'],
+  'vo-18vau51': ['5s · Even the robotaxi moved.', '5s · Your wheels are still in beta.'],
+  'vo-1qpn226': ['Beat Waymo Test Driver (11.8 s). No lidar.', 'Clock’s on. Waymo Test Driver (11.8 s) leads.'],
+  'vo-14dhqzp': ['Beat Russian Hill Valet (15.6 s). Tips optional.', 'Clock’s on. Catch Russian Hill Valet (15.6 s).'],
+  'vo-5rb0mu': ['Beat Series B Drift Bro (20.4 s). Save the flowers.', 'Clock’s on. Catch Series B Drift Bro (20.4 s).'],
+  'vo-17r5lqn': ['25s · That deck is all screenshots.', '25s · The screenshots weigh more than the laptop.'],
+  'vo-7ileyu': ['15s · Get downhill before the offer expires.', '15s · The term sheet has a short runway.'],
+  'vo-imqbui': ['5s · Gravity is your firewall.', '5s · Don’t drop the deck.'],
+  'vo-8wtnoj': ['Beat Series A Intern (18.4 s). Don’t lose the USB.', 'The USB’s yours. Catch Series A Intern (18.4 s).'],
+  'vo-5le259': ['Beat Stealth CTO (24.0 s). Keep that USB quiet.', 'The USB’s yours. Catch Stealth CTO (24.0 s).'],
+  'vo-1yktuow': ['Beat Sand Hill Scooter (29.5 s). Guard the USB.', 'The USB’s yours. Catch Sand Hill Scooter (29.5 s).'],
+  'vo-1fxi13g': ['Still number one. Defend it on Lombard.', 'You’re the time to beat. Watch the bricks.'],
+  'vo-5fq8wa': ['You hold the record. Also, the USB.', 'Beat your own time. Don’t leak the deck.'],
 }

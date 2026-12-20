@@ -1,7 +1,9 @@
 import { readdirSync, statSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import production from '../scripts/voice-cast.json'
+import { DeckDrop, deckPickup } from '../src/deck-drop'
 import * as scripts from '../src/dialogue'
+import { LombardTrial, lombardCheckpoints, lombardStart } from '../src/lombard-trial'
 import { retakes } from '../src/retakes'
 import { Shuffle } from '../src/shuffle'
 import { Sound } from '../src/sound'
@@ -115,5 +117,31 @@ describe('shuffled conversations', () => {
     const choices = Array.from({ length: 3 }, () => sound.comment('VC Passenger', cue).text)
     expect(new Set(choices)).toEqual(new Set([cue, ...retakes[voiceId('VC Passenger', cue)]]))
     expect(sound.speaking).toBe(false)
+  })
+
+  it('voices each race announcement three ways without changing the clock or leaderboard target', () => {
+    const sound = new Sound()
+    const trial = new LombardTrial()
+    const drop = new DeckDrop()
+    const callouts: string[] = []
+    for (const best of [undefined, 26, 23, 18, 14, 10]) {
+      trial.best = drop.best = best
+      callouts.push(trial.startCallout, drop.pickupCallout)
+    }
+    trial.interact(lombardStart)
+    for (const checkpoint of lombardCheckpoints.slice(0, -1)) {
+      const step = trial.advance(checkpoint)
+      if (step?.kind === 'checkpoint') callouts.push(step.callout)
+    }
+    trial.tick(21, text => callouts.push(text))
+    drop.interact(deckPickup)
+    drop.tick(31, text => callouts.push(text))
+    expect(new Set(callouts).size).toBe(17)
+    for (const cue of new Set(callouts)) {
+      const takes = Array.from({ length: 3 }, () => sound.comment('Robotaxi traffic', cue).text)
+      expect(new Set(takes).size, cue).toBe(3)
+      const target = cue.match(/\(\d+\.\d s\)|^\d+s · /)?.[0]
+      if (target) for (const text of takes) expect(text).toContain(target)
+    }
   })
 })
