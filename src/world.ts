@@ -34,7 +34,8 @@ import { prepareVehicles } from './bodywork'
 import { addSky } from './sky'
 import { Terrain } from './terrain'
 import { bridgeBeacons, goldenGate } from './golden-gate'
-import { sutroTower } from './sutro-tower'
+import { sutroBeacons, sutroTower } from './sutro-tower'
+import { SutroFounder } from './sutro-founder'
 import { downtown } from './skyline'
 import { localRange, Neighborhoods } from './neighborhoods'
 import { Grove, foliageMaterial, prepareTrees, treeWells } from './groves'
@@ -112,6 +113,7 @@ export class World {
     teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
     alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
     mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(), swimmer: new BaySwimmer(),
+    sutroFounder: new SutroFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
@@ -152,6 +154,7 @@ export class World {
     const bridge = goldenGate()
     this.beacons = bridgeBeacons(bridge, dusk, fog)
     const tower = sutroTower()
+    tower.add(sutroBeacons(this.time, dusk, fog))
     const cityCore = downtown(city, dusk)
     const tracks = rails(city, assets, collision)
     for (const staticGroup of [this.distant, this.coast, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood]) freeze(staticGroup)
