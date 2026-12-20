@@ -11,11 +11,11 @@ import { freezeScenery, label, Scenery, type XYZ } from './scenery'
 type Mass = [x: number, z: number, width: number, depth: number, height: number]
 const brick: Mass = [74, 1.75, 54, 39.5, 19]
 const brickFront = 21.5
-const annex: Mass = [102, -27, 110, 26, 33]
+const annex: Mass = [98, -27, 102, 26, 33]
 const whiteWing: Mass = [116, -2, 40, 24, 29]
 const gallery: Mass = [-50, -35, 116, 64, 12]
 const towerBase: Mass = [23, -23, 23, 20, 43]
-const somaPool: Mass = [144, 61, 23, 9, .85]
+const somaPool: Mass = [137, 61, 23, 9, .85]
 const parkPool: Mass = [12, 82, 14, 11, .74]
 
 const artPitch = 'Zero-Knowledge Attribution for Prompts You Typed in a Coffee Shop'
@@ -174,7 +174,7 @@ function brickFacade(frame: Scenery, glow: Scenery, floor: (x: number, z: number
 
 function ripples(panels: Panels) {
   const tones = [0xb4b4aa, 0xd3d2c8, 0xe6e3d9, 0xf3f0e7, 0xf4f1e8, 0xe5e1d7]
-  for (const [start, end, z, bottom, top] of [[101, 136, 10, 1, 29], [78, 153, -13.95, 22, 33]]) {
+  for (const [start, end, z, bottom, top] of [[101, 136, 10, 1, 29], [78, 149, -13.95, 22, 33]]) {
     const rowCount = Math.round((top - bottom) / .51)
     for (let j = 0; j < rowCount; j++) {
       const p = (i: number, ridge: number): XYZ => {
@@ -280,8 +280,8 @@ export function buildSfmoma(root: T.Group, assets: Assets, city: City, founder: 
   for (const x of [51, 57, 87, 94, 100]) wallWash(wash, x, floor(x, brickFront + .5) - .13, brickFront + .069, 6)
   oculus(panels)
   ripples(panels)
-  paving(panels, floor, 131, 49, 13, 12, 2.2, randomSource(93))
   const [x, z, width, depth] = somaPool
+  paving(panels, floor, x - 13, z - 12, 11, 12, 2.2, randomSource(93))
   const y = floor(x, z)
   fountain(frame, water, x, y, z, width, depth)
   for (const side of [-1, 1]) {
@@ -292,7 +292,7 @@ export function buildSfmoma(root: T.Group, assets: Assets, city: City, founder: 
     }
   }
   entrySign(stage, [73.5, 8.05, brickFront + .09], 12, 'SFMOMA', '#f8f0dd', '#282626')
-  entrySign(stage, [144, y + .75, 65.59], 10.4, 'YERBA BUENA GARDENS', '#332b23', '#ccbaa1')
+  entrySign(stage, [x, y + .75, z + depth / 2 + .09], 10.4, 'YERBA BUENA GARDENS', '#332b23', '#ccbaa1')
   const light = finish(stage, frame, panels, water, glow, dusk, wash)
   const animate = founder.build(root, assets, city, 'juno', 0x8b3e59, { lightweight: true })
   return (time: number, point: Point) => { light(); animate(time, point) }

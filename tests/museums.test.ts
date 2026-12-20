@@ -3,15 +3,15 @@ import { Group, Mesh, MeshLambertMaterial, MeshStandardMaterial } from 'three'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { Assets } from '../src/assets'
 import { City } from '../src/city'
-import { Collision, touches } from '../src/collision'
-import { bearing, offset } from '../src/math'
+import { Collision, touches, type Obstacle } from '../src/collision'
+import { bearing, distance, offset, type Point } from '../src/math'
 import { deYoung, deYoungYaw, museumPoint, sfmoma, sfmomaYaw } from '../src/museum-sites'
 import { artProvenanceFounder, buildDeYoung, buildSfmoma, copperArchitectureFounder, museumObstacles } from '../src/museums'
 import { encounterProgress } from '../src/tracker'
 
 const museums = [
   [sfmoma, sfmomaYaw, artProvenanceFounder, buildSfmoma, 'sfmoma-oculus', 'AI Art-Provenance Curator Founder',
-    'Zero-Knowledge Attribution for Prompts You Typed in a Coffee Shop', [74, 3], [144, 61], 35],
+    'Zero-Knowledge Attribution for Prompts You Typed in a Coffee Shop', [74, 3], [137, 61], 35],
   [deYoung, deYoungYaw, copperArchitectureFounder, buildDeYoung, 'de-young-copper-tower', 'Spatial-Architecture Brutalist Founder',
     'Copper-Patina Compute Enclosures for Sovereign Art Collectors', [23, -23], [12, 82], 44],
 ] as const
@@ -86,19 +86,38 @@ it.each(museums)('batches the landmark surfaces and lights at %j',
     expect(collision.blocked(founder.place)).toBe(false)
   })
 
-it('leaves the surveyed roads and sidewalks along both sites clear of new obstacles', () => {
+function overlaps(a: Obstacle, b: Obstacle) {
+  const axes = (box: Obstacle): [Point, Point] => {
+    const c = Math.cos(box.yaw), s = Math.sin(box.yaw)
+    return [{ x: c, z: s }, { x: s, z: -c }]
+  }
+  const aAxes = axes(a), bAxes = axes(b)
+  const dot = (u: Point, v: Point) => u.x * v.x + u.z * v.z
+  const extent = (box: Obstacle, [across, along]: [Point, Point], axis: Point) =>
+    box.radius * Math.abs(dot(across, axis)) + box.halfLength * Math.abs(dot(along, axis))
+  const delta = { x: a.x - b.x, z: a.z - b.z }
+  return [...aAxes, ...bAxes].every(axis =>
+    Math.abs(dot(delta, axis)) <= extent(a, aAxes, axis) + extent(b, bAxes, axis))
+}
+
+it('leaves every surveyed road segment and its sidewalks clear of museum obstacles', () => {
   const collision = new Collision(city)
   museumObstacles(collision)
   artProvenanceFounder().obstacle(collision)
   copperArchitectureFounder().obstacle(collision)
-  for (const id of ['165000', '166000', '167000', '168000', '12012000', '4324002', '4324004', '7538000', '7539000']) {
-    const road = city.streets.get(id)!
-    for (let s = 0; s < road.length; s += 1) {
-      const edge = road.halfWidth + road.sidewalk
-      for (let side = -edge; side <= edge; side += .75) {
-        expect([...collision.objects].some(body => touches(road.sample(s, side), body, .32)),
-          `${road.name} (${id}) at ${s} m, offset ${side}`).toBe(false)
+  const obstacles = Array.from(collision.objects, body => ({
+    ...body, radius: body.radius + .32, halfLength: body.halfLength + .32,
+  }))
+  const blocked: string[] = []
+  for (const road of city.streets.values()) {
+    for (let i = 1; i < road.points.length; i++) {
+      const a = road.points[i - 1], b = road.points[i]
+      const corridor = {
+        x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: bearing(a, b),
+        radius: road.halfWidth + road.sidewalk, halfLength: distance(a, b) / 2,
       }
+      if (obstacles.some(body => overlaps(body, corridor))) blocked.push(`${road.name} (${road.id}), segment ${i}`)
     }
   }
+  expect(blocked).toEqual([])
 })
