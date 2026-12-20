@@ -360,7 +360,7 @@ try {
   assert.match(await p.locator('.history button.next').innerText(), /10\s*\/\s*Headcount of One/)
   await press('Escape')
   await press('Enter')
-  assert.match(await tick(3), /HEADCOUNT OF ONE/)
+  assert.match(await tick(10 * Number(fpsArg)), /ACT II · 10\/25.*HEADCOUNT OF ONE.*0 \/ 3 muted/)
   console.log('Act I save resumed at Mission 10 with past gigs intact')
   await sampleMemory('resume:act2')
   await p.evaluate((saved) => {

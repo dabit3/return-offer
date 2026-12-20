@@ -169,13 +169,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   courier05: ['Identity verified by your burrito.', 'Your burrito says it’s you.'],
 
   // firsthire
-  'vo-1br2p9j': ['The wire came in. We can finally hire one engineer. Try to remember the one part.', 'I did the math twice. We can afford one engineer if we stop offering everybody a team.'],
-
-  // hireprep
-  'vo-s8ewh3': ['June tested the rollback first. I like her already. Let’s make a real offer.', 'June knows how to undo her own work. Get her an offer she’ll sign.'],
-
-  // firsthire
-  'vo-1bpgv55': ['She signed. Apparently the part about sleeping was a big hit.', 'June’s in. The offer even fits on one page.'],
+  'vo-17l4qmz': ['Your take-home is crowd control. Get those bots into the conference room. I’ve got a rollback to finish.', 'Three meeting bots, one conference room. Get them in there so I can roll this back. That’s your take-home.'],
+  'vo-1pioc11': ['Rollback complete. June took the four-day offer. Her first commit deletes the daily stand-up.', 'We’re back online. June signed. First engineer, four days a week, zero recurring meetings.'],
 
   // publicbeta
   'vo-6gepq4': ['Three batches of invites. Wait for green each time. The server’s already written its resignation.', 'Let them in three groups. Green means go. Red means I cancel dinner.'],

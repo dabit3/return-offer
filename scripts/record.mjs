@@ -2845,6 +2845,7 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
+        const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
         const captureChoice = site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
           site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
@@ -2852,7 +2853,7 @@ await p.addInitScript(
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :
           action === 1 && labels.includes('E')
-        if (reel && captureChoice && !reelScreens.has(site)) {
+        if ((herding || (reel && captureChoice)) && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }
@@ -2923,6 +2924,8 @@ await p.addInitScript(
             saved.sprint.deferred !== 'shift' || saved.sprint.crews !== 16)
           throw Error('Sprint capture did not save the buyer and deferred shift backup')
       }
+      if (cut === 'mission-firsthire' && duration >= 30 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('firsthire'))
+        throw Error('Meeting bots did not reach the conference room')
       if (reel) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         if (reel.some(id => !saved.completed.includes(id) || !reelScreens.has(id))) {

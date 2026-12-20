@@ -217,6 +217,11 @@ export const pitch: Line[] = [
   spoken('Mei', "That's time. Send me your deck.", 'pitch28'),
 ]
 
+export const firstHireLines: Line[] = [
+  spoken('Kim', 'Here’s your take-home. Herd the meeting bots into the conference room so I can finish this rollback.'),
+  spoken('Kim', 'Rollback’s green. June signed. Our first engineer starts Monday. She declined the welcome meeting.'),
+]
+
 export const sidecar: Line[] = [
   spoken('Kyle', 'My lunch keeps moving. The delivery bot is afraid of people.', 'sidecar01'),
   spoken('Miles', "Where's it going?", 'sidecar02'),
