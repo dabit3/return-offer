@@ -10,7 +10,7 @@ import { encounterProgress } from '../src/tracker'
 
 it.each([
   [barkFounder, 'barkllm', 'AI Pet-Tech Founder', 'BarkLLM — $49/mo Sub-Second Dog Sentiment', alamoSquare],
-  [hardwareFounder, 'tunnel', 'Stealth Hardware Founder', 'Air-Gapped Wooden Headphones ($1,800)',
+  [hardwareFounder, 'tunnel-tops-overlook', 'Stealth Hardware Founder', 'Air-Gapped Wooden Headphones ($1,800)',
     offset(tunnelTops, bearing(tunnelTops, bridgeCenter), .85, 1.85)],
 ] as const)('cycles only the local pitch and exposes its Discovery Tracker place (%s)', (make, id, title, goal, founder) => {
   const encounter = make()
@@ -32,6 +32,7 @@ it.each([
   encounter.update({ ...second, speaker: 'Other founder' })
   expect(encounter.speaking).toBe(false)
   const places = [barkFounder().place, hardwareFounder().place]
+  expect(encounterProgress(places, ['tunnel']).count).toBe(0)
   expect(encounterProgress(places, [id]).count).toBe(1)
   expect(encounterProgress(places, places.map(place => place.id)).count).toBe(2)
 })
@@ -47,7 +48,7 @@ it('replaces the old Tunnel Tops stop with a walkable waterfront arrival and lea
   const collision = new Collision(city)
   const bark = barkFounder().place
   const hardware = hardwareFounder().place
-  expect(neighborhoods(city).some(place => place.id === hardware.id)).toBe(false)
+  expect(neighborhoods(city).some(place => place.id === 'tunnel' || place.id === hardware.id)).toBe(false)
   expect(city.ground(bark)).toBeGreaterThan(city.ground({ x: 1500, z: alamoSquare.z }))
   const floor = city.ground(hardware)
   overlookWalk(city, collision)

@@ -1988,7 +1988,7 @@ await p.addInitScript(
         } else if (overlookTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(8)) {
-            await atlas('tunnel')
+            await atlas('tunnel-tops-overlook')
             arcX = arcY = 0
           }
           if (at(1.2) || at(9.2)) press('KeyE')

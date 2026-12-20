@@ -47,7 +47,7 @@ const bark: Pitch = {
 
 const hardware: Pitch = {
   place: {
-    id: 'tunnel', name: tunnelTops.name, area: 'Presidio · Golden Gate overlook', type: 'place',
+    id: 'tunnel-tops-overlook', name: tunnelTops.name, area: 'Presidio · Golden Gate overlook', type: 'place',
     keywords: 'Tunnel Tops Crissy Field Golden Gate Bridge coastal terrace air-gapped headphones founder',
     ...offset(tunnelTops, tunnelYaw, -2.25), yaw: tunnelYaw, pitch: 0.015,
   },
