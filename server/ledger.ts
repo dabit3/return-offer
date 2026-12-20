@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { companies, offers, openBook, takeBid, termSheet } from '../src/fundraising.ts'
+import { companies, offers, openBook, pitchPrompts, takeBid, termSheet } from '../src/fundraising.ts'
 import type { Book, Result } from '../src/fundraising.ts'
 
 const expiry = 30 * 60_000
@@ -37,14 +37,6 @@ export interface Receipt extends Result {
   closed: number
   owned: boolean
 }
-
-// Lower bounds allow for network jitter around the scripted dialogue before each prompt.
-const prompts = new Map([
-  ['demo', { delay: 6800, next: 'traction' }],
-  ['traction', { delay: 8900, next: 'model' }],
-  ['model', { delay: 9400, next: 'open' }],
-  ['open', { delay: 5100, next: '0' }],
-])
 
 export class Ledger {
   private db: DatabaseSync
@@ -83,7 +75,7 @@ export class Ledger {
 
   play(owner: string, id: string, input: unknown, choice: unknown, now: number) {
     if (choice !== 0 && choice !== 1) throw new Invalid(400)
-    if (typeof input !== 'number' && (typeof input !== 'string' || !(prompts.has(input) || input === 'sign'))) {
+    if (typeof input !== 'number' && (typeof input !== 'string' || !(pitchPrompts.has(input) || input === 'sign'))) {
       throw new Invalid(400)
     }
     const step = String(input)
@@ -95,7 +87,7 @@ export class Ledger {
     // A lost acknowledgement can be retried, but an offer can never be changed or paid twice.
     if (row.previous === step && row.choice === choice) return { book, receipt: row.cash ? id : undefined }
     if (row.step !== step || elapsed < 0) throw new Invalid(409)
-    const prompt = prompts.get(step)
+    const prompt = pitchPrompts.get(step)
     let next: string
     let cash: number | null = null
     if (prompt) {

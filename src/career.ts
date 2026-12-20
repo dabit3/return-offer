@@ -29,6 +29,7 @@ export interface Progress extends Venture {
   angel?: 500 | 2000
   completed: string[]
   discovered: string[]
+  failed?: string[]
   position?: Position
   assignment?: string
   outfit?: 'chicago' | 'saltlake'
@@ -57,6 +58,8 @@ export function readProgress(raw: string | null): Progress {
       completed: strings(data.completed),
       discovered: strings(data.discovered),
     }
+    const failed = strings(data.failed)
+    if (failed.length) result.failed = failed
     if (typeof data.assignment === 'string') result.assignment = data.assignment
     if (result.completed.includes('routine') && (data.outfit === 'chicago' || data.outfit === 'saltlake')) {
       result.outfit = data.outfit
@@ -155,8 +158,23 @@ export class Career {
   checkpoint(p: Point & { y?: number }, yaw: number) {
     this.state.position = { x: p.x, z: p.z, yaw }
     if (Number.isFinite(p.y)) this.state.position.y = p.y
+    this.save()
+  }
+
+  recordFailure(job: Job) {
+    if (job.type !== 'story' || this.state.failed?.includes(job.id)) return
+    this.state.failed ??= []
+    this.state.failed.push(job.id)
+    this.save(this.state.failed)
+  }
+
+  private save(failures?: string[]) {
     try {
-      localStorage.setItem(saveName, JSON.stringify(this.state))
+      // A failure unlocks a skip, but isn't a new checkpoint. Another tab may have progressed.
+      const checkpoint = failures && localStorage.getItem(saveName)
+      const progress = checkpoint ? readProgress(checkpoint) : this.state
+      if (failures) progress.failed = Array.from(new Set([...(progress.failed ?? []), ...failures]))
+      localStorage.setItem(saveName, JSON.stringify(progress))
       this.stored = true
     } catch {
       this.stored = false

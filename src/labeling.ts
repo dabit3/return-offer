@@ -49,7 +49,7 @@ export class Labeling extends Assignment {
 
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Meet Casey at the pier.', dialogue: this.phase === 'brief' }
-    if (this.phase === 'brief') return task
+    if (this.phase === 'brief') return { ...task, prompt: this.introPrompt }
     task.progress = (this.shot + Number(this.phase === 'snap' || this.phase === 'review')) / 3
     if (this.phase === 'walk') {
       task.destination = viewpoints[this.shot]
@@ -109,7 +109,7 @@ export class Labeling extends Assignment {
     this.contact.pose(speaking === 'Casey' ? 'talk' : 'listen')
     if (this.phase === 'brief') {
       this.face(dt, this.job, speaking === 'Miles' ? 'shrug' : 'listen')
-      if (this.clock > 8.84) this.advance()
+      if (this.skipIntro() || this.clock > 8.84) this.advance()
     } else if (this.phase === 'walk') {
       this.walk(dt, viewpoints[this.shot])
       if (this.close && this.use) {
@@ -167,7 +167,7 @@ export class Labeling extends Assignment {
       const eye = offset(this.contact.position, pier.yaw, -2.9 + 0.064 * this.clock, 1.36)
       return frameShot(cam, eye, this.contact.position.y + 1.45, this.contact.position, this.contact.position.y + 1.28, 41)
     }
-    if (this.phase === 'review' && sound.line?.audio !== 'labels10') {
+    if (this.phase === 'review' && sound.line?.audio !== 'labels10' && sound.line?.audio !== 'labels07') {
       const eye = offset(runner.position, runner.yaw, 2.27, 1.2)
       return frameShot(cam, eye, runner.position.y + 1.46, runner.position, runner.position.y + 1.23, 36)
     }
@@ -180,7 +180,8 @@ export class Labeling extends Assignment {
     }
     const target = this.subject()
     const eye = offset(target, 0, -6.95, -1.02)
-    const fov = this.phase === 'review' ? 14 : this.phase === 'focus' ? 27 - 5 * zoom : 22
-    return frameShot(cam, eye, 2.54, target, target.y + (this.phase === 'review' ? 0.99 : 0.59), fov * format)
+    const closeup = this.phase === 'review' && sound.line?.audio === 'labels10'
+    const fov = closeup ? 14 : this.phase === 'focus' ? 27 - 5 * zoom : 22
+    return frameShot(cam, eye, 2.54, target, target.y + (closeup ? 0.99 : 0.59), fov * format)
   }
 }

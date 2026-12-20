@@ -67,6 +67,41 @@ function station(Mission: new (crew: Crew) => Assignment, progress: Progress = {
   return { mission, sound, start, open, input, finish, obstacles, clearDialogue }
 }
 
+it('only skips a failed mission’s intro and never sends a choice with the same press', () => {
+  const { mission, sound, start, open, input } = station(AcquiHireRumor, {
+    completed: [], discovered: [], failed: ['publicbeta'],
+  })
+  expect(mission.objective?.prompt).toBeUndefined()
+  input()
+  expect(sound.speaking).toBe(true)
+  open()
+  input(0, 51)
+  expect(mission.status).toBe('failed')
+  const retry = { completed: [], discovered: [], failed: [mission.job.id] }
+  mission.leave()
+  start(retry)
+  expect(mission.objective?.prompt).toBe('Skip intro')
+  input()
+  expect(sound.speaking).toBe(false)
+  expect(mission.objective?.destination).toBeDefined()
+  expect(mission.objective?.prompt).toBeUndefined()
+
+  mission.leave()
+  start(retry)
+  open(false)
+  expect(mission.objective).toMatchObject({ dialogue: true, prompt: 'Skip intro' })
+  mission.step(4, 0)
+  expect(sound.speaking).toBe(true)
+  input(1)
+  expect(mission.objective).toMatchObject({ seconds: 50, progress: 0, prompt: 'Send counter-offer' })
+  input(1)
+  input(0)
+  input(2)
+  expect(mission.objective?.prompt).toBeUndefined()
+  input()
+  expect(sound.speaking).toBe(true)
+})
+
 it('starts the acqui-hire rumor clock after the briefing, fails on timeout, and retains all three engineers', () => {
   const { mission, start, open, input, finish, obstacles, clearDialogue } = station(AcquiHireRumor)
   open(false)

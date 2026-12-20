@@ -10,7 +10,7 @@ export abstract class FounderStation extends Assignment {
   private station = new T.Group()
   private display = document.createElement('canvas')
   private screen = new T.CanvasTexture(this.display)
-  private phase: 'walk' | 'work' | 'outro' = 'walk'
+  private phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
   private company = ''
   protected hint = ''
 
@@ -59,22 +59,31 @@ export abstract class FounderStation extends Assignment {
 
   private get near() { return distance(this.crew.runner.position, this.approach) < 0.84 }
 
+  private get briefing() {
+    return this.crew.sound.speaking && (this.phase === 'brief' || (this.phase === 'walk' && !this.near))
+  }
+
   protected get task(): Objective {
     const title = this.job.name
+    const prompt = this.briefing ? this.introPrompt : undefined
     if (this.phase === 'walk') return {
       title, goal: this.job.brief, destination: this.approach, direct: true, lift: 1,
-      prompt: this.near ? 'Use workstation' : undefined,
+      prompt: this.near ? 'Use workstation' : prompt,
     }
-    if (this.phase === 'outro' || this.crew.sound.speaking) return { title, goal: '', dialogue: true }
+    if (this.phase === 'outro' || this.crew.sound.speaking) return { title, goal: '', dialogue: true, prompt }
     return { title, ...this.work }
   }
 
   protected play(dt: number) {
     const { runner, sound } = this.crew
+    if (this.briefing && this.skipIntro()) {
+      this.clock = 0
+      return
+    }
     if (this.phase === 'walk') {
       this.walk(dt, this.approach)
       if (this.near && this.use) {
-        this.phase = 'work'
+        this.phase = sound.speaking ? 'brief' : 'work'
         runner.travel(this.approach, bearing(this.approach, this.consolePoint))
         sound.play('click')
         this.clock = 0
@@ -84,6 +93,7 @@ export abstract class FounderStation extends Assignment {
     }
     this.face(dt, this.consolePoint, 'idle')
     if (!sound.speaking) {
+      if (this.phase === 'brief') this.phase = 'work'
       if (this.phase === 'outro') this.finish()
       else this.interact(dt)
     }

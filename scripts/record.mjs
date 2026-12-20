@@ -824,6 +824,7 @@ await p.addInitScript(
       const missionTour = cut === 'missiondistrict' || cut === 'checkmissiondistrict'
       const marinaHayesTour = cut === 'marinahayes' || cut === 'checkmarinahayes'
       const lanternDemoTour = cut === 'lanterndemo'
+      const arrDemo = cut.endsWith('arrdemo')
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
       const sutroTour = cut === 'sutro' || cut === 'checksutro'
@@ -875,6 +876,7 @@ await p.addInitScript(
       if (site && site !== 'start') await atlas(site)
       if (parkTour) await atlas('south-park')
       if (missionTour) await atlas('series-picnic')
+      if (arrDemo) await atlas('stealth-demo')
       if (marinaHayesTour) await atlas('founder-run-club')
       if (lanternDemoTour) {
         await atlas('dragon')
@@ -938,6 +940,7 @@ await p.addInitScript(
         fund = document.getElementById('fundraise')
       const startWall = performance.now()
       let lanternDemoRoast = false
+      let arrPitch = false
       const landmarkPitches = new Set()
       let demoFinished = false
       if ((twinDrift || stunt) && !window.captureGame) throw Error('Launch the Vite dev server to record ' + cut)
@@ -2221,6 +2224,10 @@ await p.addInitScript(
             arcX = arcY = 0
           }
           if (time > 10.3) drag(0.12 * Math.min(1, (time - 10.3) / 5), 0.11)
+        } else if (arrDemo) {
+          if (!i) press('KeyB')
+          drag(0, 0.14)
+          talk('Roast the pitch', 16, 1)
         } else if (lanternDemoTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(1.7)) {
@@ -2746,7 +2753,7 @@ await p.addInitScript(
           if (state.includes('Unlimited breathing')) action |= 4
         }
         if (parkTour) {
-          if (/the only way we can keep up|have to know somebody|reopen the waitlist/.test(state)) parkLines.add('founder')
+          if (/the only way we can keep up|have to know somebody|showed him our waitlist/.test(state)) parkLines.add('founder')
           if (/our cooling tier|cooling plan|cooling tier for the cubes/.test(state)) parkLines.add('barista')
         }
         if (cut.includes('duskride')) {
@@ -2757,7 +2764,7 @@ await p.addInitScript(
         if (missionTour) {
           if (/fold the blanket|ride home|pack up the blanket/.test(state)) missionLines.add('picnic')
           if (/still breathe in|exhaling to the paid plan|Plus to let it out/.test(state)) missionLines.add('yoga')
-          if (/second bedroom|convertible dining area|a two-bedroom/.test(state)) missionLines.add('rent')
+          if (/You pay her|here to feed hers|suggested tip/.test(state)) missionLines.add('rent')
         }
         if (marinaHayesTour) {
           if (/Strava|watch running/.test(state)) marinaHayesLines.add('run-club-1')
@@ -2765,13 +2772,16 @@ await p.addInitScript(
           if (/AGI wrapper|working AGI demo|emotional reasons/.test(state)) marinaHayesLines.add('vibe-cafe-1')
           if (/raising at eighty post|Eighty million post|worth eighty million/.test(state)) marinaHayesLines.add('vibe-cafe-3')
         }
-        if (lanternDemoTour && /down round|FAQ back on|wrapped the NDA/.test(state)) lanternDemoRoast = true
+        if (arrDemo && state.includes('$3.65M ARR')) arrPitch = true
+        if ((lanternDemoTour || arrDemo) &&
+          /down round|FAQ back on|wrapped the NDA|surprised about tomorrow|recurs is this slide|again on weekends/.test(state))
+          lanternDemoRoast = true
         if (dragonTeaTour) {
           if (state.includes('Palantir for soup dumplings')) landmarkPitches.add('dim sum')
           if (state.includes('Zen contemplation')) landmarkPitches.add('mindfulness')
         }
         if (satireTour) {
-          if (/about founder resilience|immediately opened LinkedIn|three-part series/.test(state)) satireLines.add('thought leader')
+          if (/about founder resilience|immediately opened LinkedIn|pilgrimage to San Francisco/.test(state)) satireLines.add('thought leader')
           if (/second two percent|your blockchain guy|a separate engagement/.test(state)) satireLines.add('fractional CTO')
         }
         if (playaCoitTour) {
@@ -2912,6 +2922,8 @@ await p.addInitScript(
         throw Error('Marina/Hayes capture ended before both conversations finished: ' + [...marinaHayesLines].join(', '))
       if (lanternDemoTour && duration >= 20 && !lanternDemoRoast)
         throw Error('Demo Day capture missed the pitch roast')
+      if (arrDemo && duration >= 30 && !(arrPitch && lanternDemoRoast))
+        throw Error('Demo Day capture missed the ARR pitch or its roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
       if (sutroTour && duration >= 23 && (approached !== 3 || action !== 7))

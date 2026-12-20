@@ -8,6 +8,9 @@ export const bulletins = [
   { kind: 'Tech flash', audio: 'radio-news-coffee', text: 'A North Beach cafe replaced its loyalty card with a token. Your tenth espresso is now subject to market conditions.' },
   { kind: 'Paid hype', audio: 'radio-ad-deck', text: 'This hour is brought to you by Deck Forever. Turn one bullet point into sixty slides before your investors can ask a follow-up question.' },
   { kind: 'Robotaxi traffic', audio: 'radio-traffic-pier', text: 'Waterfront update: a robotaxi at Pier thirty-nine yielded to a sea lion. The sea lion has accepted the ride and declined to tip.' },
+  { kind: 'Tech flash', audio: 'radio-news-singularity', text: 'Flew to San Francisco to witness the singularity? It’s happening in Slack. As a guest, you can only see the lunch channel.' },
+  { kind: 'Paid hype', audio: 'radio-ad-tip', text: 'Still broke on $400,000 a year at OpenAI? With TipSplit, pay your landlord’s $8,000 tip in four easy installments.' },
+  { kind: 'Tech flash', audio: 'radio-news-arr', text: 'Remember the startup that multiplied one $10,000 sale by 365? It’s day two. The customer has asked them to stop calling.' },
 ] as const
 
 type RadioAudio = Pick<Sound, 'load' | 'playRadio' | 'stopRadio'>

@@ -125,10 +125,11 @@ try {
  const press=code=>{down(code);up(code)}
  window.run=async(site,cut)=>{
    let action=0,approached=0,verified=0,taken=0
+   let skipped=false
    let done=-1
    const guidance=site==='publicbeta'&&cut==='miss' ? {
      prompt:'Release batch', goal:'Release 3 batches. Wait for green.',
-     detail:'0 / 3 batches released', feedback:'Outside green · 2 misses until shutdown'
+     detail:'0 / 3 batches released', feedback:'Last release missed green · 2 misses left until shutdown'
    } : site==='boardbudget' ? {
      prompt:'Fund Reliability', goal:'Reliability 2 · Support 2 · Growth 1 · Reserve 1',
      detail:'6 credits left · Reliability needs 2', feedback:'Too little for reliability.'
@@ -141,7 +142,11 @@ try {
        const wait=start+time*1000-performance.now()
        if(wait>0)await new Promise(r=>setTimeout(r,wait))
      }
-     if(done<0){
+     if(site==='pitch'&&cut==='ok'&&labels.includes('Skip intro')){
+       if(skipped)throw Error('Skip remained available after the pitch intro')
+       press('KeyE')
+       skipped=true
+     }else if(done<0){
        const state = await window.playMissionFrame({
          site, cut, i, fps, time, labels, down, up, press,
          action, approached, verified, taken,
@@ -149,6 +154,7 @@ try {
        ;({ action, approached, verified, taken } = state)
      }
      await window.step(1)
+     if(cut==='miss'&&labels.includes('Skip intro'))throw Error('Unexpected first-attempt skip: '+site)
      if(guidance&&guidanceShots<2&&labels.includes(guidance.prompt)&&
          (guidanceShots===0||labels.includes(guidance.feedback))){
        if(!labels.includes(guidance.goal)||!labels.includes(guidance.detail))
@@ -167,6 +173,7 @@ try {
         done=time
         console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
         if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
+        if(site==='pitch'&&cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
         const act = ${JSON.stringify(actEnds)}[site]
         if(act&&!labels.includes(act))throw Error('Missing completion banner: '+act)
         if(site==='pitch'&&cut==='ok'&&!document.getElementById('fast-travel').textContent.includes('Fast travel to Headcount of One'))
@@ -197,6 +204,14 @@ try {
     await sampleMemory('start:' + site)
     const act = ['ACT I', 'ACT II', 'ACT III', 'ACT IV', 'ACT V'][acts.findIndex(act => act.includes(site))]
     assert.ok(start.includes(act + ' · ' + (i + 1) + '/' + list.length))
+    assert.doesNotMatch(start, /Skip intro/)
+    if (site === 'whiteboard') {
+      assert.doesNotMatch(await press('r'), /Skip intro/)
+      assert.match(await run(site, 'miss'), /Retry mission/)
+      assert.match(await press('e'), /Skip intro/)
+      assert.match(await press('Enter'), /Sprint after the whiteboard!/)
+      assert.match(await press('r'), /Skip intro/)
+    }
     if (site === 'pitch') {
       await p.reload()
       await load()
@@ -215,7 +230,9 @@ try {
     if (site === 'publicbeta') {
       assert.match(await run(site, 'miss'), /Retry mission/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
-      await press('e')
+      assert.match(await press('e'), /Skip intro/)
+      await shot('skip-intro')
+      assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     const next = await run(site, site === 'alignment' ? 'safe' : 'ok')
     console.log('next', next)

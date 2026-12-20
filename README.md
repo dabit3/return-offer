@@ -55,6 +55,8 @@ npm start
 
 Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for the Campaign & SF Discovery Tracker, F to drive and B to change the camera. Career remains available from the pause menu.
 
+After failing a story mission, retry it and press E or Enter (A on a gamepad, ACT on touchscreens) when **Skip intro** appears. Ignore the prompt to watch the briefing again.
+
 Press V (or use Weather under Controls in the pause menu) to cycle Golden Hour, Karl the Fog Roll-In, and Neon Dusk. The game remembers your selection; L still toggles dusk. To ride a cable car, use the map to travel to a line and board with E. On board, F switches between the cabin and running board, H rings the bell without changing your stop, and Space requests or cancels an automatic exit at the next stop.
 
 While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint, and Start for the map.
@@ -81,7 +83,7 @@ Keep the base cue when re-recording scripted lines. For scene-local dialogue, `s
 
 `scripts/voice-cast.json` records the actual ElevenLabs voice IDs and library names for this pass, the model (`eleven_v4`), English, seed 488, stability 0.5, similarity boost 0.85 and the 44.1 kHz / 192 kbps source format. IDs, not library names, identify a voice. The settings were checked against the synthesis requests; a seed does not guarantee identical future provider output. The previous recordings’ cast is unknown.
 
-Use the exact role name. `Stealth Founder` is the Twin Peaks tourist; `Demo Founder` is the South Park presenter. `chat0`–`chat7` follow the original order of `overheard` in `src/street-banter.ts`. The manifest maps these aliases back to their in-game speaker names. Radio uses the bulletin’s kind. The podcast playback is an edit, not another actor.
+Use the exact role name. `Stealth Founder` is the Twin Peaks tourist; `Demo Founder` is the South Park presenter. `chat0`–`chat9` follow the order of `overheard` in `src/street-banter.ts`. The manifest maps these aliases back to their in-game speaker names. Radio uses the bulletin’s kind. The podcast playback is an edit, not another actor.
 
 The Python tool **does not access the network, use credentials or spend credits**. Without `--source` it only prints the cue, normalized text and request settings. ElevenLabs synthesis itself is hosted: for new words, obtain a dry MP3 separately through an approved production session. To repeat the local build exactly, keep the original dry exports outside the repository.
 
@@ -119,6 +121,9 @@ npm run record -- retries-driver 24 1280 34 3000
 
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000
+
+# Catch the fourth Demo Day slide and its investor response.
+npm run record -- arrdemo 30 1280 31 3000
 
 # Ride the California cable car into dusk and ring its bell.
 npm run record -- duskride-california 60 1920 15 3000

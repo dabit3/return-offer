@@ -61,6 +61,7 @@ const condensed = '"Barlow Condensed", sans-serif'
 const sans = 'Inter, sans-serif'
 const circle = Math.PI * 2
 const tipTop = 39, tipHeight = 43
+const radarLeft = 38, radarBottom = 63
 
 export class Hud {
   readonly soundButton = document.querySelector<HTMLButtonElement>('#sound')!
@@ -137,13 +138,17 @@ export class Hud {
     c.restore()
   }
 
+  private get radarRadius() {
+    if (!this.controls.touch) return 91
+    return this.width < 730 ? 0 : 69
+  }
+
   private radar(data: Display) {
     const c = this.c
-    const touch = this.controls.touch
-    const radius = touch ? 69 : 91
-    const x = radius + 38
-    const y = this.height - radius - 63
-    if (touch && this.width < 730) return
+    const radius = this.radarRadius
+    if (!radius) return
+    const x = radius + radarLeft
+    const y = this.height - radius - radarBottom
     const scale = data.drive ? 0.56 - clamp(Math.abs(data.drive.speed) / 105, 0, 0.25) : 0.87
     const p = data.person
     c.save()
@@ -530,19 +535,50 @@ export class Hud {
       this.box(left + (center - tolerance) * w, y, 2 * tolerance * w, 20, '#3ce8a4')
       this.box(left + cursor * w - 3, y - 6, 6, 32, white, 1)
     }
-    if (task.choices) {
-      const { items, selected } = task.choices
-      const edge = (this.width - w) / 2
-      const cell = w / items.length
-      const y = bottom - 99
-      this.box(edge - 6, y - 31, w + 12, 88, black)
-      this.text(this.controls.choiceLabel + '    Switch choice', x, y - 16, '500 13px ' + mono, white, 'center')
-      for (const [i, value] of items.entries()) {
-        if (i === selected) this.box(edge + i * cell, y, cell, 52, mint)
-        this.text(value, edge + (i + 0.5) * cell, y + 26, '700 18px ' + sans,
-          i === selected ? '#101515' : white, 'center', cell - 16)
-      }
+    if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
+  }
+
+  private choiceRow({ items, selected }: NonNullable<Objective['choices']>, bottom: number) {
+    const rowBottom = bottom - 47
+    const radius = this.radarRadius
+    const besideRadar = radius && rowBottom > this.height - radarBottom - 2 * radius
+    const left = besideRadar ? radarLeft + 2 * radius + 16 : 20
+    const next = this.controls.touch && this.controls.touchLayout().get('Space')
+    const right = next && next.y - next.radius < (rowBottom + 5) * this.scale
+      ? (next.x - next.radius - 12) / this.scale : this.width - 20
+
+    const font = '700 18px ' + sans
+    const lineHeight = 22, padding = 20
+    this.c.font = font
+    const widest = Math.max(...items.map(item => this.c.measureText(item).width))
+    const w = Math.min(right - left, clamp((Math.ceil(widest) + padding) * items.length, 385, 576))
+    const edge = clamp((this.width - w) / 2, left, right - w)
+    const cell = w / items.length
+    const labels = items.map(item => this.choiceLines(item, cell - padding))
+    const height = Math.max(52, Math.max(...labels.map(lines => lines.length)) * lineHeight + 16)
+    const y = rowBottom - height
+    this.box(edge - 6, y - 31, w + 12, height + 36, black)
+    this.text(this.controls.choiceLabel + '    Switch choice', edge + w / 2, y - 16, '500 13px ' + mono, white, 'center')
+    for (const [i, lines] of labels.entries()) {
+      if (i === selected) this.box(edge + i * cell, y, cell, height, mint)
+      const top = y + (height - (lines.length - 1) * lineHeight) / 2
+      lines.forEach((line, j) => this.text(line, edge + (i + 0.5) * cell, top + j * lineHeight,
+        font, i === selected ? '#101515' : white, 'center'))
     }
+  }
+
+  private choiceLines(label: string, width: number) {
+    const lines = ['']
+    const append = (part: string) => {
+      const last = lines.at(-1)!
+      if (last && this.c.measureText((last + part).trimEnd()).width > width) lines.push(part)
+      else lines[lines.length - 1] += part
+    }
+    for (const word of label.split(/(?<=[ -])/)) {
+      if (this.c.measureText(word.trimEnd()).width <= width) append(word)
+      else for (const letter of word) append(letter)
+    }
+    return lines.map(line => line.trimEnd())
   }
 
   private telescope({ bearing, power, title = 'TWIN PEAKS', caption }: NonNullable<Display['telescope']>) {
@@ -821,7 +857,7 @@ export class Hud {
     if (!banner?.alpha || data.completion || data.failure || data.objective?.choices || data.objective?.viewfinder) return
     const touch = this.controls.touch
     const right = this.width - (touch ? 22 : 38)
-    const radar = !touch || this.width >= 730
+    const radar = this.radarRadius
     const maxWidth = touch ? 316 : 355
     const h = touch ? 66 : 80
     const maxSlide = 16
@@ -956,7 +992,8 @@ export class Hud {
     const touch = this.controls.touch
     const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
-    const promptY = this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94)
+    const promptY = Math.min(bannerBottom - 24,
+      this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94))
     if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {

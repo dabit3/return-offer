@@ -635,6 +635,7 @@ export class Game {
     if (assignment.status === 'failed' && controls.pressed('KeyE', 'Enter')) return void this.restart()
     const before = assignment.status
     assignment.step(dt, this.time)
+    if (before === 'running' && assignment.status === 'failed') career.recordFailure(assignment.job)
     if (assignment.status !== 'done') return
     if (before !== 'done') {
       const { job } = assignment
@@ -1331,8 +1332,9 @@ export class Game {
     const { runner, route, opening, driving } = this
     const objective = this.objective
     this.controls.choosing = !!objective?.choices
-    this.controls.actionOnly = !!(objective?.actionOnly || objective?.timing)
     this.controls.dialogue = !!objective?.dialogue
+    this.controls.actionOnly = !!(objective?.actionOnly || objective?.timing ||
+      (objective?.dialogue && objective.prompt && !objective.choices))
     const target = this.fastTravelTarget
     const complete = this.inOpening || !!this.active
     this.fundraise.hidden = !(this.active?.status === 'done' && this.active.venture.raised)
