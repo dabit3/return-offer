@@ -30,6 +30,8 @@ import { distance, offset } from '../src/math'
 import { MorningAfter } from '../src/morning-after'
 import { NotAFeature } from '../src/not-a-feature'
 import { coldPlungeFounder } from '../src/ocean-bonfire'
+import { windTokenFounder } from '../src/dutch-windmill'
+import { beatPoetFounder } from '../src/north-beach'
 import { PaidPilot } from '../src/paid-pilot'
 import { mindfulnessFounder } from '../src/park-and-haight'
 import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
@@ -353,7 +355,7 @@ it('leaves the entire Mission 23 console and spawn approach clear of City Hall a
   }
 })
 
-it('adds both founders to the live Tracker with independent discovery and Fast Travel buttons', async () => {
+it('lists the landmark founders in the live Tracker with independent discovery and Fast Travel buttons', async () => {
   const { Game } = await import('../src/game')
   class Element {
     id = ''
@@ -369,13 +371,16 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
   const hydrofoil = hydrofoilFounder()
   const dimSum = dimSumFounder()
   const mindfulness = mindfulnessFounder()
-  const places = [govTech.place, hydrofoil.place, dimSum.place, mindfulness.place]
+  const windToken = windTokenFounder()
+  const beatPoet = beatPoetFounder()
+  const places = [govTech.place, hydrofoil.place, dimSum.place, mindfulness.place, windToken.place, beatPoet.place]
   const slalom = { ...govTech.place, id: 'slalom', x: 0, z: 0 }
   const hustles = [coffeeRunId, deckDropId, lombardTrialId, zeroDisengagementId, twinPeaksDriftId]
     .map(id => ({ ...slalom, id }))
   const career = new Career([], [...places, ...hustles])
   expect(career.discover(govTech.place, govTech.place.yaw!)).toEqual(govTech.place)
-  expect(encounterProgress(places, career.state.discovered).entries.map(row => row.found)).toEqual([true, false, false, false])
+  expect(career.discover(windToken.place, windToken.place.yaw!)).toEqual(windToken.place)
+  expect(encounterProgress(places, career.state.discovered).entries.map(row => row.found)).toEqual([true, false, false, false, true, false])
   const travel = vi.fn()
   const atlas = { open: vi.fn((_page: string, options: { tracker: (select: typeof travel) => Element }) => options.tracker(travel)) }
   const game = Object.assign(Object.create(Game.prototype), {
@@ -391,6 +396,7 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
         mural: muralFounder(), moneyball: moneyballFounder(),
         govTech, hydrofoil, dimSum, mindfulness,
         verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
+        windToken, beatPoet,
       },
     },
     coffee: {}, deckDrop: {}, slalom: { place: slalom },
@@ -401,7 +407,9 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
     const tracker = atlas.open.mock.results[0].value as Element
     const panel = tracker.children.find(node => node.id === 'tracker-encounters')!
     const rows = panel.children[1].children
-    expect(rows.map(row => row.children[2].textContent)).toEqual(['Discovered', 'Undiscovered', 'Undiscovered', 'Undiscovered'])
+    expect(rows.map(row => row.children[2].textContent)).toEqual([
+      'Discovered', 'Undiscovered', 'Undiscovered', 'Undiscovered', 'Discovered', 'Undiscovered',
+    ])
     for (const [i, row] of rows.entries()) {
       const button = row.children[3]
       expect(button.textContent).toBe('Fast travel')

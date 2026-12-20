@@ -304,10 +304,10 @@ export class Game {
         const current = this.inOpening && (this.opening.stage !== 'done' || !career.done(this.firstJob))
           ? this.firstJob : this.active?.job ?? career.available.find(job => job.id === career.state.assignment)
         const { dessert, rooftop, mural, moneyball, marine, spatial, govTech, hydrofoil, dimSum, mindfulness,
-          verticalFarming, coldPlunge } = this.world.optionalEncounters
+          verticalFarming, coldPlunge, windToken, beatPoet } = this.world.optionalEncounters
         return trackerPanel(career, current, hustles, this.encounterPlaces, this.locked, travel,
           new Set([dessert, rooftop, mural, moneyball, marine, spatial, govTech, hydrofoil, dimSum, mindfulness,
-            verticalFarming, coldPlunge].map(encounter => encounter.place.id)),
+            verticalFarming, coldPlunge, windToken, beatPoet].map(encounter => encounter.place.id)),
           this.world.stuntCrests.map(({ approach }) => ({ place: approach, best: this.stuntProgress.best(approach.id) })),
           this.stuntProgress.total)
       },
@@ -957,7 +957,7 @@ export class Game {
     const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough, detox,
       swimmer, sutroFounder, transitFounder, pier14, bark, hardware, dessert, rooftop,
       mural, moneyball, marine, spatial, govTech, hydrofoil, dimSum, mindfulness,
-      verticalFarming, coldPlunge } = this.world.optionalEncounters
+      verticalFarming, coldPlunge, windToken, beatPoet } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
@@ -987,6 +987,8 @@ export class Game {
     mindfulness.update(this.sound.line)
     verticalFarming.update(this.sound.line)
     coldPlunge.update(this.sound.line)
+    windToken.update(this.sound.line)
+    beatPoet.update(this.sound.line)
     this.populate(dt)
     this.virality.update(dt, this.heatSuppressed)
     this.checkHeatAntics(dt)

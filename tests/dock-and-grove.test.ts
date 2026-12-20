@@ -18,6 +18,8 @@ import { arrival } from '../src/locations'
 import { distance, offset } from '../src/math'
 import { McCoveyCove, mccoveyObstacles } from '../src/mccovey-cove'
 import { coldPlungeFounder } from '../src/ocean-bonfire'
+import { windTokenFounder } from '../src/dutch-windmill'
+import { beatPoetFounder } from '../src/north-beach'
 import { mindfulnessFounder } from '../src/park-and-haight'
 import { Pier14Founder, pier14Walk } from '../src/pier-14'
 import { marineFounder } from '../src/pier-sea-lions'
@@ -150,6 +152,7 @@ it('blocks the Salesforce plaza planters and posts without blocking its entrance
     marine: marineFounder(), spatial: spatialFounder(), govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
     dimSum: dimSumFounder(), mindfulness: mindfulnessFounder(),
     verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
+    windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
   expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
@@ -172,6 +175,7 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
       marine: marineFounder(), spatial: spatialFounder(), govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
       dimSum: dimSumFounder(), mindfulness: mindfulnessFounder(),
       verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
+      windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
     } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
 })
@@ -186,6 +190,7 @@ it('keeps both founders grounded on dry approaches before the landmark geometry 
     marine: marineFounder(), spatial: spatialFounder(), govTech, hydrofoil,
     dimSum: dimSumFounder(), mindfulness: mindfulnessFounder(),
     verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
+    windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   const hall = city.sites.find(isCityHall)!
   expect(collision.building(hall, .32)?.code).toBe(4)
