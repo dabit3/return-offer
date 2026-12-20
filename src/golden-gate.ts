@@ -31,7 +31,7 @@ export function bridgeBeacons(bridge: T.Group, dusk: { value: number }, fog: { v
     for (const side of [-1, 1]) {
       const lamp = new T.Sprite(material)
       lamp.position.set(side * towerLeg, 232, tower * towerSpan)
-      lamp.scale.setScalar(26)
+      lamp.scale.setScalar(34)
       bridge.add(lamp)
     }
     return material
@@ -41,7 +41,7 @@ export function bridgeBeacons(bridge: T.Group, dusk: { value: number }, fog: { v
       const phase = (time + i * .18) % 1.6
       const pulse = 1 - T.MathUtils.smoothstep(phase, .29, .49)
       light.opacity = .06 + .94 * pulse
-      light.color.setRGB(1.6 + 1.8 * dusk.value + 7 * fog.value, .52, .37)
+      light.color.setRGB(1.6 + 1.8 * dusk.value + 10 * fog.value, .52, .37)
     }
   }
 }

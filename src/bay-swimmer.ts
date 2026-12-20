@@ -72,9 +72,12 @@ function dolphinSign() {
     ctx.font = 'bold 29px sans-serif'
     ctx.fillText('A Q U A T I C   P A R K   /   S A N   F R A N C I S C O', w / 2, h * .77, w - 98)
   })
-  board.position.set(0, 1.43, .124)
+  board.position.set(0, 1.43, .145)
+  const reverse = board.clone()
+  reverse.position.z = -.045
+  reverse.rotation.y = Math.PI
   const assembly = sign.build()
-  assembly.add(board)
+  assembly.add(board, reverse)
   return assembly
 }
 
@@ -107,7 +110,7 @@ export function buildBaySwimmer(root: T.Group, assets: Assets, city: City, encou
   const sign = dolphinSign()
   const signSpot = offset(swimmerSite, yaw, 1.1, 1.45)
   sign.position.set(signSpot.x, city.ground(signSpot), signSpot.z)
-  sign.rotation.y = Math.PI - yaw
+  sign.rotation.y = -yaw
   root.add(swimmer.root, float, sign)
 
   swimmer.animate(.03)
