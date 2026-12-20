@@ -4,8 +4,10 @@ import { beforeAll, expect, it, vi } from 'vitest'
 import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-dock'
 import type { Assets } from '../src/assets'
 import { City } from '../src/city'
+import { govTechFounder, isCityHall } from '../src/city-hall'
 import { clarionAlley, clarionObstacles, muralFounder } from '../src/clarion-alley'
 import { Collision } from '../src/collision'
+import { hydrofoilFounder } from '../src/crissy-kites'
 import { spatialFounder } from '../src/dewey-plaza'
 import { dessertFounder, ghirardelliObstacles } from '../src/ghirardelli-square'
 import { giantGlove, gloveObstacles, moneyballFounder } from '../src/giant-glove'
@@ -141,7 +143,7 @@ it('blocks the Salesforce plaza planters and posts without blocking its entrance
   new Landmarks(new Scene(), {} as Assets, new City(city.heights, city.bay), null!, collision, null!, null!, null!, null!, {
     alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop,
     mural: muralFounder(), moneyball: moneyballFounder(),
-    marine: marineFounder(), spatial: spatialFounder(),
+    marine: marineFounder(), spatial: spatialFounder(), govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
   expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
@@ -161,9 +163,37 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
     {
       alcatraz: dock, pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
       mural: muralFounder(), moneyball: moneyballFounder(),
-      marine: marineFounder(), spatial: spatialFounder(),
+      marine: marineFounder(), spatial: spatialFounder(), govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
     } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
+})
+
+it('keeps both founders grounded on dry approaches before the landmark geometry streams', () => {
+  const collision = new Collision(city)
+  const govTech = govTechFounder()
+  const hydrofoil = hydrofoilFounder()
+  new Landmarks(new Scene(), {} as Assets, city, null!, collision, null!, null!, null!, null!, {
+    alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
+    mural: muralFounder(), moneyball: moneyballFounder(),
+    marine: marineFounder(), spatial: spatialFounder(), govTech, hydrofoil,
+  } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
+  const hall = city.sites.find(isCityHall)!
+  expect(collision.building(hall, .32)?.code).toBe(4)
+  expect(city.ground(govTech.spot)).toBeCloseTo(19.49)
+  expect(city.ground(govTech.place)).toBeCloseTo(19.31)
+  expect(city.ground(hydrofoil.spot)).toBeCloseTo(3.2)
+  for (const founder of [govTech, hydrofoil]) {
+    for (const point of [founder.spot, founder.place]) expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point))
+    expect(collision.building(founder.spot, .32)).toBeUndefined()
+    expect(collision.blocked(founder.spot)).toBe(true)
+    expect(collision.safePoint(founder.place)).toEqual({ x: founder.place.x, z: founder.place.z })
+    expect(collision.blocked(founder.place)).toBe(false)
+  }
+  let walker = offset(govTech.place, govTech.place.yaw!, -1.2, 1)
+  const finish = offset(walker, govTech.place.yaw!, 4)
+  const dx = (finish.x - walker.x) / 100, dz = (finish.z - walker.z) / 100
+  for (let i = 0; i < 100; i++) walker = collision.move(walker, dx, dz, false)
+  expect(distance(walker, finish)).toBeLessThan(.01)
 })
 
 it('connects the Pier 14 approach to dry land and preserves the saved spawn over water', () => {

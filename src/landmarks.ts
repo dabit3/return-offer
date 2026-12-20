@@ -34,6 +34,8 @@ import { buildBaySwimmer, swimmerSite } from './bay-swimmer'
 import { buildGhirardelliSquare, ghirardelliObstacles, ghirardelliSquare } from './ghirardelli-square'
 import { buildSalesforcePark, salesforcePark, salesforceParkObstacles } from './salesforce-park'
 import { buildDeweyPlaza, deweyObstacles, isDeweyPlaza, plazaModels } from './dewey-plaza'
+import { buildCityHall, cityHallSteps, isCityHall } from './city-hall'
+import { buildCrissyKites, crissyKites } from './crissy-kites'
 import { seaLionDocks } from './pier-sea-lions'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
@@ -137,16 +139,19 @@ export class Landmarks {
     this.optionalEncounters.moneyball.obstacle(collision)
     this.optionalEncounters.marine.obstacle(collision)
     this.optionalEncounters.spatial.obstacle(collision)
+    this.optionalEncounters.govTech.obstacle(collision)
+    this.optionalEncounters.hydrofoil.obstacle(collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite, twinPeaksDriftSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
-      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, ...satireSites].map(site => {
+      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, crissyKites, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
       if (site.fort) fortWalk(site, site.fort, city, collision)
       if (isDeweyPlaza(site)) deweyObstacles(site, collision)
+      if (isCityHall(site)) cityHallSteps(city)
       if (site === baths) root.add(buildBaths(assets, city, collision))
       if (site === sutroDetox) sutroRail(collision)
       scene.add(root)
@@ -198,6 +203,8 @@ export class Landmarks {
       if (site === salesforcePark) district.animate = buildSalesforcePark(group, this.assets, this.city, this.optionalEncounters.rooftop)
       if (site === seaLionDocks) district.animate = this.optionalEncounters.marine.build(group, this.assets, this.city, 'gabe', 0x296971)
       if (isDeweyPlaza(site)) district.animate = buildDeweyPlaza(group, site, this.assets, this.city, this.optionalEncounters.spatial, this.dusk)
+      if (isCityHall(site)) district.animate = buildCityHall(group, this.assets, this.city, this.optionalEncounters.govTech, this.dusk)
+      if (site === crissyKites) district.animate = buildCrissyKites(group, this.assets, this.city, this.optionalEncounters.hydrofoil)
       if (site === sutroFounderSite) district.animate = buildSutroFounder(group, this.assets, this.city, this.optionalEncounters.sutroFounder)
       if (site === alamoSquare) district.animate = buildAlamoSquare(group, this.assets, this.city, this.optionalEncounters.bark)
       if (site === tunnelTops) district.animate = buildTunnelTops(group, this.assets, this.city, this.optionalEncounters.hardware)
