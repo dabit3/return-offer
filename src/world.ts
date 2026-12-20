@@ -14,6 +14,7 @@ import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
 import { McCoveyCove } from './mccovey-cove'
 import { FerrySourdough } from './ferry-sourdough'
+import { Pier14Founder } from './pier-14'
 import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
@@ -34,6 +35,7 @@ import { prepareVehicles } from './bodywork'
 import { addSky } from './sky'
 import { Terrain } from './terrain'
 import { bridgeBeacons, goldenGate } from './golden-gate'
+import { bayBridge } from './bay-bridge'
 import { sutroBeacons, sutroTower } from './sutro-tower'
 import { SutroFounder } from './sutro-founder'
 import { TransitFounder } from './transit-founder'
@@ -115,6 +117,7 @@ export class World {
     alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
     mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(), swimmer: new BaySwimmer(),
     sutroFounder: new SutroFounder(), transitFounder: new TransitFounder(),
+    pier14: new Pier14Founder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
@@ -154,12 +157,13 @@ export class World {
       this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters, this.lombardTrial, this.slalomCourse)
     const bridge = goldenGate()
     this.beacons = bridgeBeacons(bridge, dusk, fog)
+    const easternBridge = bayBridge(this.time, dusk)
     const tower = sutroTower()
     tower.add(sutroBeacons(this.time, dusk, fog))
     const cityCore = downtown(city, dusk)
     const tracks = rails(city, assets, collision)
-    for (const staticGroup of [this.distant, this.coast, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood]) freeze(staticGroup)
-    scene.add(this.distant, this.coast, this.waterfront.root, bridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood)
+    for (const staticGroup of [this.distant, this.coast, bridge, easternBridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood]) freeze(staticGroup)
+    scene.add(this.distant, this.coast, this.waterfront.root, bridge, easternBridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood)
     scene.add(this.bayTraffic)
     // The skyline remains visible across the bay. Swap just the blocks we
     // approach for full-height shadow casters with detailed lobbies.
