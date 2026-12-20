@@ -37,7 +37,9 @@ export function installMissionInput() {
       seriesaroom: [['Answer investors', 'KeyD'], ['Answer investors', 'KeyA'], ['Answer investors'], ['Sign term sheet']],
       acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
-      termsheetwar: [['Counter terms'], ['Counter terms', 'KeyD'], ['Counter terms', 'KeyA'], ['Sign final deal']],
+      termsheetwar: cut.startsWith('acquired')
+        ? [['Spend extension'], ['Sign final deal', 'KeyD']]
+        : [['Spend extension', 'KeyD'], ['Sign final deal']],
       returnoffer: [['Sign the plaque'], ['Issue return offer'], ['Ring ceremonial bell']],
     }
     if (site in founderChoices) {
@@ -58,11 +60,12 @@ export function installMissionInput() {
         const choice = choices[action - 1]
         if (choice && labels.includes(choice[0])) {
           if (!verified) verified = time
-          const delay = site === 'publicbeta' || site === 'thekeynote' ? 0 : 0.75
+          const delay = site === 'termsheetwar' ? 1.8 : site === 'publicbeta' || site === 'thekeynote' ? 0 : 0.75
           if (time - verified >= delay) {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
+              if (site === 'termsheetwar') verified = time
             } else {
               press('KeyE')
               action++

@@ -32,7 +32,7 @@ export class Controls {
   actionOnly = false
   passenger = false
   choice?: number
-  panel?: { x: number, y: number, width: number, step: number, count: number }
+  panel?: { x: number, y: number, width: number, step: number, count: number, embeddedActions?: boolean }
   dialogue = false
   stick?: Finger
   private eye?: Finger
@@ -209,7 +209,7 @@ export class Controls {
     if (this.riding) buttons.set('KeyH', {
       x: x - (short ? 274 : 138), y: y - (short ? 52 : 188), radius: 26, text: 'BELL',
     })
-    if (this.dialogue && !this.actionOnly) {
+    if (this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {
       buttons.delete('KeyF')
