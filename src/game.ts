@@ -78,6 +78,7 @@ import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
 import { outsideDriftRoad, twinPeaksDriftId } from './twin-peaks-drift'
 import { ViralityHeat, type HeatTrigger } from './virality-heat'
+import { NeighborhoodBanner } from './neighborhood-banner'
 import { World } from './world'
 import { zeroDisengagementId } from './zero-disengagement'
 
@@ -104,6 +105,7 @@ export class Game {
   private streetRiders: StreetRiders
   private streetBanter = new StreetBanter()
   private virality = new ViralityHeat()
+  private neighborhoodBanner = new NeighborhoodBanner()
   private peakCarPitch?: number
   private scooterHits = new Map<number, number>()
   private driving: Driving
@@ -263,6 +265,8 @@ export class Game {
 
   private pause(page: Page) {
     const { runner, sound, career } = this
+    this.neighborhoodBanner.suppress()
+    this.hud.clearNeighborhoodBanner()
     this.shortcut.hidden = true
     this.fundraise.hidden = true
     this.hud.soundButton.hidden = true
@@ -290,9 +294,9 @@ export class Game {
         ]
         const current = this.inOpening && (this.opening.stage !== 'done' || !career.done(this.firstJob))
           ? this.firstJob : this.active?.job ?? career.available.find(job => job.id === career.state.assignment)
-        const { dessert, rooftop, mural, moneyball } = this.world.optionalEncounters
+        const { dessert, rooftop, mural, moneyball, marine, spatial } = this.world.optionalEncounters
         return trackerPanel(career, current, hustles, this.encounterPlaces, this.locked, travel,
-          new Set([dessert.place.id, rooftop.place.id, mural.place.id, moneyball.place.id]))
+          new Set([dessert, rooftop, mural, moneyball, marine, spatial].map(encounter => encounter.place.id)))
       },
     })
   }
@@ -331,6 +335,8 @@ export class Game {
 
   private openPhoto() {
     if (this.busy || this.view.contextLost) return
+    this.neighborhoodBanner.suppress()
+    this.hud.clearNeighborhoodBanner()
     if (this.atlas.visible) this.atlas.close()
     this.controls.reset()
     this.sound.pause(true)
@@ -407,6 +413,7 @@ export class Game {
     if (this.busy) return
     const waypoint = waitForCar ? this.target : undefined
     this.busy = true
+    this.hud.clearNeighborhoodBanner()
     this.shortcut.hidden = true
     this.radioPanel.hidden = true
     this.radio.clear()
@@ -428,9 +435,11 @@ export class Game {
     transit.hidden = false
     if (place.id === this.firstJob.id) {
       this.virality.reset()
+      this.neighborhoodBanner.reset()
       this.inOpening = true
       this.opening.restart()
     } else {
+      this.neighborhoodBanner.travel(runner.position)
       const p = mission?.spawn ?? arrival(place, this.city)
       const spot = collision.safePoint(p)
       runner.travel(spot, p.yaw ?? runner.yawView)
@@ -922,7 +931,8 @@ export class Game {
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
     const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough, detox,
-      swimmer, sutroFounder, transitFounder, pier14, bark, hardware, dessert, rooftop, mural, moneyball } = this.world.optionalEncounters
+      swimmer, sutroFounder, transitFounder, pier14, bark, hardware, dessert, rooftop,
+      mural, moneyball, marine, spatial } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
@@ -944,6 +954,8 @@ export class Game {
     rooftop.update(this.sound.line)
     mural.update(this.sound.line)
     moneyball.update(this.sound.line)
+    marine.update(this.sound.line)
+    spatial.update(this.sound.line)
     this.populate(dt)
     this.virality.update(dt, this.heatSuppressed)
     this.checkHeatAntics(dt)
@@ -977,7 +989,7 @@ export class Game {
     else if (eyes && car) driving.cockpit.render(this.view, car, this.time)
     else if (eyes) this.view.render(this.railway.aboard ? this.railway.passenger : runner.model)
     else this.view.render()
-    this.display(dt, eyes)
+    this.display(dt, eyes, !!cutaway)
   }
 
   private leaveViewer() {
@@ -1101,7 +1113,7 @@ export class Game {
     }
   }
 
-  private display(dt: number, eyes: boolean) {
+  private display(dt: number, eyes: boolean, cutaway = false) {
     const { runner, route, opening, driving } = this
     const objective = this.objective
     this.controls.choosing = !!objective?.choices
@@ -1117,6 +1129,10 @@ export class Game {
       if (this.shortcutLabel.textContent !== label) this.shortcutLabel.textContent = label
     }
     const player = objective?.tracking ?? runner.position
+    const storySpeaking = this.active?.job.type === 'story' && this.sound.speaking
+    const neighborhoodBanner = this.neighborhoodBanner.update(player, dt,
+      this.inOpening || cutaway || !!(objective?.dialogue || objective?.viewfinder || storySpeaking ||
+        this.viewer || this.photo.active || this.atlas.visible))
     const line = this.railway.aboard?.line
     const road = this.city.closestStreet(player, street => {
       if (!line) return !street.name.endsWith(' Tunl')
@@ -1152,6 +1168,7 @@ export class Game {
         : this.award ?? (sideHustle && !sideHustle.failed ? sideHustle.text : undefined),
       failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
       heat: this.virality?.display(this.heatSuppressed || !!objective?.dialogue),
+      neighborhoodBanner,
       tip: this.hint, sound: this.sound.state,
     })
   }

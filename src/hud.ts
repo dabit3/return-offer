@@ -11,8 +11,10 @@ import type { Point } from './math'
 import { bearing, clamp, distance } from './math'
 import { moodNames, type Mood } from './weather'
 import type { HeatDisplay } from './virality-heat'
+import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
+type Bounds = { x: number, y: number, w: number, h: number }
 
 export interface Display {
   telescope?: { bearing: number, power: number, title?: string, caption?: string }
@@ -41,6 +43,7 @@ export interface Display {
   completion?: string
   failure?: string
   heat?: HeatDisplay
+  neighborhoodBanner?: NeighborhoodBannerDisplay
   time: number
 }
 
@@ -66,6 +69,7 @@ export class Hud {
   private height = 0
   private scale = 1
   private streetAnchor = new T.Vector3()
+  private bannerBounds?: Bounds
 
   constructor(canvas: HTMLCanvasElement, assets: Assets, city: City, controls: Controls) {
     this.canvas = canvas
@@ -634,6 +638,7 @@ export class Hud {
     this.box(x - 55, y - 47, 110, 24, color, 1)
     this.text(line.speaker.toUpperCase(), x, y - 34, '700 16px ' + condensed, '#141917', 'center', 102)
     lines.forEach((line, i) => this.text(line, x, y + i * 30, font, white, 'center'))
+    return y - 47
   }
 
   private streetBubble(camera: T.PerspectiveCamera, line: StreetLine) {
@@ -673,6 +678,7 @@ export class Hud {
     this.text(reaction ? { pedestrian: 'PEDESTRIAN', driver: 'DRIVER', scooter: 'SCOOTER RIDER', cyclist: 'CYCLIST' }[kind] : 'OVERHEARD',
       x, y + 17, '700 15px ' + mono, accent, 'center')
     lines.forEach((text, i) => this.text(text, x, y + 42 + i * 28, font, white, 'center'))
+    return { x: x - width / 2, y, w: width, h: height + 10 }
   }
 
   private star(cx: number, cy: number, outer: number, inner: number, filled: boolean, fill: string, stroke: string) {
@@ -726,7 +732,7 @@ export class Hud {
     this.box(x, top + h - 3, fillW, 3, heat.cooling ? 'rgba(255,195,79,0.52)' : accent, 1)
 
     const toast = heat.toast
-    if (!toast || toast.alpha <= 0.01) return
+    if (!toast || toast.alpha <= 0.01) return top + h
     const toastW = Math.min(368, this.width - 76)
     const toastX = right - toastW
     const toastY = top + h + 10
@@ -750,6 +756,81 @@ export class Hud {
     lines.forEach((line, i) => {
       this.text(line, toastX + 14, toastY + 38 + i * 21, bodyFont, white, 'left', maxLineW)
     })
+    c.restore()
+    return toastY + toastH
+  }
+
+  clearNeighborhoodBanner() {
+    const bounds = this.bannerBounds
+    if (!bounds) return
+    this.c.clearRect(bounds.x, bounds.y, bounds.w, bounds.h)
+    this.bannerBounds = undefined
+  }
+
+  private neighborhood(data: Display, upper: number, lower: number, promptY: number,
+    bubble?: Bounds, buttons?: ReturnType<Controls['touchLayout']>) {
+    const banner = data.neighborhoodBanner
+    if (!banner?.alpha || data.completion || data.failure || data.objective?.choices || data.objective?.viewfinder) return
+    const touch = this.controls.touch
+    const right = this.width - (touch ? 22 : 38)
+    const radar = !touch || this.width >= 730
+    const maxWidth = touch ? 316 : 355
+    const h = touch ? 66 : 80
+    const maxSlide = 16
+    const slide = maxSlide * (1 - banner.alpha)
+    const place = (edge: number): Bounds | undefined => {
+      const w = Math.min(maxWidth, edge - (radar ? 258 : 18))
+      if (w < 180) return
+      const x = edge - w + slide
+      let top = upper
+      let bottom = Math.min(lower, this.height - (data.drive && !data.drive.cockpit && !touch ? 135 : 54))
+      if (data.objective?.prompt) bottom = Math.min(bottom, promptY - 34)
+      if (data.objective?.timing) bottom = Math.min(bottom, promptY - 86)
+      if (buttons) {
+        for (const [code, button] of buttons) {
+          if ((button.x + button.radius) / this.scale + 10 <= x ||
+            (button.x - button.radius) / this.scale - 10 >= x + w) continue
+          if (code === 'KeyB' || code === 'KeyM') top = Math.max(top, (button.y + button.radius) / this.scale + 10)
+          else bottom = Math.min(bottom, (button.y - button.radius) / this.scale - 10)
+        }
+        const stick = this.controls.stick
+        if (stick && (stick.x + 60) / this.scale > x && (stick.x - 60) / this.scale < x + w) {
+          bottom = Math.min(bottom, (stick.y - 60) / this.scale - 10)
+        }
+      }
+      if (bubble && x + w > bubble.x - 10 && x < bubble.x + bubble.w + 10 &&
+        bottom > bubble.y - 10 && bottom - h < bubble.y + bubble.h + 10) bottom = bubble.y - 10
+      if (data.objective && x < 458) top = Math.max(top, 205)
+      if (data.objective?.cue && x < this.width / 2 + 203) top = Math.max(top, this.width < 1200 ? 214 : 107)
+      if (bottom - h >= top) return { x, y: bottom - h, w, h }
+    }
+    let bounds = place(right)
+    if (!bounds && buttons && this.width > this.height) {
+      let edge = right
+      for (const { x, radius } of buttons.values()) {
+        if ((x + radius) / this.scale + 10 > right - maxWidth) {
+          edge = Math.min(edge, (x - radius) / this.scale - 10 - maxSlide)
+        }
+      }
+      if (edge < right) bounds = place(edge)
+    }
+    if (!bounds) return
+    const { x, y, w } = bounds
+    const c = this.c
+    this.bannerBounds = { x: x - 1, y: y - 1, w: w + 2, h: h + 2 }
+    c.save()
+    c.globalAlpha = banner.alpha
+    this.box(x, y, w, h, 'rgba(13,17,18,0.86)', 4)
+    this.box(x + w - 4, y, 4, h, yellow, 2)
+    c.shadowColor = '#050510'
+    c.shadowBlur = 7
+    c.shadowOffsetY = 2
+    this.text(banner.name, x + w - 18, y + (touch ? 22 : 27), `italic 800 ${touch ? 31 : 39}px ` + condensed,
+      white, 'right', w - 34)
+    c.shadowBlur = 0
+    c.shadowOffsetY = 0
+    this.text(banner.tagline, x + w - 18, y + h - 19, (touch ? '600 15px ' : '600 16px ') + sans,
+      yellow, 'right', w - 34)
     c.restore()
   }
 
@@ -783,6 +864,7 @@ export class Hud {
       button.title = label + ' (U)'
     }
     c.clearRect(0, 0, this.width, this.height)
+    this.bannerBounds = undefined
     this.controls.panel = undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
@@ -800,11 +882,13 @@ export class Hud {
       this.text(data.missionLabel.toUpperCase(), 58, 56, '500 14px ' + mono, yellow)
     }
     if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
+    let bannerTop = 0
     if (data.heat && !data.telescope && !data.obscura && !data.objective?.dialogue) {
-      this.virality(data.heat, data.time, !!data.drive)
+      bannerTop = this.virality(data.heat, data.time, !!data.drive) + 10
     }
-    if (data.line) this.subtitle(data.line)
-    else if (data.streetLine) this.streetBubble(data.camera, data.streetLine)
+    let bannerBottom = this.height
+    const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
+    if (data.line) bannerBottom = this.subtitle(data.line) - 10
     const touch = this.controls.touch
     const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -841,10 +925,11 @@ export class Hud {
       if (act) this.text(act.toUpperCase(), this.width / 2, top + 116, '600 15px ' + mono, mint, 'center')
       if (campaign) this.text(campaign.toUpperCase(), this.width / 2, top + 142, '700 16px ' + mono, yellow, 'center')
     }
-    if (touch) {
+    const touchButtons = touch ? this.controls.touchLayout() : undefined
+    if (touchButtons) {
       c.save()
       c.scale(1 / this.scale, 1 / this.scale)
-      for (const [, button] of this.controls.touchLayout()) {
+      for (const button of touchButtons.values()) {
         const { x, y, radius, text } = button
         this.box(x - radius, y - radius, radius * 2, radius * 2, 'rgba(10,16,19,0.54)', radius)
         this.text(text, x, y, '700 12px ' + sans, white, 'center')
@@ -856,5 +941,6 @@ export class Hud {
       }
       c.restore()
     }
+    if (data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
   }
 }

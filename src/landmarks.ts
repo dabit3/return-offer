@@ -33,6 +33,8 @@ import { buildPier14, pier14Site, pier14Walk } from './pier-14'
 import { buildBaySwimmer, swimmerSite } from './bay-swimmer'
 import { buildGhirardelliSquare, ghirardelliObstacles, ghirardelliSquare } from './ghirardelli-square'
 import { buildSalesforcePark, salesforcePark, salesforceParkObstacles } from './salesforce-park'
+import { buildDeweyPlaza, deweyObstacles, isDeweyPlaza, plazaModels } from './dewey-plaza'
+import { seaLionDocks } from './pier-sea-lions'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
 import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
@@ -107,7 +109,7 @@ export class Landmarks {
     protocol: PalaceLongevity, private optionalEncounters: World['optionalEncounters'],
     private lombardTrial: LombardTrial,
     private scooterCourse: ReturnType<typeof slalomCourse>,
-    private twinPeaksDrift: TwinPeaksDrift) {
+    private twinPeaksDrift: TwinPeaksDrift, private dusk: { value: number }) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
@@ -133,15 +135,18 @@ export class Landmarks {
     this.optionalEncounters.rooftop.obstacle(collision)
     this.optionalEncounters.mural.obstacle(collision)
     this.optionalEncounters.moneyball.obstacle(collision)
+    this.optionalEncounters.marine.obstacle(collision)
+    this.optionalEncounters.spatial.obstacle(collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite, twinPeaksDriftSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
-      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, ...satireSites].map(site => {
+      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
       if (site.fort) fortWalk(site, site.fort, city, collision)
+      if (isDeweyPlaza(site)) deweyObstacles(site, collision)
       if (site === baths) root.add(buildBaths(assets, city, collision))
       if (site === sutroDetox) sutroRail(collision)
       scene.add(root)
@@ -154,6 +159,7 @@ export class Landmarks {
     if (district.loading) return district.loading
     const { site, root } = district
     const models = new Set(site.models.map(([name]) => name))
+    if (isDeweyPlaza(site)) for (const model of plazaModels) models.add(model)
     if (site.name === 'Lagoon') {
       models.add('mallard')
       models.add('mute-swan')
@@ -190,6 +196,8 @@ export class Landmarks {
       if (site === swimmerSite) district.animate = buildBaySwimmer(group, this.assets, this.city, this.optionalEncounters.swimmer)
       if (site === ghirardelliSquare) district.animate = buildGhirardelliSquare(group, this.assets, this.city, this.optionalEncounters.dessert)
       if (site === salesforcePark) district.animate = buildSalesforcePark(group, this.assets, this.city, this.optionalEncounters.rooftop)
+      if (site === seaLionDocks) district.animate = this.optionalEncounters.marine.build(group, this.assets, this.city, 'gabe', 0x296971)
+      if (isDeweyPlaza(site)) district.animate = buildDeweyPlaza(group, site, this.assets, this.city, this.optionalEncounters.spatial, this.dusk)
       if (site === sutroFounderSite) district.animate = buildSutroFounder(group, this.assets, this.city, this.optionalEncounters.sutroFounder)
       if (site === alamoSquare) district.animate = buildAlamoSquare(group, this.assets, this.city, this.optionalEncounters.bark)
       if (site === tunnelTops) district.animate = buildTunnelTops(group, this.assets, this.city, this.optionalEncounters.hardware)

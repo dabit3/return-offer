@@ -6,6 +6,7 @@ import type { Assets } from '../src/assets'
 import { City } from '../src/city'
 import { clarionAlley, clarionObstacles, muralFounder } from '../src/clarion-alley'
 import { Collision } from '../src/collision'
+import { spatialFounder } from '../src/dewey-plaza'
 import { dessertFounder, ghirardelliObstacles } from '../src/ghirardelli-square'
 import { giantGlove, gloveObstacles, moneyballFounder } from '../src/giant-glove'
 import { Landmarks } from '../src/landmarks'
@@ -13,6 +14,7 @@ import { arrival } from '../src/locations'
 import { distance, offset } from '../src/math'
 import { McCoveyCove, mccoveyObstacles } from '../src/mccovey-cove'
 import { Pier14Founder, pier14Walk } from '../src/pier-14'
+import { marineFounder } from '../src/pier-sea-lions'
 import { buildRedwoodPark, redwoodBirdMix, RedwoodPark, redwoodPark } from '../src/redwood-park'
 import { rooftopFounder } from '../src/salesforce-park'
 import { encounterProgress } from '../src/tracker'
@@ -139,7 +141,8 @@ it('blocks the Salesforce plaza planters and posts without blocking its entrance
   new Landmarks(new Scene(), {} as Assets, new City(city.heights, city.bay), null!, collision, null!, null!, null!, null!, {
     alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop,
     mural: muralFounder(), moneyball: moneyballFounder(),
-  } as World['optionalEncounters'], null!, null!, null!)
+    marine: marineFounder(), spatial: spatialFounder(),
+  } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
   expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
   expect(collision.blocked({ x: 4734.7, z: -3324.5 })).toBe(false)
@@ -155,8 +158,11 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
   const floor = 2.12
   expect(savedCity.ground(position)).toBeLessThan(0.24)
   new Landmarks(new Scene(), {} as Assets, savedCity, null!, collision, null!, null!, null!, null!,
-    { alcatraz: dock, pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
-      mural: muralFounder(), moneyball: moneyballFounder() } as World['optionalEncounters'], null!, null!, null!)
+    {
+      alcatraz: dock, pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
+      mural: muralFounder(), moneyball: moneyballFounder(),
+      marine: marineFounder(), spatial: spatialFounder(),
+    } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
 })
 

@@ -11,6 +11,7 @@ import { FounderYacht, founderSpot, ipoBellSpot } from '../src/founder-yacht'
 import type { Place } from '../src/locations'
 import { LombardTrial } from '../src/lombard-trial'
 import { offset } from '../src/math'
+import { NeighborhoodBanner } from '../src/neighborhood-banner'
 import { McCoveyCove } from '../src/mccovey-cove'
 import { NeighborhoodSatire } from '../src/neighborhood-satire'
 import { PalaceLongevity } from '../src/palace-longevity'
@@ -52,6 +53,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
     city: { closestStreet: () => undefined }, career: new Career([], []),
     view: { weather: { mood: 'golden-hour' } }, controls: {}, opening: {}, hud: { draw }, sound: {}, railway: {},
+    neighborhoodBanner: new NeighborhoodBanner(), photo: {}, atlas: {},
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
@@ -74,6 +76,35 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     objective: expect.objectContaining({ prompt: 'Hear the pitch', destination: target }),
     route: [target],
   }))
+})
+
+it.each([
+  ['opening', { inOpening: true }],
+  ['dialogue panel', { objective: { dialogue: true } }],
+  ['story dialogue without a panel', { active: { job: { type: 'story' } }, sound: { speaking: true } }],
+  ['viewfinder', { objective: { viewfinder: true } }],
+  ['viewer', { viewer: {} }],
+  ['Photo Mode', { photo: { active: true } }],
+  ['Pause or Tracker', { atlas: { visible: true } }],
+  ['story cutaway', { cutaway: true }],
+  ['free roam', {}],
+])('passes neighborhood banner suppression through the HUD update during %s', async (mode, state) => {
+  const { Game } = await import('../src/game')
+  const player = parkPoint(0, 0)
+  const draw = vi.fn()
+  const update = vi.fn()
+  const game = Object.assign(Object.create(Game.prototype), {
+    controls: {}, career: new Career([], []), driving: { nearest: vi.fn() }, traffic: {}, fundraise: {}, shortcut: {}, opening: {},
+    runner: { position: player }, city: { closestStreet: vi.fn() }, railway: {},
+    photo: {}, atlas: {}, sound: {}, streetBanter: {}, route: { update: vi.fn() }, hud: { draw },
+    view: { weather: {} }, neighborhoodBanner: { update }, twinPeaks: {}, obscura: {},
+    world: { twinPeaksDrift: {}, zeroDisengagement: {}, lombardTrial: {}, optionalEncounters: { alcatraz: {} } },
+    slalom: {}, deckDrop: {}, coffee: {},
+  })
+  Object.defineProperty(game, 'objective', { value: undefined, writable: true })
+  Object.assign(game, state)
+  game.display(0.05, false, game.cutaway)
+  expect(update).toHaveBeenCalledWith(player, 0.05, mode !== 'free roam')
 })
 
 it('keeps the Deck Drop waypoint until the player picks up the deck', async () => {
