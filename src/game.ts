@@ -287,7 +287,9 @@ export class Game {
         ]
         const current = this.inOpening && (this.opening.stage !== 'done' || !career.done(this.firstJob))
           ? this.firstJob : this.active?.job ?? career.available.find(job => job.id === career.state.assignment)
-        return trackerPanel(career, current, hustles, this.encounterPlaces, this.locked, travel)
+        const { dessert, rooftop } = this.world.optionalEncounters
+        return trackerPanel(career, current, hustles, this.encounterPlaces, this.locked, travel,
+          new Set([dessert.place.id, rooftop.place.id]))
       },
     })
   }
@@ -883,7 +885,7 @@ export class Game {
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
     const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough, detox,
-      swimmer, sutroFounder, transitFounder, pier14, bark, hardware } = this.world.optionalEncounters
+      swimmer, sutroFounder, transitFounder, pier14, bark, hardware, dessert, rooftop } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
@@ -901,6 +903,8 @@ export class Game {
     pier14.update(this.sound.line)
     bark.update(this.sound.line)
     hardware.update(this.sound.line)
+    dessert.update(this.sound.line)
+    rooftop.update(this.sound.line)
     this.populate(dt)
     this.virality.update(dt, this.heatSuppressed)
     this.checkHeatAntics(dt)
