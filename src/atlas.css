@@ -45,7 +45,7 @@
   border-radius: 4px;
   font: 600 0.77em Inter, sans-serif;
 }
-#menu kbd.gamepad { display: inline; }
+#menu kbd.gamepad:not([hidden]) { display: inline; }
 #menu header {
   background-color: #111719e8;
   border-bottom: var(--rule);
@@ -62,6 +62,7 @@
 }
 #menu i { color: var(--gold); }
 #menu nav { display: flex; margin-right: auto; }
+#menu [data-pad-tabs] { align-self: center; }
 #menu nav button {
   font: 700 1.34em 'Barlow Condensed';
   letter-spacing: 0.02em;

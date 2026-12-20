@@ -153,7 +153,7 @@ it('allows the gamepad menu edge while paused without firing or buffering gamepl
 
 it('routes fresh A and D-pad edges to the map without leaking gameplay actions', () => {
   const controls = input()
-  const buttons = Array.from({ length: 14 }, () => ({ pressed: false }))
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false }))
   vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
   const onAction = controls.onAction = vi.fn()
   buttons[0].pressed = true
@@ -161,17 +161,26 @@ it('routes fresh A and D-pad edges to the map without leaking gameplay actions',
   expect(controls.gamepadAction).toBe(true)
   controls.reset()
   controls.pollGamepad(0.016, true, true)
-  expect(controls.gamepadMapInput).toBeUndefined()
+  expect(controls.gamepadAtlasInput).toBeUndefined()
   expect(controls.gamepadAction).toBe(false)
   buttons[0].pressed = false
   buttons[13].pressed = true
   controls.pollGamepad(0.016, true, true)
-  expect(controls.gamepadMapInput).toBe('next')
+  expect(controls.gamepadAtlasInput).toBe('next')
   controls.pollGamepad(0.016, true, true)
-  expect(controls.gamepadMapInput).toBeUndefined()
+  expect(controls.gamepadAtlasInput).toBeUndefined()
+  buttons[15].pressed = true
   buttons[0].pressed = true
   controls.pollGamepad(0.016, true, true)
-  expect(controls.gamepadMapInput).toBe('travel')
+  expect(controls.gamepadAtlasInput).toBe('nextTab')
+  expect(controls.pressed('KeyE')).toBe(false)
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBeUndefined()
+  buttons[0].pressed = false
+  controls.pollGamepad(0.016, true, true)
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBe('travel')
   expect(controls.pressed('KeyE')).toBe(false)
   controls.reset()
   controls.pollGamepad(0.016)

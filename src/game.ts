@@ -1441,7 +1441,7 @@ export class Game {
       else if (!this.view.contextLost) this.photo.frame(this.controls, dt)
     } else if (this.atlas.visible) {
       if (this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
-      else if (this.controls.gamepadMapInput) this.atlas.mapInput(this.controls.gamepadMapInput)
+      else if (this.controls.gamepadAtlasInput) this.atlas.gamepadInput(this.controls.gamepadAtlasInput)
     }
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('KeyP')) this.openPhoto()

@@ -1,6 +1,6 @@
 import './atlas.css'
 import type { City, RailLine } from './city'
-import { isTyping } from './controls'
+import { isTyping, type AtlasInput } from './controls'
 import { clamp, distance } from './math'
 import type { Point } from './math'
 import type { Place } from './locations'
@@ -194,13 +194,25 @@ export class Atlas {
     const hint = element('[data-action="travel"] kbd')
     hint.textContent = gamepad ? 'A' : 'Enter'
     hint.classList.toggle('gamepad', gamepad)
+    const resume = element('[data-action="close"] kbd')
+    resume.textContent = gamepad ? 'Menu' : 'Esc'
+    resume.classList.toggle('gamepad', gamepad)
+    for (const hint of this.menu.querySelectorAll<HTMLElement>('[data-pad-tabs]')) hint.hidden = !gamepad
   }
 
-  mapInput(action: 'travel' | 'previous' | 'next') {
-    if (this.page !== 'map') return
+  gamepadInput(action: AtlasInput) {
     this.setGamepadHint(true)
-    if (action === 'travel') this.selectAction('travel')
-    else this.cycle(action === 'next' ? 1 : -1)
+    if (action === 'previousTab' || action === 'nextTab') {
+      const tabs = [...this.menu.querySelectorAll<HTMLElement>('[data-page]')].map(tab => tab.dataset.page as Page)
+      const delta = action === 'nextTab' ? 1 : -1
+      this.show(tabs[(tabs.indexOf(this.page) + delta + tabs.length) % tabs.length])
+    } else if (action === 'travel') {
+      if (this.page === 'map') this.selectAction('travel')
+    } else {
+      const delta = action === 'next' ? 1 : -1
+      if (this.page === 'map') this.cycle(delta)
+      else element('#' + this.page).scrollBy(0, delta * 140)
+    }
   }
 
   private cycle(delta: number) {

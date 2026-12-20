@@ -8,6 +8,8 @@ const padButtons = [
 ] as const
 
 type InputDevice = 'keyboard' | 'gamepad' | 'touch'
+const atlasButtons = [[14, 'previousTab'], [15, 'nextTab'], [0, 'travel'], [12, 'previous'], [13, 'next']] as const
+export type AtlasInput = typeof atlasButtons[number][1]
 
 export function isTyping(target: EventTarget | null) {
   return typeof HTMLElement !== 'undefined' && target instanceof HTMLElement
@@ -52,9 +54,9 @@ export class Controls {
   private padAnalog = [0, 0, 0, 0, 0, 0]
   private gamepadAllowed = true
   gamepadMenu = false
-  gamepadMapInput?: 'travel' | 'previous' | 'next'
+  gamepadAtlasInput?: AtlasInput
   gamepadAction = false
-  private padMapHeld = new Set<number>()
+  private padAtlasHeld = new Set<number>()
   private padActionNeedsRelease = false
   private drag = false
   onAction?: (code?: string) => void
@@ -173,15 +175,15 @@ export class Controls {
     canvas.addEventListener('pointercancel', end)
   }
 
-  pollGamepad(dt: number, paused = false, map = false) {
+  pollGamepad(dt: number, paused = false, atlas = false) {
     const held = this.padHeld
-    const mapHeld = this.padMapHeld
-    this.padMapHeld = new Set()
+    const atlasHeld = this.padAtlasHeld
+    this.padAtlasHeld = new Set()
     this.padHeld = new Set()
     this.padPaused = paused
     this.padForward = this.padSide = 0
     this.gamepadMenu = false
-    this.gamepadMapInput = undefined
+    this.gamepadAtlasInput = undefined
     this.gamepadAction = false
     let pad: Gamepad | null | undefined
     if (this.gamepadAllowed) {
@@ -200,12 +202,11 @@ export class Controls {
     }
     if (!pad.buttons[0]?.pressed) this.padActionNeedsRelease = false
     else if (paused) this.padActionNeedsRelease = true
-    const mapButtons = [[0, 'travel'], [12, 'previous'], [13, 'next']] as const
-    for (const [index, action] of mapButtons) {
+    for (const [index, action] of atlasButtons) {
       if (!pad.buttons[index]?.pressed) continue
-      this.padMapHeld.add(index)
-      if (map && !mapHeld.has(index) && !this.gamepadMapInput) {
-        this.gamepadMapInput = action
+      this.padAtlasHeld.add(index)
+      if (atlas && !atlasHeld.has(index) && !this.gamepadAtlasInput) {
+        this.gamepadAtlasInput = action
         this.setDevice('gamepad')
       }
     }
