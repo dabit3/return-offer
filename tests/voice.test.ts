@@ -1,5 +1,6 @@
 import { readdirSync, statSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
+import production from '../scripts/voice-cast.json'
 import * as scripts from '../src/dialogue'
 import { retakes } from '../src/retakes'
 import { Shuffle } from '../src/shuffle'
@@ -9,6 +10,16 @@ import { bulletins } from '../src/tech-radio'
 import { mouthTracks, spoken, voiceId, VoiceDirector } from '../src/voice'
 
 describe('the voice bank', () => {
+  it('retains the production cast for scripts, radio, street voices and scene aliases', () => {
+    const roles = new Set(Object.values(scripts).flat().map(line => line.speaker))
+    roles.delete('Playback') // podcast-cut edits Miles's original recording
+    for (const bulletin of bulletins) roles.add(bulletin.kind)
+    for (const speaker of Object.keys(streetReplies)) roles.add(speaker)
+    for (const alias of Object.keys(production.subtitle_speakers)) roles.add(alias)
+    for (const speaker of roles) expect(production.cast, speaker).toHaveProperty(speaker)
+    for (const voice of Object.values(production.cast)) expect(voice.voice_id).toMatch(/^[a-zA-Z0-9]{20}$/)
+  })
+
   it('ships local MP3s and Rhubarb timing for every original and alternate take', () => {
     const files = new Set(readdirSync('public/audio'))
     const script = [...Object.values(scripts).flat(), ...bulletins]

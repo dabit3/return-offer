@@ -77,6 +77,29 @@ Group a setup and its replies in one `sound.say(...lines)` call. Each column of 
 
 Keep the base cue when re-recording scripted lines. For scene-local dialogue, `spoken(speaker, text)` derives the cue from both fields, so edits need a new recording and track. Run `npm test -- tests/voice.test.ts` to check the local bank and retry behavior.
 
+### Author a voice line
+
+`scripts/voice-cast.json` records the actual ElevenLabs voice IDs and library names for this pass, the model (`eleven_v4`), English, seed 488, stability 0.5, similarity boost 0.85 and the 44.1 kHz / 192 kbps source format. IDs, not library names, identify a voice. The settings were checked against all 1,431 synthesis requests; a seed does not guarantee identical future provider output. The previous recordings’ cast is unknown.
+
+Use the exact role name. `Stealth Founder` is the Twin Peaks tourist; `Demo Founder` is the South Park presenter. `chat0`–`chat7` follow the original order of `overheard` in `src/street-banter.ts`. The manifest maps these aliases back to their in-game speaker names. Radio uses the bulletin’s kind. The podcast playback is an edit, not another actor.
+
+The Python tool **does not access the network, use credentials or spend credits**. Without `--source` it only prints the cue, normalized text and request settings. ElevenLabs synthesis itself is hosted: for new words, obtain a dry MP3 separately through an approved production session. To repeat the local build exactly, keep the original dry exports outside the repository.
+
+```sh
+# Plan a scene-local cue, or an alternate of a known base cue.
+python3 scripts/voice.py Priya "Meet Mei at the lab."
+python3 scripts/voice.py Miles "Where do I sit?" --cue driver02 --take 2
+
+# With a local dry export: audition the MP3 and inspect the track in shots/voices/.
+python3 scripts/voice.py Priya "Meet Mei at the lab." --source /path/to/dry.mp3
+# Install a new recording and its track. Only add --replace to replace a known voice.
+python3 scripts/voice.py Priya "Meet Mei at the lab." --source /path/to/dry.mp3 --install
+```
+
+Planning needs Python 3.10+. Import also needs NumPy, FFmpeg with libmp3lame and [Rhubarb Lip Sync 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) on PATH. It applies the voice mix, encodes mono MP3 and samples Rhubarb’s phonetic cues at 50 Hz. Individual mouth shapes can differ slightly from the original batched alignment. Update the subtitle and its paired takes in the game too, then run the voice tests. Never pass an already-mastered clip through the mix a second time.
+
+`podcast20` and `podcast-cut` are protected from single-line installation. For a new answer, edit the **same** mastered performance, measure the new name boundaries, replace the name with a tone, and update both tracks and the edit window in `src/podcast.ts` together. The current 960 Hz bleep runs from 1.23 to 2.52 seconds.
+
 ## Record gameplay
 
 Install Google Chrome with WebGL 2 and H.264 encoding support. Put FFmpeg on your PATH. The recorder uses Playwright Core from `npm ci`. It uses the local Chrome debugging service on port 29229 when available. Otherwise it starts installed Chrome in headless mode. Set `CDP_URL` to select a running browser.
