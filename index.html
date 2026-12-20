@@ -34,10 +34,11 @@
         <strong>RETURN <i>OFFER</i></strong>
         <nav aria-label="Game">
           <button data-page="map">Map</button>
+          <button data-page="tracker" aria-keyshortcuts="J">Tracker</button>
           <button data-page="career">Career</button>
           <button data-page="help">Controls</button>
         </nav>
-        <button data-action="photo" aria-keyshortcuts="P"><kbd>P</kbd> Photo Mode</button>
+        <button data-action="photo" aria-keyshortcuts="P" aria-label="Photo Mode"><kbd>P</kbd> <span>Photo Mode</span></button>
         <button data-action="close" aria-label="Resume"><kbd>Esc</kbd> Resume</button>
       </header>
       <div id="map">
@@ -68,6 +69,7 @@
         </div>
       </div>
       <article id="career" hidden></article>
+      <article id="tracker" aria-label="Campaign and SF Discovery Tracker" tabindex="0" hidden></article>
       <article id="help" hidden>
         <h2>Controls</h2>
         <div class="manual">
@@ -105,7 +107,7 @@
               <dt>Turn / recenter</dt><dd>← → / C</dd>
               <dt>Pause / map</dt><dd>Esc / M</dd>
               <dt>Photo Mode</dt><dd>P</dd>
-              <dt>Career</dt><dd>J</dd>
+              <dt>Campaign &amp; SF Discovery Tracker</dt><dd>J</dd>
               <dt>Fast travel to mission</dt><dd>Enter</dd>
               <dt>Restart mission</dt><dd>R</dd>
               <dt>Sound on / off</dt><dd>U</dd>

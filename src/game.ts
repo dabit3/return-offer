@@ -12,7 +12,7 @@ import { Career } from './career'
 import type { Job } from './career'
 import { ChairRace } from './chair-race'
 import { Checkout } from './checkout'
-import { CoffeeRun } from './coffee-run'
+import { CoffeeRun, coffeeRunId } from './coffee-run'
 import { ScooterSlalom } from './scooter-slalom'
 import type { City } from './city'
 import { Collision } from './collision'
@@ -68,8 +68,9 @@ import type { Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
 import { TermSheetWar } from './term-sheet-war'
 import { TheKeynote } from './the-keynote'
-import { satireDialogue, satireEncounter } from './tech-satire'
-import { surfFounderEncounter, surfFounderLines } from './surf-founder'
+import { satireDialogue, satireEncounter, satireSites } from './tech-satire'
+import { surfFounderEncounter, surfFounderLines, surfFounderStop } from './surf-founder'
+import { trackerPanel } from './tracker'
 import { SutroOverlook, sutroBridgeOverlook, sutroOverlook } from './sutro-detox'
 import { overhearDistance, reactionDistance, StreetBanter } from './street-banter'
 import { StreetRiders } from './street-riders'
@@ -102,6 +103,7 @@ export class Game {
   private driving: Driving
   private hud: Hud
   private atlas: Atlas
+  private readonly encounterPlaces: Place[]
   private photo: PhotoMode
   private route: Guidance
   private career: Career
@@ -185,9 +187,15 @@ export class Game {
       new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
-    this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
-      ...neighborhoods(city), ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
+    const cityPlaces = neighborhoods(city)
+    const localEncounters = [
+      ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
       this.world.palaceLongevity.place, ...Object.values(this.world.optionalEncounters).map(encounter => encounter.place),
+    ]
+    const encounterIds = new Set([surfFounderStop.id, 'south-park', ...satireSites.filter(site => site.encounter).map(site => site.id)])
+    this.encounterPlaces = [...localEncounters, ...cityPlaces.filter(place => encounterIds.has(place.id))]
+    this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
+      ...cityPlaces, ...localEncounters,
       sutroOverlook, sutroBridgeOverlook, this.slalom.place,
     ])
     this.runner.wear(this.career.state.outfit)
@@ -224,7 +232,7 @@ export class Game {
       if (saved) this.runner.travel(this.collision.safePoint(saved, .32, saved.y), saved.yaw, saved.y)
       this.target = resume ?? this.career.next
       if (resume) this.career.state.assignment = resume.id
-      if (!resume) this.notify('Welcome back   ·   M  map    J  career', 4)
+      if (!resume) this.notify('Welcome back   ·   M  map    J  tracker', 4)
     }
     if (this.controls.touch) {
       this.quality = 0
@@ -261,6 +269,19 @@ export class Game {
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
       career: career.profile(place => this.atlas.locate(place)),
+      tracker: travel => {
+        const places = new Map(career.places.map(place => [place.id, place]))
+        const trials = this.world.lombardTrial
+        const hustles = [
+          { place: places.get(coffeeRunId)!, best: this.coffee.best, running: this.coffee.seconds !== undefined },
+          { place: places.get(deckDropId)!, best: this.deckDrop.best, running: this.deckDrop.seconds !== undefined },
+          { place: this.slalom.place, title: 'Valencia ' + this.slalom.place.name, best: this.slalom.best, running: this.slalom.running },
+          { place: places.get(lombardTrialId)!, best: trials.best, running: trials.seconds !== undefined },
+        ]
+        const current = this.inOpening && (this.opening.stage !== 'done' || !career.done(this.firstJob))
+          ? this.firstJob : this.active?.job ?? career.available.find(job => job.id === career.state.assignment)
+        return trackerPanel(career, current, hustles, this.encounterPlaces, this.locked, travel)
+      },
     })
   }
 
@@ -292,7 +313,7 @@ export class Game {
       this.target = place
       this.sound.play('turn')
       this.notify('GPS   /   ' + place.name)
-    } else this.notify('Free roam   ·   F  car    M  map    J  career', 5)
+    } else this.notify('Free roam   ·   F  car    M  map    J  tracker', 5)
     this.career.checkpoint(this.runner.position, this.runner.yawView)
   }
 
@@ -352,8 +373,8 @@ export class Game {
     const funded = this.active?.venture.raised
     this.roam()
     if (story) this.target = this.career.next
-    if (funded) this.notify('J   /   Fundraise results    ·    Replay to beat your best', 14)
-    else if (!this.target) this.notify('Free roam   ·   F  car    M  map    J  career', 8)
+    if (funded) this.notify('Map   /   Career results    ·    Replay to beat your best', 14)
+    else if (!this.target) this.notify('Free roam   ·   F  car    M  map    J  tracker', 8)
   }
 
   private get fastTravelTarget() {
@@ -987,7 +1008,7 @@ export class Game {
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('KeyP')) this.openPhoto()
       else if (this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
-        this.pause(this.controls.pressed('KeyJ') ? 'career' : 'map')
+        this.pause(this.controls.pressed('KeyJ') ? 'tracker' : 'map')
       } else this.simulate(dt)
     }
     this.controls.endFrame()

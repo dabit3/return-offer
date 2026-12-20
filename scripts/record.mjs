@@ -2763,6 +2763,8 @@ try {
     if (!receipt) throw Error('missing receipt')
     await p.keyboard.press('j')
     await p.evaluate(() => window.tickCapture())
+    await p.locator('#tracker').waitFor()
+    await p.locator('[data-page="career"]').click()
     await p.waitForSelector('.fundraising a', { timeout: 5000 })
     await p.screenshot({ path: out + '/career.png' })
     const link = await p.locator('.fundraising a').first().getAttribute('href')
