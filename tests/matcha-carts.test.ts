@@ -2,10 +2,26 @@ import { readFile } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
 import { City } from '../src/city'
 import { Collision } from '../src/collision'
+import { CoffeeRun, coffeePickup } from '../src/coffee-run'
+import { deckHandoff, deckPickup } from '../src/deck-drop'
+import { ferryDashGates, ferryDashStart } from '../src/ferry-dash'
 import { wirePosts } from '../src/founder-phone'
+import { lombardCheckpoints, lombardStart } from '../src/lombard-trial'
 import { FounderMode, matchaCarts, matchaCartObstacle, registerMatchaCarts } from '../src/matcha-carts'
-import { offset } from '../src/math'
+import { distance, mix, offset, segmentT } from '../src/math'
+import { slalomCourse } from '../src/scooter-slalom'
 import { plantPark } from '../src/south-park'
+import { twinPeaksDriftGates, twinPeaksDriftStart } from '../src/twin-peaks-drift'
+import { demoGates, demoStart } from '../src/zero-disengagement'
+
+async function loadCity() {
+  vi.stubGlobal('fetch', async (url: string) => new Response(await readFile(new URL('../public' + url, import.meta.url))))
+  try {
+    return await City.load()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}
 
 it('starts a twenty-second sprint-only buff at a service counter and lets it expire', () => {
   const cart = matchaCarts[0]
@@ -45,32 +61,55 @@ it('refreshes rather than stacking the buff and posts the last order to SF Wire'
 })
 
 it('places four reachable, aligned cart footprints outside the mapped roads and sidewalks', async () => {
-  vi.stubGlobal('fetch', async (url: string) => new Response(await readFile(new URL('../public' + url, import.meta.url))))
-  try {
-    const city = await City.load()
-    plantPark(city)
-    const collision = new Collision(city)
-    expect(matchaCarts.map(cart => cart.district)).toEqual(['Hayes Valley', 'Mission / Valencia', 'South Park', 'Marina'])
-    for (const cart of matchaCarts) {
-      const collider = matchaCartObstacle(cart)
-      const service = offset(cart, cart.yaw, 2)
-      expect(collision.blocked(cart, .98)).toBe(false)
-      expect(collision.blocked(service, .45)).toBe(false)
-      for (const fore of [-collider.halfLength, collider.halfLength]) {
-        for (const side of [-collider.radius, collider.radius]) {
-          const corner = offset(cart, collider.yaw, fore, side)
-          const street = city.closestStreet(corner, undefined, 30)!
-          expect(street.distance).toBeGreaterThan(street.street.halfWidth + street.street.sidewalk)
-        }
+  const city = await loadCity()
+  plantPark(city)
+  const collision = new Collision(city)
+  expect(matchaCarts.map(cart => cart.district)).toEqual(['Hayes Valley', 'Mission / Valencia', 'South Park', 'Marina'])
+  for (const cart of matchaCarts) {
+    const collider = matchaCartObstacle(cart)
+    const service = offset(cart, cart.yaw, 2)
+    expect(collision.blocked(cart, .98)).toBe(false)
+    expect(collision.blocked(service, .45)).toBe(false)
+    for (const fore of [-collider.halfLength, collider.halfLength]) {
+      for (const side of [-collider.radius, collider.radius]) {
+        const corner = offset(cart, collider.yaw, fore, side)
+        const street = city.closestStreet(corner, undefined, 30)!
+        expect(street.distance).toBeGreaterThan(street.street.halfWidth + street.street.sidewalk)
       }
     }
-    registerMatchaCarts(collision)
-    expect(collision.objects.size).toBe(4)
-    for (const cart of matchaCarts) {
-      expect(collision.blocked(cart)).toBe(true)
-      expect(collision.blocked(offset(cart, cart.yaw, 2))).toBe(false)
+  }
+  registerMatchaCarts(collision)
+  expect(collision.objects.size).toBe(4)
+  for (const cart of matchaCarts) {
+    expect(collision.blocked(cart)).toBe(true)
+    expect(collision.blocked(offset(cart, cart.yaw, 2))).toBe(false)
+  }
+})
+
+it('keeps every cart collider clear of the marked side-hustle route segments', async () => {
+  const slalom = slalomCourse(await loadCity())
+  const coffee = new CoffeeRun()
+  coffee.interact(coffeePickup)
+  const routes = {
+    'Valencia Slalom': [slalom.start, ...slalom.gates],
+    'VC Coffee Run': [coffeePickup, coffee.objective(coffeePickup, true)!.destination!],
+    'Stealth Deck Drop': [deckPickup, deckHandoff],
+    'Lombard Time Trial': [lombardStart, ...lombardCheckpoints],
+    'Zero-Disengagement': [demoStart, ...demoGates],
+    'Twin Peaks Drift': [twinPeaksDriftStart, ...twinPeaksDriftGates],
+    'Embarcadero Ferry Dash': [ferryDashStart, ...ferryDashGates],
+  }
+  for (const cart of matchaCarts) {
+    const collider = matchaCartObstacle(cart)
+    const footprintRadius = Math.hypot(collider.radius, collider.halfLength)
+    for (const [name, points] of Object.entries(routes)) {
+      for (const [i, end] of points.slice(1).entries()) {
+        const start = points[i]
+        const t = segmentT(collider, start, end)
+        const closest = { x: mix(start.x, end.x, t), z: mix(start.z, end.z, t) }
+        expect(distance(collider, closest), `${cart.district} · ${name} segment ${i + 1}`)
+          .toBeGreaterThan(footprintRadius + 2)
+      }
     }
-  } finally {
-    vi.unstubAllGlobals()
   }
 })

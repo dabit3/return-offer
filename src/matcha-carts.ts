@@ -17,7 +17,7 @@ type MatchaCart = Site & { district: string, yaw: number }
 
 export const matchaCarts: readonly MatchaCart[] = [
   { district: 'Hayes Valley', x: 2275.37, z: -1869.02, yaw: -.16 },
-  { district: 'Mission / Valencia', x: 2517.33, z: 118.37, yaw: 4.64 },
+  { district: 'Mission / Valencia', x: 2513.03, z: 101.65, yaw: 1.49 },
   { district: 'South Park', x: 4917.78, z: -2363.69, yaw: -.78 },
   { district: 'Marina', x: 774.22, z: -5190.37, yaw: -.16 },
 ].map(cart => ({ ...cart, name: cart.district + ' Matcha Pop-Up Cart', range: 95, models: [] }))
