@@ -27,8 +27,8 @@ export function liveCue(ctx: CanvasRenderingContext2D, cue: string, title: strin
   broadcast(ctx)
   label(ctx, cue, 539, 60, 31, mint)
   rect(ctx, '#1c3044', 0, 100, 768, 176)
-  label(ctx, title, 31, 222, 96, title === 'BUFFERING' ? gold : white)
-  label(ctx, tape ? 'TAPE  1/1' : 'TAPE  0/1', 30, 346, 40, tape ? gold : '#94a6b5')
+  label(ctx, title, 108, 222, 96, title === 'BUFFERING' ? gold : white)
+  label(ctx, tape ? 'TAPE 1/1' : 'TAPE 0/1', 186, 346, 40, tape ? gold : '#94a6b5')
   label(ctx, 'SIGNAL', 407, 344, 34)
   for (let i = 0; i < 3; i++) rect(ctx, i < 3 - misses ? mint : '#435162', 560 + i * 62, 317, 52, 28)
 }
@@ -59,7 +59,7 @@ export function tapedDemo(ctx: CanvasRenderingContext2D, date: string, progress:
     for (const dx of [17, 109]) rect(ctx, ink, x + dx, 258, 31, 22)
   }
 
-  label(ctx, date, 30, 358, 41, gold)
+  label(ctx, date, 108, 358, 41, gold)
   label(ctx, '09:41:0' + (3 + Math.floor(progress * 3)), 536, 356, 39)
   rect(ctx, gold, 0, 376, 768 * progress, 8)
 }

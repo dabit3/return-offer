@@ -39,6 +39,7 @@ export interface Objective {
     }
   }
   viewfinder?: boolean
+  monitor?: boolean
   dialogue?: boolean
   actionOnly?: boolean
   flash?: number

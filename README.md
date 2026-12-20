@@ -154,8 +154,8 @@ npm run record -- activ 30 1280 110 3000
 npm run record -- actv 30 1280 135 3000
 
 # The Keynote: cover a missed benchmark or save the tape for launch.
-npm run record -- cover-thekeynote 30 1280 32 3000
-npm run record -- save-thekeynote 30 1280 32 3000
+npm run record -- cover-thekeynote 30 1280 36 3000
+npm run record -- save-thekeynote 30 1280 36 3000
 
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
