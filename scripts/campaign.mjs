@@ -131,8 +131,8 @@ try {
      prompt:'Release batch', goal:'Release 3 batches. Wait for green.',
      detail:'0 / 3 batches released', feedback:'Last release missed green · 2 misses left until shutdown'
    } : site==='boardbudget' ? {
-     prompt:'Fund Reliability', goal:'Reliability 2 · Support 2 · Growth 1 · Reserve 1',
-     detail:'6 credits left · Reliability needs 2', feedback:'Too little for reliability.'
+     prompt:'Already covered', goal:'Send Miles to one open order',
+     detail:'1 IN RESERVE', feedback:'Switch to an open order.'
    } : undefined
    let guidanceShots=0
    const start=performance.now()
@@ -174,6 +174,8 @@ try {
         console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
         if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
         if(site==='pitch'&&cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
+        if(site==='boardbudget'&&!labels.includes('1 credit saved · Waiting: Fog Cabs & Surf Club'))
+          throw Error('Wrong budget outcome: '+labels.join(' '))
         const act = ${JSON.stringify(actEnds)}[site]
         if(act&&!labels.includes(act))throw Error('Missing completion banner: '+act)
         if(site==='pitch'&&cut==='ok'&&!document.getElementById('fast-travel').textContent.includes('Fast travel to Headcount of One'))

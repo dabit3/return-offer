@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import type { Assets, Character } from './assets'
+import type { BudgetBoard } from './board-budget'
 import type { Job, Progress, Venture } from './career'
 import type { City } from './city'
 import type { Collision, Obstacle } from './collision'
@@ -30,6 +31,7 @@ export interface Objective {
   choices?: {
     items: string[]
     selected: number
+    budget?: BudgetBoard
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }

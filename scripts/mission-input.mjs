@@ -25,7 +25,10 @@ export function installMissionInput() {
     const founderChoices = {
       firsthire: [['Shortlist candidate', 'KeyD'], ['Send offer', 'KeyA']],
       publicbeta: [['SEND NOW'], ['SEND NOW'], ['SEND NOW']],
-      boardbudget: [['Fund Reliability', 'KeyD'], ['Fund Support', 'KeyD'], ['Fund Growth']],
+      boardbudget: [
+        ['Place 2 extra credits', 'KeyD'], ['Place 1 more credit', cut.includes('split') ? 'KeyD' : null],
+        ['DEMAND SPIKE  /  1 OF 2', cut.includes('split') ? 'KeyD' : 'KeyA'], ['DEMAND SPIKE  /  2 OF 2', 'KeyA'],
+      ],
       incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
       morningafter: [['File report', 'KeyD'], ['File report'], ['File report', 'KeyA']],
       paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
@@ -63,6 +66,7 @@ export function installMissionInput() {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
+              if (site === 'boardbudget') verified = time
             } else {
               press('KeyE')
               action++

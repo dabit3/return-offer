@@ -8,7 +8,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 10 · Headcount of One | Meet Kim at Ferry Plaza, review work samples and make your first hire. |
 | 11 · Controlled Launch | Roll out three batches of beta invites in South Park without overloading the queue. |
-| 12 · The Board Has Notes | Allocate a six-credit operating budget with Mei at the Palace of Fine Arts. |
+| 12 · The Board Has Notes | Stack or split two extra credits at the Palace of Fine Arts. Send Miles to one uncovered customer per wave and see who waits. |
 | 13 · Everything Is Fine | Respond to the beta’s first outage with Priya at the Warming Hut. |
 
 **Act III: Find the customer (14–17)** picks up the morning after the outage:
@@ -141,7 +141,9 @@ npm run record -- castroslalom 30 1280 30 3000
 npm run record -- actii 30 1280 95 3000
 npm run record -- mission-firsthire 30 1280 28 3000
 npm run record -- mission-publicbeta 30 1280 22 3000
-npm run record -- mission-boardbudget 30 1280 22 3000
+npm run record -- mission-boardbudget 30 1280 28 3000
+# Same dispatches, but split the credits between Support and Growth.
+npm run record -- split-boardbudget 30 1280 28 3000
 npm run record -- mission-incidentreview 30 1280 23 3000
 
 # Record Act III gameplay with one named screenshot per mission.

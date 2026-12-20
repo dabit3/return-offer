@@ -399,9 +399,9 @@ export class Hud {
     c.restore()
   }
 
-  private choicePanel(top: number, count: number) {
+  private choicePanel(top: number, count: number, step = 50) {
     const c = this.c
-    const w = 476, step = 50
+    const w = 476
     const bottom = top + count * step
     const h = bottom + step + 14
     const zoom = Math.min(Math.max(1, 0.86 / this.scale), (this.width - 32) / w, (this.height - 106) / h)
@@ -418,6 +418,82 @@ export class Hud {
     c.shadowBlur = 26
     c.shadowColor = '#0e15157a'
     return { w, h, step, bottom }
+  }
+
+  private budget(task: Objective) {
+    if (!task.choices?.budget) return
+    const { items, selected, budget: { stage, lanes, wave } } = task.choices
+    const ledger = stage === 'fund' || stage === 'report'
+    const top = 119
+    const { w, h, step, bottom } = this.choicePanel(top, items.length, 64)
+    const ink = '#101c24', muted = '#b3c7ce', orange = '#ff997d'
+    const small = '500 14px ' + mono
+    this.box(0, 0, w, h, ink, 17)
+    this.c.shadowBlur = 0
+    const title = ledger ? stage === 'fund' ? 'BOARD BUDGET' : 'RUSH REPORT' : 'DEMAND SPIKE  /  ' + (wave + 1) + ' OF 2'
+    this.text(title, 21, 25, '600 16px ' + mono, yellow)
+    this.text(ledger ? '6 CREDITS  ·  1 IN RESERVE' : '1 IN RESERVE', w - 21, 25, small, muted, 'right')
+    this.box(20, 45, w - 40, 3, '#38505a')
+    if (task.seconds !== undefined) {
+      const color = task.seconds < 3 ? orange : yellow
+      this.box(20, 45, (w - 40) * (1 - task.progress!), 3, color)
+      this.text(task.seconds.toFixed(1) + 's', w - 21, 72, '600 21px ' + mono, color, 'right')
+    }
+    this.text(task.goal, 20, 72, '700 23px ' + sans, white, 'left', w - (task.seconds === undefined ? 40 : 121))
+    this.text(task.feedback || task.detail!, 21, 100, '500 17px ' + sans, task.feedback ? orange : muted, 'left', w - 42)
+    const colors = { covered: mint, open: white, miles: yellow, waiting: orange }
+    lanes.forEach(({ credits, orders }, i) => {
+      const y = top + step * i + step / 2
+      const active = selected === i && (stage === 'fund' || stage === 'rush')
+      this.box(12, y - 29, w - 24, 58, active ? '#49412d' : '#1c2d37', 8)
+      if (active) this.box(12, y - 23, 4, 46, yellow)
+      this.text(items[i], 26, y - 10, '700 18px ' + sans, active ? yellow : white)
+      for (let n = 0; n < 3; n++) this.box(27 + 16 * n, y + 8, 11, 11, n < credits ? mint : '#546166', 6)
+      this.text(credits + ' cr', 82, y + 13, small, muted)
+      if (ledger) {
+        orders.forEach(({ customer, status }, j) => {
+          const x = 218 + j * 159
+          const next = active && j === credits - 1
+          const color = next ? yellow : colors[status]
+          this.box(x - 73, y - 24, 146, 48, color + '18', 6)
+          this.text(customer, x, y - 9, '600 17px ' + sans, white, 'center')
+          this.text(next ? '+ FUND' : status.toUpperCase(), x, y + 12, small, color, 'center')
+        })
+      } else {
+        const { customer, status } = orders[wave]
+        const color = colors[status]
+        this.text(customer, 390, y - 10, '700 18px ' + sans, white, 'center')
+        this.text(status.toUpperCase(), 390, y + 13, small, color, 'center')
+        this.box(144, y - 2, 172, 4, '#536673')
+        if (status === 'covered') {
+          this.box(144, y - 2, 172, 4, mint)
+          this.text('✓', 302, y - 13, 'bold 19px sans-serif', mint, 'center')
+        } else if (status === 'miles' || active) {
+          const x = status === 'miles' ? 158 + task.progress! * 144 : 158
+          this.box(144, y - 2, x - 144, 4, yellow)
+          this.box(x - 14, y - 13, 19, 15, yellow)
+          this.box(x + 4, y - 8, 10, 10, yellow)
+          for (const wheel of [-8, 8]) this.box(x + wheel - 4, y, 8, 8, ink, 4)
+        }
+        if (status === 'open') this.box(174 + (1 - (task.progress ?? 1)) * 132, y - 6, 12, 12, orange, 3)
+      }
+    })
+    const disabled = stage === 'rush' && lanes[selected].orders[wave].status === 'covered'
+    const fill = disabled ? '#354a52' : stage === 'fund' ? yellow : mint
+    this.box(12, bottom + 4, w - 24, step - 5, task.prompt ? fill : '#1b3839', 8)
+    const y = bottom + 34
+    if (task.prompt) {
+      const color = disabled ? white : ink
+      if (!this.controls.touch) {
+        this.text(stage === 'retry' ? 'Enter / Pad A' : 'A / D   Switch', 27, y - 10, small, color)
+        this.text(stage === 'retry' ? 'Try again' : 'Pad: X switch · A act', 27, y + 10, small, color)
+        this.text('E', 247, y, '700 18px ' + mono, color, 'center')
+      }
+      this.text(task.prompt, this.controls.touch ? w / 2 : 362, y, '700 19px ' + sans, color, 'center', 192)
+    } else {
+      this.text(stage === 'report' ? 'BUDGET APPROVED' : 'DISPATCHED', w / 2, y, '600 17px ' + mono, mint, 'center')
+    }
+    this.c.restore()
   }
 
   private meetup(choices: NonNullable<Objective['choices']>, action: string) {
@@ -988,6 +1064,8 @@ export class Hud {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {
       this.podcast(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.choices?.budget) {
+      this.budget(data.objective)
     } else if (data.objective?.choices?.sheet) {
       this.sheet(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.meetup) {
