@@ -4,6 +4,32 @@ import { Hud } from '../src/hud'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('keeps the portrait briefing above the on-foot buttons until dialogue hides them', () => {
+  vi.stubGlobal('innerWidth', 390)
+  vi.stubGlobal('innerHeight', 640)
+  vi.stubGlobal('devicePixelRatio', 1)
+  const controls: Controls = Object.assign(Object.create(Controls.prototype), { touch: true, onFootMission: true })
+  const box = vi.fn<Hud['box']>()
+  const hud: Hud = Object.assign(Object.create(Hud.prototype), {
+    controls, box, canvas: { parentElement: { style: { setProperty: vi.fn() } } },
+    c: { setTransform: vi.fn(), measureText: (s: string) => ({ width: s.length * 12 }), fillText: vi.fn() },
+  })
+  hud['resize']()
+  const draw = () => {
+    box.mockClear()
+    hud['subtitle']({ speaker: 'Mei', text: 'One extension, Miles. A bigger cut for you, or cash for the team today.' })
+    const [, top, , height] = box.mock.calls[0]
+    return (top + height) * hud['scale']
+  }
+  const bottom = draw()
+  for (const key of ['KeyE', 'Space']) {
+    const button = controls.touchLayout().get(key)!
+    expect(bottom).toBeLessThan(button.y - button.radius)
+  }
+  controls.dialogue = true
+  expect(draw()).toBeGreaterThan(bottom)
+})
+
 it.each([[390, 844], [568, 320]])('previews both offers above tappable controls at %i×%i', (width, height) => {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)

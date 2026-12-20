@@ -736,7 +736,13 @@ export class Hud {
     }
     const width = Math.max(...lines.map(s => c.measureText(s).width)) + 34
     const x = this.width / 2 + (small && !this.controls.touch && !this.controls.dialogue ? 75 : 0)
-    const y = this.height - 56 - (lines.length - 1) * 30
+    let bottom = this.height - 33
+    if (this.controls.touch && this.controls.onFootMission && this.height > this.width) {
+      for (const button of this.controls.touchLayout().values()) {
+        if (button.y > innerHeight / 2) bottom = Math.min(bottom, (button.y - button.radius - 10) / this.scale)
+      }
+    }
+    const y = bottom - 23 - (lines.length - 1) * 30
     const color = line.speaker === 'Priya' ? yellow : line.speaker === 'Miles' ? white : mint
     this.box(x - width / 2, y - 23, width, 46 + (lines.length - 1) * 30, 'rgba(10,13,14,0.78)', 4)
     this.box(x - 55, y - 47, 110, 24, color, 1)
