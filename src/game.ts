@@ -38,7 +38,10 @@ import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
 import { splashKayak } from './mccovey-cove'
+import { MorningAfter } from './morning-after'
+import { NotAFeature } from './not-a-feature'
 import { Opening } from './opening'
+import { PaidPilot } from './paid-pilot'
 import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
 import { Pitch } from './pitch'
@@ -47,6 +50,7 @@ import { teaGarden } from './park-and-haight'
 import { Podcast } from './podcast'
 import { PublicBeta } from './public-beta'
 import { Railway } from './railway'
+import { Renewal } from './renewal'
 import type { View } from './render'
 import { Runner } from './runner'
 import { RoadTest } from './road-test'
@@ -167,6 +171,7 @@ export class Game {
       new Interview(crew), new Incident(crew), new Labeling(crew, this.marina), new RoadTest(crew),
       new Release(crew), new Startup(crew), new Podcast(crew, this.house), new Pitch(crew, this.marina),
       new FirstHire(crew), new PublicBeta(crew), new BoardBudget(crew), new IncidentReview(crew),
+      new MorningAfter(crew), new PaidPilot(crew), new Renewal(crew), new NotAFeature(crew),
       new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
@@ -934,6 +939,9 @@ export class Game {
     const sideHustle = this.world.lombardTrial.result ?? this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
+    const mission = this.career.mission(this.inOpening ? this.firstJob : this.active ? this.active.job : this.target)
+    const missionLabel = mission && (mission.act ? mission.act + ' · ' : 'Mission ') + mission.number + '/' + mission.total
+    const actComplete = this.active?.status === 'done' && mission?.endsAct ? mission.act + ' complete' : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
     this.hud.draw({
       telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading
@@ -945,6 +953,7 @@ export class Game {
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line, streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
+      missionLabel, actComplete,
       mood: this.view.weather.mood,
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
         : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',

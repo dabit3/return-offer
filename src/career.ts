@@ -37,6 +37,11 @@ export interface Progress extends Venture {
 
 const saveName = 'return-offer.progress.v1'
 const intern = 'Engineering intern'
+const acts = [
+  { last: 9, label: 'Act I' },
+  { last: 13, label: 'Act II' },
+  { last: 17, label: 'Act III' },
+]
 
 function strings(value: unknown) {
   return Array.isArray(value) ? Array.from(new Set(value.filter(v => typeof v === 'string'))) : []
@@ -83,12 +88,14 @@ export function readProgress(raw: string | null): Progress {
 
 export class Career {
   readonly jobs: Job[]
+  private readonly story: Job[]
   readonly places: Place[]
   readonly state: Progress
   stored = true
 
   constructor(jobs: Job[], places: Place[]) {
     this.jobs = jobs
+    this.story = jobs.filter(job => job.type === 'story')
     this.places = places
     try {
       this.state = readProgress(localStorage.getItem(saveName))
@@ -116,7 +123,18 @@ export class Career {
   }
 
   get next() {
-    return this.jobs.find(job => job.type === 'story' && !this.done(job))
+    return this.story.find(job => !this.done(job))
+  }
+
+  mission(place?: Place) {
+    if (place?.type !== 'story') return
+    const number = this.story.findIndex(job => job.id === place.id) + 1
+    if (!number) return
+    const act = acts.find(act => number <= act.last)
+    return {
+      number, total: this.story.length, act: act?.label,
+      endsAct: act?.last === number,
+    }
   }
 
   get available() {
@@ -182,7 +200,6 @@ export class Career {
     history.className = 'history'
     const next = this.next
     const unlocked = this.available
-    let mission = 0
     for (const job of this.jobs) {
       const button = document.createElement('button')
       const label = document.createElement('span')
@@ -190,7 +207,8 @@ export class Career {
       button.disabled = !unlocked.includes(job)
       const summary = document.createElement('div')
       const sub = document.createElement('small')
-      const prefix = job.type === 'story' ? ++mission + '  /  ' : ''
+      const mission = this.mission(job)
+      const prefix = mission ? mission.number + '  /  ' : ''
       summary.textContent = prefix + job.name + '  /  ' + job.area
       sub.textContent = job.brief
       summary.appendChild(sub)
