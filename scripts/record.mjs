@@ -126,7 +126,11 @@ await p.addInitScript(
     if (completed.length)
       localStorage.setItem(
         'return-offer.progress.v1',
-        JSON.stringify({ completed, discovered: [], company: 'SyncHole' }),
+        JSON.stringify({
+          completed, discovered: [], company: 'SyncHole',
+          ...(completed.includes('termsheetwar') && (cut.includes('acquired')
+            ? { outcome: 'acquired', terms: 'founder' } : { outcome: 'independent', terms: 'team' })),
+        }),
       )
     if (twinDrift || stunt || cut === 'clarionglove' || cut === 'checkclarionglove' || cut.endsWith('dragontea'))
       localStorage.setItem('return-offer.progress.v1', JSON.stringify({ completed: ['localhost'] }))

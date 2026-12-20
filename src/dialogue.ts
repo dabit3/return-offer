@@ -14,6 +14,15 @@ export const openingLines: Line[] = [
   spoken('Priya', 'You got a second interview.', 'cab10'),
 ]
 
+export const finale: Line[] = [
+  spoken('Asha', 'Hey! My demo’s in that cab!', 'finale01'),
+  openingLines[3],
+  spoken('Asha', 'So… do I get a second interview?', 'finale02'),
+  spoken('Miles', 'No. A return offer. With equity.', 'finale03'),
+  spoken('Priya', 'You sold the company, Miles. Glad you kept the internship.', 'finale04'),
+  spoken('Priya', 'Still independent, Miles. And now you’re the one making offers.', 'finale05'),
+]
+
 export const invert: Line[] = [
   spoken('Gabe', 'Okay, Miles. Invert the binary tree on that whiteboard.', 'invert01'),
   spoken('Miles', 'Can I talk through my approach?', 'invert02'),

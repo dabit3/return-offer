@@ -1,0 +1,187 @@
+import { Group, Mesh, Vector3 } from 'three'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Crew } from '../src/assignment'
+import type { Progress } from '../src/career'
+import { Street } from '../src/city'
+import { Controls } from '../src/controls'
+import type { Point } from '../src/math'
+import { ReturnOffer } from '../src/return-offer'
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(), label: () => new Mesh(),
+}))
+vi.mock('../src/reach', () => ({ gripBar: () => vi.fn(), supportLaptop: () => vi.fn() }))
+vi.mock('../src/liftgate', () => ({
+  Liftgate: class {
+    device = new Group()
+    reset() {}
+    take() {}
+    open() {}
+    close() {}
+  },
+}))
+vi.mock('../src/actors', () => {
+  class Actor {
+    root = new Group()
+    position = this.root.position
+    yaw = 0
+    place(_: unknown, p: Point, yaw: number) {
+      this.position.set(p.x, 0, p.z)
+      this.yaw = yaw
+    }
+    animate() {}
+    pose() {}
+    locomotion() {}
+  }
+  class Vehicle extends Actor {
+    halfLength = 2.4
+    get x() { return this.position.x }
+    get z() { return this.position.z }
+    roll() {}
+    brake() {}
+  }
+  return { Actor, Vehicle, laptop: () => new Group() }
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+function start(outcome: Progress['outcome'], terms?: Progress['terms'], device = 'keyboard') {
+  const canvas = Object.assign(new EventTarget(), { setPointerCapture() {} })
+  const button = { pressed: false }
+  vi.stubGlobal('window', canvas)
+  vi.stubGlobal('HTMLButtonElement', class {})
+  vi.stubGlobal('matchMedia', () => ({ matches: device === 'touch' }))
+  vi.stubGlobal('innerWidth', 780)
+  vi.stubGlobal('innerHeight', 390)
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons: [button] }] })
+  const controls = new Controls(canvas as unknown as HTMLCanvasElement)
+  const sound = { say: vi.fn(), clear: vi.fn(), score: vi.fn(), play: vi.fn(), loop: vi.fn(), speaking: false }
+  const runner = {
+    position: new Vector3(), current: { time: 0 }, rightGrip: undefined,
+    travel: ({ x, z }: Point) => runner.position.set(x, 0, z),
+    pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
+  }
+  const road = new Street(['19507000', 'Marine Dr', 'Presidio', 5, 40, 16, 0, 0, 0, 0, -800])
+  const objects = new Set()
+  const mission = new ReturnOffer({
+    controls, sound, runner, scene: new Group(), collision: { objects },
+    city: { ground: () => 0, streets: new Map([[road.id, road]]) },
+  } as unknown as Crew)
+  const progress = { completed: ['termsheetwar'], discovered: [], outcome, terms }
+  mission.start(progress)
+  function frame(dt = .02) {
+    mission.step(dt, 0)
+    controls.endFrame()
+  }
+  function act() {
+    controls.actionOnly = !!mission.objective?.actionOnly
+    const { x, y } = controls.touchLayout().get('KeyE')!
+    const send = (down: boolean) => {
+      if (device === 'pad') {
+        button.pressed = down
+        controls.pollGamepad(.02)
+      } else if (device === 'touch') {
+        canvas.dispatchEvent(Object.assign(new Event(down ? 'pointerdown' : 'pointerup'),
+          { pointerType: 'touch', pointerId: 1, clientX: x, clientY: y }))
+      } else canvas.dispatchEvent(Object.assign(new Event(down ? 'keydown' : 'keyup'), { code: 'KeyE' }))
+    }
+    send(true)
+    frame()
+    send(false)
+  }
+  function approach() {
+    runner.travel(mission.objective!.destination!)
+    frame()
+  }
+  return { mission, act, approach, frame, sound, runner, objects, progress, controls }
+}
+
+it('requires an overtake, fails a missed interception and cleans up on retry', () => {
+  const { mission, act, frame, objects, progress, approach } = start('independent')
+  const first = mission.objective!.destination!
+  act()
+  frame(2)
+  expect(mission.objective!.destination!.z).toBeLessThan(first.z)
+  frame(12)
+  expect(mission.status).toBe('failed')
+  mission.leave()
+  expect(objects.size).toBe(0)
+  mission.start(progress)
+  expect(mission.objective?.destination).toEqual(first)
+  approach()
+  expect(mission.objective?.prompt).toBe('Flag down robotaxi')
+})
+
+it('lets the player hold action while passing but requires separate taps to dance', () => {
+  const { mission, controls, frame, runner } = start('independent')
+  const target = mission.objective!.destination!
+  runner.travel({ ...target, z: target.z + 8 })
+  controls.held.add('KeyE')
+  frame()
+  expect(mission.objective?.prompt).toBe('Hold to flag as you pass')
+  runner.travel(target)
+  frame()
+  expect(mission.objective?.goal).toBe('Robotaxi stopped.')
+  frame(1.1)
+  frame(.46)
+  expect(mission.objective?.prompt).toBe('Dance now')
+  expect(mission.objective?.progress).toBe(0)
+})
+
+it.each([
+  ['keyboard', 'independent', 'team', 'Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],
+  ['pad', 'acquired', 'founder', 'Apex acquisition  ·  You $3,000,000', 'Team: $7,000,000 in 90 days'],
+  ['touch', 'independent', 'founder', 'Independent Series B  ·  You $800,000', 'Team: $1,200,000 in 90 days'],
+  ['touch', 'acquired', 'team', 'Apex acquisition  ·  You $2,000,000', 'Team: $8,000,000 today'],
+  ['keyboard', 'acquired', undefined, 'Apex acquisition', undefined],
+  ['pad', 'independent', undefined, 'Independent Series B', undefined],
+] as const)('plays through on %s with the %s / %s deal', (device, outcome, terms, goal, detail) => {
+  const { mission, approach, act, frame, sound, runner, objects } = start(outcome, terms, device)
+  approach()
+  act()
+  frame(1.1)
+  expect(sound.say).toHaveBeenCalledWith(expect.objectContaining({ audio: 'cab04' }))
+  expect(mission.objective?.choices).toBeUndefined()
+  act()
+  expect(mission.objective?.feedback).toContain('Off beat')
+  expect(mission.objective?.progress).toBe(0)
+  for (let beat = 0; beat < 3; beat++) {
+    for (let i = 0; i < 100 && (mission.objective?.prompt !== 'Dance now' || mission.objective.feedback); i++) frame()
+    expect(mission.objective?.prompt).toBe('Dance now')
+    expect(mission.objective?.progress).toBe(beat / 3)
+    act()
+  }
+  frame(1.2)
+  expect(mission.objective?.prompt).toBeUndefined()
+  approach()
+  act()
+  expect(runner.carry).toHaveBeenCalledWith(true)
+  frame(1.6)
+  expect(mission.objective?.prompt).toBeUndefined()
+  approach()
+  act()
+  frame(1.5)
+  expect(runner.carry).toHaveBeenLastCalledWith(false)
+  expect(mission.objective?.detail).toBe(goal)
+  approach()
+  expect(mission.objective?.prompt).toBeUndefined()
+  frame(3)
+  expect(mission.objective?.prompt).toBe('Ring together')
+  act()
+  expect(mission.objective).toMatchObject({ goal, detail })
+  expect(runner.rightGrip).toBeDefined()
+  sound.speaking = true
+  frame(.65)
+  expect(sound.play).toHaveBeenCalledWith('ipoBell', .85)
+  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ audio: outcome === 'acquired' ? 'finale04' : 'finale05' }))
+  frame(3)
+  expect(mission.status).toBe('running')
+  sound.speaking = false
+  frame()
+  expect(mission.status).toBe('done')
+  expect(mission.result).toBe('Return offer delivered')
+  expect(mission.venture).toEqual({})
+  mission.leave()
+  expect(objects.size).toBe(0)
+  expect(runner.rightGrip).toBeUndefined()
+})
