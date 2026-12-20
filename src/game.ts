@@ -697,6 +697,7 @@ export class Game {
         this.sound.play('take', 0.54)
       } else if (deck) {
         this.sound.play('bell', 0.58)
+        this.triggerHeat('side-hustle-gate')
       } else if (interact && (this.railway.aboard || this.railway.nearby)) {
         this.started = true
         this.railway.interact()
