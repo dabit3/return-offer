@@ -5,6 +5,7 @@ import type { Prop } from './assets'
 import type { Site } from './landmarks'
 import { lobbyPlan } from './tower-bases'
 import { museumFootprint } from './museum-sites'
+import { cathedralFootprint } from './nob-hill-sites'
 
 export const HALF = 8192
 export const STRIDE = 4097
@@ -605,7 +606,7 @@ export class City {
       const z = (z0 + z1) / 8
       // The Dragon Gate's four old surveyed supports were replaced by new scenery at Bush Street.
       if (code === 4 && x >= 3885 && x <= 3900 && z >= -3541 && z <= -3537) continue
-      if (museumFootprint(code, x, z)) continue
+      if (museumFootprint(code, x, z) || cathedralFootprint(code, x, z)) continue
       const radius = Math.hypot(x1 - x0, z1 - z0) / 8
       const building: Building = { polygon, height, code, x, z, radius }
       if (code === 2 || code === 3) building.lobby = lobbyPlan(building)

@@ -4,21 +4,24 @@ import { beforeAll, expect, it, vi } from 'vitest'
 import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-dock'
 import type { Assets } from '../src/assets'
 import { dimSumFounder } from '../src/chinatown'
-import { City } from '../src/city'
+import { City, roadPose } from '../src/city'
 import { govTechFounder, isCityHall } from '../src/city-hall'
 import { clarionAlley, clarionObstacles, muralFounder } from '../src/clarion-alley'
-import { Collision } from '../src/collision'
+import { Collision, touches } from '../src/collision'
+import { defenseTechFounder, fortPointAt, fortWalk } from '../src/fort-point'
+import { cathedralObstacles, philanthropyFounder } from '../src/grace-cathedral'
 import { verticalFarmingFounder } from '../src/conservatory'
 import { hydrofoilFounder } from '../src/crissy-kites'
 import { spatialFounder } from '../src/dewey-plaza'
 import { dessertFounder, ghirardelliObstacles } from '../src/ghirardelli-square'
 import { giantGlove, gloveObstacles, moneyballFounder } from '../src/giant-glove'
 import { Landmarks } from '../src/landmarks'
-import { arrival } from '../src/locations'
+import { arrival, neighborhoods, stuntCrests } from '../src/locations'
 import { distance, offset } from '../src/math'
 import { McCoveyCove, mccoveyObstacles } from '../src/mccovey-cove'
 import { artProvenanceFounder, copperArchitectureFounder } from '../src/museums'
 import { coldPlungeFounder } from '../src/ocean-bonfire'
+import { cathedralPoint, huntingtonFountain } from '../src/nob-hill-sites'
 import { windTokenFounder } from '../src/dutch-windmill'
 import { beatPoetFounder } from '../src/north-beach'
 import { mindfulnessFounder } from '../src/park-and-haight'
@@ -83,6 +86,64 @@ it('lands at each new discovery and cycles its three lines around the founder, n
     expect(lines[0]).toContain(pitches[i])
     expect(new Set(lines).size).toBe(3)
     expect(lines[3]).toBe(lines[0])
+  }
+})
+
+it.each([
+  [philanthropyFounder, 'grace-cathedral', 'Post-Exit Philanthropy Salon Founder',
+    'Longtermist Liquidity for Fifth-Dimension Impact'],
+  [defenseTechFounder, 'fort-point-brick-archway', 'Sovereign-Cloud Defense-Tech Founder',
+    'Air-Gapped Brick-and-Mortar Inference Bunkers'],
+] as const)('places the %s interaction on the founder rather than its arrival', (create, id, title, pitch) => {
+  const founder = create()
+  const collision = new Collision(city)
+  const fort = city.sites.find(site => site.fort)!
+  fortWalk(fort, fort.fort!, city, collision)
+  cathedralObstacles(collision)
+  founder.obstacle(collision)
+  const { place, spot } = founder
+  expect(place.id).toBe(id)
+  expect(arrival(place, city)).toBe(place)
+  expect(collision.safePoint(place)).toEqual({ x: place.x, z: place.z })
+  expect(collision.blocked(spot)).toBe(true)
+  expect(founder.near(offset(spot, place.yaw!, 2.8))).toMatchObject({ title, goal: pitch })
+  expect(founder.interact(offset(place, place.yaw!, -1))).toEqual([])
+  const lines = Array.from({ length: 4 }, () => founder.interact(place)[0])
+  expect(lines[0]).toMatchObject({ speaker: title })
+  expect(lines[0].text).toContain(pitch)
+  expect(new Set(lines.map(line => line.text)).size).toBe(3)
+  expect(lines[3]).toEqual(lines[0])
+})
+
+it('keeps the landmark solids off the Nob Hill street and Fort Point walking routes', () => {
+  const collision = new Collision(city)
+  const fort = city.sites.find(site => site.fort)!
+  fortWalk(fort, fort.fort!, city, collision)
+  cathedralObstacles(collision)
+  philanthropyFounder().obstacle(collision)
+  defenseTechFounder().obstacle(collision)
+  expect(collision.blocked(cathedralPoint(-15, 33))).toBe(true)
+  expect(collision.blocked(huntingtonFountain)).toBe(true)
+  expect(collision.blocked(cathedralPoint(-10.5, 54))).toBe(false)
+  expect(collision.blocked(cathedralPoint(9, 99.4))).toBe(false)
+  expect(collision.blocked(fortPointAt(5.28, .16))).toBe(true)
+  for (let z = -3; z <= 16; z++) expect(collision.blocked(fortPointAt(7.4, z))).toBe(false)
+  const oldFort = neighborhoods(city).find(place => place.id === 'fort')!
+  expect(collision.safePoint(oldFort)).toEqual({ x: oldFort.x, z: oldFort.z })
+  for (const id of ['3542000', '3543000', '12441000', '7578000', '19507000', 'fort-path']) {
+    const road = city.streets.get(id)!
+    for (let s = 0; s < road.length; s += 2) {
+      const edge = road.halfWidth + road.sidewalk
+      for (const side of [-edge, -edge / 2, 0, edge / 2, edge]) {
+        expect([...collision.objects].some(body => touches(roadPose(road, s, side), body, .34)), id).toBe(false)
+      }
+    }
+  }
+  const stunts = stuntCrests(city)
+  expect(stunts).toHaveLength(5)
+  for (const crest of stunts) {
+    expect(collision.blocked(crest, .66)).toBe(false)
+    expect(collision.blocked(crest.approach, .66)).toBe(false)
   }
 })
 
@@ -155,6 +216,7 @@ it('blocks the Salesforce plaza planters and posts without blocking its entrance
     verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
     windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
     artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
+    philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
   expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
@@ -179,6 +241,7 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
       verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
       windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
       artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
+      philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
     } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
 })
@@ -195,6 +258,7 @@ it('keeps both founders grounded on dry approaches before the landmark geometry 
     verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
     windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
     artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
+    philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   const hall = city.sites.find(isCityHall)!
   expect(collision.building(hall, .32)?.code).toBe(4)

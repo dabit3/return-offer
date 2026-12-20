@@ -17,6 +17,8 @@ import { FerrySourdough } from './ferry-sourdough'
 import { barkFounder, hardwareFounder } from './overlook-founders'
 import { Pier14Founder } from './pier-14'
 import { dessertFounder } from './ghirardelli-square'
+import { defenseTechFounder } from './fort-point'
+import { philanthropyFounder } from './grace-cathedral'
 import { muralFounder } from './clarion-alley'
 import { moneyballFounder } from './giant-glove'
 import { rooftopFounder } from './salesforce-park'
@@ -168,6 +170,7 @@ export class World {
     verticalFarming: verticalFarmingFounder(), coldPlunge: coldPlungeFounder(),
     windToken: windTokenFounder(), beatPoet: beatPoetFounder(),
     artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
+    philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
