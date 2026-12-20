@@ -61,9 +61,9 @@ if (phone) {
     const issue = (type, touchPoints = []) => screen.send('Input.dispatchTouchEvent', { type, touchPoints })
     const x = 128,
       y = Math.floor(height / 2) - 112
-    if (gesture === 'run') {
+    if (gesture === 'run' || gesture === 'left' || gesture === 'right') {
       await issue('touchStart', [{ x, y }])
-      await issue('touchMove', [{ x, y: y - 64 }])
+      await issue('touchMove', [gesture === 'run' ? { x, y: y - 64 } : { x: x + (gesture === 'left' ? -64 : 64), y }])
     }
     if (gesture === 'stop') await issue('touchEnd')
     if (gesture === 'act') await p.touchscreen.tap(Math.floor(width / 2) - 61, Math.floor(height / 2) - 73)
@@ -126,7 +126,12 @@ await p.addInitScript(
     if (completed.length)
       localStorage.setItem(
         'return-offer.progress.v1',
-        JSON.stringify({ completed, discovered: [], company: 'SyncHole' }),
+        JSON.stringify({
+          completed, discovered: [], company: 'SyncHole',
+          sprint: cut.endsWith('buyer-runwayweather') ? { buyer: true, deferred: 'shift', crews: 28 } : undefined,
+          ...(completed.includes('termsheetwar') && (cut.includes('acquired')
+            ? { outcome: 'acquired', terms: 'founder' } : { outcome: 'independent', terms: 'team' })),
+        }),
       )
     if (twinDrift || stunt || cut === 'clarionglove' || cut === 'checkclarionglove' || cut.endsWith('dragontea'))
       localStorage.setItem('return-offer.progress.v1', JSON.stringify({ completed: ['localhost'] }))
@@ -2711,9 +2716,9 @@ await p.addInitScript(
           const state = await window.playMissionFrame({
             site,
             cut,
-            i,
+            i: i - Math.round(reelStart * fps),
             fps,
-            time,
+            time: time - reelStart,
             labels,
             down,
             up,
@@ -2845,7 +2850,18 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
-        if (reel && action === 1 && labels.includes('E') && !reelScreens.has(site)) {
+        const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
+        const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
+        const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
+        const captureChoice = site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
+          site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
+          site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
+          site === 'notafeature' ? labels.includes('2 / 2 SLOTS') :
+          site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
+          site === 'showyourwork' ? labels.includes('Project proof') :
+          site === 'termsheetwar' ? labels.includes('WIRE 2 / 2') :
+          action === 1 && labels.includes('E')
+        if ((herding || projecting || (reel && (captureChoice || shuttleChase))) && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }
@@ -2910,6 +2926,28 @@ await p.addInitScript(
       if (satireTour && duration >= 31 && satireLines.size !== 2)
         throw Error('Waterfront capture missed a conversation: ' + [...satireLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
+      if (cut.endsWith('-notafeature') && duration >= 26) {
+        const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+        if (!saved.completed.includes('notafeature') || !saved.sprint?.buyer ||
+            saved.sprint.deferred !== 'shift' || saved.sprint.crews !== 16)
+          throw Error('Sprint capture did not save the buyer and deferred shift backup')
+      }
+      if (cut === 'mission-firsthire' && duration >= 30 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('firsthire'))
+        throw Error('Meeting bots did not reach the conference room')
+      if (cut.endsWith('-termsheetwar') && duration >= 36) {
+        const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+        const apex = cut.includes('acquired')
+        const premium = cut.includes('founder') || (apex && !cut.includes('team'))
+        if (!saved.completed.includes('termsheetwar') || saved.outcome !== (apex ? 'acquired' : 'independent') ||
+            saved.terms !== (premium ? 'founder' : 'team'))
+          throw Error('Wire capture did not save the selected deal')
+      }
+      if (cut.endsWith('-runwayweather') && duration >= 38) {
+        const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+        if (!saved.completed.includes('runwayweather')) throw Error('Runway capture did not finish the quarter')
+        if (cut.includes('buyer') && (!saved.sprint?.buyer || saved.sprint.crews !== 28))
+          throw Error('Runway capture lost the deferred crews')
+      }
       if (reel) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         if (reel.some(id => !saved.completed.includes(id) || !reelScreens.has(id))) {

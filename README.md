@@ -6,37 +6,37 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 10 · Headcount of One | Meet Kim at Ferry Plaza, review work samples and make your first hire. |
+| 10 · Headcount of One | Herd three meeting bots into a conference room at Ferry Plaza so Kim can finish a rollback. |
 | 11 · Controlled Launch | Roll out three batches of beta invites in South Park without overloading the queue. |
-| 12 · The Board Has Notes | Allocate a six-credit operating budget with Mei at the Palace of Fine Arts. |
-| 13 · Everything Is Fine | Respond to the beta’s first outage with Priya at the Warming Hut. |
+| 12 · The Board Has Notes | Stack or split two extra credits at the Palace of Fine Arts. Send Miles to one uncovered customer per wave and see who waits. |
+| 13 · Everything Is Fine | Stop the Warming Hut ticket printer or pull the rollback switch between bursts. |
 
 **Act III: Find the customer (14–17)** picks up the morning after the outage:
 
 | Mission | What you do |
 | --- | --- |
-| 14 · The Morning After | Reconstruct three Ferry Plaza reports and find what the outage timeline missed. |
-| 15 · Paid Pilot | Watch a live handoff in South Park and scope a paid pilot with three implementation slots. |
-| 16 · The Renewal | Triage support calls at McCovey Cove and negotiate terms based on the outcomes. |
-| 17 · Not a Feature | Rank the backlog by customer impact and counter an exclusive deal at Crissy Field. |
+| 14 · The Morning After | Find the lie in the recovery dashboard. Photograph the dispatch dates, robot job numbers and owner board at Ferry Plaza in any order. |
+| 15 · Paid Pilot | Catch Kim in South Park, match her stride while she signs, then beat a duplicate delivery through or around the coffee line. |
+| 16 · The Renewal | Tune a single line between three callers. Save a crew and sign for 30 days, or risk the deal for a quarter. |
+| 17 · Not a Feature | Fill two sprint slots at Crissy Field. Ship both fixes or take the buyer’s $120k and leave one queue waiting. |
 
-**Act IV: Grow without breaking it (18–21)** starts after declining the exclusive deal:
+**Act IV: Grow without breaking it (18–21)** follows the sprint at Crissy Field:
 
 | Mission | What you do |
 | --- | --- |
-| 18 · Runway Weather | Rebalance hiring and cloud capacity as demand forecasts shift. |
-| 19 · The Second Shift | Assign alerts, owners and escalation routes before the outgoing on-call shift signs off. |
-| 20 · Show Your Work | Trace a sample handoff record and show evidence that access and retention controls work. |
-| 21 · Series A Room | Defend unit economics, retention and the roadmap to close the Series A term sheet. |
+| 18 · Runway Weather | Take the sprint’s cash and backlog into a live quarter. Hire or use flexible cloud capacity, then hold to boost through spikes and release to keep a year of runway. |
+| 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
+| 20 · Show Your Work | Slide masks over a projected receipt, scrub forward 30 days and trace the backup that outlived the original. |
+| 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Hold the beam on each table and get both $4M paddles up at once. |
 
 **Act V: The Return Offer (22–25)** closes out the founder arc after the Series A:
 
 | Mission | What you do |
 | --- | --- |
-| 22 · Acqui-Hire Rumor | Intercept Parallax’s poaching rumor at Dolores Park and counter-pitch key engineers with real retention terms. |
-| 23 · The Keynote | Run the live flagship product demo at Civic Center through escalating timed windows while backstage chaos hits. |
-| 24 · Term Sheet War | Navigate a three-way diligence gauntlet at the Palace of Fine Arts and choose between independence or a strategic exit. |
-| 25 · Return Offer | Close out the founder arc near the Golden Gate, ring the ceremonial bell, and unlock free roam and replay across the city. |
+| 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
+| 23 · The Keynote | Hit four live cues at Civic Center in green. Play one backup tape (Space, gamepad X or TAPE) to cover the latest miss on this cue, or save it for the fastest cue. Three misses drop the stream. |
+| 24 · Term Sheet War | Route two wires without crossing. Series B has separate banks; selling to Apex adds a key handover. Take the premium and route payroll through escrow, or pay the team first. |
+| 25 · Return Offer | Outrun the robotaxi on Marine Drive, dance through its human check, return Asha’s laptop and ring the bell together. Both deals lead to free roam and replay. |
 
 Existing Act I, Act II, Act III and Act IV saves continue at Missions 10, 14, 18 and 22 respectively; side gigs remain optional.
 
@@ -139,19 +139,44 @@ npm run record -- castroslalom 30 1280 30 3000
 
 # Allow for the longest voiced takes in each reel.
 npm run record -- actii 30 1280 95 3000
-npm run record -- mission-firsthire 30 1280 28 3000
+npm run record -- mission-firsthire 30 1280 30 3000
 npm run record -- mission-publicbeta 30 1280 22 3000
-npm run record -- mission-boardbudget 30 1280 22 3000
+npm run record -- mission-boardbudget 30 1280 31 3000
+# Same dispatches, but split the credits between Support and Growth.
+npm run record -- split-boardbudget 30 1280 31 3000
 npm run record -- mission-incidentreview 30 1280 23 3000
+npm run record -- safe-incidentreview 30 1280 26 3000
+npm run record -- jam-incidentreview 30 1280 28 3000
 
 # Record Act III gameplay with one named screenshot per mission.
 npm run record -- actiii 30 1280 130 3000
+npm run record -- mission-paidpilot 30 1280 23 3000
+npm run record -- retry-paidpilot 30 1280 32 3000
+npm run record -- mission-notafeature 30 1280 26 3000
+
+# Mission 16: the same switchboard, three different outcomes
+npm run record -- mission-renewal 30 1280 28 3000
+npm run record -- bridge-renewal 30 1280 25 3000
+npm run record -- miss-renewal 30 1280 34 3000
 
 # Record Act IV gameplay with one named screenshot per mission.
-npm run record -- activ 30 1280 110 3000
+npm run record -- activ 30 1280 130 3000
+npm run record -- buyer-runwayweather 30 1280 38 3000
 
 # Record Act V finale gameplay with one named screenshot per mission.
-npm run record -- actv 30 1280 135 3000
+npm run record -- actv 30 1280 145 3000
+
+# The Keynote: cover a missed benchmark or save the tape for launch.
+npm run record -- cover-thekeynote 30 1280 36 3000
+npm run record -- save-thekeynote 30 1280 36 3000
+
+# Compare the immediate team wire (independent) and founder premium (Apex).
+npm run record -- mission-termsheetwar 30 1280 36 3000
+npm run record -- founder-termsheetwar 30 1280 36 3000
+npm run record -- acquired-termsheetwar 30 1280 36 3000
+npm run record -- acquiredteam-termsheetwar 30 1280 36 3000
+npm run record -- mission-returnoffer 30 1280 43 3000
+npm run record -- acquired-returnoffer 30 1280 43 3000
 
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
@@ -177,7 +202,10 @@ Keep the production server running for these tests. The first two commands test 
 npm run test:smoke
 npm run test:smoke -- desktop 3000 desktop steiner,hut,wharf,fort,obscura,steiner
 npm run test:campaign
+npm run test:campaign -- --branches
 ```
+
+The branch check starts both renewal routes from the same test progress, defers shift coverage, then reloads the sprint before playing Runway Weather. It also signs both deals and reloads each before ringing the bell. The screenshots go in `shots/branches`.
 
 For walking routes, collision tests and screenshots, run the development server on port 5181. Run these commands in another terminal.
 

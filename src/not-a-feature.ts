@@ -1,60 +1,91 @@
 import type { Crew, Objective } from './assignment'
+import type { Progress } from './career'
 import { FounderStation } from './founder-station'
+import { sprintDemand, sprintResult } from './sprint'
 
-const backlog = [
-  { name: 'Receipt history', crews: 8 },
-  { name: 'Owner recovery', crews: 16 },
-  { name: 'Branded dashboard', crews: 1 },
-]
-const counters = ['Accept the exclusive', 'Shared roadmap, no exclusive', 'Build it for free']
+const fixes = ['dispatch', 'shift'] as const
+const cards = ['Dispatch receipts', 'Shift backup', 'Buyer dashboard']
+const items = [...cards, 'Ship sprint']
+const ship = cards.length
 
 export class NotAFeature extends FounderStation {
-  private remaining = [...backlog]
-  protected get intro() { return 'One buyer wants an exclusive dashboard. Put the work in order by how many crews it helps before you answer that check.' }
+  private demand = sprintDemand()
+  private slots: number[] = []
+
+  protected get intro() {
+    return 'Two slots. Fix dispatch and shift coverage, or give one slot to the buyer for a hundred and twenty grand.'
+  }
+
+  override get result() {
+    return this.venture.sprint ? sprintResult(this.venture.sprint) : this.job.result
+  }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'notafeature', name: 'Not a Feature', area: 'Crissy Field', type: 'story',
-      x: -1836, z: -5370, yaw: Math.PI / 4, payout: 0, result: 'Shared roadmap agreed',
-      brief: 'Rank the backlog with Mei, then counter an exclusive deal.',
-    }, 'mei', 'equity', '#e6b0ff', 'CUSTOMER IMPACT')
+      x: -1836, z: -5370, yaw: Math.PI / 4, payout: 0, result: 'Sprint shipped',
+      brief: 'Plan a two-slot sprint with Mei. Take the buyer’s cash or clear both queues.',
+    }, 'mei', 'equity', '#e6b0ff', 'SPRINT PLANNING')
   }
 
-  protected reset() { this.remaining = [...backlog] }
-  protected open() { this.updateScreen('3 ITEMS  /  UNRANKED') }
+  protected reset(progress: Progress) {
+    this.demand = sprintDemand(progress.renewal)
+    this.slots = []
+  }
+
+  protected open() { this.updateScreen('0 / 2 SLOTS FILLED') }
+
+  private get full() { return this.slots.length === 2 }
+
+  private get deferred() {
+    return this.full ? fixes.find((_, i) => !this.slots.includes(i)) : undefined
+  }
 
   protected get work(): Omit<Objective, 'title'> {
-    if (!this.remaining.length) return {
-      goal: this.hint || 'Keep the top fixes available to every crew. The buyer wants an exclusive.',
-      choices: { items: counters, selected: this.selected }, prompt: 'Counter deal',
-    }
+    const { crews, note } = this.demand
+    const deferred = this.deferred
+    const impact = !this.full ? 'Build two fixes or sell one slot.' : deferred
+      ? crews[deferred] + ' crews waiting on ' + deferred + ' · +$120k'
+      : 'No crews waiting · Buyer walks'
     return {
-      goal: this.hint || 'Rank #' + (backlog.length - this.remaining.length + 1) + ' by number of crews helped.',
-      progress: 1 - this.remaining.length / backlog.length,
+      goal: this.full ? 'Ship or remove a card to swap it.' : 'Fill two slots. Pick again to remove.',
+      detail: impact, progress: this.slots.length / 2, feedback: this.hint,
       choices: {
-        items: this.remaining.map(({ name, crews }) => name + ' · ' + crews),
-        selected: this.selected,
+        items, selected: this.selected,
+        sprint: { note, slots: this.slots, crews: [crews.dispatch, crews.shift] },
       },
-      prompt: 'Rank next',
+      prompt: this.selected === ship ? items[ship] : this.slots.includes(this.selected) ? 'Remove card' : 'Add card',
     }
   }
 
   protected interact() {
-    if (!this.remaining.length) {
-      if (!this.select(counters.length)) return
-      if (this.selected !== 1) return this.reject('Keep the buyer, but don’t put one crew ahead of the whole backlog.')
-      return this.succeed('SHARED ROADMAP ACCEPTED',
-        'They’ll pay for the same product as everyone else. You found the customer without turning into their contractors.')
+    const previous = this.selected
+    const confirm = this.select(items.length)
+    if (this.selected !== previous) this.hint = ''
+    if (!confirm) return
+    if (this.selected === ship) {
+      if (!this.full) return this.reject('Fill both slots before shipping.')
+      const deferred = this.deferred
+      if (!deferred) {
+        this.venture.sprint = { buyer: false }
+        return this.succeed('BOTH FIXES LIVE  /  0 WAITING',
+          'Both fixes shipped. The buyer walked. For once, nobody has to chase a delivery robot.')
+      }
+      const crews = this.demand.crews[deferred]
+      this.venture.sprint = { buyer: true, deferred, crews }
+      return this.succeed('+$120K  /  ' + crews + ' WAITING ON ' + deferred.toUpperCase(), deferred === 'dispatch'
+        ? 'The check arrived. So did the same delivery. Twice.'
+        : 'The buyer paid. The night shift still says, “Assigned to everyone.” That means nobody.')
     }
-    if (!this.select(this.remaining.length)) return
-    const item = this.remaining[this.selected]
-    if (this.remaining.some(other => other.crews > item.crews)) {
-      return this.reject('Rank the work that helps the most crews first.')
-    }
-    this.remaining.splice(this.selected, 1)
-    this.selected = 0
+
+    const slot = this.slots.indexOf(this.selected)
+    if (slot >= 0) this.slots.splice(slot, 1)
+    else if (this.full) return this.reject('Remove a card to free a slot.')
+    else this.slots.push(this.selected)
+
     this.hint = ''
     this.crew.sound.play('click')
-    this.updateScreen(this.remaining.length ? 'RANKED  /  ' + item.name.toUpperCase() : 'EXCLUSIVE OFFER  /  PENDING')
+    if (this.full) this.selected = ship
+    this.updateScreen(this.slots.length + ' / 2 SLOTS FILLED')
   }
 }

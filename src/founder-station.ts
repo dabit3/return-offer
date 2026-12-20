@@ -7,10 +7,12 @@ import type { Music } from './sound'
 import { spoken } from './voice'
 
 export abstract class FounderStation extends Assignment {
-  private station = new T.Group()
+  protected readonly station = new T.Group()
+  protected readonly panel: T.Mesh
+  protected readonly usePrompt: string = 'Use workstation'
   private display = document.createElement('canvas')
   private screen = new T.CanvasTexture(this.display)
-  private phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
+  protected phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
   private company = ''
   protected hint = ''
 
@@ -28,18 +30,19 @@ export abstract class FounderStation extends Assignment {
       leg.position.set(x, 0.44, 0)
       this.station.add(leg)
     }
-    const panel = new T.Mesh(new T.PlaneGeometry(2.2, 1.1), new T.MeshBasicMaterial({
+    this.panel = new T.Mesh(new T.PlaneGeometry(2.2, 1.1), new T.MeshBasicMaterial({
       map: this.screen, side: T.DoubleSide, toneMapped: false,
     }))
-    panel.position.set(0, 1.52, 0.22)
-    this.station.add(panel)
+    this.panel.position.set(0, 1.52, 0.22)
+    this.station.add(this.panel)
     this.station.position.set(target.x, crew.city.ground(target), target.z)
     this.station.rotation.y = -(job.yaw ?? 0)
     this.set.add(this.station)
   }
 
-  private get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
-  private get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
+  protected get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
+  protected get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
+  protected get stationPose() { return 'idle' }
 
   override get spawn() {
     const from = offset(this.approach, this.job.yaw ?? 0, -3.6)
@@ -50,7 +53,7 @@ export abstract class FounderStation extends Assignment {
     this.phase = 'walk'
     this.company = progress.company ?? 'Your startup'
     this.hint = ''
-    this.reset()
+    this.reset(progress)
     this.updateScreen('READY')
     this.block(this.consolePoint, 0.36, 1.1, (this.job.yaw ?? 0) + Math.PI / 2)
     this.block(this.job, 0.36)
@@ -68,7 +71,7 @@ export abstract class FounderStation extends Assignment {
     const prompt = this.briefing ? this.introPrompt : undefined
     if (this.phase === 'walk') return {
       title, goal: this.job.brief, destination: this.approach, direct: true, lift: 1,
-      prompt: this.near ? 'Use workstation' : prompt,
+      prompt: this.near ? this.usePrompt : prompt,
     }
     if (this.phase === 'outro' || this.crew.sound.speaking) return { title, goal: '', dialogue: true, prompt }
     return { title, ...this.work }
@@ -91,7 +94,7 @@ export abstract class FounderStation extends Assignment {
       }
       return
     }
-    this.face(dt, this.consolePoint, 'idle')
+    this.face(dt, this.consolePoint, this.stationPose)
     if (!sound.speaking) {
       if (this.phase === 'brief') this.phase = 'work'
       if (this.phase === 'outro') this.finish()
@@ -99,8 +102,16 @@ export abstract class FounderStation extends Assignment {
     }
   }
 
+  protected paintScreen(draw: (ctx: CanvasRenderingContext2D) => void) {
+    draw(this.display.getContext('2d')!)
+    this.screen.needsUpdate = true
+  }
+
   protected updateScreen(status: string) {
-    const ctx = this.display.getContext('2d')!
+    this.paintScreen(ctx => this.drawScreen(ctx, status))
+  }
+
+  protected drawScreen(ctx: CanvasRenderingContext2D, status: string) {
     ctx.fillStyle = '#111b24'
     ctx.fillRect(0, 0, 768, 384)
     ctx.fillStyle = this.ink
@@ -114,7 +125,6 @@ export abstract class FounderStation extends Assignment {
     ctx.fillRect(43, 222, 682, 2)
     ctx.font = 'bold 37px monospace'
     ctx.fillText(status, 43, 298, 682)
-    this.screen.needsUpdate = true
   }
 
   protected talk(line: string) {
@@ -136,7 +146,7 @@ export abstract class FounderStation extends Assignment {
 
   protected abstract get intro(): string
   protected abstract get work(): Omit<Objective, 'title'>
-  protected abstract reset(): void
+  protected abstract reset(progress: Progress): void
   protected abstract open(): void
   protected abstract interact(dt: number): void
 }

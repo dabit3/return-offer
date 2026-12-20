@@ -1,0 +1,119 @@
+import * as T from 'three'
+import type { Assets } from './assets'
+import type { City } from './city'
+import { offset, type Point } from './math'
+import { MeetingAgent } from './meeting-agent'
+import { label, Scenery } from './scenery'
+
+// The strip of paving between the market stalls and the Embarcadero.
+export const plazaYaw = -0.635
+export const doorway = 8
+export const plaza = (forward: number, side = 0) =>
+  offset({ x: 4937.6, z: -3951.2 }, plazaYaw, forward, side)
+
+const mint = '#70ffd0'
+const amber = '#ffb541'
+const navy = '#10202e'
+
+function sign(width: number, height: number, title: string, subtitle: string, color: string, pixels = 512) {
+  const panel = label(width, height, pixels, (c, w, h) => {
+    c.fillStyle = navy
+    c.fillRect(0, 0, w, h)
+    c.fillStyle = color
+    c.fillRect(0, 0, 14, h)
+    c.textAlign = 'center'
+    c.font = '800 ' + h * (subtitle ? 0.39 : 0.82) + 'px "Barlow Condensed"'
+    c.fillText(title, w / 2, h * (subtitle ? 0.47 : 0.79), w * 0.91)
+    c.fillStyle = '#ffffff'
+    c.font = '600 ' + h * 0.18 + 'px "IBM Plex Mono"'
+    c.fillText(subtitle, w / 2, h * 0.79, w * 0.94)
+  })
+  panel.material.emissiveMap = panel.material.map
+  panel.material.emissive.setScalar(0.7)
+  return panel
+}
+
+export function conferenceRoom(city: City) {
+  const root = new T.Group()
+  const origin = plaza(0)
+  root.position.set(origin.x, city.ground(origin), origin.z)
+  root.rotation.y = -plazaYaw
+  const trim = new Scenery()
+  const back = -doorway - 2.8
+  trim.box([0, 1.65, back], [6.8, 3.3, 0.14], navy)
+  trim.box([0, 0.012, -doorway - 1.4], [6.8, 0.024, 2.8], '#2b4353')
+  trim.box([0, 0.03, -doorway], [6.8, 0.015, 0.14], mint)
+  trim.box([0, 0.84, back + 0.53], [5.7, 0.09, 0.74], '#c28c5d')
+  for (let x = -3; x <= 3; x += 0.5) trim.box([x, 1.06, back + 0.08], [0.44, 1.58, 0.04], '#213c52')
+  for (const side of [-1, 1]) {
+    trim.box([side * 2.4, 0.42, back + 0.53], [0.14, 0.84, 0.55], navy)
+    trim.box([side * 3.34, 1.55, back + 1.4], [0.12, 3.1, 2.8], '#254761')
+    trim.box([side * 3.34, 1.55, -doorway], [0.13, 3.1, 0.11], mint)
+    trim.box([side * 4, 0.34, -1.7], [0.055, 0.1, 12.6], '#277577')
+    for (let z = -8; z <= 4.6; z += 3.15) {
+      trim.cylinder([side * 4, 0.225, z], 0.065, 0.45, navy)
+      trim.cylinder([side * 4, 0.47, z], 0.068, 0.06, mint)
+    }
+  }
+  trim.box([0, 0.07, 4.6], [8, 0.14, 0.09], '#277577')
+  const header = sign(5.9, 0.94, 'CONFERENCE ROOM', '', mint, 1024)
+  header.position.set(0, 2.75, back + 0.08)
+  root.add(header)
+  const seats = [-1, 0, 1].map(lane => {
+    trim.cylinder([lane * 1.92 + 0.53, 0.97, back + 0.55], 0.07, 0.17, '#f6f4ec')
+    const strip = new T.Mesh(new T.BoxGeometry(1.78, 0.13, 0.04), new T.MeshBasicMaterial())
+    strip.position.set(lane * 1.92, 1.98, back + 0.08)
+    root.add(strip)
+    return strip
+  })
+
+  trim.box([3.56, 0.59, 2.6], [0.16, 1.18, 0.14], navy)
+  const board = new T.Mesh(new T.BoxGeometry(1.24, 0.78, 0.09), new T.MeshStandardMaterial({ color: navy }))
+  const intro = sign(1.2, 0.74, 'ROLLBACK', '3 MICS LIVE', amber)
+  const screens = ['3 LIVE', '2 LIVE', '1 LIVE', 'MUTED'].map((status, i) =>
+    sign(1.2, 0.74, status, '', i === 3 ? mint : amber))
+  const complete = sign(1.2, 0.74, 'RESTORED', 'JUNE SIGNED', mint)
+  for (const panel of [intro, ...screens, complete]) panel.position.z = 0.05
+  board.add(intro, ...screens, complete)
+  root.add(trim.build(), board)
+  return {
+    root,
+    update(muted: number | 'intro' | 'restored', seat?: number) {
+      const overhead = typeof muted === 'number'
+      board.position.set(overhead ? 3.78 : 3.56, 1.45, 2.6)
+      board.rotation.x = overhead ? -0.6 : 0
+      board.scale.x = overhead ? 1.45 : 1
+      intro.visible = muted === 'intro'
+      screens.forEach((screen, i) => { screen.visible = muted === i })
+      complete.visible = muted === 'restored'
+      if (muted === 'intro') seats.forEach(strip => strip.material.color.set('#536877'))
+      if (seat !== undefined) seats[seat].material.color.set(mint)
+    },
+  }
+}
+
+export function meetingBot(assets: Assets) {
+  const bot = new MeetingAgent(assets)
+  const light = new T.MeshBasicMaterial()
+  const ring = new T.Mesh(new T.RingGeometry(0.61, 0.67, 48), light)
+  ring.rotation.x = -Math.PI / 2
+  ring.position.y = 0.033
+  const arrows = new T.Group()
+  for (const side of [-1, 1]) {
+    const stripe = new T.Mesh(new T.BoxGeometry(0.53, 0.025, 0.14), light)
+    stripe.position.set(side * 0.21, 0.032, -1.03)
+    stripe.rotation.y = side * 0.54
+    arrows.add(stripe)
+  }
+  bot.root.add(ring, arrows)
+  return {
+    root: bot.root,
+    update(city: City, position: Point, time: number, pushed: boolean, muted: boolean) {
+      bot.place(city, position, plazaYaw + Math.PI)
+      bot.update(time, !muted, muted)
+      arrows.visible = !muted
+      arrows.position.z = 0.13 * Math.sin(time * 6)
+      light.color.set(muted ? mint : pushed ? '#68ddff' : amber)
+    },
+  }
+}

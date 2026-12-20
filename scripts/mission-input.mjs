@@ -22,25 +22,85 @@ export function installMissionInput() {
     verified,
     taken,
   }) => {
+    const apex = cut.includes('acquired')
+    const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
-      firsthire: [['Shortlist candidate', 'KeyD'], ['Send offer', 'KeyA']],
       publicbeta: [['SEND NOW'], ['SEND NOW'], ['SEND NOW']],
-      boardbudget: [['Fund Reliability', 'KeyD'], ['Fund Support', 'KeyD'], ['Fund Growth']],
-      incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
-      morningafter: [['File report', 'KeyD'], ['File report'], ['File report', 'KeyA']],
-      paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
-      renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
-      notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
-      runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
-      secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
-      showyourwork: [['Submit evidence', 'KeyD'], ['Submit evidence'], ['Submit evidence', 'KeyA']],
-      seriesaroom: [['Answer investors', 'KeyD'], ['Answer investors', 'KeyA'], ['Answer investors'], ['Sign term sheet']],
-      acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
+      boardbudget: [
+        ['Place 2 extra credits', 'KeyD'], ['Place 1 more credit', cut.includes('split') ? 'KeyD' : null],
+        ['DEMAND SPIKE  /  1 OF 2', cut.includes('split') ? 'KeyD' : 'KeyA'], ['DEMAND SPIKE  /  2 OF 2', 'KeyA'],
+      ],
+      notafeature: [['0 / 2 SLOTS'], ['1 / 2 SLOTS', 'KeyD'], ['2 / 2 SLOTS']],
+      runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
-      termsheetwar: [['Counter terms'], ['Counter terms', 'KeyD'], ['Counter terms', 'KeyA'], ['Sign final deal']],
-      returnoffer: [['Sign the plaque'], ['Issue return offer'], ['Ring ceremonial bell']],
+      termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
     }
-    if (site in founderChoices) {
+    if (site === 'returnoffer') {
+      if (action === 0 && time > .55 && cut !== 'miss') {
+        down('KeyW')
+        down('ShiftLeft')
+        action++
+      } else if (action === 1 && labels.includes('Flag down robotaxi')) {
+        up('KeyW')
+        up('ShiftLeft')
+        press('KeyE')
+        action++
+      } else if (labels.includes('Dance now') && time - verified > .25) {
+        press('KeyE')
+        verified = time
+      } else if (labels.includes('Recover the demo laptop.') || labels.includes('Give the laptop to the new intern.') ||
+          labels.includes('Meet Asha at the bell.')) {
+        if (labels.includes('Take laptop') || labels.includes('Hand laptop to Asha') || labels.includes('Ring together')) {
+          up('KeyW')
+          press('KeyE')
+        } else down('KeyW')
+      }
+    } else if (site === 'firsthire') {
+      const count = labels.find(label => /^\d \/ 3 muted/.test(label))
+      if (count && cut !== 'miss') {
+        const muted = Number(count[0])
+        if (muted > action) {
+          up('KeyW')
+          action = muted
+          verified = i
+          if (muted < 3) down('KeyS')
+        } else if (muted === 0) {
+          if (!approached) approached = i
+          if (i - approached === Math.round(0.45 * fps)) down('KeyW')
+        } else if (muted < 3) {
+          // Double back behind the next cart: center, left, then right.
+          const across = muted === 1 ? 'KeyA' : 'KeyD'
+          const back = Math.round(2 * fps)
+          if (i - verified === back) {
+            up('KeyS')
+            down(across)
+          }
+          if (i - verified === back + Math.round(0.59 * muted * fps)) {
+            up(across)
+            down('KeyW')
+          }
+        }
+      }
+    } else if (site === 'morningafter') {
+      const at = t => i === Math.round(t * fps)
+      if (at(.4)) down('KeyW')
+      if (at(.9)) up('KeyW')
+      if (at(1.3) || at(2.8)) press('KeyE')
+      if (at(4)) down('KeyA')
+      if (at(5.42)) up('KeyA')
+      if (at(5.75) || at(7.25)) press('KeyE')
+      if (at(8.5)) down('KeyD')
+      if (at(11)) {
+        up('KeyD')
+        down('KeyW')
+      }
+      if (at(11.32)) up('KeyW')
+      if (at(11.7)) press('KeyE')
+      if (at(13)) down('KeyD')
+      if (at(13.45)) up('KeyD')
+      if (at(15)) press('KeyE')
+      action = 1
+    } else if (site in founderChoices || site === 'renewal' || site === 'showyourwork') {
       if (action === 0) {
         if (!taken) {
           down('KeyW')
@@ -52,17 +112,127 @@ export function installMissionInput() {
           action = 1
           taken = 0
         }
+      } else if (site === 'termsheetwar' && action >= 3) {
+        if (labels.includes('WIRE 1 / 2') || labels.includes('WIRE 2 / 2')) {
+          const founder = apex ? 'DDWDSDDW' : 'DSDDWDD'
+          const team = apex ? (premium ? 'SSDDWDDSD' : 'SSDDWDDDS') : (premium ? 'WDDSDWDDS' : 'WDDDDDS')
+          const moves = premium ? founder + team : team + founder
+          if (!verified) verified = time
+          if (time - verified >= (action === 3 ? .85 : .3) && moves[action - 3]) {
+            press('Key' + moves[action - 3])
+            action++
+            verified = time
+          }
+        }
+      } else if (site === 'thekeynote' && (cut.includes('cover') || cut.includes('save'))) {
+        const green = labels.includes('SHIP LIVE')
+        if (!verified && (green || labels.includes('HOLD STREAM'))) verified = time
+        if (verified) {
+          const wait = time - verified
+          const cover = cut.includes('cover') && action === 2
+          const save = cut.includes('save') && action === 4
+          if (cover && !taken && wait > 0.8 && !green) {
+            press('KeyE')
+            taken = time
+          } else if ((cover && taken && time - taken > 1.5) || (save && wait > 1.4)) {
+            press('Space')
+            action++
+            taken = verified = 0
+          } else if (!cover && !save && wait > 1.35 && green) {
+            press('KeyE')
+            action++
+            verified = 0
+          }
+        }
+      } else if (site === 'notafeature' && cut.endsWith('-notafeature') && labels.includes('SPRINT BOARD')) {
+        // Preview both fixes, then trade shift backup for the buyer.
+        const steps = ['KeyE', 'KeyD', 'KeyE', 'KeyA', 'KeyA', 'KeyE', 'KeyD', 'KeyE', 'KeyE']
+        if (!verified) verified = time
+        const delay = action === 4 || action === 9 ? 2 : 0.68
+        if (time - verified >= delay && steps[action - 1]) {
+          press(steps[action - 1])
+          action++
+          verified = time
+        }
+      } else if (site === 'showyourwork') {
+        if (labels.includes('Project proof')) {
+          // Try a leaky projection, clear the top row, then make room for the small mask.
+          const moves = ['KeyE', 'KeyW', 'KeyW', 'Space', 'KeyA', 'Space', 'KeyS', 'KeyS', 'Space', 'Space', 'KeyA', 'KeyE']
+          if (!verified) verified = time
+          const key = moves[action - 1]
+          if (key && time - verified > (action === 2 || key === 'KeyE' ? 0.95 : key === 'Space' ? 0.27 : 0.48)) {
+            press(key)
+            verified = time
+            action++
+          }
+        } else if (labels.includes('Scrub forward  →')) {
+          if (time - verified > 0.65) down('KeyD')
+        } else if (labels.includes('Stamp expiry')) {
+          up('KeyD')
+          if (!approached) approached = time
+          if (labels.includes('DAY 18')) {
+            up('KeyA')
+            if (!taken) taken = time
+            if (time - taken > 0.7) press('KeyE')
+          } else if (time - approached > 1.25) down('KeyA')
+        }
+      } else if (site === 'renewal') {
+        const signal = labels.find(text => /^SIGNAL \d+$/.test(text))
+        if (labels.includes('CLOCK PAUSED')) {
+          if (taken) up('KeyE')
+          taken = 0
+          if (!verified) verified = time
+          if (action === 1 && time - verified > 1.2) {
+            if (!cut.includes('bridge')) press('KeyD')
+            action++
+          } else if (action === 2 && time - verified > 2.6) {
+            press('KeyE')
+            action++
+          }
+        } else if (signal) {
+          const level = Number(signal.slice(7))
+          const invoiced = labels.some(text => text.startsWith('Invoice sent'))
+          const late = cut.split('-')[0].endsWith('miss') && time - verified < 4.8
+          const target = action === 3 ? (late ? 0 : 50) : invoiced ? 18 : 82
+          if (level >= 12 && !approached) {
+            press('Space')
+            approached = 1
+          }
+          if (!taken && level <= target - 6) {
+            down('KeyE')
+            taken = 1
+          } else if (taken && level >= target + 6) {
+            up('KeyE')
+            taken = 0
+          }
+        } else if (taken) {
+          up('KeyE')
+          taken = 0
+        }
       } else {
+        if (site === 'runwayweather' && action === 2 && cut !== 'miss') {
+          const queue = labels.find(label => /^\d+ \/ \d+ waiting$/.test(label))
+          const waiting = parseInt(queue, 10)
+          const closing = labels.includes('ROLLOUT STALLS')
+          if (waiting >= (closing ? 8 : 14) && !taken) {
+            down('KeyE')
+            taken = 1
+          } else if ((!queue || waiting <= (closing ? 0 : 4)) && taken) {
+            up('KeyE')
+            taken = 0
+          }
+        }
         const choices = cut === 'miss' && site === 'publicbeta'
           ? [['HOLD'], ['HOLD'], ['HOLD']] : founderChoices[site]
         const choice = choices[action - 1]
         if (choice && labels.includes(choice[0])) {
           if (!verified) verified = time
-          const delay = site === 'publicbeta' || site === 'thekeynote' ? 0 : 0.75
+          const delay = site === 'termsheetwar' ? 1.8 : site === 'publicbeta' || site === 'thekeynote' ? 0 : 0.75
           if (time - verified >= delay) {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
+              if (site === 'boardbudget' || site === 'termsheetwar' || site === 'runwayweather') verified = time
             } else {
               press('KeyE')
               action++
@@ -70,6 +240,149 @@ export function installMissionInput() {
             }
           }
         }
+      }
+    } else if (site === 'paidpilot') {
+      const running = labels.includes('Sprint to Carmen before #204 ships twice.')
+      const retry = cut.endsWith('retry-paidpilot')
+      if (action === 0 && !running) {
+        if (!taken) {
+          down('KeyW')
+          taken = 1
+        }
+        if (labels.includes('Take dispatch slip')) {
+          press('KeyE')
+          down('ShiftLeft')
+          action++
+        }
+      } else if (action === 1 && labels.includes('Hold to match stride')) {
+        up('ShiftLeft')
+        down('KeyE')
+        action++
+      } else if (action === 2 && labels.includes('SIGNED  /  #204')) {
+        up('KeyE')
+        up('KeyW')
+        action++
+      } else if (action === 4 && labels.includes('MISSION FAILED')) {
+        up('KeyW')
+        up('ShiftLeft')
+        if (!verified) verified = time
+        if (retry && time - verified > 3.5) {
+          press('KeyE')
+          action = 0
+        }
+      } else if ((action === 0 || action === 3) && running && cut !== 'miss') {
+        // A late start puts the coffee customer directly in the sprint lane.
+        if (!verified) verified = time
+        if (!retry || action === 0 || time - verified > 0.5) {
+          down('KeyW')
+          down('ShiftLeft')
+          action = 4
+          verified = 0
+        }
+      } else if (action === 4 && labels.includes('PAID')) {
+        up('KeyW')
+        up('ShiftLeft')
+        action++
+      }
+    } else if (site === 'seriesaroom') {
+      const touch = cut.includes('thumb')
+      const swing = (left) => touch ? window.thumb(left ? 'left' : 'right') : down(left ? 'KeyA' : 'KeyD')
+      if (!action) {
+        if (touch) await window.thumb('run')
+        else down('KeyW')
+        action++
+      } else if (action === 1 && labels.includes('Start projector')) {
+        if (touch) {
+          await window.thumb('stop')
+          await window.thumb('act')
+        } else {
+          up('KeyW')
+          press('KeyE')
+        }
+        action++
+      } else if (action === 2 && labels.includes('BOTH PADDLES UP AT ONCE')) {
+        await swing(true)
+        action++
+      } else if (action >= 3 && action <= 7) {
+        const moving = action % 2 === 1
+        const left = action === 3 || action === 4 || action === 7
+        const cue = moving ? (left ? 'LEFT' : 'RIGHT') + '  /  HOLD STEADY'
+          : left ? 'LEFT BID  /  SWING RIGHT' : 'RIGHT BID  /  SWING LEFT'
+        if (labels.includes(cue)) {
+          if (!verified) verified = time
+          if (time - verified >= (moving ? 0.11 : 0.4)) {
+            if (!moving) await swing(!left)
+            else if (touch) await window.thumb('stop')
+            else up(left ? 'KeyA' : 'KeyD')
+            approached = time
+            verified = 0
+            action++
+          }
+        }
+      }
+    } else if (site === 'incidentreview') {
+      const ready = labels.includes('Move left or right along the rail.') || labels.includes('Drag your left thumb to move.')
+      if (!action && cut !== 'miss' && ready) {
+        down(cut.includes('safe') ? 'KeyA' : 'KeyD')
+        action = 1
+      } else if (action === 1 && labels.includes('Hold to stop feed')) {
+        up('KeyA')
+        down('KeyE')
+        action = 2
+      } else if (action === 2 && labels.includes('Move right to the rollback switch →')) {
+        up('KeyE')
+        down('KeyD')
+        action = 1
+      } else if (action === 1 && labels.includes('Grab the switch and pull left.')) {
+        up('KeyD')
+        down('KeyE')
+        action = 3
+      } else if (action === 3 && labels.includes('Let go before the switch jams!')) {
+        down('KeyA')
+        action = 4
+      } else if (action === 3 && labels.includes('Keep holding and move left')) {
+        if (!verified) verified = time
+        if (time - verified > 0.25 && (!cut.includes('jam') || taken)) {
+          down('KeyA')
+          action = 4
+        }
+      } else if (action === 4 && labels.includes('Jammed! Let go and try again.')) {
+        up('KeyA')
+        verified = time
+        taken = 1
+        action = 5
+      } else if (action === 4 && !labels.includes('Keep holding and move left') && !labels.includes('Let go before the switch jams!')) {
+        up('KeyA')
+        up('KeyE')
+        action = 6
+      } else if (action === 5 && time - verified > 0.9) {
+        up('KeyE')
+        down('KeyD')
+        action = 1
+        verified = 0
+      }
+    } else if (site === 'acquihirerumor' && cut !== 'miss') {
+      // Sprint straight to Dev, swing right to Kim, then double back to Toni.
+      const safe = labels.find(label => label.includes('/ 3 safe'))
+      if (action === 0 && safe) {
+        down('ShiftLeft')
+        down('KeyW')
+        action++
+      } else if ((action === 1 && safe?.startsWith('1')) || (action === 3 && safe?.startsWith('2'))) {
+        up('KeyW')
+        down(action === 1 ? 'ArrowRight' : 'ArrowLeft')
+        // Match Game.frame's capped simulation step, even in low-fps captures.
+        const dt = Math.min(1 / fps, .084)
+        verified = i + Math.ceil((action === 1 ? .78 : 1.52) / dt)
+        action++
+      } else if ((action === 2 || action === 4) && i >= verified) {
+        up(action === 2 ? 'ArrowRight' : 'ArrowLeft')
+        down('KeyW')
+        action++
+      } else if (action === 5 && !safe) {
+        up('KeyW')
+        up('ShiftLeft')
+        action++
       }
     } else if (site === 'podcast') {
       const at = (t) => i === Math.round(t * fps)
@@ -232,6 +545,34 @@ export function installMissionInput() {
       } else if (action === 8 && time - approached > 1.08) {
         press('KeyE')
         action++
+      }
+    } else if (site === 'secondshift') {
+      const route = [
+        ['Unplug Kim', 'KeyW'], ['Take Jobs lead', 'KeyS', 1],
+        ['Patch Jobs to Toni', 'KeyW'], ['Unplug Toni'],
+        ['Take Audit lead', 'KeyS', 1], ['Patch Audit to Dev', 'KeyW'], ['Unplug Dev'],
+        ['Take Outage lead', 'KeyS', -2], ['Patch Outage to Kim', 'KeyW'],
+      ]
+      const move = route[action]
+      if (move && (action || labels.includes('Unplug an amber post.'))) {
+        const [prompt, rail, columns = 0] = move
+        const t = time - approached - 0.35
+        if (t >= 0 && !verified) {
+          // Cut diagonally across the deck, then finish the run along the rail.
+          const crossing = columns && t < Math.abs(columns) * 3.6 / 4.32 + 0.2
+          if (!crossing && labels.includes(prompt)) {
+            for (const key of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) up(key)
+            verified = time
+          } else {
+            if (columns) down(columns > 0 ? 'KeyD' : 'KeyA', !!crossing)
+            if (rail) down(rail, !crossing || t < 0.64)
+          }
+        } else if (verified && time - verified > 0.55) {
+          press('KeyE')
+          action++
+          approached = time
+          verified = 0
+        }
       }
     } else if (site === 'alignment') {
       if (i === Math.round(8.1 * fps)) down('KeyW')

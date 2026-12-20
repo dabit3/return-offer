@@ -3,7 +3,9 @@ import { actTwo, actThree, actFour, actFive, installMissionInput } from './missi
 import { mkdir, readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
-const [name = 'campaign', port = '3000', width = '896', fpsArg = '15'] = process.argv.slice(2)
+const branches = process.argv.includes('--branches')
+const [name = branches ? 'branches' : 'campaign', port = '3000', width = '896', fpsArg = '15'] =
+  process.argv.slice(2).filter(arg => arg !== '--branches')
 const out = 'shots/' + name
 await mkdir(out, { recursive: true })
 const b = await openBrowser()
@@ -82,9 +84,10 @@ const openCareer = async () => {
   await p.locator('#tracker').waitFor()
   await p.locator('[data-page="career"]').click()
 }
-const run = async (site, cut = 'ok') => p.evaluate(({ site, cut }) => window.run(site, cut), { site, cut })
+const run = (site, cut = 'ok', frames = []) =>
+  p.evaluate(({ site, cut, frames }) => window.run(site, cut, frames), { site, cut, frames })
 try {
-  await p.exposeFunction('captureGuidance', async (name) => {
+  await p.exposeFunction('captureFrame', async (name) => {
     await p.screenshot({ path: out + '/' + name + '.png' })
   })
   await p.addInitScript(installMissionInput)
@@ -123,7 +126,7 @@ try {
  const down=(code,on=true)=>window.dispatchEvent(new KeyboardEvent(on?'keydown':'keyup',{code,key:code,bubbles:true}))
  const up=code=>down(code,false)
  const press=code=>{down(code);up(code)}
- window.run=async(site,cut)=>{
+ window.run=async(site,cut,frames)=>{
    let action=0,approached=0,verified=0,taken=0
    let skipped=false
    let done=-1
@@ -131,8 +134,8 @@ try {
      prompt:'Release batch', goal:'Release 3 batches. Wait for green.',
      detail:'0 / 3 batches released', feedback:'Last release missed green · 2 misses left until shutdown'
    } : site==='boardbudget' ? {
-     prompt:'Fund Reliability', goal:'Reliability 2 · Support 2 · Growth 1 · Reserve 1',
-     detail:'6 credits left · Reliability needs 2', feedback:'Too little for reliability.'
+     prompt:'Already covered', goal:'Send Miles to one open order',
+     detail:'1 IN RESERVE', feedback:'Switch to an open order.'
    } : undefined
    let guidanceShots=0
    const start=performance.now()
@@ -154,26 +157,40 @@ try {
        ;({ action, approached, verified, taken } = state)
      }
      await window.step(1)
+     if(frames.length && frames[0].labels.every(label=>labels.includes(label))){
+       const frame=frames.shift()
+       console.log(frame.name+': '+frame.labels.join(' / '))
+       await window.captureFrame(frame.name)
+     }
      if(cut==='miss'&&labels.includes('Skip intro'))throw Error('Unexpected first-attempt skip: '+site)
      if(guidance&&guidanceShots<2&&labels.includes(guidance.prompt)&&
          (guidanceShots===0||labels.includes(guidance.feedback))){
        if(!labels.includes(guidance.goal)||!labels.includes(guidance.detail))
          throw Error('missing guidance '+site+' '+labels.join(' '))
-       await window.captureGuidance(site+(guidanceShots===0?'-normal':'-rejected'))
+       await window.captureFrame(site+(guidanceShots===0?'-normal':'-rejected'))
        if(guidanceShots===0&&site==='boardbudget')press('KeyE')
        guidanceShots++
      }
      if(labels.includes('MISSION FAILED')){
+       if(frames.length)throw Error('Failed before '+frames[0].name+': '+labels.join(' '))
        if(guidance&&guidanceShots!==2)throw Error('missing rejection capture '+site)
        if(cut.includes('miss')||cut.includes('late'))return labels.join(' ')
        throw Error('unexpected failure '+site+' '+labels.join(' '))
      }
      if(labels.includes('MISSION COMPLETE')&&done<0){
+        if(frames.length)throw Error('Missing '+site+' frame: '+frames[0].labels.join(' / ')+'; got '+labels.join(' '))
         if(guidance&&guidanceShots!==2)throw Error('missing rejection capture '+site)
         done=time
         console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
         if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
         if(site==='pitch'&&cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
+        if(site==='boardbudget'&&!labels.includes('1 credit saved · Waiting: Fog Cabs & Surf Club'))
+          throw Error('Wrong budget outcome: '+labels.join(' '))
+        if(site==='incidentreview'){
+          if(cut==='jam'&&!taken)throw Error('Missed the live rollback jam')
+          const route=cut==='safe'?'Feed stopped':'Live rollback'
+          if(!labels.some(label=>label.includes(route)))throw Error('Wrong rollback route: '+labels.join(' '))
+        }
         const act = ${JSON.stringify(actEnds)}[site]
         if(act&&!labels.includes(act))throw Error('Missing completion banner: '+act)
         if(site==='pitch'&&cut==='ok'&&!document.getElementById('fast-travel').textContent.includes('Fast travel to Headcount of One'))
@@ -195,7 +212,76 @@ try {
   await p.goto('http://localhost:' + port + '/' + (profiling ? '?profile-campaign' : ''))
   await load()
   await tick(3)
+  if (branches) await checkBranches()
+  else await playCampaign()
+  console.log('browser errors', errors)
+  assert.equal(errors, 0)
+  console.log(branches ? 'Both renewals and both endings passed' : 'Campaign complete: ' + list.length + '/' + list.length + ' story missions')
+} finally {
+  await ctx.close()
+  await b.close()
+}
+
+async function checkBranches() {
+  const resume = async (site, fresh = false) => {
+    const completed = list.slice(0, list.indexOf(site))
+    if (fresh) {
+      await p.evaluate(completed => localStorage.setItem('return-offer.progress.v1',
+        JSON.stringify({ completed, discovered: [], company: 'SyncHole' })), completed)
+    }
+    await p.reload()
+    await load()
+    assert.ok((await tick(3)).includes((completed.length + 1) + '/25'))
+    assert.deepEqual((await get()).completed, completed)
+    await press('Enter')
+  }
+  for (const [days, crews] of [[90, 16], [30, 28]]) {
+    await resume('renewal', true)
+    await run('renewal', days === 90 ? 'ok' : 'bridge')
+    assert.deepEqual((await get()).renewal, { days, first: 'dispatch' })
+    await press('Enter')
+    const result = 'Buyer +$120k · ' + crews + ' crews waiting on shift coverage'
+    await run('notafeature', 'buyer-notafeature', [{ name: 'sprint-' + days, labels: [result] }])
+    const sprint = { buyer: true, deferred: 'shift', crews }
+    assert.deepEqual((await get()).sprint, sprint)
+    await resume('runwayweather')
+    assert.deepEqual((await get()).sprint, sprint)
+    await run('runwayweather', 'buyer', [
+      { name: 'opening-' + days, labels: ['QUARTER FORECAST', '$840k', result] },
+      { name: 'closing-' + days, labels: ['Flex cloud · ' + (210 + crews) + ' crews served · $' + (days === 90 ? 607 : 595) + 'k left'] },
+    ])
+  }
+  for (const [outcome, terms, ending, payout] of [
+    ['independent', 'team', 'Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],
+    ['acquired', 'founder', 'Apex acquisition  ·  You $3,000,000', 'Team: $7,000,000 in 90 days'],
+  ]) {
+    await resume('termsheetwar', true)
+    const wire = terms === 'founder' ? 'Apex → Escrow → Team' : 'Redwood → You'
+    await run('termsheetwar', outcome, [{ name: outcome + '-wires', labels: ['WIRE 2 / 2', wire] }])
+    await resume('returnoffer')
+    const saved = await get()
+    assert.equal(saved.outcome, outcome)
+    assert.equal(saved.terms, terms)
+    await run('returnoffer', outcome, [
+      { name: outcome, labels: [ending, payout] },
+      { name: outcome + '-complete', labels: ['25/25 CAMPAIGN COMPLETE'] },
+    ])
+    assert.deepEqual((await get()).completed, list)
+  }
+}
+
+async function playCampaign() {
   await sampleMemory('initial')
+  const evidence = {
+    morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
+    paidpilot: ['INVOICE #204', '$500', 'PAID'],
+    renewal: ['CLOCK PAUSED'],
+    secondshift: ['Patch Jobs to Toni'],
+    showyourwork: ['H-204', 'Project proof'],
+    seriesaroom: ['RIGHT BID  /  SWING LEFT'],
+    termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
+    returnoffer: ['25/25 CAMPAIGN COMPLETE'],
+  }
   let beforeActTwo, beforeActThree, beforeActFour, beforeActFive
   for (const [i, site] of list.entries()) {
     if (i) await press('Enter')
@@ -227,25 +313,51 @@ try {
       assert.equal((await get()).round, undefined)
       await press('e')
     }
-    if (site === 'publicbeta') {
+    if (site === 'publicbeta' || site === 'incidentreview') {
       assert.match(await run(site, 'miss'), /Retry mission/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
       assert.match(await press('e'), /Skip intro/)
-      await shot('skip-intro')
+      await shot(site === 'publicbeta' ? 'skip-intro' : 'rollback-retry')
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
-    const next = await run(site, site === 'alignment' ? 'safe' : 'ok')
+    if (site === 'paidpilot') {
+      const late = await run(site, 'miss', [{ name: 'signed', labels: ['SIGNED  /  #204'] }])
+      assert.ok(late.includes('Two robots shipped #204. Kim’s signature is safe.'))
+      assert.match(late, /Retry return leg/)
+      assert.deepEqual((await get()).completed, list.slice(0, i))
+      await shot('duplicate-dispatch')
+      assert.match(await press('e'), /Sprint to Carmen/)
+    }
+    if (site === 'renewal') {
+      assert.match(await run(site, 'miss'), /Customer lost/)
+      assert.equal((await get()).renewal, undefined)
+      assert.deepEqual((await get()).completed, list.slice(0, i))
+      assert.match(await press('e'), /Skip intro/)
+      assert.doesNotMatch(await press('e'), /Skip intro/)
+    }
+    const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
+    const next = await run(site, cut, evidence[site] ? [{ name: site, labels: evidence[site] }] : [])
     console.log('next', next)
     await sampleMemory('end:' + site)
     assert.deepEqual((await get()).completed, list.slice(0, i + 1))
     if (site === 'pitch') beforeActTwo = await get()
-    if (site === 'incidentreview') beforeActThree = await get()
+    if (site === 'incidentreview') {
+      beforeActThree = await get()
+      await openCareer()
+      await p.locator('.history button').filter({ hasText: 'Everything Is Fine' }).click()
+      await p.locator('[data-action="travel"]').click()
+      await tick(3)
+      await run(site, 'safe')
+      assert.deepEqual((await get()).completed, beforeActThree.completed)
+    }
+    if (site === 'renewal') assert.deepEqual((await get()).renewal, { days: 90, first: 'dispatch' })
     if (site === 'notafeature') beforeActFour = await get()
     if (site === 'seriesaroom') beforeActFive = await get()
   }
   let saved = await get()
   console.log('funded', saved)
   assert.equal(saved.outcome, 'independent')
+  assert.equal(saved.terms, 'team')
   assert.equal(saved.company, 'SyncHole')
   assert.equal(saved.round, 1)
   assert.ok(saved.receipt)
@@ -264,6 +376,7 @@ try {
   console.log('profile', profile.slice(0, 240))
   assert.match(profile, /seed-funded founder/i)
   assert.match(profile, /synchole/i)
+  assert.match(profile, /Independent Series B\s+·\s+You \$500,000\s+·\s+Team \$1,500,000 today/)
   assert.ok(profile.includes(saved.raised.toLocaleString('en-US')))
   assert.ok(profile.match(/verified best/i))
   const link = await p.locator('.fundraising a').getAttribute('href')
@@ -342,7 +455,7 @@ try {
   assert.match(await p.locator('.history button.next').innerText(), /10\s*\/\s*Headcount of One/)
   await press('Escape')
   await press('Enter')
-  assert.match(await tick(3), /HEADCOUNT OF ONE/)
+  assert.match(await tick(10 * Number(fpsArg)), /ACT II · 10\/25.*HEADCOUNT OF ONE.*0 \/ 3 muted/)
   console.log('Act I save resumed at Mission 10 with past gigs intact')
   await sampleMemory('resume:act2')
   await p.evaluate((saved) => {
@@ -398,7 +511,10 @@ try {
   assert.match(await p.locator('.history button.next').innerText(), /22\s*\/\s*Acqui-Hire Rumor/)
   await press('Escape')
   await press('Enter')
-  assert.match(await tick(3), /ACT V · 22\/25.*ACQUI-HIRE RUMOR/)
+  // The shuttle briefing shows only the act number until the chase starts.
+  let chase = await tick(3)
+  for (let i = 0; i < 20 && !chase.includes('0 / 3 safe'); i++) chase = await tick(+fpsArg)
+  assert.match(chase, /ACT V · 22\/25.*ACQUI-HIRE RUMOR.*0 \/ 3 safe/)
   saved = await get()
   assert.deepEqual(saved.completed, [...actOne, ...actTwo, ...actThree, ...actFour, ...pastGigs])
   assert.equal(saved.outfit, 'saltlake')
@@ -406,10 +522,4 @@ try {
   assert.equal(saved.receipt, firstReceipt)
   console.log('Act IV save resumed at Mission 22 with past gigs intact')
   await sampleMemory('resume:act5')
-  console.log('browser errors', errors)
-  assert.equal(errors, 0)
-  console.log('Campaign complete: ' + list.length + '/' + list.length + ' story missions')
-} finally {
-  await ctx.close()
-  await b.close()
 }

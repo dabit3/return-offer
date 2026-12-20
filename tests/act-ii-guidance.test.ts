@@ -35,21 +35,20 @@ it('keeps the launch instructions visible on a miss and updates the batch count 
   expect(station.objective).toMatchObject({ goal, prompt: 'Retry mission' })
 })
 
-it('keeps all funding targets and the balance visible after an invalid allocation', () => {
-  const { station, controls } = workstation(BoardBudget, { allocation: 0, left: 6 })
-  const goal = 'Reliability 2 · Support 2 · Growth 1 · Reserve 1'
-  const detail = '6 credits left · Reliability needs 2'
-  expect(station.work).toMatchObject({ goal, detail, prompt: 'Fund Reliability' })
+it('keeps the budget and dispatch goal visible when the selected customer is already covered', () => {
+  const { station, controls } = workstation(BoardBudget, { stage: 'fund', credits: [1, 1, 1], wave: 0, dispatches: [] })
+  expect(station.work).toMatchObject({ goal: 'Place 2 extra credits', prompt: 'Fund Reliability' })
   station.interact(0)
-  expect(station.work).toMatchObject({ goal, detail, feedback: 'Too little for reliability.' })
-  controls.choice = 2
+  expect(station.work.goal).toBe('Place 1 more credit')
   station.interact(0)
-  expect(station.work).toMatchObject({ goal, detail, feedback: 'That would leave too few credits.' })
+  const goal = 'Send Miles to one open order'
+  expect(station.work).toMatchObject({ goal, prompt: 'Already covered', seconds: 8 })
+  station.interact(0)
+  expect(station.work).toMatchObject({ goal, feedback: 'Switch to an open order.', seconds: 8 })
+  expect(station.work.choices?.budget?.lanes.map(lane => lane.credits)).toEqual([3, 1, 1])
   controls.choice = 1
   station.interact(0)
-  expect(station.work).toMatchObject({ goal, detail: '4 credits left · Support needs 2', feedback: '' })
-  station.interact(0)
-  expect(station.work).toMatchObject({ goal, detail: '2 credits left · Growth needs 1', prompt: 'Fund Growth' })
+  expect(station.work).toMatchObject({ goal: 'Miles is helping Pier Deli', detail: 'Waiting: Surf Club' })
 })
 
 it('keeps the green launch cue clear of the timing bar and action prompt at 667×262 on touch', () => {

@@ -1,29 +1,21 @@
-import type { Crew, Objective } from './assignment'
+import * as T from 'three'
+import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
+import { offset } from './math'
+import { backup, deadline, ReceiptReview } from './receipt-review'
 
-const evidence = [
-  {
-    goal: 'Find the signed handoff receipt for sample H-204.',
-    items: ['H-240 receipt', 'H-204 receipt', 'H-204 view'],
-    answer: 1, status: 'H-204  /  RECEIPT MATCHED',
-    hint: 'The buyer sampled H-204 and asked for the receipt, not a view.',
-  },
-  {
-    goal: 'Prove who could open H-204, without revealing its contents.',
-    items: ['Log + role grant', 'Public link', 'Screenshot'],
-    answer: 0, status: 'H-204  /  ACCESS VERIFIED',
-    hint: 'Show the audit event and the role that authorized it.',
-  },
-  {
-    goal: 'Prove H-204 expires after 30 days, including backups.',
-    items: ['Hide from search', 'Policy memo', 'Purge + expiry log'],
-    answer: 2, status: 'H-204  /  RETENTION VERIFIED',
-    hint: 'Show execution evidence for both storage tiers, not just a written policy.',
-  },
-]
+const goals = {
+  mask: 'Prove access without sharing personal details.',
+  trace: 'Check every copy at day 30.',
+  rewind: 'Trace the surviving copy to its source.',
+  verify: 'Watch the corrected purge run.',
+}
 
 export class ShowYourWork extends FounderStation {
-  private check = 0
+  private review?: ReceiptReview
+  private projector = new T.Group()
+  private lens = new T.Vector3()
+
   protected get intro() {
     return 'The buyer pulled sample H-204 at random. No slide deck. Trace the record and show them the controls doing their job.'
   }
@@ -32,30 +24,101 @@ export class ShowYourWork extends FounderStation {
     super(crew, {
       id: 'showyourwork', name: 'Show Your Work', area: 'Ferry Plaza', type: 'story',
       x: 4944, z: -3897, yaw: Math.PI / 4, payout: 0, result: 'Enterprise readiness verified',
-      brief: 'Trace the buyer’s sample handoff and verify its access and retention controls.',
+      brief: 'Mask the private fields on H-204 and test its 30-day expiry.',
     }, 'toni', 'incident', '#96dbed', 'ENTERPRISE REVIEW')
+    const body = new T.Mesh(new T.BoxGeometry(0.4, 0.16, 0.22), new T.MeshStandardMaterial({ color: 0x182329 }))
+    const lamp = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.05, 24), new T.MeshBasicMaterial({ color: 0x96edff }))
+    lamp.rotation.x = Math.PI / 2
+    lamp.position.z = 0.13
+    this.projector.add(body, lamp)
+    this.set.add(this.projector)
   }
 
-  protected reset() { this.check = 0 }
-  protected open() { this.updateScreen('SAMPLE  /  H-204') }
+  protected reset() {
+    this.review = undefined
+    const yaw = this.job.yaw!
+    const mount = offset(this.job, yaw, -0.22, -0.6)
+    this.projector.position.set(mount.x, this.crew.city.ground(mount) + 2.15, mount.z)
+    this.projector.rotation.y = -yaw
+    this.projector.localToWorld(this.lens.set(0, 0, 0.16))
+  }
+
+  protected open() {
+    this.review = new ReceiptReview()
+    this.updateScreen('H-204  /  PRIVATE PREVIEW')
+  }
 
   protected get work(): Omit<Objective, 'title'> {
-    const { goal, items } = evidence[this.check]
+    const review = this.review!
+    const { stage, day } = review
     return {
-      goal: this.hint || goal, progress: this.check / evidence.length,
-      choices: { items, selected: this.selected }, prompt: 'Submit evidence',
+      goal: goals[stage], actionOnly: true, feedback: this.hint,
+      progress: stage === 'mask' ? 0 : stage === 'trace' ? 0.5 + 0.25 * day / deadline
+        : stage === 'rewind' ? 0.75 : 0.75 + 0.25 * (day - backup.start) / (deadline - backup.start),
+      receipt: { review, lens: this.lens },
+      prompt: stage === 'mask' ? 'Project proof' : stage === 'rewind' ? 'Stamp expiry' : undefined,
     }
   }
 
-  protected interact() {
-    const { items, answer, status, hint } = evidence[this.check]
-    if (!this.select(items.length)) return
-    if (this.selected !== answer) return this.reject(hint)
-    if (++this.check === evidence.length) return this.succeed(status,
-      'The buyer signed off. Bring the renewal data and this review to the Series A room. They’ll want to see what scales.')
-    this.selected = 0
+  protected interact(dt: number) {
+    const review = this.review!
+    const { controls, sound } = this.crew
+    if (review.stage === 'mask') {
+      const feedback = review.slide(dt, controls)
+      if (feedback !== undefined) {
+        if (feedback && this.hint !== feedback) this.reject(feedback)
+        if (!feedback) {
+          this.hint = ''
+          sound.play('turn', 0.45)
+        }
+      }
+      if (!this.use) return
+      const [leak] = review.exposed, [covered] = review.hiddenProof
+      if (leak || covered) return this.reject('Not sent · ' + [leak && leak.label + ' exposed',
+        covered && covered.label + ' hidden'].filter(Boolean).join(' · '))
+      this.hint = ''
+      controls.swipe = undefined
+      review.stage = 'trace'
+      sound.play('ding')
+      this.updateScreen('ACCESS PROOF  /  SENT')
+      return
+    }
+    if (review.stage === 'verify') {
+      review.verify(this.clock)
+      if (this.clock >= 2.6) this.succeed('DAY 30  /  0 COPIES LEFT',
+        'The buyer signed off. Bring the renewal data and this review to the Series A room. They’ll want to see what scales.')
+      return
+    }
+    const { stage, day } = review
+    review.scrub(dt, controls)
+    if (review.day !== day) this.hint = ''
+    if (review.stage !== stage) {
+      sound.play('decline', 0.65)
+      this.updateScreen('DAY 30  /  1 COPY LEFT')
+      return
+    }
+    if (!this.use) return
+    if (review.stage === 'trace') return this.reject('Check day 30 first')
+    if (review.day !== backup.start) return this.reject('Rewind to the backup’s first day')
     this.hint = ''
-    this.crew.sound.play('click')
-    this.updateScreen(status)
+    this.clock = 0
+    review.verify(0)
+    sound.play('click')
+    this.updateScreen('EXPIRY SET  /  REPLAYING')
+  }
+
+  override camera(cam: T.PerspectiveCamera) {
+    if (!this.review || this.status !== 'running') return false
+    const yaw = this.job.yaw!
+    const floor = this.crew.city.ground(this.job)
+    if (this.crew.sound.speaking) {
+      const eye = offset(this.job, yaw, -2.2, 0.42)
+      const focus = offset(this.job, yaw, 0, cam.aspect >= 1.35 ? -0.76 : 0)
+      return frameShot(cam, eye, floor + 1.56, focus, floor + 1.47, cam.aspect < 1 ? 43 : 39)
+    }
+    const center = offset(this.job, yaw, -0.62, -0.65)
+    const focus = offset(center, yaw - 0.94, 0, cam.aspect > 1.35 ? cam.aspect * 0.94 : 0)
+    const eye = offset(focus, yaw - 0.94, -4.4)
+    return frameShot(cam, eye, floor + 1.71, focus, floor + 1.28, 43)
   }
 }

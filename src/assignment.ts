@@ -2,15 +2,21 @@ import * as T from 'three'
 import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import type { Assets, Character } from './assets'
+import type { BudgetBoard } from './board-budget'
 import type { Job, Progress, Venture } from './career'
 import type { City } from './city'
+import type { ClosingWires } from './closing-wires'
 import type { Collision, Obstacle } from './collision'
 import type { Controls } from './controls'
+import type { DealTerms } from './deal'
 import type { DevinSession } from './devin'
 import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
 import type { Runner } from './runner'
+import type { ReceiptReview } from './receipt-review'
+import type { Switchboard } from './renewal'
+import type { RunwayForecast } from './runway-forecast'
 import type { Line, Music, Sound } from './sound'
 
 export interface Objective {
@@ -18,6 +24,7 @@ export interface Objective {
   goal: string
   detail?: string
   feedback?: string
+  invoiceTotal?: string
   prompt?: string
   destination?: Point
   tracking?: Point & { yaw: number }
@@ -25,11 +32,17 @@ export interface Objective {
   lift?: number
   progress?: number
   seconds?: number
-  timing?: { cursor: number, center: number, tolerance: number }
+  wires?: ClosingWires
+  switchboard?: Switchboard
+  timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
+  runway?: Readonly<RunwayForecast>
   cue?: { text: string, warning?: boolean }
   choices?: {
     items: string[]
     selected: number
+    budget?: BudgetBoard
+    deal?: { terms: DealTerms, locked: boolean }
+    sprint?: { note: string, slots: number[], crews: [number, number] }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }
@@ -38,7 +51,10 @@ export interface Objective {
       waveform?: { peaks: Float32Array, cursor: number, start: number, end: number }
     }
   }
-  viewfinder?: boolean
+  viewfinder?: boolean | 'aim' | 'locked'
+  snapshot?: HTMLCanvasElement
+  receipt?: { review: ReceiptReview, lens: T.Vector3 }
+  monitor?: boolean
   dialogue?: boolean
   actionOnly?: boolean
   flash?: number
@@ -98,6 +114,7 @@ export abstract class Assignment {
   protected abstract begin(progress: Progress): void
   protected abstract play(dt: number, cityTime: number): void
   protected abstract get task(): Objective
+  retryCheckpoint?(): boolean
 
   protected character(name: Character) {
     const actor = new Actor(this.crew.assets, name)
@@ -144,10 +161,11 @@ export abstract class Assignment {
       this.contact.yaw = turn(this.contact.yaw, yaw, 6, dt)
       this.contact.pose(close ? 'talk' : 'idle')
     }
-    this.contact.animate(dt, this.status === 'running' ? this.crew.sound : undefined, this.contact.attention ?? this.crew.runner)
+    const sound = this.status === 'running' || this.status === 'failed' ? this.crew.sound : undefined
+    this.contact.animate(dt, sound, this.contact.attention ?? this.crew.runner)
   }
 
-  protected block(p: Point, radius: number, halfLength = radius, yaw = 0) {
+  protected block(p: Point, radius: number, halfLength = radius, yaw = 0): Obstacle {
     const body = { x: p.x, z: p.z, yaw, radius, halfLength }
     this.crew.collision.objects.add(body)
     this.obstacles.push(body)

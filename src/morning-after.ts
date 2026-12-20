@@ -1,58 +1,202 @@
-import type { Crew, Objective } from './assignment'
-import { FounderStation } from './founder-station'
+import * as T from 'three'
+import { Assignment, frameShot, type Crew, type Objective } from './assignment'
+import type { Job } from './career'
+import { atPlaza, buildEvidence, carts, couriers, entrance, evidence, ownerBoard, pickup, plaza, type Evidence } from './ferry-evidence'
+import { bearing, clamp, distance } from './math'
+import { printAspect, viewfinderSize } from './viewfinder'
+import { spoken } from './voice'
 
-const reports = [
-  {
-    goal: '08:12 · Crew started with yesterday’s list. The new one was stuck in the queue.',
-    items: ['Couldn’t sign in', 'Worked from stale data', 'Lost the account'], answer: 1,
-    record: '08:12  /  STALE HANDOFF',
-  },
-  {
-    goal: '08:35 · Two leads submitted the same handoff after neither got a receipt.',
-    items: ['Duplicate handoff', 'Missing permissions', 'Slow dashboard'], answer: 0,
-    record: '08:35  /  DUPLICATE HANDOFF',
-  },
-  {
-    goal: '09:04 · Status was green. The incoming shift still didn’t know who owned the job.',
-    items: ['Outage still active', 'Invite never arrived', 'Ownership still unclear'], answer: 2,
-    record: '09:04  /  OWNER UNKNOWN',
-  },
+export const morningAfterJob: Job = {
+  id: 'morningafter', name: 'The Morning After', area: 'Ferry Plaza', type: 'story',
+  ...plaza, payout: 0, result: 'Customer timeline reconstructed',
+  brief: 'Photograph three clues at Ferry Plaza that contradict the recovery dashboard.',
+}
+
+const lines = [
+  spoken('Priya', 'The dashboard says we’re fine. Photograph the dates, both robots and the owner board. Any order.'),
+  spoken('Priya', 'Two robots. No owner. You’re running the next handoff, Miles. Meet Carmen in South Park.'),
 ]
 
-export class MorningAfter extends FounderStation {
-  private report = 0
-  protected get intro() { return 'We told the board when the service recovered. Three customers at the Ferry Plaza told me when their work recovered. Build their timeline.' }
+const aperture = .52 / printAspect
+const fov = (tan: number) => T.MathUtils.radToDeg(2 * Math.atan(tan))
+
+export class MorningAfter extends Assignment {
+  private phase: 'walk' | 'aim' | 'snap' | 'review' = 'walk'
+  private scene?: ReturnType<typeof buildEvidence>
+  private shots = new Map<Evidence, HTMLCanvasElement>()
+  private subject = evidence[0]
+  private lens = new T.PerspectiveCamera(fov(aperture), printAspect, .1, 20)
+  private pan = 0
+  private tilt = 0
+  private walkYaw = 0
+  private hint = ''
 
   constructor(crew: Crew) {
-    super(crew, {
-      id: 'morningafter', name: 'The Morning After', area: 'Ferry Plaza', type: 'story',
-      x: 4956, z: -3926, yaw: Math.PI / 4, payout: 0, result: 'Customer timeline reconstructed',
-      brief: 'Rebuild the outage timeline from three Ferry Plaza customer reports.',
-    }, 'priya', 'valley', '#ffbe86', 'CUSTOMER LOG')
+    super(crew, morningAfterJob, 'priya', lines, 'valley', ['take', 'flash', 'decline', 'ding'])
   }
 
-  protected reset() { this.report = 0 }
-  protected open() { this.updateScreen('3 REPORTS  /  UNFILED') }
+  override get spawn() { return entrance }
 
-  protected get work(): Omit<Objective, 'title'> {
-    const { goal, items } = reports[this.report]
-    return {
-      goal, progress: this.report / reports.length,
-      cue: this.hint ? { text: this.hint, warning: true } : undefined,
-      choices: { items, selected: this.selected }, prompt: 'File report',
-    }
-  }
-
-  protected interact() {
-    const { items, answer, record } = reports[this.report]
-    if (!this.select(items.length)) return
-    if (this.selected !== answer) return this.reject('Log the impact on the crew')
-    if (++this.report === reports.length) {
-      return this.succeed(record, 'The rollback fixed the server, not the shift change. Kim found a crew that will let us watch a real handoff.')
-    }
-    this.selected = 0
+  protected begin() {
+    this.phase = 'walk'
     this.hint = ''
-    this.updateScreen(record)
-    this.crew.sound.play('click')
+    this.shots.clear()
+    if (!this.scene) {
+      this.scene = buildEvidence(this.crew.assets, this.crew.city.ground(plaza))
+      this.set.add(this.scene.root)
+    } else this.scene.update()
+    this.block(plaza, .34)
+    for (const item of evidence) {
+      if (item === couriers) continue
+      this.block(atPlaza(item.center.x, -.08), 1.5, .3, plaza.yaw).height = 2.3
+    }
+    const middle = pickup.getCenter(new T.Vector3()), size = pickup.getSize(new T.Vector3())
+    this.block(atPlaza(middle.x, middle.z), size.x / 2, size.z / 2, plaza.yaw).height = size.y
+    for (const cart of carts) this.block(atPlaza(cart.x, cart.z), .4, .55, plaza.yaw - cart.yaw).height = 1.4
+    this.say(1)
+  }
+
+  private get closest() {
+    const p = this.crew.runner.position
+    let near: Evidence | undefined
+    let range = Infinity
+    for (const item of evidence) {
+      if (this.shots.has(item)) continue
+      const d = distance(p, atPlaza(item.center.x, item.center.z))
+      if (d < range) {
+        near = item
+        range = d
+      }
+    }
+    return { near, range }
+  }
+
+  protected get task(): Objective {
+    const title = this.job.name
+    if (this.phase === 'review') return { title, goal: '', dialogue: true }
+    const goal = 'Find the lie   ·   ' + this.shots.size + '/' + evidence.length + ' photos'
+    const progress = this.shots.size / evidence.length
+    if (this.phase === 'walk') {
+      const { near, range } = this.closest
+      const detail = evidence.filter(item => !this.shots.has(item)).map(item => item.name).join('   /   ')
+      const ready = near && range <= 5.4
+      return {
+        title, goal, progress, detail: near === this.subject && this.hint || 'Find: ' + detail,
+        prompt: ready ? 'Frame ' + near.name.toLowerCase() : undefined,
+        destination: near?.approach, direct: true, lift: 1,
+      }
+    }
+    const snapped = this.phase === 'snap'
+    const item = this.subject
+    return {
+      title, goal, progress, detail: item.clue,
+      viewfinder: this.hint ? 'aim' : 'locked', actionOnly: true,
+      prompt: snapped ? undefined : 'Take photo',
+      cue: this.hint ? { text: this.hint, warning: true } : snapped ? { text: item.time + '  /  ' + item.finding } : undefined,
+      snapshot: snapped && this.clock === 0 ? this.shots.get(item) : undefined,
+      flash: snapped && this.clock > 0 ? Math.max(0, 1 - this.clock * 5) : 0,
+    }
+  }
+
+  private get localPosition() {
+    return this.scene!.root.worldToLocal(this.crew.runner.position.clone())
+  }
+
+  private frame(p: T.Vector3) {
+    const { center, corners } = this.subject
+    const yaw = bearing(p, center) + this.pan
+    const eye = this.lens.position.copy(p)
+    eye.y += 1.42
+    eye.x += .4 * Math.sin(yaw)
+    eye.z -= .4 * Math.cos(yaw)
+    const pitch = Math.atan2(center.y - eye.y, distance(eye, center)) + this.tilt
+    this.lens.rotation.set(pitch, -yaw, 0, 'YXZ')
+    this.lens.updateMatrixWorld()
+    this.lens.focus = eye.distanceTo(center)
+
+    if (eye.z <= center.z || Math.abs(eye.x - center.x) > (eye.z - center.z) * 1.1) return 'Move in front of the subject'
+    if (this.subject === couriers) {
+      const ray = new T.Ray(eye), hit = new T.Vector3()
+      for (const point of corners) {
+        ray.lookAt(point)
+        if (ray.intersectBox(pickup, hit) && eye.distanceTo(hit) < eye.distanceTo(point)) return 'Move right past the striped stall'
+      }
+    }
+    if (this.lens.focus > 4.35) return 'Step closer for a clear shot'
+    for (const point of corners) {
+      const { x, y, z } = point.clone().project(this.lens)
+      if (Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(z) > 1) {
+        return Math.abs(this.pan) + Math.abs(this.tilt) > .08 ? 'Center the shot' : 'Step back to fit both'
+      }
+    }
+    return ''
+  }
+
+  protected play(dt: number) {
+    const { runner, controls, sound } = this.crew
+    for (const robot of this.scene!.robots) robot.animate(this.elapsed, 0, 0)
+    this.contact.pose(sound.speaking ? 'talk' : 'idle')
+    if (this.phase === 'review') {
+      this.face(dt, this.job, 'idle')
+      if (this.clock > 3.5 && !sound.speaking) this.finish()
+      return
+    }
+    if (this.phase === 'walk') {
+      this.walk(dt)
+      if (this.clock > 2.8) this.hint = ''
+      if (!this.use) return
+      const { near, range } = this.closest
+      if (!near || range > 5.4) return
+      this.subject = near
+      this.walkYaw = runner.yawView
+      this.pan = this.tilt = 0
+      this.phase = 'aim'
+      this.hint = this.frame(this.localPosition)
+      sound.play('take')
+      return
+    }
+    const target = atPlaza(this.subject.center.x, this.subject.center.z)
+    if (this.phase === 'aim') {
+      this.pan = clamp(this.pan + controls.lookX + controls.turn * dt * 1.3, -.65, .65)
+      this.tilt = clamp(this.tilt - controls.lookY, -.4, .4)
+      runner.yawView = bearing(runner.position, target) + this.pan
+      runner.move(dt, controls)
+      this.hint = this.frame(this.localPosition)
+      if (!this.use) return
+      this.phase = 'snap'
+      this.clock = 0
+      sound.play('flash', .85)
+      if (this.hint) sound.play('decline', .5)
+      else this.shots.set(this.subject, document.createElement('canvas'))
+      return
+    }
+    this.face(dt, target, 'idle')
+    if (this.clock < .9) return
+    runner.yawView = this.walkYaw
+    this.clock = 0
+    if (this.shots.size < evidence.length) {
+      this.phase = 'walk'
+      return
+    }
+    this.phase = 'review'
+    this.scene!.update(this.shots)
+    sound.play('ding')
+    this.say(2)
+  }
+
+  override camera(cam: T.PerspectiveCamera) {
+    if (this.status !== 'running' || this.phase === 'walk') return false
+    const root = this.scene!.root
+    if (this.phase === 'review') {
+      const board = ownerBoard.center
+      const y = root.position.y + board.y
+      return frameShot(cam, atPlaza(board.x, 2), y, atPlaza(board.x, 0), y, fov(Math.max(.72, .92 / cam.aspect)))
+    }
+    cam.position.copy(this.lens.position).applyMatrix4(root.matrixWorld)
+    cam.quaternion.copy(root.quaternion).multiply(this.lens.quaternion)
+    cam.focus = this.lens.focus
+    cam.fov = fov(aperture / viewfinderSize(cam.aspect, 1).h)
+    cam.updateProjectionMatrix()
+    return true
   }
 }
