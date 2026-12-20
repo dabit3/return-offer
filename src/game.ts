@@ -1333,7 +1333,7 @@ export class Game {
     } else if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('KeyP')) this.openPhoto()
-      else if (this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
+      else if (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
         this.pause(this.controls.pressed('KeyJ') ? 'tracker' : 'map')
       } else this.simulate(dt)
     }
