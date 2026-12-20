@@ -147,6 +147,44 @@ describe('Career saves', () => {
     expect(finished.earnings).toBe(pastGigs.length * gig.payout)
   })
 
+  it('plays all 17 story jobs and resumes an Act II-complete save at Mission 14', () => {
+    const acts = [
+      ['localhost', 'whiteboard', 'thermal', 'labels', 'driver', 'alignment', 'found', 'podcast', 'pitch'],
+      ['firsthire', 'publicbeta', 'boardbudget', 'incidentreview'],
+      ['morningafter', 'paidpilot', 'renewal', 'notafeature'],
+    ]
+    const pastGigs = ['routine', 'dinner', 'exit', 'theft']
+    const jobs = [...acts.flatMap(act => act.map(id => ({ ...found, id }))), ...pastGigs.map(id => ({ ...gig, id }))]
+    const load = () => new Career(jobs, [])
+    let career = load()
+    expect(career.mission()).toBeUndefined()
+    expect(career.mission(gig)).toBeUndefined()
+    expect(career.mission({ ...found, id: 'unknown' })).toBeUndefined()
+    let number = 0
+    for (const [index, act] of acts.entries()) {
+      for (const [stage, id] of act.entries()) {
+        const job = career.next!
+        expect(job.id).toBe(id)
+        expect(career.mission(job)).toEqual({
+          number: ++number, total: 17, act: ['Act I', 'Act II', 'Act III'][index],
+          endsAct: stage === act.length - 1,
+        })
+        expect(career.available.filter(job => job.type === 'story')).toHaveLength(number)
+        expect(career.complete(job, position, position.yaw)).toBe(true)
+      }
+      if (index === 1) {
+        for (const job of jobs.filter(job => job.type === 'gig')) career.complete(job, position, position.yaw)
+        career = load()
+        expect(career.next?.id).toBe('morningafter')
+        expect(career.state.completed).toEqual([...acts[0], ...acts[1], ...pastGigs])
+      }
+    }
+    const finished = load()
+    expect(finished.next).toBeUndefined()
+    expect(finished.state.completed).toEqual([...acts[0], ...acts[1], ...pastGigs, ...acts[2]])
+    expect(finished.earnings).toBe(gig.payout * pastGigs.length)
+  })
+
   it('keeps progress in memory when local storage is unavailable', () => {
     vi.stubGlobal('localStorage', undefined)
     const career = resume()

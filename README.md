@@ -1,6 +1,6 @@
 # Return Offer
 
-Play as Miles, a software engineering intern in San Francisco. Follow 13 story missions from the first interview through the startup’s first public launch, or open the map to explore the city.
+Play as Miles, a software engineering intern in San Francisco. Follow 17 story missions from the first interview to finding customers for your startup, or open the map to explore the city.
 
 **Act I (1–9)** ends at The Lead Investor. **Act II (10–13)** starts after the raise:
 
@@ -11,7 +11,16 @@ Play as Miles, a software engineering intern in San Francisco. Follow 13 story m
 | 12 · The Board Has Notes | Allocate a six-credit operating budget with Mei at the Palace of Fine Arts. |
 | 13 · Everything Is Fine | Respond to the beta’s first outage with Priya at the Warming Hut. |
 
-An existing Act I save continues at Mission 10; side gigs remain optional.
+**Act III: Find the customer (14–17)** picks up the morning after the outage:
+
+| Mission | What you do |
+| --- | --- |
+| 14 · The Morning After | Reconstruct three Ferry Plaza reports and find what the outage timeline missed. |
+| 15 · Paid Pilot | Watch a live handoff in South Park and scope a paid pilot with three implementation slots. |
+| 16 · The Renewal | Triage support calls at McCovey Cove and negotiate terms based on the outcomes. |
+| 17 · Not a Feature | Rank the backlog by customer impact and counter an exclusive deal at Crissy Field. |
+
+Existing Act I and Act II saves continue at Mission 10 and Mission 14 respectively; side gigs remain optional.
 
 ## Build and run
 
@@ -73,6 +82,9 @@ npm run record -- mission-publicbeta 30 1280 15 3000
 npm run record -- mission-boardbudget 30 1280 15 3000
 npm run record -- mission-incidentreview 30 1280 15 3000
 
+# Record Act III gameplay with one named screenshot per mission.
+npm run record -- actiii 30 1280 85 3000
+
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000
 ```
@@ -91,7 +103,7 @@ The editor writes `shots/gate-short.mp4` and decodes the result to catch errors.
 
 ## Run gameplay tests
 
-Keep the production server running for these tests. The first two commands test map travel and model loading in mobile and desktop browser layouts. The campaign test plays through all 13 story missions, retries the pitch and launch, opens the fundraising receipt in a second browser context, and checks that an Act I save resumes at Mission 10.
+Keep the production server running for these tests. The first two commands test map travel and model loading in mobile and desktop browser layouts. The campaign test plays through all 17 story missions, retries the pitch and launch, opens the fundraising receipt in a second browser context, and checks that Act I and Act II saves resume at Missions 10 and 14.
 
 ```sh
 npm run test:smoke
