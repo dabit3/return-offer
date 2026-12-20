@@ -1,93 +1,109 @@
 import type { Crew, Objective } from './assignment'
+import { ClosingWires } from './closing-wires'
+import { dealReceipt, type DealTerms } from './deal'
 import { FounderStation } from './founder-station'
 
-const rounds = [
-  {
-    goal: 'Redwood Ventures wants 2x participating liquidation pref. Counter?',
-    items: ['1x non-participating', 'Accept 2x pref', 'Give hiring veto'],
-    answer: 0,
-    hint: 'Never take 2x participating preference when you have competing offers.',
-    status: 'REDWOOD  /  CLEAN TERMS',
-  },
-  {
-    goal: 'Harbor Capital wants a 90-day no-shop lockup before wiring. Counter?',
-    items: ['Sign 90-day lockup', 'Cap no-shop at 14 days', 'Skip diligence room'],
-    answer: 1,
-    hint: 'A 90-day lockup kills your leverage. Cap the no-shop window at 14 days.',
-    status: 'HARBOR  /  14-DAY CAP',
-  },
-  {
-    goal: 'Apex Cloud wants full IP transfer before employee retention vests. Counter?',
-    items: ['Transfer IP upfront', 'Cut retention pool', 'Tie close to team grants'],
-    answer: 2,
-    hint: 'Protect the engineers who built the product — tie closing to team retention grants.',
-    status: 'APEX  /  TEAM PROTECTED',
-  },
-]
-
-const finaleChoices = ['Stay independent (Series B)', 'Take strategic exit (Apex)']
+const extensions = ['Increase my cut', 'Pay the team today']
+const endings = ['Stay independent', 'Sell to Apex']
 
 export class TermSheetWar extends FounderStation {
-  private round = 0
+  private terms?: DealTerms
+  private wires?: ClosingWires
 
   protected get intro() {
-    return 'Two rival VCs and a Big Tech acquirer all want to close tonight. Clear the diligence traps on all three offers, then make the call: stay independent or take the strategic exit.'
+    return 'Redwood and Harbor went in together. Apex wants the whole company. One extension, Miles. A bigger cut for you, or cash for the team today.'
   }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'termsheetwar', name: 'Term Sheet War', area: 'Palace of Fine Arts', type: 'story',
       x: 256, z: -4804, yaw: -1.44, payout: 0, result: 'Final deal signed',
-      brief: 'Navigate a three-way diligence gauntlet and choose between independence or a strategic exit.',
+      brief: 'Compare offers at the workstation.',
     }, 'mei', 'equity', '#ffd97d', 'TERM SHEET WAR')
   }
 
   override get result() {
-    return this.alternate ? 'Strategic exit accepted' : 'Independent path chosen'
+    return this.venture.terms ? dealReceipt(this.alternate ? 'acquired' : 'independent', this.venture.terms) : this.job.result
   }
 
-  protected reset() { this.round = 0 }
-  protected open() { this.updateScreen('3 OFFERS  /  DILIGENCE') }
+  protected reset() {
+    this.terms = undefined
+    this.wires = undefined
+  }
+
+  protected open() { this.updateScreen('1 EXTENSION  /  2 OFFERS') }
+
+  private get preview(): DealTerms {
+    return this.selected === 0 ? 'founder' : 'team'
+  }
 
   protected get work(): Omit<Objective, 'title'> {
-    if (this.round === rounds.length) return {
-      goal: this.hint || 'All three offers are clean. Stay independent or take the strategic exit?',
-      progress: this.round / (rounds.length + 1),
-      choices: { items: finaleChoices, selected: this.selected },
-      cue: {
-        text: this.selected === 0
-          ? 'Lead a clean Series B and keep control of the roadmap'
-          : 'Full strategic acquisition with every engineer vested',
-      },
-      prompt: 'Sign final deal',
+    if (this.wires) {
+      const { active, routes } = this.wires
+      return {
+        goal: active ? 'Route both wires without crossing.' : 'Both wires connected.',
+        detail: active ? 'Avoid red blocks. Undo to reroute.' : 'Releasing the agreed split.',
+        feedback: this.hint,
+        progress: !active ? 1 : active === routes[0] ? .5 : .75,
+        wires: this.wires,
+      }
     }
-    const { goal, items } = rounds[this.round]
+    const locked = !!this.terms
     return {
-      goal: this.hint || goal,
-      progress: this.round / (rounds.length + 1),
-      choices: { items, selected: this.selected },
-      prompt: 'Counter terms',
+      goal: locked ? 'Sign one deal, then wire the split.' : 'Spend one extension across both offers.',
+      detail: locked ? (this.selected ? 'One bank. Transfer the keys.' : 'Two banks. Keep control.')
+        : this.preview === 'founder' ? 'Your wire first. Team via escrow.' : 'Team wire first. No escrow.',
+      progress: locked ? .25 : 0,
+      choices: {
+        items: locked ? endings : extensions, selected: this.selected,
+        deal: { terms: this.terms ?? this.preview, locked },
+      },
+      prompt: locked ? 'Sign final deal' : 'Spend extension',
     }
   }
 
-  protected interact() {
-    if (this.round === rounds.length) {
-      if (!this.select(finaleChoices.length)) return
-      this.alternate = this.selected === 1
-      return this.succeed(
-        this.alternate ? 'STRATEGIC EXIT SIGNED' : 'INDEPENDENT  /  SERIES B',
-        this.alternate
-          ? 'Full liquidity, every engineer vested, and your product shipping to millions. Meet Priya near the Golden Gate where this whole summer started.'
-          : 'You kept the company independent on clean Series B terms with the whole crew intact. Meet Priya near the Golden Gate where this whole summer started.',
-      )
+  protected interact(dt: number) {
+    if (this.wires) {
+      const { controls, sound } = this.crew
+      const active = this.wires.active
+      if (!active) {
+        if (this.clock >= 1.25) this.settle()
+        return
+      }
+      const feedback = this.wires.trace(dt, controls)
+      if (feedback === undefined) return
+      if (feedback) {
+        if (this.hint !== feedback) this.reject(feedback)
+        return
+      }
+      this.hint = ''
+      if (active !== this.wires.active) {
+        this.clock = 0
+        controls.swipe = undefined
+        sound.play('ding')
+      } else sound.play('turn', .45)
+      return
     }
-    const { items, answer, hint, status } = rounds[this.round]
-    if (!this.select(items.length)) return
-    if (this.selected !== answer) return this.reject(hint)
-    this.round++
-    this.selected = 0
-    this.hint = ''
+    if (!this.select(this.terms ? endings.length : extensions.length)) return
+    if (!this.terms) {
+      this.terms = this.preview
+      this.selected = 0
+      this.crew.sound.play('click')
+      this.updateScreen(this.terms === 'founder' ? 'TEAM  /  DAY 90' : 'TEAM  /  PAY AT CLOSE')
+      return
+    }
+    this.wires = new ClosingWires(this.selected ? 'acquired' : 'independent', this.terms)
     this.crew.sound.play('click')
-    this.updateScreen(this.round === rounds.length ? 'FINAL CALL  /  CHOOSE PATH' : status)
+    this.updateScreen('ROUTE BOTH WIRES')
+  }
+
+  private settle() {
+    this.alternate = this.wires!.outcome === 'acquired'
+    this.venture.terms = this.terms
+    if (!this.alternate) return this.succeed('INDEPENDENT  /  SERIES B',
+      'You kept the company independent on clean Series B terms with the whole crew intact. Meet Priya near the Golden Gate where this whole summer started.')
+    this.succeed('STRATEGIC EXIT SIGNED', this.terms === 'founder'
+      ? 'Apex signed. You got the premium. The team gets a calendar invite for ninety days from now. Priya’s by the Golden Gate.'
+      : 'Full liquidity, every engineer vested, and your product shipping to millions. Meet Priya near the Golden Gate where this whole summer started.')
   }
 }

@@ -1,18 +1,26 @@
 import { Group } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
+import { touches } from '../src/collision'
+import { Controls } from '../src/controls'
+import { offset } from '../src/math'
+import { circuits } from '../src/pager-deck'
 import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
+import { backup, copies } from '../src/receipt-review'
+import { mouthTracks } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
     root = new Group()
     place() {}
     pose() {}
+    animate() {}
   },
 }))
+vi.mock('../src/reach', () => ({ gripBar: () => () => {} }))
 
 beforeEach(() => {
   vi.stubGlobal('document', {
@@ -24,7 +32,7 @@ afterEach(() => vi.unstubAllGlobals())
 function station(Mission: new (crew: Crew) => Assignment) {
   const sound = {
     speaking: false,
-    say: vi.fn(() => { sound.speaking = true }),
+    say: vi.fn((_line: { audio: string }) => { sound.speaking = true }),
     clear: vi.fn(() => { sound.speaking = false }),
     score: vi.fn(),
     play: vi.fn(),
@@ -35,22 +43,22 @@ function station(Mission: new (crew: Crew) => Assignment) {
     travel: vi.fn((point) => { runner.position = point }),
     pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
   }
-  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false) }
+  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), down: vi.fn(() => false), forward: 0, steering: 0, lookX: 0 }
   const obstacles = new Set()
   const crew = {
     sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles },
   } as unknown as Crew
   const mission = new Mission(crew)
-  const start = () => mission.start({ completed: [], discovered: [] })
+  const start = (failed: string[] = []) => mission.start({ completed: [], discovered: [], failed })
   const clearDialogue = () => sound.clear()
   const open = (skipBriefing = true) => {
     runner.position = mission.objective!.destination!
     if (skipBriefing) clearDialogue()
     input()
   }
-  function input(choice?: number, dt = 0.1) {
+  function input(choice?: number, dt = 0.1, key = 'KeyE') {
     controls.choice = choice
-    controls.pressed.mockImplementation((...codes: string[]) => codes.includes('KeyE'))
+    controls.pressed.mockImplementation((...codes: string[]) => codes.includes(key))
     mission.step(dt, 0)
     controls.choice = undefined
     controls.pressed.mockImplementation(() => false)
@@ -63,116 +71,292 @@ function station(Mission: new (crew: Crew) => Assignment) {
     expect(mission.objective).toBeUndefined()
   }
   start()
-  return { mission, start, open, input, finish, obstacles, clearDialogue }
+  return { mission, start, open, input, finish, obstacles, clearDialogue, runner, crew, controls, sound }
 }
 
-it('balances hiring and infrastructure through three changing forecasts', () => {
-  const { mission, open, input, finish } = station(RunwayWeather)
+it('waits for the hire to be signed and released before counting boost time', () => {
+  const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
   open()
-  mission.step(1, 0)
-  expect(mission.objective?.progress).toBe(0)
-  input(3)
-  expect(mission.objective?.goal).toContain('Capacity falls short of 60')
-  input(2)
-  expect(mission.objective?.goal).toContain('Runway falls below 12 months')
+  mission.step(60, 0)
+  expect(mission.objective?.runway).toMatchObject({ cash: 720, progress: 0, waiting: 0 })
+  controls.down.mockReturnValue(true)
   input(0)
-  expect(mission.objective?.goal).toContain('A cheaper plan')
-  expect(mission.objective?.progress).toBe(0)
-  input(1)
-  expect(mission.objective?.goal).toContain('110 crews')
-  input(0)
-  expect(mission.objective?.goal).toContain('40 crews')
-  input(3)
+  mission.step(5, 0)
+  expect(mission.objective?.runway).toMatchObject({ cash: 540, progress: 0, boostLeft: 4 })
+  controls.down.mockReturnValue(false)
+  mission.step(7, 0)
+  expect(mission.objective?.runway).toMatchObject({ month: 1, waiting: 10 })
+  controls.down.mockReturnValue(true)
+  mission.step(2, 0)
+  expect(mission.objective?.runway).toMatchObject({ boosting: true, boostLeft: 2, waiting: 0 })
+  controls.down.mockReturnValue(false)
+  mission.step(9, 0)
   finish()
-  expect(mission.result).toBe('Growth plan approved')
+  expect(mission.result).toBe('Quarter hire · 210 crews served · $510k left')
+  for (const [line] of sound.say.mock.calls) expect(mouthTracks[line.audio]).toBeTruthy()
 })
 
-it('gives players a full 45 seconds even when the desk opens during the briefing', () => {
-  const { mission, open, input, clearDialogue } = station(SecondShift)
-  open(false)
-  expect(mission.objective).toMatchObject({ dialogue: true })
-  input(2, 5)
+it('restores the sprint after a walkout and clears its backlog with cloud bursts', () => {
+  const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
+  const sprint = { buyer: true, deferred: 'shift', crews: 28 } as const
+  const save = { completed: ['renewal', 'notafeature'], discovered: [], sprint }
+  mission.leave()
+  mission.start(save)
+  open()
+  input(1)
+  mission.step(4, 0)
+  expect(mission.objective?.goal).toContain('crews walked')
+  mission.leave()
+  mission.start(save)
+  open()
+  expect(mission.objective).toMatchObject({ choices: { selected: 0 }, runway: { cash: 840, waiting: 28, deferred: 28 } })
+  input(1)
+  controls.down.mockReturnValue(true)
+  mission.step(1, 0)
+  expect(mission.objective?.runway).toMatchObject({ waiting: 12, deferred: 6 })
+  mission.step(3, 0)
+  for (const dt of [2, 2, 1.5]) {
+    controls.down.mockReturnValue(false)
+    mission.step(2, 0)
+    controls.down.mockReturnValue(true)
+    mission.step(dt, 0)
+  }
+  controls.down.mockReturnValue(false)
+  mission.step(2.5, 0)
+  finish()
+  expect(mission.result).toBe('Flex cloud · 238 crews served · $577k left')
+  expect(mission.venture).toEqual({})
+  for (const [line] of sound.say.mock.calls) expect(mouthTracks[line.audio]).toBeTruthy()
+})
+
+function handoff() {
+  const drill = station(SecondShift)
+  const { runner, mission, input } = drill
+  const { spawn } = mission
+  const approach = (x: number, nearRail: boolean) => {
+    runner.position = offset(spawn, spawn.yaw, nearRail ? -1 : 1, x - circuits[0].post)
+  }
+  const post = (i: number) => approach(circuits[i].post, false)
+  const box = (i: number) => approach(circuits[i].box, true)
+  const take = (i: number) => {
+    post(i)
+    expect(mission.objective?.prompt).toBe('Unplug ' + circuits[i].owner)
+    input()
+    box(i)
+    expect(mission.objective?.prompt).toBe('Take ' + circuits[i].alert + ' lead')
+    input()
+  }
+  const patch = (i: number) => { post(i); input() }
+  return { ...drill, post, box, take, patch }
+}
+
+it('starts the clock at the first unplug, expires before a late patch, and resets the deck on retry', () => {
+  const { mission, input, clearDialogue, obstacles, take, patch, post, finish } = handoff()
+  mission.step(60, 0)
   expect(mission.objective?.seconds).toBeUndefined()
   clearDialogue()
-  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0, prompt: 'Assign alert' })
-  mission.step(2, 0)
-  expect(mission.objective?.seconds).toBe(43)
-})
-
-it('starts the handoff clock at the desk, expires before accepting a late alert, and resets on retry', () => {
-  const { mission, start, open, input, finish, obstacles } = station(SecondShift)
-  mission.step(60, 0)
-  expect(mission.status).toBe('running')
-  expect(mission.objective?.seconds).toBeUndefined()
-  open()
-  expect(mission.objective?.seconds).toBe(45)
-  mission.step(2, 0)
-  expect(mission.objective?.progress).toBe(0)
-  expect(mission.objective?.seconds).toBe(43)
-  input(1)
-  expect(mission.objective?.goal).toContain('Wrong owner or escalation')
-  expect(mission.objective?.progress).toBe(0)
-  input(2)
+  mission.step(1, 0)
+  input(0, 60)
+  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0 })
+  expect(mission.objective?.choices).toBeUndefined()
+  take(0)
+  patch(1)
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  input(0, 43)
+  take(1)
+  post(2)
+  input(undefined, 45)
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry mission')
-  expect(mission.objective?.seconds).toBeUndefined()
+  expect(mission.objective?.goal).toContain('1 of 3')
   mission.leave()
   expect(obstacles.size).toBe(0)
+  mission.start({ completed: [], discovered: [], failed: ['secondshift'] })
+  expect(mission.objective?.prompt).toBe('Skip intro')
+  input()
+  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0 })
+  for (const i of [2, 1, 0]) {
+    take(i)
+    patch((i + 2) % 3)
+  }
+  finish()
+  expect(mission.result).toBe('On-call handoff accepted')
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+})
+
+it('requires the lost box and a different backup, and lets a player untangle a reciprocal pair', () => {
+  const { mission, input, clearDialogue, take, patch, box, post, finish } = handoff()
+  clearDialogue()
+  mission.step(0.1, 0)
+  post(0)
+  input()
+  box(2)
+  input()
+  expect(mission.objective?.cue?.text).toContain('WRONG BOX')
+  box(0)
+  input()
+  patch(0)
+  expect(mission.objective?.cue?.text).toContain('DIFFERENT POST')
+  expect(mission.objective?.progress).toBe(0)
+  patch(1)
+  patch(0)
+  expect(mission.objective?.cue?.text).toBe('ALREADY COVERED')
+  take(1)
+  patch(0)
+  take(2)
+  expect(mission.objective?.cue?.text).toContain('SWAP')
+  post(1)
+  expect(mission.objective?.prompt).toBe('Swap Jobs for Outage')
+  input()
+  expect(mission.objective?.progress).toBeCloseTo(2 / 3)
+  expect(mission.objective?.goal).toContain('Run Jobs')
+  patch(2)
+  finish()
+})
+
+it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
+  const { mission, crew, clearDialogue, post, box } = handoff()
+  const target = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('innerWidth', 844)
+  vi.stubGlobal('innerHeight', 390)
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('navigator', { getGamepads: () => [
+    { mapping: 'standard', connected: true, axes: [], buttons: [{ pressed: true }] },
+  ] })
+  const controls = crew.controls = new Controls(target as unknown as HTMLCanvasElement)
+  clearDialogue()
+  mission.step(0.1, 0)
+  post(2)
+  controls.pollGamepad(0.1)
+  mission.step(0.1, 0)
+  controls.endFrame()
+  expect(mission.objective?.cue?.text).toContain('OUTAGE LOST')
+  box(2)
+  controls.actionOnly = !!mission.objective?.actionOnly
+  const button = controls.touchLayout().get('KeyE')!
+  expect(button.text).toBe('ACT')
+  target.dispatchEvent(Object.assign(new Event('pointerdown'), {
+    clientX: button.x, clientY: button.y, pointerId: 1, pointerType: 'touch',
+  }))
+  mission.step(0.1, 0)
+  expect(mission.objective?.goal).toContain('Run Outage')
+})
+
+it('rejects exposed details, requires the surviving backup’s origin, then replays the corrected purge', () => {
+  const { mission, start, open, input, finish, controls } = station(ShowYourWork)
+  open()
+  const review = mission.objective!.receipt!.review
+  expect(mission.objective?.choices).toBeUndefined()
+  input()
+  expect(mission.objective?.feedback).toContain('NAME exposed · SIGNED hidden')
+  const tap = (key: string) => input(undefined, 0.1, key)
+  tap('ArrowRight')
+  expect(mission.objective?.feedback).toContain('Blocked by mask 02')
+  tap('ArrowDown')
+  expect(mission.objective?.feedback).toContain('Edge of receipt')
+  for (const key of ['KeyW', 'ArrowUp', 'Space', 'KeyA', 'Space', 'KeyS', 'KeyS', 'Space', 'Space', 'KeyA']) tap(key)
+  expect(review.exposed).toEqual([])
+  expect(review.hiddenProof).toEqual([])
+  input()
+  expect(review).toMatchObject({ stage: 'trace', day: 0 })
+  input()
+  expect(mission.objective?.feedback).toContain('Check day 30 first')
+  controls.steering = 1
+  mission.step(3, 0)
+  controls.steering = 0
+  expect(review).toMatchObject({ stage: 'rewind', day: 30 })
+  expect(copies.filter(copy => review.expiry(copy) > review.day)).toEqual([backup])
+  input()
+  expect(mission.objective?.feedback).toContain('Rewind')
+  controls.steering = -1
+  mission.step(0.85, 0)
+  controls.steering = 0
+  expect(review.day).toBe(18)
+  tap('Enter')
+  expect(review.stage).toBe('verify')
+  expect(review.expiry(backup)).toBe(30)
+  mission.step(1.3, 0)
+  expect(review.day).toBe(30)
+  expect(copies.every(copy => review.expiry(copy) <= review.day)).toBe(true)
+  mission.step(1.4, 0)
+  finish()
+  expect(mission.result).toBe('Enterprise readiness verified')
+  mission.leave()
   start()
   open()
-  expect(mission.objective).toMatchObject({ seconds: 45, progress: 0, choices: { selected: 0 } })
-  input(2)
-  input(0)
-  input(1)
-  finish()
+  const replay = mission.objective!.receipt!.review
+  expect(replay).toMatchObject({ stage: 'mask', day: 0, selected: 0 })
+  expect(replay.exposed.length).toBe(3)
+  expect(replay.expiry(backup)).toBe(Infinity)
 })
 
-it('traces the sampled receipt and requires access and retention evidence', () => {
-  const { mission, open, input, finish } = station(ShowYourWork)
-  open()
-  mission.step(1, 0)
-  expect(mission.objective?.progress).toBe(0)
-  input(0)
-  expect(mission.objective?.goal).toContain('H-204')
-  expect(mission.objective?.progress).toBe(0)
-  input(1)
-  input(1)
-  expect(mission.objective?.goal).toContain('role that authorized it')
-  expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  input(0)
-  input(1)
-  expect(mission.objective?.goal).toContain('both storage tiers')
-  expect(mission.objective?.progress).toBeCloseTo(2 / 3)
-  input(2)
-  finish()
+it('keeps pedestrians out of both projector sightlines without blocking the player', () => {
+  const { mission, obstacles } = station(SeriesARoom)
+  const yaw = mission.job.yaw!
+  const projector = offset(mission.objective!.destination!, yaw, 1.25)
+  const zone = mission.closedDriveway!
+  for (const x of [-2.35, 2.35]) {
+    expect(touches(offset(projector, yaw, 3.8, x), zone, 0.36)).toBe(true)
+    expect(touches(offset(projector, yaw, 2, x / 2), zone, 0.36)).toBe(true)
+  }
+  expect(touches(offset(projector, yaw, 2, 5), zone, 0.36)).toBe(false)
+  expect(obstacles.has(zone)).toBe(false)
 })
 
-it('requires defensible unit economics, paid cohort retention and a shared roadmap before signing', () => {
-  const { mission, open, input, finish } = station(SeriesARoom)
+it.each([-1, 1])('needs overlapping $4M bids, starting on side %i', side => {
+  const { mission, open, controls, finish, obstacles } = station(SeriesARoom)
+  const steer = (direction: number, frames: number) => {
+    controls.steering = direction
+    for (let i = 0; i < frames; i++) mission.step(1 / 60, 0)
+  }
   open()
-  mission.step(1, 0)
-  expect(mission.objective?.progress).toBe(0)
-  input(0)
-  expect(mission.objective?.goal).toContain('both variable costs')
-  expect(mission.objective?.progress).toBe(0)
-  input(1)
-  input(1)
-  expect(mission.objective?.goal).toContain('renewal cohort')
-  expect(mission.objective?.progress).toBe(0.25)
-  input(2)
-  input(1)
-  expect(mission.objective?.goal).toContain('shared roadmap')
+  expect(mission.objective?.choices).toBeUndefined()
+  steer(side, 26)
+  steer(0, 180)
+  expect(mission.objective?.cue?.text).toContain(side < 0 ? 'LEFT BID' : 'RIGHT BID')
   expect(mission.objective?.progress).toBe(0.5)
-  input(0)
-  expect(mission.objective?.prompt).toBe('Sign term sheet')
-  input(1)
-  input(2)
-  expect(mission.objective?.progress).toBe(0.75)
+  steer(-side, 52)
+  steer(0, 180)
+  expect(mission.objective?.cue?.text).toContain(side < 0 ? 'RIGHT BID' : 'LEFT BID')
+  expect(mission.objective?.progress).toBeLessThan(1)
   expect(mission.status).toBe('running')
-  input(0)
+  steer(side, 52)
+  steer(0, 90)
   finish()
   expect(mission.result).toBe('Series A term sheet signed')
   expect(mission.venture).toEqual({})
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+})
+
+it('does not charge wide shots or run the clock during Casey’s briefing; resets on retry', () => {
+  const { mission, open, input, controls, clearDialogue, start, obstacles } = station(SeriesARoom)
+  open(false)
+  mission.step(31, 0)
+  expect(mission.objective?.dialogue).toBe(true)
+  clearDialogue()
+  expect(mission.objective?.seconds).toBe(30)
+  controls.lookX = 1
+  mission.step(0.1, 0)
+  controls.lookX = 0
+  input(0, 2)
+  expect(mission.objective).toMatchObject({ progress: 0, cue: { warning: true } })
+  controls.lookX = -0.33
+  mission.step(0.1, 0)
+  controls.lookX = 0
+  mission.step(4, 0)
+  expect(mission.objective?.progress).toBe(0.5)
+  mission.step(24, 0)
+  expect(mission.status).toBe('failed')
+  expect(mission.objective?.prompt).toBe('Retry mission')
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+  start(['seriesaroom'])
+  expect(mission.objective?.prompt).toBe('Skip intro')
+  input()
+  open(false)
+  expect(mission.objective).toMatchObject({ progress: 0, seconds: 30, cue: { warning: false } })
+  mission.step(2, 0)
+  expect(mission.objective?.progress).toBe(0)
 })

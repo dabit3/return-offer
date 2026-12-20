@@ -1,10 +1,15 @@
 import * as T from 'three'
 import type { Assets } from './assets'
 import type { City } from './city'
+import { wireCols, wireRows, type ClosingWires } from './closing-wires'
 import type { Controls } from './controls'
+import { dealSplit } from './deal'
 import type { Turn } from './directions'
+import { dollars } from './fundraising'
 import { metric } from './locations'
 import type { Objective } from './assignment'
+import { boostCapacity, boostPrice, demand, months, plans, reserve, walkout } from './runway-forecast'
+import { sprintResult } from './sprint'
 import type { Line, Sound } from './sound'
 import type { StreetLine } from './street-banter'
 import type { Point } from './math'
@@ -14,9 +19,12 @@ import type { HeatDisplay } from './virality-heat'
 import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
+import { viewfinderSize } from './viewfinder'
+import { drawReceipt, receiptLayout } from './receipt-projection'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
+type Forecast = NonNullable<Objective['runway']>
 
 export interface Display {
   telescope?: { bearing: number, power: number, title?: string, caption?: string }
@@ -62,6 +70,10 @@ const sans = 'Inter, sans-serif'
 const circle = Math.PI * 2
 const tipTop = 39, tipHeight = 43
 const radarLeft = 38, radarBottom = 63
+const missionLeft = 38, timerWidth = 116
+const runwayColors = { ink: '#0b1a20', dim: '#adbfca', hot: '#ff8969', sky: '#7bdaff' }
+const runwayHeaderHeight = 104, runwayMinHeight = 164
+const showRunwayHeader = () => innerHeight >= runwayHeaderHeight + runwayMinHeight + 6
 
 export class Hud {
   readonly soundButton = document.querySelector<HTMLButtonElement>('#sound')!
@@ -237,8 +249,37 @@ export class Hud {
   }
 
   private mission(data: Display, task: Objective) {
+    if (task.switchboard && this.controls.compactTouchLayout) return
+    if (task.runway && !showRunwayHeader()) return
     const c = this.c
-    const x = 38, y = 36
+    if (task.invoiceTotal) {
+      const ink = '#163029', stamp = '#087358'
+      c.save()
+      c.translate(this.width / 2, 122)
+      c.rotate(-0.035)
+      this.box(-154, -90, 320, 192, '#11171666')
+      this.box(-160, -96, 320, 192, '#fffbe9')
+      this.text(task.title.toUpperCase(), -138, -68, '500 17px ' + mono, ink)
+      this.text(task.invoiceTotal, -138, -25, 'italic 800 57px ' + condensed, ink)
+      for (let x = -138; x < 138; x += 12) this.box(x, 12, 7, 2, '#a5aa96')
+      this.text(task.goal, -138, 38, '700 21px ' + sans, ink)
+      if (task.detail) this.text(task.detail, -138, 67, '500 18px ' + mono, ink)
+      c.translate(82, -38)
+      c.rotate(0.16)
+      c.lineWidth = 3
+      c.strokeStyle = stamp
+      c.strokeRect(-52, -24, 104, 48)
+      this.text('PAID', 0, 0, 'italic 800 36px ' + condensed, stamp, 'center')
+      c.restore()
+      return
+    }
+    const compact = this.controls.touch && task.monitor && this.height < 320
+    if (compact) {
+      const zoom = this.height / 320
+      c.save()
+      c.scale(zoom, zoom)
+    }
+    const x = missionLeft, y = 36
     const w = Math.min(365, this.width - 124)
     const height = 103 + (task.detail ? 23 : 0) + (task.feedback ? 23 : 0)
     const fade = c.createLinearGradient(x, 0, x + w + 55, 0)
@@ -257,11 +298,12 @@ export class Hud {
     if (task.feedback) this.text(task.feedback, x + 20, y + (task.detail ? 128 : 105),
       '700 18px ' + sans, '#ff8469', 'left', w)
     if (task.progress !== undefined) this.box(x, y + height, w * task.progress, 4, mint)
+    if (compact) c.restore()
     if (task.seconds !== undefined) {
       const left = Math.max(0, task.seconds)
       const time = Math.floor(left / 60) + ':' + (left % 60).toFixed(1).padStart(4, '0')
-      this.box(x, y + 115, 116, 43, black)
-      this.text(time, x + 58, y + 136, '500 23px ' + mono, left < 5 ? '#ff8469' : white, 'center')
+      this.box(x, y + 115, timerWidth, 43, black)
+      this.text(time, x + timerWidth / 2, y + 136, '500 23px ' + mono, left < 5 ? '#ff8469' : white, 'center')
     }
     if (task.destination) this.marker(data, task.destination, task.lift ?? 2)
     if (task.locator) {
@@ -399,18 +441,22 @@ export class Hud {
     c.restore()
   }
 
-  private choicePanel(top: number, count: number) {
+  private choicePanel(top: number, count: number, { step = 50, direct = false, embeddedActions = false, besideControls = false } = {}) {
     const c = this.c
-    const w = 476, step = 50
+    const w = 476
     const bottom = top + count * step
     const h = bottom + step + 14
-    const zoom = Math.min(Math.max(1, 0.86 / this.scale), (this.width - 32) / w, (this.height - 106) / h)
+    const available = this.width - (besideControls ? 124 / this.scale : 0)
+    const zoom = Math.min(Math.max(1, 0.86 / this.scale), (available - 32) / w,
+      (this.height - (besideControls ? 32 : 106)) / h)
     const portrait = this.height > this.width
-    const left = portrait ? (this.width - w * zoom) / 2 : this.width * 0.944 - w * zoom
-    const y = portrait ? this.height - h * zoom - 48 : (this.height - h * zoom) / 2 + 24
+    const right = besideControls ? available : this.width * 0.944
+    const left = portrait ? (this.width - w * zoom) / 2 : right - w * zoom
+    const y = portrait ? this.height - h * zoom - 48 : (this.height - h * zoom) / 2 + (besideControls ? 0 : 24)
     this.controls.panel = {
       x: (left + 12 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
-      width: (w - 24) * zoom * this.scale, step: step * zoom * this.scale, count,
+      width: (w - 24) * zoom * this.scale, step: step * zoom * this.scale, count, direct,
+      embeddedActions: direct || embeddedActions,
     }
     c.save()
     c.translate(left, y)
@@ -420,6 +466,254 @@ export class Hud {
     return { w, h, step, bottom }
   }
 
+  private budget(task: Objective) {
+    if (!task.choices?.budget) return
+    const { items, selected, budget: { stage, lanes, wave } } = task.choices
+    const ledger = stage === 'fund' || stage === 'report'
+    const top = 119
+    const besideControls = this.controls.touch && innerWidth >= innerHeight && innerHeight < 440
+    const { w, h, step, bottom } = this.choicePanel(top, items.length, { step: 64, besideControls })
+    const ink = '#101c24', muted = '#b3c7ce', orange = '#ff997d'
+    const small = '500 14px ' + mono
+    this.box(0, 0, w, h, ink, 17)
+    this.c.shadowBlur = 0
+    const title = ledger ? stage === 'fund' ? 'BOARD BUDGET' : 'RUSH REPORT' : 'DEMAND SPIKE  /  ' + (wave + 1) + ' OF 2'
+    this.text(title, 21, 25, '600 16px ' + mono, yellow)
+    this.text(ledger ? '6 CREDITS  ·  1 IN RESERVE' : '1 IN RESERVE', w - 21, 25, small, muted, 'right')
+    this.box(20, 45, w - 40, 3, '#38505a')
+    if (task.seconds !== undefined) {
+      const color = task.seconds < 3 ? orange : yellow
+      this.box(20, 45, (w - 40) * (1 - task.progress!), 3, color)
+      this.text(task.seconds.toFixed(1) + 's', w - 21, 72, '600 21px ' + mono, color, 'right')
+    }
+    this.text(task.goal, 20, 72, '700 23px ' + sans, white, 'left', w - (task.seconds === undefined ? 40 : 121))
+    this.text(task.feedback || task.detail!, 21, 100, '500 17px ' + sans, task.feedback ? orange : muted, 'left', w - 42)
+    const colors = { covered: mint, open: white, miles: yellow, waiting: orange }
+    lanes.forEach(({ credits, orders }, i) => {
+      const y = top + step * i + step / 2
+      const active = selected === i && (stage === 'fund' || stage === 'rush')
+      this.box(12, y - 29, w - 24, 58, active ? '#49412d' : '#1c2d37', 8)
+      if (active) this.box(12, y - 23, 4, 46, yellow)
+      this.text(items[i], 26, y - 10, '700 18px ' + sans, active ? yellow : white)
+      for (let n = 0; n < 3; n++) this.box(27 + 16 * n, y + 8, 11, 11, n < credits ? mint : '#546166', 6)
+      this.text(credits + ' cr', 82, y + 13, small, muted)
+      if (ledger) {
+        orders.forEach(({ customer, status }, j) => {
+          const x = 218 + j * 159
+          const next = active && j === credits - 1
+          const color = next ? yellow : colors[status]
+          this.box(x - 73, y - 24, 146, 48, color + '18', 6)
+          this.text(customer, x, y - 9, '600 17px ' + sans, white, 'center')
+          this.text(next ? '+ FUND' : status.toUpperCase(), x, y + 12, small, color, 'center')
+        })
+      } else {
+        const { customer, status } = orders[wave]
+        const color = colors[status]
+        this.text(customer, 390, y - 10, '700 18px ' + sans, white, 'center')
+        this.text(status.toUpperCase(), 390, y + 13, small, color, 'center')
+        this.box(144, y - 2, 172, 4, '#536673')
+        if (status === 'covered') {
+          this.box(144, y - 2, 172, 4, mint)
+          this.text('✓', 302, y - 13, 'bold 19px sans-serif', mint, 'center')
+        } else if (status === 'miles' || active) {
+          const x = status === 'miles' ? 158 + task.progress! * 144 : 158
+          this.box(144, y - 2, x - 144, 4, yellow)
+          this.box(x - 14, y - 13, 19, 15, yellow)
+          this.box(x + 4, y - 8, 10, 10, yellow)
+          for (const wheel of [-8, 8]) this.box(x + wheel - 4, y, 8, 8, ink, 4)
+        }
+        if (status === 'open') this.box(174 + (1 - (task.progress ?? 1)) * 132, y - 6, 12, 12, orange, 3)
+      }
+    })
+    const disabled = stage === 'rush' && lanes[selected].orders[wave].status === 'covered'
+    const fill = disabled ? '#354a52' : stage === 'fund' ? yellow : mint
+    this.box(12, bottom + 4, w - 24, step - 5, task.prompt ? fill : '#1b3839', 8)
+    const y = bottom + 34
+    if (task.prompt) {
+      const color = disabled ? white : ink
+      if (!this.controls.touch) {
+        this.text(stage === 'retry' ? 'Enter / Pad A' : 'A / D   Switch', 27, y - 10, small, color)
+        this.text(stage === 'retry' ? 'Try again' : 'Pad: X switch · A act', 27, y + 10, small, color)
+        this.text('E', 247, y, '700 18px ' + mono, color, 'center')
+      }
+      this.text(task.prompt, this.controls.touch ? w / 2 : 362, y, '700 19px ' + sans, color, 'center', 192)
+    } else {
+      this.text(stage === 'report' ? 'BUDGET APPROVED' : 'DISPATCHED', w / 2, y, '600 17px ' + mono, mint, 'center')
+    }
+    this.c.restore()
+  }
+
+  private closingWires(wires: ClosingWires) {
+    const { routes, active, split, board } = wires
+    const { w, h, bottom } = this.choicePanel(428, 0, { step: 54, embeddedActions: true })
+    const panel = this.controls.panel!
+    const scale = panel.width / (w - 24)
+    const top = 92, cw = (w - 24) / wireCols, ch = 73
+    this.controls.dragArea = {
+      x: panel.x, y: panel.y - (bottom - top) * scale, width: panel.width, height: ch * wireRows * scale,
+    }
+    const ink = '#10282c', dim = '#afc5c5'
+    const color = (route: typeof routes[number]) => route.payee === 'You' ? yellow : mint
+    const title = active ? [active.bank, active.via >= 0 && active.gate, active.payee].filter(Boolean).join(' → ')
+      : 'Both wires connected'
+    this.box(0, 0, w, h, ink, 15)
+    this.c.shadowBlur = 0
+    this.text(title, 19, 28, '700 22px ' + sans, active ? color(active) : mint, 'left', w - 154)
+    this.text(active ? 'WIRE ' + (active === routes[0] ? 1 : 2) + ' / 2' : 'SETTLED', w - 19, 28, '600 17px ' + mono, white, 'right')
+    this.text('You  ' + dollars(split.founder), 19, 65, '600 17px ' + sans, yellow)
+    this.text('Team  ' + dollars(split.team) + (split.teamDays ? '  ·  Day ' + split.teamDays : '  ·  Today'),
+      w - 19, 65, '600 17px ' + sans, mint, 'right')
+    const x = (cell: number) => 12 + (cell % wireCols + .5) * cw
+    const y = (cell: number) => top + (Math.floor(cell / wireCols) + .5) * ch
+    const head = active?.path.at(-1)
+    for (let cell = 0; cell < board.length; cell++) {
+      const blocked = board[cell] === '#'
+      this.box(x(cell) - cw / 2 + 3, y(cell) - ch / 2 + 3, cw - 6, ch - 6, blocked ? '#612e32' : '#203f43', 9)
+      if (blocked) this.text('×', x(cell), y(cell), '700 33px ' + sans, '#ff9380', 'center')
+      else this.box(x(cell) - 4, y(cell) - 4, 8, 8, '#537578', 4)
+    }
+    for (const route of routes) {
+      route.path.forEach((cell, i) => {
+        if (!i) return
+        const prev = route.path[i - 1]
+        this.box(Math.min(x(cell), x(prev)) - 6, Math.min(y(cell), y(prev)) - 6,
+          Math.abs(x(cell) - x(prev)) + 12, Math.abs(y(cell) - y(prev)) + 12, color(route), 6)
+      })
+    }
+    for (const route of routes) {
+      const { bank, path, via, target } = route
+      const tag = (cell: number, label: string) => {
+        if (cell < 0) return
+        const fill = path.includes(cell)
+        const tint = color(route)
+        this.box(x(cell) - 33, y(cell) - 18, 66, 36, tint, 7)
+        if (!fill) this.box(x(cell) - 31, y(cell) - 16, 62, 32, ink, 5)
+        this.text(label, x(cell), y(cell), '700 16px ' + sans, fill ? ink : tint, 'center', 58)
+      }
+      if (bank !== 'Apex' || route === (active ?? routes[0])) tag(path[0], bank)
+      tag(via, route.gate)
+      tag(target, route.payee)
+    }
+    if (active && head !== undefined) {
+      this.box(x(head) - 34, y(head) - 31, 68, 62, white, 11)
+      this.box(x(head) - 30, y(head) - 27, 60, 54, color(active), 8)
+      this.text(head === active.path[0] ? active.bank : head === active.via ? active.gate : '●',
+        x(head), y(head), '700 17px ' + sans, ink, 'center', 55)
+    }
+    const touch = this.controls.touch
+    const guide = touch ? 'Drag or tap along a row or column' : 'WASD / Arrows / Left stick to route'
+    this.text(active ? guide : 'Both payouts secured', w / 2, 406, '500 18px ' + sans, dim, 'center')
+    this.box(12, bottom, w - 24, 51, active ? white : mint, 8)
+    this.text(active ? (touch ? 'Undo last step' : 'E / Pad A    Undo last step') : 'Deal closed',
+      w / 2, bottom + 26, '700 18px ' + sans, ink, 'center')
+    this.c.restore()
+  }
+
+  private deal(choices: NonNullable<Objective['choices']>, action: string) {
+    const { items, selected, deal } = choices
+    if (!deal) return
+    const { terms, locked } = deal
+    const top = 282
+    const { w, h, step, bottom } = this.choicePanel(top, items.length, { embeddedActions: true })
+    const ink = '#112728', muted = '#516463', paper = '#fffdf5'
+    this.box(0, 0, w, h, paper, 15)
+    this.c.shadowBlur = 0
+    this.box(0, 0, w, 57, ink, 15)
+    this.box(0, 33, w, 24, ink, 0)
+    this.text('Closing payouts', 20, 28, '700 24px ' + sans, paper)
+    this.text(locked ? 'TERMS LOCKED' : '1 EXTENSION', w - 20, 28, '500 16px ' + mono, locked ? mint : yellow, 'right')
+
+    const paths = ['independent', 'acquired'] as const
+    paths.forEach((path, i) => {
+      const { founder, team, teamDays } = dealSplit(path, terms)
+      const share = founder / (founder + team)
+      const y = 64 + i * 107
+      const color = locked && selected !== i ? muted : ink
+      if (locked && selected === i) this.box(10, y, w - 20, 102, '#deefe7', 9)
+      this.text(i ? 'Apex Cloud  ·  Acquisition' : 'Redwood + Harbor  ·  Series B',
+        22, y + 21, '700 18px ' + sans, color)
+      this.text(dollars(founder + team), w - 22, y + 21, '600 18px ' + mono, color, 'right')
+      const width = w - 44, split = width * share
+      this.box(22, y + 39, split - 2, 25, yellow, 4)
+      this.box(22 + split + 2, y + 39, width - split - 2, 25, mint, 4)
+      this.text(share * 100 + '%', 22 + split / 2, y + 51, '600 16px ' + mono, ink, 'center')
+      this.text((1 - share) * 100 + '%', 22 + (width + split) / 2, y + 51, '600 16px ' + mono, ink, 'center')
+      this.text('You  ' + dollars(founder), 22, y + 83, '600 17px ' + sans, color)
+      this.text('Team  ' + dollars(team) + (teamDays ? '  ·  Day ' + teamDays : '  ·  Today'),
+        w - 22, y + 83, '600 17px ' + sans, color, 'right')
+    })
+
+    const notes = locked ? ['Keep control', 'Hand over control'] : ['Team waits 90 days', 'Smaller founder cut']
+    items.forEach((item, i) => {
+      const y = top + i * step
+      const active = i === selected
+      this.box(12, y + 2, w - 24, step - 5, active ? ink : '#edf0e9', 7)
+      this.box(24, y + 16, 17, 17, active ? yellow : '#b4c0bc', 9)
+      this.box(29, y + 21, 7, 7, active ? ink : paper, 4)
+      this.text(item, 52, y + 25, '600 19px ' + sans, active ? paper : ink)
+      this.text(notes[i], w - 25, y + 25, '500 15px ' + sans, active ? mint : muted, 'right')
+    })
+    this.box(12, bottom + 4, w - 24, step - 4, yellow, 8)
+    if (!this.controls.touch) {
+      this.text('A / D or Pad X', 25, bottom + 27, '500 15px ' + mono, ink)
+      this.text('E / Pad A', w - 192, bottom + 27, '600 16px ' + mono, ink, 'right')
+    }
+    this.text(action, this.controls.touch ? w / 2 : w - 26, bottom + 27,
+      '700 18px ' + sans, ink, this.controls.touch ? 'center' : 'right')
+    this.c.restore()
+  }
+
+  private sprintBoard(choices: NonNullable<Objective['choices']>, action: string, feedback?: string) {
+    const { items, selected, sprint } = choices
+    if (!sprint) return
+    const { note, slots, crews } = sprint
+    const ship = items.length - 1, full = slots.length === 2
+    const top = 191
+    const { w, h, step, bottom } = this.choicePanel(top, ship, { direct: true })
+    const purple = '#d9bcff', coral = '#ff9c83', dim = '#bbbed4', ink = '#1a162d'
+    this.box(0, 0, w, h, '#17152af7', 18)
+    this.c.shadowBlur = 0
+    this.text('SPRINT BOARD', 18, 28, 'italic 800 30px ' + condensed, white)
+    this.text(slots.length + ' / 2 SLOTS', w - 19, 28, '500 16px ' + mono, purple, 'right')
+    this.text(note, 18, 57, '500 16px ' + sans, dim, 'left', w - 36)
+    for (let i = 0; i < 2; i++) {
+      const x = 16 + i * 226
+      const index = slots[i]
+      const filled = index !== undefined
+      this.box(x, 76, 218, 42, filled ? purple : '#2e2a46', 7)
+      this.text('0' + (i + 1), x + 12, 97, '500 14px ' + mono, filled ? '#59417b' : dim)
+      this.text(items[index] ?? 'Empty slot', x + 44, 97, '700 17px ' + sans, filled ? ink : dim, 'left', 162)
+    }
+
+    const total = crews[0] + crews[1]
+    const covered = crews.reduce((sum, count, i) => sum + (slots.includes(i) ? count : 0), 0)
+    const cell = (w - 32) / total
+    for (let i = 0; i < total; i++) {
+      this.box(16 + i * cell, 131, cell - 2, 10, i < covered ? mint : coral, 2)
+    }
+    this.text(covered + ' crews covered', 16, 163, '600 16px ' + sans, mint)
+    this.text((total - covered) + ' waiting', w / 2, 163, '600 16px ' + sans, covered === total ? mint : coral, 'center')
+    this.text(slots.includes(crews.length) ? '+$120k' : '$0', w - 16, 163, '700 18px ' + mono, yellow, 'right')
+
+    for (let i = 0; i < ship; i++) {
+      const y = top + step * i, active = i === selected, included = slots.includes(i)
+      const color = included ? mint : full ? coral : dim
+      this.box(12, y, w - 24, step - 5, active ? '#493c69' : '#2c2942', 7)
+      if (active) this.box(12, y, 4, step - 5, purple, 2)
+      this.text(included ? '−' : '+', 33, y + 22, '700 23px ' + sans, color, 'center')
+      this.text(items[i], 53, y + 22, '600 17px ' + sans, white, 'left', 163)
+      this.text(crews[i] ? crews[i] + ' crews' : '+$120k', 310, y + 22, '500 15px ' + mono, dim, 'right')
+      const state = included ? 'IN SPRINT' : !full ? 'AVAILABLE' : crews[i] ? 'DEFERRED' : 'BUYER WALKS'
+      this.text(state, w - 25, y + 22, '500 15px ' + mono, color, 'right')
+    }
+    const focus = selected === ship
+    this.box(12, bottom, w - 24, step - 2, focus && full ? mint : '#35314e', 8)
+    const controls = this.controls.touch ? 'Tap cards to add or remove' : 'A/D  Move   E  ' + (focus ? 'Confirm' : action)
+    const color = focus && full ? ink : white
+    this.text(feedback || controls, 25, bottom + 24, '500 14px ' + mono, feedback ? coral : color, 'left', 274)
+    this.text(items[ship], w - 25, bottom + 24, '700 18px ' + sans, full ? color : dim, 'right')
+    this.c.restore()
+  }
   private meetup(choices: NonNullable<Objective['choices']>, action: string) {
     const { items, selected, meetup } = choices
     if (!meetup) return
@@ -509,29 +803,340 @@ export class Hud {
     c.restore()
   }
 
+  private runwayChart(run: Forecast, cap: number, x: number, axis: number, span: number, height: number) {
+    const { hot, sky } = runwayColors
+    const bar = span / demand.length, gap = Math.min(8, bar / 6)
+    const unit = height / Math.max(...demand)
+    for (const [i, rate] of demand.entries()) {
+      const left = x + i * bar + gap / 2
+      this.c.globalAlpha = !run.plan || i === run.reading ? 1 : i < run.reading ? .26 : .64
+      this.box(left, axis - rate * unit, bar - gap, rate * unit, run.boosting ? sky : mint)
+      if (rate > cap) this.box(left, axis - rate * unit, bar - gap, (rate - cap) * unit, hot, 1)
+    }
+    this.c.globalAlpha = 1
+    for (let left = x; left < x + span; left += 12) {
+      this.box(left, axis - cap * unit, Math.min(7, x + span - left), 2, white, 0)
+    }
+    if (run.plan) this.box(x + run.progress * span - 1, axis - height - 4, 3, height + 8, yellow, 1)
+  }
+
+  private runwayMeters(run: Forecast, span: number, top: number, row: number, label: string, chip: string, compact = false) {
+    if (!run.plan) return
+    const { dim, hot, sky } = runwayColors
+    const x = compact ? 10 : 22, h = compact ? 5 : 10
+    const meter = (y: number, left: string, right: string, fraction: number, color: string) => {
+      this.text(left, x, y, label, color, 'left', span / 2)
+      this.text(right, x + span, y, chip, compact ? white : dim, 'right', span / 2 - 4)
+      const bar = y + (compact ? 9 : 16)
+      this.box(x, bar, span, h, '#34464e', 4)
+      if (fraction > 0) this.box(x, bar, span * fraction, h, color, 4)
+    }
+    const queue = run.sprint?.buyer
+      ? run.sprint.deferred.toUpperCase() + (run.deferred ? ' · ' + run.deferred + ' left' : ' · CLEARED')
+      : run.servedCrews + ' served'
+    meter(top, run.waiting + ' / ' + walkout + ' waiting', queue, run.waiting / walkout,
+      run.waiting >= 24 ? hot : run.waiting ? yellow : mint)
+    meter(top + row, run.boostLeft.toFixed(1) + 's boost left', '$' + reserve + 'k reserve',
+      run.boostLeft / run.boostBudget(run.plan), run.boostLeft <= 1 ? hot : sky)
+  }
+
+  // Keep labels and hit targets in CSS pixels; give the chart the remaining height.
+  private compactRunway(run: Forecast, action: string, selection: number, source: string, cost: string) {
+    const { c, controls, scale } = this
+    const { touch } = controls
+    const portrait = innerHeight > innerWidth
+    const header = showRunwayHeader()
+    const top = header ? runwayHeaderHeight : 6
+    // Where both thumb buttons won't fit, keep the in-panel actions instead.
+    const embeddedActions = touch && (portrait ? innerHeight < top + runwayMinHeight + 124 : innerWidth < 430)
+    const sideButtons = touch && !portrait && !embeddedActions
+    const left = sideButtons && !run.plan && innerWidth <= 550 ? 110 : 8
+    const right = sideButtons && !run.plan && innerWidth > 550 ? 180 : sideButtons || !header ? 124 : 8
+    const bottom = touch && portrait && !embeddedActions ? 124 : 6
+    const w = clamp(innerWidth - left - right, 200, 420)
+    const h = clamp(innerHeight - top - bottom, runwayMinHeight, 280)
+    const zoom = Math.min(1, (innerWidth - left - right) / w, (innerHeight - top - bottom) / h)
+    const x = portrait && header ? (innerWidth - w * zoom) / 2 : innerWidth - right - w * zoom
+    const y = clamp((innerHeight - h * zoom) / 2, top, innerHeight - bottom - h * zoom)
+    const count = run.plan ? 0 : plans.length
+    const step = Math.min(44, Math.floor((h - 68) / (plans.length + 1)))
+    const first = h - 6 - (count + 1) * step
+    const plan = run.plan ?? plans[selection]
+    const cap = run.boosting ? boostCapacity : plan.capacity
+    const { ink, dim, sky } = runwayColors
+    const title = 'italic 800 19px ' + condensed
+    const label = '700 14px ' + sans, chip = '600 12px ' + sans
+    const span = w - 20
+    controls.panel = {
+      x: x + 6 * zoom, y: y + first * zoom, width: (w - 12) * zoom, step: step * zoom,
+      count, hold: !!run.plan, embeddedActions,
+    }
+    c.save()
+    c.translate(x / scale, y / scale)
+    c.scale(zoom / scale, zoom / scale)
+    this.box(0, 0, w, h, '#0c1c23f7', 10)
+    this.box(10, 0, 54, 3, run.boosting ? sky : mint)
+    const name = run.plan ? months[run.month].toUpperCase() : 'QUARTER FORECAST'
+    this.text(name, 10, 15, title, white, 'left', span - (run.plan ? 120 : 50))
+    this.text('$' + run.cashK + 'k', w - 10, 15, title, mint, 'right')
+    if (run.plan) {
+      const detail = h >= 220
+      const time = run.remaining.toFixed(1) + 's'
+      if (detail) {
+        this.text(plan.name + '  ·  ' + time + ' left  ·  ' + run.runway.toFixed(1) + ' mo runway', 10, 36, chip, dim, 'left', span)
+      } else {
+        this.text(span >= 290 ? 'Clear queue in ' + time : time + ' left', w - 64, 15, chip, white, 'right')
+      }
+      const heading = detail ? 56 : 35
+      this.text(demand[run.reading] + ' crews/mo in', 10, heading, chip, white, 'left', span / 2)
+      if (!header && span >= 300) this.text('Walkout at ' + walkout, w / 2, heading, chip, dim, 'center')
+      this.text((run.boosting ? 'BOOST  ' : 'CAPACITY  ') + cap, w - 10, heading, chip, run.boosting ? sky : mint, 'right', span / 2)
+      const row = detail ? 34 : 27
+      const axis = first - row * 2 - 8
+      this.runwayChart(run, cap, 10, axis, span, axis - heading - 13)
+      this.runwayMeters(run, span, axis + 16, row, label, chip, true)
+    } else {
+      this.text(source, 10, 34, chip, dim, 'left', span)
+      const boost = 'Boost to ' + boostCapacity + ' · $' + boostPrice + 'k/s · ' + run.boostBudget(plan) + 's'
+      const wide = first >= 96
+      const axis = first - (wide ? 24 : 4)
+      this.runwayChart(run, cap, 10, axis, wide ? span : span / 3, axis - 44)
+      this.text(boost, w - 10, first - 11, chip, sky, 'right', wide ? span : span * 2 / 3 - 6)
+      plans.forEach((option, i) => {
+        const row = first + step * i, color = i === selection ? ink : white
+        this.box(6, row + 1, w - 12, step - 2, i === selection ? mint : '#263840', 5)
+        this.text(option.name, 12, row + step / 2, chip, color, 'left', span * .36)
+        this.text(option.capacity + ' crews/mo', w / 2, row + step / 2, chip, color, 'center', span * .27)
+        const price = '$' + option.monthly + 'k/mo ' + (i === 0 ? 'locked' : 'base')
+        this.text(price, w - 12, row + step / 2, chip, color, 'right', span * .33)
+      })
+    }
+    const button = first + count * step
+    this.box(6, button + 1, w - 12, step - 2, run.boosting ? sky : yellow, 5)
+    const hint = touch ? 'Tap a plan' : 'A/D or Pad X'
+    this.text(run.plan ? cost : hint, 12, button + step / 2, chip, ink, 'left', span * .46)
+    if (span >= 300) this.text(touch ? 'ACT' : 'E / Pad A', w / 2, button + step / 2, chip, ink, 'center')
+    this.text(action, w - 12, button + step / 2, label, ink, 'right', span * .46)
+    c.restore()
+  }
+
+  private runway(run: Forecast, action: string, selection = 0) {
+    const { c, controls, scale } = this
+    const w = 512, h = 458
+    const portrait = this.height > this.width
+    // Narrow landscape puts NEXT on the left and ACT on the right.
+    const split = controls.touch && !portrait && innerWidth <= 550
+    const left = split ? 110 / scale : 16
+    const right = split ? left : controls.touch && !portrait ? 180 / scale : 32
+    const top = Math.max(174, 70 / scale)
+    const bottom = controls.touch && portrait ? 124 / scale : 20
+    const zoom = Math.min(Math.max(1, .94 / scale), (this.width - right - left) / w,
+      (this.height - top - bottom) / h)
+    const x = portrait || split ? (this.width - w * zoom) / 2 : this.width - right - w * zoom
+    const y = clamp((this.height - h * zoom) / 2, top, this.height - h * zoom - bottom)
+    const { ink, dim, sky } = runwayColors
+    const plan = run.plan ?? plans[selection]
+    const cap = run.boosting ? boostCapacity : plan.capacity
+    const source = run.sprint ? sprintResult(run.sprint) : 'Both fixes shipped  ·  No crews waiting'
+    const cost = (run.boosting ? 'BOOST ON' : 'Boost') + '  ·  $' + boostPrice + 'k/s'
+    if (18 * zoom * scale < 12) return this.compactRunway(run, action, selection, source, cost)
+    c.save()
+    c.translate(x, y)
+    c.scale(zoom, zoom)
+    const chip = '600 15px ' + mono
+    const label = '700 18px ' + sans
+    const title = 'italic 800 32px ' + condensed
+    this.box(0, 0, w, h, '#0c1c23f7', 15)
+    this.box(22, 0, 92, 4, run.boosting ? sky : mint)
+    this.text(run.plan ? months[run.month].toUpperCase() : 'QUARTER FORECAST', 22, 32, title)
+    this.text('$' + run.cashK + 'k', w - 22, 32, title, mint, 'right')
+    const live = plan.name + '  ·  ' + run.remaining.toFixed(1) + 's left  ·  ' + run.runway.toFixed(1) + ' mo runway'
+    this.text(run.plan ? live : source, 22, 65, '600 17px ' + sans, dim, 'left', w - 44)
+
+    const span = w - 44
+    this.box(16, 86, w - 32, 158, '#071215', 8)
+    this.text(run.plan ? demand[run.reading] + ' crews/mo in' : 'Demand · crews/mo', 26, 106, chip, white)
+    this.text((run.boosting ? 'BOOST  ' : 'CAPACITY  ') + cap, w - 26, 106, chip, run.boosting ? sky : mint, 'right')
+    this.runwayChart(run, cap, 22, 210, span, 81)
+    months.forEach((month, i) => this.text(month, 22 + (i + .5) * span / months.length, 228,
+      chip, run.plan && i === run.month ? yellow : dim, 'center'))
+    const step = 50, first = 394 - (run.plan ? 0 : plans.length * step)
+    controls.panel = {
+      x: (x + 16 * zoom) * scale, y: (y + first * zoom) * scale,
+      width: (w - 32) * zoom * scale, step: step * zoom * scale,
+      count: run.plan ? 0 : plans.length, hold: !!run.plan,
+    }
+    if (run.plan) {
+      const value = '600 ' + Math.max(15, 12 / (zoom * scale)) + 'px ' + mono
+      this.runwayMeters(run, span, 272, 57, label, value)
+    } else {
+      plans.forEach((option, i) => {
+        const row = first + step * i, active = i === selection
+        const color = active ? ink : white
+        this.box(16, row + 3, w - 32, step - 6, active ? mint : '#263840', 6)
+        this.text(option.name, 28, row + 25, label, color)
+        this.text(option.capacity + ' crews/mo', w / 2, row + 25, chip, color, 'center')
+        this.text('$' + option.monthly + 'k/mo ' + (i === 0 ? 'locked' : 'base'), w - 28, row + 25, chip, color, 'right')
+      })
+    }
+    const boost = 'Boost to ' + boostCapacity + ' crews/mo for $' + boostPrice + 'k/s'
+    const delta = demand[run.reading] - cap
+    const pace = delta > 0 ? 'Queue growing by ' + delta + ' crews/mo' :
+      !delta && run.waiting ? 'At capacity · Queue holding steady' :
+        run.waiting ? 'Catching up by ' + -delta + ' crews/mo' : 'All incoming crews covered'
+    this.text(run.plan ? pace : boost + '  ·  ' + run.boostBudget(plan) + 's available',
+      w / 2, run.plan ? 375 : 270, chip, run.boosting ? sky : white, 'center', span)
+    this.box(16, 398, w - 32, 46, run.boosting ? sky : yellow, 7)
+    this.text(run.plan ? cost : controls.touch ? 'Tap a plan' : 'Select: A/D or Pad X', 28, 421, chip, ink)
+    this.text(controls.touch ? 'ACT' : 'E', 257, 421, label, ink)
+    if (!controls.touch) this.text('/ Pad A', 273, 421, chip, ink)
+    this.text(action, w - 28, 421, label, ink, 'right')
+    c.restore()
+  }
+
   private challenge(task: Objective, bottom: number) {
     const x = this.width / 2
-    const w = Math.min(385, this.width - 66)
-    const timingY = bottom - 66
+    const inset = 33
+    // On short screens, fit the badge and meter between the thumb buttons.
+    const betweenButtons = this.controls.touch && task.monitor && this.height < 700
+    const act = betweenButtons && this.controls.touchLayout().get('KeyE')
+    const w = act
+      ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
+      : Math.min(385, this.width - 2 * inset)
+    // Keep the lower fifth of the live feed and the tape clock above the touch HUD.
+    const unit = betweenButtons ? Math.min(1, this.height / 430) : 1
+    const timingY = betweenButtons ? this.height - 34 * unit : bottom - 66
     if (task.cue) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
-      const y = task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
-      const font = 'italic 800 29px ' + condensed
+      const y = betweenButtons ? this.height - (task.timing ? 72 : 27) * unit :
+        task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
+      const font = 'italic 800 ' + 29 * unit + 'px ' + condensed
       this.c.font = font
-      const width = Math.min(w, this.c.measureText(task.cue.text).width + 44)
-      this.box(x - width / 2, y - 23, width, 46, task.cue.warning ? '#ff815e' : mint, 2)
-      this.text(task.cue.text, x, y, font, '#101515', 'center', width - 24)
+      const left = task.seconds === undefined ? inset : missionLeft + timerWidth + 10
+      const available = Math.min(w, this.width - left - inset)
+      const center = Math.max(x, left + available / 2)
+      const width = Math.min(available, this.c.measureText(task.cue.text).width + 44)
+      this.box(center - width / 2, y - 23 * unit, width, 46 * unit, task.cue.warning ? '#ff815e' : mint, 2)
+      this.text(task.cue.text, center, y, font, '#101515', 'center', width - 24)
     }
     if (task.timing) {
       const { center, cursor, tolerance } = task.timing
       const y = timingY
       const left = x - w / 2
-      this.box(left - 9, y - 10, w + 18, 40, black)
-      this.box(left, y, w, 20, '#4c5557')
-      this.box(left + (center - tolerance) * w, y, 2 * tolerance * w, 20, '#3ce8a4')
-      this.box(left + cursor * w - 3, y - 6, 6, 32, white, 1)
+      this.box(left - 9, y - 10 * unit, w + 18, 40 * unit, black)
+      this.box(left, y, w, 20 * unit, '#4c5557')
+      this.box(left + (center - tolerance) * w, y, 2 * tolerance * w, 20 * unit, '#3ce8a4')
+      this.box(left + cursor * w - 3, y - 6 * unit, 6, 32 * unit, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
+    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom)
+  }
+
+  private switchboard(task: Objective, time: number) {
+    const line = task.switchboard!
+    const { choices } = task
+    const { touch } = this.controls
+    const c = this.c
+    const w = 510, h = 460
+    const portrait = this.height > this.width
+    const compact = this.controls.compactTouchLayout
+    const edge = compact ? 116 / this.scale : touch && !portrait ? 110 / this.scale : 32
+    const left = compact ? (touch ? 84 / this.scale : 16) : edge
+    const space = this.height - (portrait && touch ? 140 / this.scale : 32)
+    const narrow = !compact && !portrait && this.width - edge - w * 1.26 < 433
+    const headroom = portrait || narrow ? 168 : 0
+    const zoom = Math.min(1.26, (this.width - edge - left) / w, (space - headroom) / h)
+    const clockSize = clamp(Math.ceil(12 / (zoom * this.scale)), 19, 34)
+    const x = portrait ? (this.width - w * zoom) / 2 : this.width - edge - w * zoom
+    const y = portrait ? space - h * zoom : (this.height + headroom - h * zoom) / 2
+    const red = '#ff896e', blue = '#8bd8ff', ink = '#101d26'
+    const risk = line.phase === 'risk'
+    const accent = risk ? red : blue
+    c.save()
+    c.translate(x, y)
+    c.scale(zoom, zoom)
+    c.shadowColor = '#050b16aa'
+    c.shadowBlur = 24
+    this.box(0, 0, w, h, '#0c1720f7', 18)
+    c.shadowBlur = 0
+    for (let i = 0; i < 5; i++) {
+      const bar = 6 + 16 * Math.abs(Math.cos(i * .9 + (choices ? 0 : time * 6)))
+      this.box(23 + 6 * i, 34 - bar / 2, 4, bar, accent)
+    }
+    const title = choices ? 'THE RENEWAL' : risk ? 'SAVE BOTH' : 'SAVE A CREW'
+    this.text(compact ? title : 'PILOT SUPPORT', 64, 34, 'italic 800 29px ' + condensed)
+    const status = choices ? 'CLOCK PAUSED' : risk ? '90 DAYS OR NOTHING' : line.phase === 'ready' ? 'STANDBY' : 'LIVE  /  1 LINE'
+    this.text(status, w - 24, 34, (compact ? '600 24px ' : '600 17px ') + mono, accent, 'right', 237)
+    this.box(22, 61, w - 44, 1, '#38515e')
+
+    if (choices) {
+      const pending = line.pending
+      const seconds = (pending.seconds + pending.hold).toFixed(1)
+      const work = (pending.work * (1 - pending.progress)).toFixed(1)
+      this.text(line.calls.find(call => call.id === line.first)!.fixed, 24, 95,
+        '800 33px ' + condensed, mint)
+      this.text(pending.label + '  /  ' + seconds + 's left  ·  ' + work + 's to fix', 24, 131,
+        (compact ? '500 25px ' : '500 18px ') + sans, white, 'left', w - 48)
+      const top = 164, step = 90
+      this.controls.panel = {
+        x: (x + 20 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
+        width: (w - 40) * zoom * this.scale, step: step * zoom * this.scale, count: 2,
+        confirm: { y: (y + (h - 67) * zoom) * this.scale, h: 46 * zoom * this.scale },
+      }
+      choices.items.forEach((item, i) => {
+        const row = top + step * i
+        const selected = i === choices.selected
+        this.box(20, row, w - 40, step - 8, selected ? (i ? red : mint) : '#213442', 10)
+        this.text(item, 39, row + 26, (compact ? '700 30px ' : '700 23px ') + sans, selected ? ink : white)
+        this.text(i ? 'Save both crews or lose the customer.' : 'One crew. Guaranteed. No more calls.',
+          39, row + 56, (compact ? '500 22px ' : '500 17px ') + sans, selected ? ink : '#c0d4df', 'left', w - 78)
+      })
+      this.text(touch ? 'Tap a deal to select' : 'A / D   or   PAD X    ·    Select deal', w / 2, 368,
+        (compact ? '500 23px ' : '500 16px ') + mono, blue, 'center', w - 40)
+      this.box(20, h - 67, w - 40, 46, '#e8f7ff', 7)
+      this.text((touch ? '' : 'E  /  PAD A     ') + task.prompt, w / 2, h - 44,
+        (compact ? '700 24px ' : '700 18px ') + sans, ink, 'center', w - 60)
+    } else {
+      const top = 74, span = 273
+      const connected = line.connected
+      const track = (value: number) => top + span * (1 - value)
+      this.box(33, top, 5, span, '#3a4b5b')
+      for (const call of line.calls) {
+        const active = call === connected
+        const done = call.progress === 1
+        const out = !done && !call.seconds
+        const row = track(call.band), half = span * line.tolerance
+        const color = done ? mint : out ? red : call.id === 'billing' ? yellow : blue
+        this.box(28, row - half, 15, 2 * half, active ? mint : '#537081', 4)
+        this.box(58, row - half - 5, w - 78, 2 * half + 10, active ? '#214c44' : '#1b2e3c', 9)
+        if (active) this.box(58, row - half, 5, 2 * half, mint)
+        const name = done ? call.fixed : call.label
+        const bonus = call.id === 'billing' && !out ? '  +' + line.bonus + 's' : ''
+        this.text(name + bonus, 76, row - 10, (compact ? '700 28px ' : '700 21px ') + sans,
+          done || out ? color : white, 'left', 265)
+        const clock = done ? 'FIXED' : out ? 'HUNG UP' : call.hold > 0
+          ? 'HOLD ' + call.hold.toFixed(1) + 's' : call.seconds.toFixed(1) + 's'
+        this.text(clock, w - 38, row - 10, '600 ' + clockSize + 'px ' + mono,
+          done || out ? color : call.hold ? yellow : call.seconds < 4 ? red : white, 'right', 125)
+        this.box(76, row + 12, w - 114, 8, '#08151e')
+        if (call.progress) this.box(76, row + 12, (w - 114) * call.progress, 8, active ? mint : color)
+      }
+      const signal = track(line.signal)
+      this.box(13, signal - 6, 46, 12, yellow, 5)
+      this.box(22, 360, w - 44, 1, '#38515e')
+      const help = (compact ? '600 24px ' : '600 17px ') + sans
+      this.text('SIGNAL ' + Math.round(line.signal * 100), w - 24, 390,
+        (compact ? '600 22px ' : '600 16px ') + mono, yellow, 'right', 112)
+      this.box(22, 375, touch ? 73 : 33, 29, yellow, 5)
+      this.text(touch ? 'RAISE' : 'E', touch ? 58 : 38, 390, (compact ? '700 21px ' : '700 17px ') + sans, ink, 'center')
+      const tune = compact ? 'Hold up, release down' : 'Hold to rise, release to fall'
+      this.text((touch ? '' : '/ PAD A   ') + tune, touch ? 107 : 63, 390, help, white, 'left', touch ? 260 : 300)
+      const pause = compact ? 'Freeze a timer' : 'Pause the lit timer'
+      this.text(line.holdUsed ? 'Courtesy hold used' :
+        (touch ? 'FREEZE' : 'SPACE / PAD X') + '   ' + pause + ' for ' + line.courtesy + 's  ·  1 use',
+        22, 429, help, line.holdUsed ? '#9fb7c5' : blue, 'left', w - 44)
+    }
+    c.restore()
   }
 
   private choiceRow({ items, selected }: NonNullable<Objective['choices']>, bottom: number) {
@@ -632,26 +1237,32 @@ export class Hud {
     this.text(guide, this.width / 2, bottom, '600 15px ' + sans, white, 'center', width - 16)
   }
 
-  private viewfinder() {
+  private viewfinder(mode: Objective['viewfinder']) {
     const c = this.c
-    const edge = Math.min(this.width * 0.3, this.height * 0.35)
+    const live = typeof mode === 'string'
+    const { w, h } = viewfinderSize(this.width, this.height)
+    const edge = live ? w / 2 : Math.min(this.width * 0.3, this.height * 0.35)
+    const top = live ? h / 2 : edge * .7
+    const color = mode === 'locked' ? mint : mode === 'aim' ? yellow : white
     c.save()
-    c.translate(this.width * 0.5, this.height * 0.465)
-    c.strokeStyle = white
+    c.translate(this.width * 0.5, this.height * (live ? .5 : .465))
+    c.strokeStyle = color
     c.shadowColor = '#0009'
     c.shadowBlur = 4
     c.lineWidth = 3
     for (const x of [-1, 1]) {
       for (const y of [-1, 1]) {
         c.beginPath()
-        c.moveTo(x * (edge - 32), y * edge * 0.7)
-        c.lineTo(x * edge, y * edge * 0.7)
-        c.lineTo(x * edge, y * (edge * 0.7 - 32))
+        c.moveTo(x * (edge - 32), y * top)
+        c.lineTo(x * edge, y * top)
+        c.lineTo(x * edge, y * (top - 32))
         c.stroke()
       }
     }
-    this.box(-edge, -edge * 0.7 - 38, 190, 26, black)
-    this.text('AF-C   1/500   F4.0', 10 - edge, -edge * 0.7 - 25, '500 14px ' + mono)
+    const status = mode === 'locked' ? 'IN FRAME' : mode === 'aim' ? 'REFRAME' : '1/500   F4.0'
+    const left = live ? edge - 176 : -edge
+    this.box(left, -top - 38, live ? 176 : 190, 26, black)
+    this.text('AF-C   ' + status, left + 10, -top - 25, '500 14px ' + mono, color)
     c.restore()
   }
 
@@ -680,7 +1291,13 @@ export class Hud {
     }
     const width = Math.max(...lines.map(s => c.measureText(s).width)) + 34
     const x = this.width / 2 + (small && !this.controls.touch && !this.controls.dialogue ? 75 : 0)
-    const y = this.height - 56 - (lines.length - 1) * 30
+    let bottom = this.height - 33
+    if (this.controls.touch && this.controls.onFootMission && this.height > this.width) {
+      for (const button of this.controls.touchLayout().values()) {
+        if (button.y > innerHeight / 2) bottom = Math.min(bottom, (button.y - button.radius - 10) / this.scale)
+      }
+    }
+    const y = bottom - 23 - (lines.length - 1) * 30
     const color = line.speaker === 'Priya' ? yellow : line.speaker === 'Miles' ? white : mint
     this.box(x - width / 2, y - 23, width, 46 + (lines.length - 1) * 30, 'rgba(10,13,14,0.78)', 4)
     this.box(x - 55, y - 47, 110, 24, color, 1)
@@ -940,14 +1557,19 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.controls.panel = undefined
+    this.controls.dragArea = undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.controls.touch ? 'Drag to pan   ·   Left stick to lean   ·   ACT to exit'
         : 'Drag to pan   ·   W / S to lean   ·   E to exit')
+    } else if (data.objective?.receipt) {
+      if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
+        this.mission(data, { ...data.objective, feedback: undefined })
+      }
     } else if (!data.objective?.dialogue) {
       if (data.objective) this.mission(data, data.objective)
-      if (data.objective?.viewfinder) this.viewfinder()
-      else this.radar(data)
+      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
+      else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor) this.radar(data)
     }
     if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
         (!data.objective || data.objective.dialogue)) {
@@ -984,17 +1606,30 @@ export class Hud {
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
     const promptY = Math.min(bannerBottom - 24,
       this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94))
-    if (data.objective?.choices?.devin) {
+    if (data.objective?.switchboard) {
+      this.switchboard(data.objective, data.time)
+    } else if (data.objective?.receipt) {
+      drawReceipt(c, this.controls, data.camera, this.scale, data.objective)
+    } else if (data.objective?.wires) {
+      this.closingWires(data.objective.wires)
+    } else if (data.objective?.choices?.deal) {
+      this.deal(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.choices?.sprint) {
+      this.sprintBoard(data.objective.choices, data.objective.prompt!, data.objective.feedback)
+    } else if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {
       this.podcast(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.choices?.budget) {
+      this.budget(data.objective)
     } else if (data.objective?.choices?.sheet) {
       this.sheet(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.meetup) {
       this.meetup(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.runway) {
+      this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
     } else if (data.objective) {
       this.challenge(data.objective, promptY)
-      if (data.objective.prompt) this.prompt(touch ? 'ACT' : 'E', data.objective.prompt, promptY)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)
     if (data.tip && !touch && this.width > 900) {

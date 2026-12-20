@@ -29,10 +29,17 @@ export class Controls {
   riding = false
   seat?: 'SEAT' | 'RAIL'
   choosing = false
+  switchboard = false
   actionOnly = false
+  secondary?: string
   passenger = false
   choice?: number
-  panel?: { x: number, y: number, width: number, step: number, count: number }
+  panel?: {
+    x: number, y: number, width: number, step: number, count: number
+    direct?: boolean, hold?: boolean, embeddedActions?: boolean, confirm?: { y: number, h: number }
+  }
+  dragArea?: { x: number, y: number, width: number, height: number }
+  swipe?: { id: number, startX: number, startY: number, x: number, y: number, ended?: boolean }
   dialogue = false
   stick?: Finger
   private eye?: Finger
@@ -86,14 +93,22 @@ export class Controls {
       const panel = this.panel
       if (panel && x >= panel.x && x <= panel.x + panel.width) {
         const row = Math.floor((y - panel.y) / panel.step)
-        if (row >= 0 && row < panel.count) {
-          this.choice = row
+        const confirm = panel.confirm ? y >= panel.confirm.y && y < panel.confirm.y + panel.confirm.h : row === panel.count
+        if ((row >= 0 && row < panel.count) || confirm) {
+          if (!confirm || panel.direct) this.choice = row
+          if (confirm || panel.direct) this.presses.add('KeyE')
+          if (confirm && panel.hold) {
+            this.buttons.set(id, 'KeyE')
+            this.touchKeys.add('KeyE')
+          }
           return
         }
-        if (row === panel.count) {
-          this.presses.add('KeyE')
-          return
-        }
+      }
+      const area = this.dragArea
+      if (area && x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height) {
+        const startX = (x - area.x) / area.width, startY = (y - area.y) / area.height
+        if (!this.swipe || this.swipe.ended) this.swipe = { id, startX, startY, x: startX, y: startY }
+        return
       }
       if (e.pointerType === 'mouse') {
         this.drag = true
@@ -111,7 +126,15 @@ export class Controls {
       else if (!this.eye) this.eye = finger
       else if (!this.pinch) this.pinch = finger
     })
+    const slide = (e: PointerEvent) => {
+      const area = this.dragArea, swipe = this.swipe
+      if (!area || !swipe || swipe.id !== e.pointerId) return false
+      swipe.x = (e.clientX - area.x) / area.width
+      swipe.y = (e.clientY - area.y) / area.height
+      return true
+    }
     canvas.addEventListener('pointermove', e => {
+      if (slide(e)) return
       if (e.pointerType === 'mouse') {
         if (this.drag || document.pointerLockElement === canvas) {
           this.lookX += e.movementX * 0.0032
@@ -139,6 +162,10 @@ export class Controls {
     })
     const end = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' && e.type === 'pointerup') this.onAction?.()
+      if (this.swipe?.id === e.pointerId) {
+        if (e.type === 'pointerup') slide(e)
+        this.swipe.ended = true
+      }
       if (e.pointerType === 'mouse') this.drag = false
       if (e.pointerId === this.stick?.id) this.stick = undefined
       if (e.pointerId === this.eye?.id) {
@@ -199,9 +226,10 @@ export class Controls {
     const x = innerWidth, y = innerHeight
     const short = this.compactTouchLayout
     const stackedView = !short && x <= 492
+    const secondary = this.choosing ? 'NEXT' : this.secondary
     const buttons = new Map([
       [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? 52 : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
-      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP' }],
+      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: secondary ?? (this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP') }],
       ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
       ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
       ['KeyB', { x: x - (stackedView ? 103 : 149), y: stackedView ? 89 : 39, radius: 22, text: 'VIEW' }],
@@ -209,13 +237,22 @@ export class Controls {
     if (this.riding) buttons.set('KeyH', {
       x: x - (short ? 274 : 138), y: y - (short ? 52 : 188), radius: 26, text: 'BELL',
     })
-    if (this.dialogue && !this.actionOnly) {
+    if (this.switchboard) {
+      buttons.delete('KeyF')
+      buttons.delete('KeyB')
+      const action = buttons.get('KeyE')!
+      action.text = this.choosing ? 'ACT' : 'RAISE'
+      buttons.set('Space', { ...action, x: x - action.x, text: this.choosing ? 'NEXT' : 'FREEZE' })
+    } else if (this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
-      if (!this.choosing) buttons.delete('Space')
-      else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
+      if (!secondary) buttons.delete('Space')
+      else if (x <= 550 && short && !this.choosing) {
+        const radius = Math.min(30, y * 0.17)
+        buttons.set('Space', { x: 48, y: y - radius - 8, radius, text: secondary })
+      } else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: secondary })
     } else if (this.passenger) {
       buttons.delete('KeyF')
       buttons.delete('Space')
@@ -258,6 +295,7 @@ export class Controls {
   }
 
   endFrame() {
+    if (this.swipe?.ended || !this.dragArea) this.swipe = undefined
     this.choice = undefined
     this.presses.clear()
     this.lookX = 0
@@ -267,6 +305,7 @@ export class Controls {
 
   reset() {
     this.panel = undefined
+    this.dragArea = this.swipe = undefined
     this.held.clear()
     this.touchKeys.clear()
     this.buttons.clear()

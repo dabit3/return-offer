@@ -114,6 +114,36 @@ describe('Career saves', () => {
     expect(restored.state.round).toBe(0)
   })
 
+  it('keeps the shipped sprint through reload and abandoned replays without awarding founder cash', () => {
+    const job = { ...found, id: 'notafeature', promotion: undefined }
+    const next = { ...job, id: 'runwayweather' }
+    const load = () => new Career([job, next], [])
+    const sprint = { buyer: true, deferred: 'dispatch', crews: 20 } as const
+    const run = load()
+    run.complete(job, position, 0, false, { sprint })
+    expect(load().state.sprint).toEqual(sprint)
+    expect(load().next).toBe(next)
+    expect(load().earnings).toBe(0)
+    expect(load().state.raised).toBeUndefined()
+    load().recordFailure(job)
+    expect(load().state.sprint).toEqual(sprint)
+    load().complete(next, position, 0, false, { sprint: { buyer: false } })
+    expect(load().state.sprint).toEqual(sprint)
+    expect(load().complete(job, position, 0, false, { sprint: { buyer: false } })).toBe(false)
+    expect(load().state).toMatchObject({ sprint: { buyer: false }, completed: [job.id, next.id] })
+  })
+
+  it('ignores missing, unearned and impossible sprint results without dropping old saves', () => {
+    const completed = ['renewal', 'notafeature']
+    const valid = { buyer: true, deferred: 'shift', crews: 28 }
+    expect(readProgress(JSON.stringify({ sprint: valid }))).not.toHaveProperty('sprint')
+    for (const sprint of [undefined, null, true, {}, { buyer: false, crews: 8 }, { buyer: true },
+      { ...valid, buyer: 1 }, { ...valid, deferred: 'buyer' }, { ...valid, crews: 8 }, { ...valid, crews: '28' }]) {
+      expect(readProgress(JSON.stringify({ completed, sprint }))).toEqual({ completed, discovered: [] })
+    }
+    expect(readProgress(JSON.stringify({ completed, sprint: valid })).sprint).toEqual(valid)
+  })
+
   it('keeps earlier saves playable and ignores unearned funding and invalid positions', () => {
     expect(readProgress('broken')).toEqual({ completed: [], discovered: [] })
     const data = readProgress(JSON.stringify({
@@ -124,6 +154,25 @@ describe('Career saves', () => {
     const missing = readProgress(JSON.stringify({ completed: ['found', 'pitch'], round: 27 }))
     expect(missing.company).toBe(companies[0])
     expect(missing.round).toBe(0)
+  })
+
+  it('saves the signed renewal, not a failed risk or an unearned offer', () => {
+    const renewal = { ...found, id: 'renewal' }
+    const next = { ...found, id: 'notafeature' }
+    const load = () => new Career([renewal, next], [])
+    const bridge = { days: 30, first: 'shift' } as const
+    const quarter = { days: 90, first: 'dispatch' } as const
+    const career = load()
+    career.complete(renewal, position, 0, false, { renewal: bridge })
+    expect(load().next).toBe(next)
+    load().recordFailure(renewal)
+    expect(load().state.renewal).toEqual(bridge)
+    expect(load().complete(renewal, position, 0, false, { renewal: quarter })).toBe(false)
+    expect(load().state).toMatchObject({ completed: ['renewal'], renewal: quarter })
+    expect(readProgress(JSON.stringify({ renewal: quarter })).renewal).toBeUndefined()
+    for (const value of [undefined, null, { days: 30, first: 'billing' }, { days: 365, first: 'shift' }]) {
+      expect(readProgress(JSON.stringify({ completed: ['renewal'], renewal: value })).renewal).toBeUndefined()
+    }
   })
 
   it('keeps the angel check separate from fundraising across older saves and replays', () => {
@@ -232,6 +281,33 @@ describe('Career saves', () => {
     expect(finished.earnings).toBe(gig.payout * pastGigs.length)
     expect(readProgress('{"outcome":"acquired"}').outcome).toBeUndefined()
     expect(readProgress('{"completed":["termsheetwar"],"outcome":"invalid"}').outcome).toBeUndefined()
+  })
+
+  it('replaces rather than stacks the founder payout on replay and keeps the seed receipt', () => {
+    const deal = { ...found, id: 'termsheetwar' }
+    const finale = { ...found, id: 'returnoffer' }
+    const load = () => new Career([found, pitch, deal, finale, gig], [])
+    const funding = { round: 1, raised: 7_800_000, receipt: 'a'.repeat(32) }
+    load().complete(found, position, 0, false, { company: companies[0] })
+    load().complete(pitch, position, 0, false, funding)
+    load().complete(gig, position, 0)
+    expect(load().complete(deal, position, 0, true, { terms: 'founder' })).toBe(true)
+    expect(load().next).toBe(finale)
+    expect(load().state).toMatchObject({ ...funding, outcome: 'acquired', terms: 'founder' })
+    expect(load().earnings).toBe(gig.payout + 3_000_000)
+    load().complete(finale, position, 0)
+    expect(load().complete(deal, position, 0, false, { terms: 'team' })).toBe(false)
+    expect(load().state).toMatchObject({ ...funding, best: funding.raised, outcome: 'independent', terms: 'team' })
+    expect(load().earnings).toBe(gig.payout + 500_000)
+    expect(load().next).toBeUndefined()
+  })
+
+  it('keeps old outcomes and ignores missing, invalid, and unearned deal terms', () => {
+    const old = { completed: ['termsheetwar'], outcome: 'acquired', discovered: [] }
+    expect(readProgress(JSON.stringify(old))).toEqual(old)
+    expect(readProgress(JSON.stringify({ ...old, terms: 'both' }))).toEqual(old)
+    expect(readProgress(JSON.stringify({ ...old, terms: 'team', completed: [] })).terms).toBeUndefined()
+    expect(readProgress(JSON.stringify({ ...old, terms: 'team', outcome: 'neither' })).terms).toBeUndefined()
   })
 
   it('keeps progress in memory when local storage is unavailable', () => {

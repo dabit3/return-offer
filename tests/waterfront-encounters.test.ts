@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises'
-import { Group, InstancedMesh, Mesh, MeshStandardMaterial } from 'three'
+import { Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
-import { AcquiHireRumor } from '../src/acqui-hire-rumor'
+import { acquiHireJob } from '../src/acqui-hire-rumor'
 import type { Assets } from '../src/assets'
 import type { Crew } from '../src/assignment'
 import { Atlas } from '../src/atlas'
 import { BoardBudget } from '../src/board-budget'
 import { Career, type Job } from '../src/career'
 import { dimSumFounder } from '../src/chinatown'
-import { City } from '../src/city'
+import { City, roadPose } from '../src/city'
 import { cityHallSteps, govTechFounder } from '../src/city-hall'
 import { muralFounder } from '../src/clarion-alley'
 import { CoffeeRun, coffeePickup, coffeeRunId } from '../src/coffee-run'
@@ -17,9 +17,11 @@ import { verticalFarmingFounder } from '../src/conservatory'
 import { buildKiteboarders, hydrofoilFounder } from '../src/crissy-kites'
 import { deckDropId } from '../src/deck-drop'
 import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza'
+import { entrance, evidence, ownerBoard } from '../src/ferry-evidence'
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
 import { ferryDashId } from '../src/ferry-dash'
-import { FirstHire } from '../src/first-hire'
+import { doorway, plaza } from '../src/conference-room'
+import { firstHire } from '../src/first-hire'
 import { dessertFounder } from '../src/ghirardelli-square'
 import { biotechLongevityFounder } from '../src/cal-academy'
 import { courtsideFounder } from '../src/chase-center'
@@ -32,18 +34,20 @@ import { lombardTrialId } from '../src/lombard-trial'
 import { stalls } from '../src/market'
 import { buildMcCoveyCove, McCoveyCove, mccoveyObstacles, splashKayak } from '../src/mccovey-cove'
 import { distance, offset } from '../src/math'
-import { MorningAfter } from '../src/morning-after'
+import { morningAfterJob } from '../src/morning-after'
 import { artProvenanceFounder, copperArchitectureFounder } from '../src/museums'
 import { NotAFeature } from '../src/not-a-feature'
 import { coldPlungeFounder } from '../src/ocean-bonfire'
 import { windTokenFounder } from '../src/dutch-windmill'
 import { beatPoetFounder } from '../src/north-beach'
-import { PaidPilot } from '../src/paid-pilot'
+import { circuits, rail } from '../src/pager-deck'
+import { paidPilotJob } from '../src/paid-pilot'
 import { mindfulnessFounder } from '../src/park-and-haight'
 import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
 import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
-import { ReturnOffer } from '../src/return-offer'
+import { returnOfferRoute } from '../src/return-offer'
+import { brakeX, rollbackX } from '../src/rollback'
 import { RunwayWeather } from '../src/runway-weather'
 import { rooftopFounder } from '../src/salesforce-park'
 import { SecondShift } from '../src/second-shift'
@@ -105,9 +109,9 @@ beforeAll(async () => {
 
 it('can pick each Act II mission and its nearby landmark independently on the atlas', () => {
   const landmarks = neighborhoods(city)
-  const crew = {} as Crew
+  const crew = { city, scene: new Scene() } as Crew
   const pairs = [
-    [new FirstHire(crew).job, 'market'],
+    [firstHire, 'market'],
     [new PublicBeta(crew).job, 'south-park'],
     [new BoardBudget(crew).job, 'palace'],
     [new IncidentReview(crew).job, 'hut'],
@@ -128,22 +132,48 @@ it('can pick each Act II mission and its nearby landmark independently on the at
 it('keeps the public beta and first hire clear of the nearby free-roam encounters', () => {
   const crew = {} as Crew
   const beta = new PublicBeta(crew).job
-  const hire = new FirstHire(crew).job
   for (const popup of [parkPoint(2.4, -2.9), parkPoint(17.8, 2.25)]) {
     expect(distance(beta, popup)).toBeGreaterThanOrEqual(5 + 4)
   }
   expect(distance(beta, new StealthDemo().place)).toBeGreaterThanOrEqual(5 + 3.15)
-  expect(distance(hire, new FerrySourdough().place)).toBeGreaterThanOrEqual(5 + 2.35)
+  expect(distance(firstHire, new FerrySourdough().place)).toBeGreaterThanOrEqual(5 + 2.35)
+})
+
+it('keeps the whole herding area on flat paving clear of stalls, trees and traffic', () => {
+  const collision = new Collision(city)
+  sourdoughObstacles(collision)
+  const roads = [...city.streets.values()].filter(r => r.grade !== 7 && r.closest(firstHire).distance < 32)
+  const ground = city.ground(firstHire)
+  for (let f = -4.5; f <= doorway + 3; f += 0.5) {
+    for (let side = -3.75; side <= 3.75; side += 0.5) {
+      const point = plaza(f, side)
+      expect(city.ground(point)).toBeCloseTo(ground)
+      expect(collision.blocked(point, 0.45), JSON.stringify(point)).toBe(false)
+      expect(roads.some(r => r.closest(point).distance < r.halfWidth + 0.85)).toBe(false)
+    }
+  }
+})
+
+it('keeps the whole incident rail on dry ground and clear of the Warming Hut', () => {
+  const { spawn } = new IncidentReview({ city, scene: new Scene() } as Crew)
+  const collision = new Collision(city)
+  wharfWalk(city, collision)
+  for (let i = 0; i <= 20; i++) {
+    const x = brakeX + (rollbackX - brakeX) * i / 20
+    const point = offset(spawn, spawn.yaw, 0, x)
+    expect(collision.blocked(point, 0.4), JSON.stringify(point)).toBe(false)
+    expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
+  }
 })
 
 it('keeps Act III stations and their approaches clear of existing pins, encounters and buildings', () => {
-  const crew = {} as Crew
+  const crew = { city, scene: new Scene() } as Crew
   const collision = new Collision(city)
   wharfWalk(city, collision)
   mccoveyObstacles(collision)
   sourdoughObstacles(collision)
-  const missions = [new MorningAfter(crew).job, new PaidPilot(crew).job, new Renewal(crew).job, new NotAFeature(crew).job]
-  const actTwo = [new FirstHire(crew).job, new PublicBeta(crew).job, new BoardBudget(crew).job, new IncidentReview(crew).job]
+  const missions = [morningAfterJob, paidPilotJob, new Renewal(crew).job, new NotAFeature(crew).job]
+  const actTwo = [firstHire, new PublicBeta(crew).job, new BoardBudget(crew).job, new IncidentReview(crew).job]
   const pins = [
     ...neighborhoods(city), ...actTwo, new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
   ]
@@ -158,7 +188,9 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
     for (const pin of otherPins) expect(distance(pin, job), job.name + ' / ' + pin.name).toBeGreaterThan(10)
     for (const point of [checkout, handoff, parkPoint(7.76, 4.84)]) expect(distance(point, job)).toBeGreaterThan(10)
     const marker = offset(job, job.yaw!, 0, -1.3)
-    const path = [job, marker, ...[1.25, 2.25, 3.25, 4.25, 4.85].map(d => offset(marker, job.yaw!, -d))]
+    const path = job === morningAfterJob
+      ? [job, ...evidence.map(item => item.approach), entrance]
+      : [job, marker, ...[1.25, 2.25, 3.25, 4.25, 4.85].map(d => offset(marker, job.yaw!, -d))]
     const nearbyRoads = [...city.streets.values()].filter(street => street.grade !== 7 && street.closest(job).distance < 32)
     for (const point of path) {
       expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
@@ -167,7 +199,7 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
       expect(parkEncounter(point)).toBeUndefined()
       for (const pin of otherPins) expect(distance(pin, point)).toBeGreaterThan(5)
     }
-    const approach = path[2]
+    const approach = job === morningAfterJob ? ownerBoard.approach : path[2]
     let player = path.at(-1)!
     for (let step = 0; step < 45 && distance(player, approach) >= 0.8; step++) {
       const next = offset(player, job.yaw!, 0.08)
@@ -178,22 +210,37 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
 })
 
 const growthMissions = [RunwayWeather, SecondShift, ShowYourWork, SeriesARoom]
-const finaleMissions = [AcquiHireRumor, TheKeynote, TermSheetWar, ReturnOffer]
+const finaleMissions = [TheKeynote, TermSheetWar]
 const laterMissions = [...growthMissions, ...finaleMissions]
 
+it('starts the shuttle chase on clear parkland with a clear run to 20th Street', () => {
+  const job = acquiHireJob(city)
+  const collision = new Collision(city)
+  for (const pin of neighborhoods(city)) expect(distance(pin, job), pin.name).toBeGreaterThan(10)
+  for (const side of [-22, 0, 22]) {
+    for (let d = -3.7; d < 41; d += .25) {
+      const point = offset(job, job.yaw!, d, side)
+      expect(collision.blocked(point, .4), JSON.stringify(point)).toBe(false)
+      expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point))
+    }
+  }
+})
+
 it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
-  'keeps %s and its workstation approach clear of existing stations and landmarks',
+  'keeps %s and its approach clear of existing stations and landmarks',
   (_, Mission) => {
-    const crew = {} as Crew
+    const crew = { city, scene: new Scene() } as Crew
     const collision = new Collision(city)
     wharfWalk(city, collision)
     mccoveyObstacles(collision)
     sourdoughObstacles(collision)
-    const { job } = new Mission(crew)
-    const stations = [FirstHire, PublicBeta, BoardBudget, IncidentReview, MorningAfter, PaidPilot, Renewal, NotAFeature,
+    const mission = new Mission(crew)
+    const { job } = mission
+    const stations = [PublicBeta, BoardBudget, IncidentReview, Renewal, NotAFeature,
       ...laterMissions.filter(Other => Other !== Mission)]
     const pins = [
-      ...neighborhoods(city), ...stations.map(Station => new Station(crew).job),
+      ...neighborhoods(city), firstHire, morningAfterJob, paidPilotJob, acquiHireJob(city), ...stations.map(Station => new Station(crew).job),
+      returnOfferRoute(city).job,
       new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
     ]
     const avocado = stalls(city)[0]
@@ -202,6 +249,21 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
     coffee.interact(coffeePickup)
     const handoff = coffee.objective(coffeePickup, true)!.destination!
     for (const pin of pins) expect(distance(pin, job), pin.name).toBeGreaterThan(10)
+    if (mission instanceof SecondShift) {
+      const { spawn } = mission
+      for (const { post, box } of circuits) {
+        for (const [x, forward] of [[post, rail], [box, -rail]]) {
+          for (const d of [0, forward / 2, forward]) {
+            const point = offset(spawn, spawn.yaw, d, x - circuits[0].post)
+            expect(city.ground(point)).toBeCloseTo(city.ground(spawn))
+            expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
+            expect(collision.blocked(point, 0.4)).toBe(false)
+            for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+          }
+        }
+      }
+      return
+    }
     const yaw = job.yaw!
     const desk = offset(job, yaw, 0, -1.3)
     const approach = offset(desk, yaw, -1.25)
@@ -225,6 +287,21 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
     expect(distance(player, approach)).toBeLessThan(0.8)
   },
 )
+
+it('keeps the Return Offer bell, spawn and overtaking lane dry and unobstructed on Marine Drive', () => {
+  const { road, job, pier, spawn, escape } = returnOfferRoute(city)
+  const collision = new Collision(city)
+  wharfWalk(city, collision)
+  const pins = [...neighborhoods(city), new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place]
+  for (const pin of pins) expect(distance(pin, job), pin.name).toBeGreaterThan(10)
+  const route = [job, pier, spawn, offset(pier, pier.yaw, -.65, -.46), offset(pier, pier.yaw, -.65, .46)]
+  for (let s = road.closest(spawn).s; s <= escape; s++) route.push(roadPose(road, s, 4.05))
+  for (const point of route) {
+    expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + .3)
+    expect(collision.blocked(point), JSON.stringify(point)).toBe(false)
+    for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+  }
+})
 
 it.each([
   { encounter: new McCoveyCove(), speaker: 'Splash Hit Founder', copy: ['IPO Splash Hit', 'Public markets', 'down round'] },
