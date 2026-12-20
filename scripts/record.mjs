@@ -2851,6 +2851,7 @@ try {
     if (await rows.count() !== 6 ||
         duration >= (twinDrift ? 34 : 24) && !record.includes(twinDrift ? 'Best ·' : 'Best scored'))
       throw Error('Tracker is missing a side hustle or the ' + title + ' record')
+    if (twinDrift && height < 720) await p.setViewportSize({ width, height: 720 })
     await p.screenshot({ path: out + '/tracker.png' })
   }
   if (cut.split('-')[1] === 'pitch') {
