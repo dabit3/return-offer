@@ -24,7 +24,7 @@ export function campaignProgress(career: Career, current?: Place) {
     act.missions.push({
       place: job, number: mission.number, completed,
       current: current?.id === job.id, next: current?.id !== job.id && next === job,
-      available: available.has(job) || completed,
+      available: available.has(job),
     })
     acts.set(mission.act, act)
   }

@@ -22,9 +22,27 @@ it('groups only the 25 story missions in the existing acts and distinguishes act
   expect(acts.get('Act I')?.missions.slice(0, 4)).toMatchObject([
     { current: true, next: false, completed: true, available: true },
     { current: false, next: true, completed: false, available: true },
-    { current: false, next: false, completed: true, available: true },
+    { current: false, next: false, completed: true, available: false },
     { current: false, next: false, completed: false, available: false },
   ])
+})
+
+it('keeps The Lead Investor completed but blocks replay until a legacy save finishes the inserted podcast', () => {
+  const found: Job = { ...story[0], id: 'found' }
+  const podcast: Job = { ...story[1], id: 'podcast' }
+  const pitch: Job = { ...story[2], id: 'pitch', name: 'The Lead Investor' }
+  vi.stubGlobal('localStorage', {
+    getItem: () => JSON.stringify({ completed: [found.id, pitch.id] }),
+    setItem: vi.fn(),
+  })
+  const career = new Career([found, podcast, pitch], [])
+  const rows = () => campaignProgress(career).get('Act I')?.missions
+  expect(rows()?.[1]).toMatchObject({ place: podcast, next: true, available: true })
+  expect(rows()?.[2]).toMatchObject({ place: pitch, completed: true, available: false })
+
+  career.complete(podcast, position, position.yaw)
+
+  expect(rows()?.[2]).toMatchObject({ place: pitch, completed: true, available: true })
 })
 
 it.each(['independent', 'acquired'])('shows an %s outcome only after completing Act V', outcome => {
