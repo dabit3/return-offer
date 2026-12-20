@@ -827,7 +827,7 @@ await p.addInitScript(
       const satireTour = cut === 'waterfrontsatire'
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
       const sutroTour = cut === 'sutro' || cut === 'checksutro'
-      const shorelinePair = cut === 'shorelinepair'
+      const shorelinePair = cut === 'shorelinepair' || cut === 'checkshorelinepair'
       const clarionGloveTour = cut === 'clarionglove' || cut === 'checkclarionglove'
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
@@ -1010,13 +1010,20 @@ await p.addInitScript(
       const dockGroveScenes = new Set()
       const shorelineDialogue = shorelinePair ? [
         [0.7, /The glove’s for the ball/],
-        [5.5, /Public markets are closed today|that’s a down round/],
-        [10.4, /I feed it twice a day/],
-        [16.05, /We’re staying single-origin|I bake at four on Saturdays/],
-      ].map(([t, line]) => [Math.round(t * fps), line]) : []
+        [7, /Public markets are closed today|that’s a down round/],
+        [15.7, /I feed it twice a day/],
+        [24.5, /We’re staying single-origin|I bake at four on Saturdays/],
+      ] : []
       const missingShorelineLines = new Set(shorelineDialogue
-        .filter(([frame]) => frame < duration * fps)
+        .filter(([start]) => start < duration)
         .map(([, line]) => line))
+      // Speech lengths vary. E is ignored until the interaction prompt returns.
+      const talk = (prompt, start, count) => {
+        if (time >= start && taken < count && labels.includes(prompt)) {
+          press('KeyE')
+          taken++
+        }
+      }
       const parkHaightLines = new Set()
       const clarionGloveLines = new Set()
       if (clarionGloveTour) for (const t of [1.4, 9.4, 13]) shots.push(Math.round(t * fps))
@@ -1196,7 +1203,8 @@ await p.addInitScript(
             runframe()
             await atlas('lands-end-overlook')
           }
-          if (at(3) || at(5.45) || at(6.7) || at(11.2) || at(15.7)) press('KeyE')
+          if (at(3) || at(5.45)) press('KeyE')
+          talk('Talk to the Digital Detox Founder', 6.7, 3)
           if (at(5.65)) {
             await atlas('sutro-detox')
             press('KeyB')
@@ -1210,8 +1218,8 @@ await p.addInitScript(
         } else if (marinaHayesTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
-          if (at(1.2) || at(15.7)) press('KeyE')
-          if (at(14.5)) await atlas('vibe-coding-cafe')
+          if (at(1.2) || at(20.7)) press('KeyE')
+          if (at(19.5)) await atlas('vibe-coding-cafe')
         } else if (satireTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
@@ -2091,12 +2099,15 @@ await p.addInitScript(
             time < 8 ? -.05 : -.015)
         } else if (parkHaightTour) {
           const at = (t) => i === Math.round(t * fps)
-          if (at(9)) {
+          if (at(13)) {
             await atlas('haight-swag')
             arcX = arcY = 0
+            taken = 0
           }
-          if (time < 9) drag(-0.09 + 0.18 * Math.min(1, time / 8), -0.02)
-          if (at(1.3) || at(5.1) || at(10.1) || at(14)) press('KeyE')
+          if (time < 13) {
+            drag(-0.09 + 0.18 * Math.min(1, time / 8), -0.02)
+            talk('Hear the Grass-Fed Compute pitch', 1.3, 2)
+          } else talk('Ask about the vintage swag', 14.1, 2)
         } else if (dragonTeaTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(4)) {
@@ -2135,7 +2146,7 @@ await p.addInitScript(
             down('KeyS')
             down('KeyA')
           }
-          if (at(15.0)) press('KeyE')
+          talk('Hear the liquidity pitch', 15, 1)
           if (time > 15.2) drag(0.08 * Math.min(1, (time - 15.2) / 1.8), 0.03)
         } else if (castroSlalomTour) {
           const at = (t) => i === Math.round(t * fps)
@@ -2185,13 +2196,18 @@ await p.addInitScript(
           if (time > 8) drag(-.14 * Math.min(1, (time - 8) / 2), .25)
         } else if (shorelinePair) {
           const at = (t) => i === Math.round(t * fps)
-          if (shorelineDialogue.some(([frame]) => frame === i)) press('KeyE')
-          if (time < 9.7) drag(-0.24 + 0.25 * Math.max(0, Math.min(1, (time - 2) / 6)), -0.065)
-          if (at(9.7)) {
+          if (at(15)) {
             await atlas('ferry-sourdough')
             arcX = arcY = 0
+            taken = 0
           }
-          if (time > 10.8) drag(0.06 * Math.min(1, (time - 10.8) / 4), -0.035)
+          if (time < 15) {
+            talk('Talk to the kayaker', .7, 2)
+            drag(-0.24 + 0.25 * Math.max(0, Math.min(1, (time - 2) / 6)), -0.065)
+          } else {
+            talk('Talk to the baker', 15.7, 2)
+            if (time > 16.1) drag(0.06 * Math.min(1, (time - 16.1) / 4), -0.035)
+          }
         } else if (playaCoitTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.3)) press('KeyB')
@@ -2220,7 +2236,7 @@ await p.addInitScript(
           }
           if (at(10.2)) press('KeyB')
           if (time > 10.2) drag(0, 0.14)
-          if (at(11.6) || at(19.7)) press('KeyE')
+          talk('Roast the pitch', 11.6, 2)
         } else if (cut.includes('postcard')) {
           const tour = [
             [0, 'palace'],
@@ -2890,17 +2906,17 @@ await p.addInitScript(
       }
       if (missionTour && duration >= 30 && missionLines.size !== 3)
         throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
-      if (marinaHayesTour && duration >= 28 && marinaHayesLines.size !== 4)
+      if (marinaHayesTour && duration >= 36 && marinaHayesLines.size !== 4)
         throw Error('Marina/Hayes capture missed a conversation: ' + [...marinaHayesLines].join(', '))
-      if (lanternDemoTour && duration >= 17 && !lanternDemoRoast)
+      if (lanternDemoTour && duration >= 20 && !lanternDemoRoast)
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
         throw Error('Playa/Coit capture missed a conversation: ' + [...playaCoitLines].join(', '))
-      if (sutroTour && duration >= 18 && (approached !== 3 || action !== 7))
+      if (sutroTour && duration >= 23 && (approached !== 3 || action !== 7))
         throw Error('Sutro capture missed the overlook or a founder line: ' + JSON.stringify({ approached, action }))
       if (missingShorelineLines.size)
-        console.warn('Shoreline capture missed dialogue: ' + [...missingShorelineLines].join(', '))
-      if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
+        throw Error('Shoreline capture missed dialogue: ' + [...missingShorelineLines].join(', '))
+      if (parkHaightTour && duration >= 21 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
       if (dragonTeaTour && duration >= 21 && landmarkPitches.size !== 2)
         throw Error('Dragon Gate/Tea Garden capture missed a pitch: ' + [...landmarkPitches].join(', '))
