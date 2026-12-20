@@ -6,6 +6,8 @@ import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop } from '../src/deck-drop'
 import { arrival } from '../src/locations'
 import { LombardTrial } from '../src/lombard-trial'
+import { FerryDash } from '../src/ferry-dash'
+import { FounderMode } from '../src/matcha-carts'
 import { offset } from '../src/math'
 import { ScooterSlalom } from '../src/scooter-slalom'
 import { outsideDriftRoad, TwinPeaksDrift, twinPeaksDriftGates, twinPeaksDriftId, twinPeaksDriftStart, twinPeaksDriftTitle } from '../src/twin-peaks-drift'
@@ -117,7 +119,8 @@ describe('Twin Peaks Sunset Drift', () => {
     const play = vi.fn()
     const game = Object.assign(Object.create(Game.prototype), {
       city: new City(new Int16Array(), new Int16Array()),
-      world: { twinPeaksDrift: trial, zeroDisengagement: new ZeroDisengagement(), lombardTrial: new LombardTrial() },
+      world: { twinPeaksDrift: trial, zeroDisengagement: new ZeroDisengagement(), lombardTrial: new LombardTrial(), ferryDash: new FerryDash() },
+      founderMode: new FounderMode(),
       coffee: new CoffeeRun(),
       deckDrop: new DeckDrop(),
       slalom: new ScooterSlalom(twinPeaksDriftStart, [{ ...twinPeaksDriftStart, callout: '' }]),
