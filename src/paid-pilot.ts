@@ -215,7 +215,7 @@ export class PaidPilot extends Assignment {
     else this.walk(dt, this.phase === 'return' ? parkPoint(this.carmenX, 0) : undefined)
     this.meters += distance({ x, z }, runner.position)
     const atCarmen = distance(runner.position, this.contact.position) < 2.3
-    if (this.phase === 'pickup' && atCarmen && this.use) {
+    if (this.phase === 'pickup' && atCarmen && (this.use || this.crew.controls.down('KeyE', 'Enter'))) {
       this.phase = 'intercept'
       this.slip.give(runner)
       sound.play('take')

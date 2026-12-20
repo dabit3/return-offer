@@ -108,6 +108,16 @@ it('requires a moving pickup and forward strides, pausing the ink when Miles sto
   until(() => (mission.objective?.progress ?? 0) > ink!)
 })
 
+it('accepts action held on approach without taking the slip before reaching Carmen', () => {
+  const { mission, controls, runner, step, until } = pilot()
+  controls.act = true
+  step()
+  expect(runner.rightGrip).toBeUndefined()
+  controls.pressed = () => false
+  until(() => !!runner.rightGrip)
+  expect(mission.objective?.goal).toContain('Catch Kim')
+})
+
 it('closes a 1.8 m gap and signs on the first pass even with the walk key held', () => {
   const { mission, runner, controls, step, intercept } = pilot()
   intercept()
