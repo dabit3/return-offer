@@ -39,6 +39,7 @@ import { AlcatrazDock } from './alcatraz-dock'
 import { RedwoodPark } from './redwood-park'
 import { FounderYacht } from './founder-yacht'
 import { LombardTrial } from './lombard-trial'
+import { FerryDash } from './ferry-dash'
 import { ZeroDisengagement } from './zero-disengagement'
 import { TwinPeaksDrift } from './twin-peaks-drift'
 import { rails } from './rails'
@@ -152,6 +153,7 @@ export class World {
   readonly neighborhoodSatire: NeighborhoodSatire
   readonly palaceLongevity = new PalaceLongevity()
   readonly lombardTrial = new LombardTrial()
+  readonly ferryDash = new FerryDash()
   readonly zeroDisengagement = new ZeroDisengagement()
   readonly twinPeaksDrift = new TwinPeaksDrift()
   readonly optionalEncounters = {

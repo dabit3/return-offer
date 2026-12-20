@@ -6,6 +6,7 @@ import { coffeePickup, coffeeRunId, coffeeYaw } from './coffee-run'
 import { dragonGateOverlook } from './chinatown'
 import { deckDropId, deckDropTitle, deckPickup, deckYaw } from './deck-drop'
 import { lombardStart, lombardStartYaw, lombardTrialId, lombardTrialTitle } from './lombard-trial'
+import { ferryDashId, ferryDashStart, ferryDashTitle } from './ferry-dash'
 import { satireApproach, satireSites } from './tech-satire'
 import { surfFounderStop } from './surf-founder'
 import { twinPeaksDriftId, twinPeaksDriftStart, twinPeaksDriftTitle } from './twin-peaks-drift'
@@ -147,6 +148,10 @@ export function neighborhoods(city: City): Place[] {
     id: twinPeaksDriftId, name: twinPeaksDriftTitle, area: 'Twin Peaks / Castro',
     type: 'gig', keywords: 'overlook downhill timed driving amber rings drift leaderboard repeatable',
     ...twinPeaksDriftStart, pitch: -0.12,
+  }, {
+    id: ferryDashId, name: ferryDashTitle, area: 'South Beach / Pier 14', type: 'gig',
+    keywords: 'embarcadero ferry bay lights pier 39 waterfront driving coral arches leaderboard repeatable',
+    ...offset(ferryDashStart, ferryDashStart.yaw, -2, 10.2), yaw: ferryDashStart.yaw, pitch: -.04,
   })
   places.push({
     id: 'twin', name: 'Twin Peaks', type: 'place', area: 'Christmas Tree Point',
@@ -191,7 +196,7 @@ export function atStop(line: RailLine, [s, stop]: [number, string]): Place {
 
 export function arrival(goal: Place, city: City) {
   if (goal.type === 'place' || goal.type === 'pin' || goal.id === deckDropId ||
-    goal.id === lombardTrialId || goal.id === zeroDisengagementId || goal.id === twinPeaksDriftId) return goal
+    goal.id === lombardTrialId || goal.id === zeroDisengagementId || goal.id === twinPeaksDriftId || goal.id === ferryDashId) return goal
   const road = city.closestStreet(goal, undefined, 110)
   if (road) {
     const p = roadPose(road.street, road.s + (road.s > 18 ? -15 : 15))

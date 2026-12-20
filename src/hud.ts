@@ -13,6 +13,7 @@ import { moodNames, type Mood } from './weather'
 import type { HeatDisplay } from './virality-heat'
 import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
+import { founderModeToast } from './matcha-carts'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -44,6 +45,7 @@ export interface Display {
   completion?: string
   failure?: string
   heat?: HeatDisplay
+  founderMode?: { seconds: number, toast: boolean }
   neighborhoodBanner?: NeighborhoodBannerDisplay
   stunt?: JumpTelemetry
   stuntCompleted?: boolean
@@ -915,6 +917,22 @@ export class Hud {
     let bannerTop = 0
     if (data.heat && !data.telescope && !data.obscura && !data.objective?.dialogue) {
       bannerTop = this.virality(data.heat, data.time, !!data.drive) + 10
+    }
+    if (data.founderMode) {
+      const right = this.width - (this.controls.touch ? 22 : 38)
+      const top = Math.max(this.controls.touch ? 108 : 94, bannerTop)
+      const gold = '#dfdf9a'
+      this.box(right - 188, top, 188, 30, 'rgba(24,41,30,0.88)', 15)
+      this.box(right - 174, top + 12, 6, 6, '#b6df87', 3)
+      this.text('FOUNDER MODE · ' + Math.ceil(data.founderMode.seconds) + 's',
+        right - 158, top + 15, '700 12px ' + mono, gold)
+      bannerTop = top + 40
+      if (data.founderMode.toast) {
+        const w = Math.min(415, right - 20)
+        this.box(right - w, bannerTop, w, 34, black, 6)
+        this.text(founderModeToast, right - w / 2, bannerTop + 17, '600 14px ' + sans, gold, 'center', w - 20)
+        bannerTop += 44
+      }
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
