@@ -30,6 +30,7 @@ export interface Objective {
   choices?: {
     items: string[]
     selected: number
+    sprint?: { note: string, slots: number[], crews: [number, number] }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }

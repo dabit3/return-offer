@@ -1,17 +1,18 @@
 const baseCrews = { dispatch: 8, shift: 16 }
 const pilotCrews = 12
 type Fix = keyof typeof baseCrews
+export type RenewalDeal = { days: 30 | 90, first: Fix }
 export type Sprint = { buyer: false } | { buyer: true, deferred: Fix, crews: number }
 
-export function sprintDemand(renewal?: { days: 30 | 90, first: Fix }) {
+export function sprintDemand(renewal?: RenewalDeal) {
   const crews = { ...baseCrews }
   let note = 'Two fixes left on the shared roadmap'
   if (renewal?.days === 30) {
     const open = renewal.first === 'dispatch' ? 'shift' : 'dispatch'
     crews[open] += pilotCrews
-    note = '30-day bridge · +' + pilotCrews + ' crews need ' + open + ' help'
+    note = '30-day bridge · +' + pilotCrews + ' crews need ' + (open === 'dispatch' ? 'dispatch receipts' : 'shift backup')
   } else if (renewal?.days === 90) {
-    note = '90-day renewal · Both pilot crews back online'
+    note = '90-day renewal · Both pilot fixes are live'
   }
   return { crews, note }
 }

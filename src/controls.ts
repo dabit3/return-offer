@@ -32,7 +32,7 @@ export class Controls {
   actionOnly = false
   passenger = false
   choice?: number
-  panel?: { x: number, y: number, width: number, step: number, count: number }
+  panel?: { x: number, y: number, width: number, step: number, count: number, direct?: boolean }
   dialogue = false
   stick?: Finger
   private eye?: Finger
@@ -86,12 +86,9 @@ export class Controls {
       const panel = this.panel
       if (panel && x >= panel.x && x <= panel.x + panel.width) {
         const row = Math.floor((y - panel.y) / panel.step)
-        if (row >= 0 && row < panel.count) {
-          this.choice = row
-          return
-        }
-        if (row === panel.count) {
-          this.presses.add('KeyE')
+        if (row >= 0 && row <= panel.count) {
+          if (row < panel.count || panel.direct) this.choice = row
+          if (row === panel.count || panel.direct) this.presses.add('KeyE')
           return
         }
       }
@@ -209,7 +206,7 @@ export class Controls {
     if (this.riding) buttons.set('KeyH', {
       x: x - (short ? 274 : 138), y: y - (short ? 52 : 188), radius: 26, text: 'BELL',
     })
-    if (this.dialogue && !this.actionOnly) {
+    if (this.panel?.direct || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {
       buttons.delete('KeyF')

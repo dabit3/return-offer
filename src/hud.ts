@@ -399,7 +399,7 @@ export class Hud {
     c.restore()
   }
 
-  private choicePanel(top: number, count: number) {
+  private choicePanel(top: number, count: number, direct = false) {
     const c = this.c
     const w = 476, step = 50
     const bottom = top + count * step
@@ -410,7 +410,7 @@ export class Hud {
     const y = portrait ? this.height - h * zoom - 48 : (this.height - h * zoom) / 2 + 24
     this.controls.panel = {
       x: (left + 12 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
-      width: (w - 24) * zoom * this.scale, step: step * zoom * this.scale, count,
+      width: (w - 24) * zoom * this.scale, step: step * zoom * this.scale, count, direct,
     }
     c.save()
     c.translate(left, y)
@@ -418,6 +418,58 @@ export class Hud {
     c.shadowBlur = 26
     c.shadowColor = '#0e15157a'
     return { w, h, step, bottom }
+  }
+
+  private sprintBoard(choices: NonNullable<Objective['choices']>, action: string, feedback?: string) {
+    const { items, selected, sprint } = choices
+    if (!sprint) return
+    const { note, slots, crews } = sprint
+    const ship = items.length - 1, full = slots.length === 2
+    const top = 191
+    const { w, h, step, bottom } = this.choicePanel(top, ship, true)
+    const purple = '#d9bcff', coral = '#ff9c83', dim = '#bbbed4', ink = '#1a162d'
+    this.box(0, 0, w, h, '#17152af7', 18)
+    this.c.shadowBlur = 0
+    this.text('SPRINT BOARD', 18, 28, 'italic 800 30px ' + condensed, white)
+    this.text(slots.length + ' / 2 SLOTS', w - 19, 28, '500 16px ' + mono, purple, 'right')
+    this.text(note, 18, 57, '500 16px ' + sans, dim, 'left', w - 36)
+    for (let i = 0; i < 2; i++) {
+      const x = 16 + i * 226
+      const index = slots[i]
+      const filled = index !== undefined
+      this.box(x, 76, 218, 42, filled ? purple : '#2e2a46', 7)
+      this.text('0' + (i + 1), x + 12, 97, '500 14px ' + mono, filled ? '#59417b' : dim)
+      this.text(items[index] ?? 'Empty slot', x + 44, 97, '700 17px ' + sans, filled ? ink : dim, 'left', 162)
+    }
+
+    const total = crews[0] + crews[1]
+    const covered = crews.reduce((sum, count, i) => sum + (slots.includes(i) ? count : 0), 0)
+    const cell = (w - 32) / total
+    for (let i = 0; i < total; i++) {
+      this.box(16 + i * cell, 131, cell - 2, 10, i < covered ? mint : coral, 2)
+    }
+    this.text(covered + ' crews covered', 16, 163, '600 16px ' + sans, mint)
+    this.text((total - covered) + ' waiting', w / 2, 163, '600 16px ' + sans, covered === total ? mint : coral, 'center')
+    this.text(slots.includes(crews.length) ? '+$120k' : '$0', w - 16, 163, '700 18px ' + mono, yellow, 'right')
+
+    for (let i = 0; i < ship; i++) {
+      const y = top + step * i, active = i === selected, included = slots.includes(i)
+      const color = included ? mint : full ? coral : dim
+      this.box(12, y, w - 24, step - 5, active ? '#493c69' : '#2c2942', 7)
+      if (active) this.box(12, y, 4, step - 5, purple, 2)
+      this.text(included ? '−' : '+', 33, y + 22, '700 23px ' + sans, color, 'center')
+      this.text(items[i], 53, y + 22, '600 17px ' + sans, white, 'left', 163)
+      this.text(crews[i] ? crews[i] + ' crews' : '+$120k', 310, y + 22, '500 15px ' + mono, dim, 'right')
+      const state = included ? 'IN SPRINT' : !full ? 'AVAILABLE' : crews[i] ? 'DEFERRED' : 'BUYER WALKS'
+      this.text(state, w - 25, y + 22, '500 15px ' + mono, color, 'right')
+    }
+    const focus = selected === ship
+    this.box(12, bottom, w - 24, step - 2, focus && full ? mint : '#35314e', 8)
+    const controls = this.controls.touch ? 'Tap cards to add or remove' : 'A/D  Move   E  ' + (focus ? 'Confirm' : action)
+    const color = focus && full ? ink : white
+    this.text(feedback || controls, 25, bottom + 24, '500 14px ' + mono, feedback ? coral : color, 'left', 274)
+    this.text(items[ship], w - 25, bottom + 24, '700 18px ' + sans, full ? color : dim, 'right')
+    this.c.restore()
   }
 
   private meetup(choices: NonNullable<Objective['choices']>, action: string) {
@@ -984,7 +1036,9 @@ export class Hud {
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
     const promptY = Math.min(bannerBottom - 24,
       this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94))
-    if (data.objective?.choices?.devin) {
+    if (data.objective?.choices?.sprint) {
+      this.sprintBoard(data.objective.choices, data.objective.prompt!, data.objective.feedback)
+    } else if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {
       this.podcast(data.objective.choices, data.objective.prompt!)
