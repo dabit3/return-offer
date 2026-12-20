@@ -1,5 +1,6 @@
-import { PerspectiveCamera, Vector3 } from 'three'
+import { Group, PerspectiveCamera, Scene, Vector3, type BufferGeometry, type Mesh, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
+import { DrivingEffects } from '../src/driving-effects'
 import { NeighborhoodBanner } from '../src/neighborhood-banner'
 import { cyclePhotoOption, PhotoCamera, photoPresets } from '../src/photo-mode'
 import { Weather } from '../src/weather'
@@ -38,9 +39,20 @@ it.each([
   const weather = new Weather()
   weather.set(from)
   weather.update(10)
+  const root = new Group(), model = new Group(), body = new Group()
+  root.add(model)
+  model.add(body)
+  const car = { root, model, body, kind: 'coupe', yaw: 0 } as const
+  const drivingEffects = new DrivingEffects(new Scene())
+  drivingEffects.lights(car, weather.dusk.value, weather.fog.value)
+  const beams = root.getObjectByName('Player headlight beams')
+  expect(beams).toBeDefined()
   const open = vi.fn(() => {
     expect(weather.dusk.value).toBe(dusk)
     expect(weather.fog.value).toBe(fog)
+    expect(beams?.visible).toBe(!!(dusk || fog))
+    const beam = beams?.children[0] as Mesh<BufferGeometry, ShaderMaterial>
+    expect(beam.material.uniforms.intensity.value).toBeCloseTo(.25 * dusk + .43 * fog)
   })
   const game = Object.assign(Object.create(Game.prototype), {
     neighborhoodBanner: new NeighborhoodBanner(),
@@ -48,7 +60,7 @@ it.each([
     quality: 1, controls: { reset: vi.fn() },
     atlas: { visible: true, setOptions: vi.fn(), close: vi.fn() },
     view: { weather, updateDusk: (dt: number) => weather.update(dt) },
-    sound: { pause: vi.fn() }, driving: {}, railway: {},
+    sound: { pause: vi.fn() }, driving: { active: car }, drivingEffects, railway: {},
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })
   game.menuAction('weather', undefined)

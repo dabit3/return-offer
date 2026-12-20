@@ -361,6 +361,7 @@ export class Game {
     this.controls.reset()
     this.sound.pause(true)
     this.view.updateDusk(10)
+    if (this.driving.active) this.updateHeadlights()
     const assignment = this.active
     const train = this.railway.aboard
     const vehicle = this.driving.active ?? assignment?.ride ?? train
@@ -374,6 +375,11 @@ export class Game {
     this.controls.reset()
     this.last = 0
     this.sound.pause(false)
+  }
+
+  private updateHeadlights() {
+    const { dusk, fog } = this.view.weather
+    this.drivingEffects.lights(this.driving.active, dusk.value, fog.value)
   }
 
   private roam(cancelHustles = true) {
@@ -948,8 +954,7 @@ export class Game {
     else if (this.active) this.updateAssignment(dt, this.active)
     else this.updateRoam(dt)
     if (this.busy) return
-    const { dusk, fog } = this.view.weather
-    this.drivingEffects.lights(driving.active, dusk.value, fog.value)
+    this.updateHeadlights()
     const screech = this.drivingEffects.update(dt, driving.active, driving.tireSlip, driving.touchedDown)
     this.sound.tireScreech(screech, driving.tireSpeed)
     const radioAvailable = !!driving.active && !this.active
