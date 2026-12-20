@@ -7,7 +7,6 @@ const pitches = [
     goal: 'Parallax leaked a poaching rumor to Dev with a $600k paper offer. Counter?',
     items: ['Match paper valuation', '0.75% refresh + infra lead', 'Promise IPO by Q4'],
     answer: 1,
-    cue: 'Beat paper hype with real equity and technical ownership',
     hint: 'Dev sees through inflated paper numbers. Offer real refresh equity and infra ownership.',
     status: '1 / 3 ENGINEERS RETAINED',
   },
@@ -15,7 +14,6 @@ const pitches = [
     goal: 'Parallax told Toni your enterprise pipeline stalled. Counter?',
     items: ['Show signed audit + 0.6% grant', 'Subtweet Parallax on X', 'Threaten non-compete'],
     answer: 0,
-    cue: 'Back retention terms with verified enterprise proof',
     hint: 'Threats and drama backfire. Show the signed audit evidence with a real retention grant.',
     status: '2 / 3 ENGINEERS RETAINED',
   },
@@ -23,7 +21,6 @@ const pitches = [
     goal: 'Parallax dangled a Friday signing bonus to pull Kim. Counter?',
     items: ['Promise swag + offsite', 'Wait for annual review', '15% raise + staff track'],
     answer: 2,
-    cue: 'Lock in concrete comp and career growth before Friday',
     hint: 'Swag and delays lose engineers. Put real compensation and a staff track in writing.',
     status: 'TEAM LOCKED IN',
   },
@@ -49,13 +46,12 @@ export class AcquiHireRumor extends FounderStation {
   protected open() { this.updateScreen('RUMOR DROPS IN 50S') }
 
   protected get work(): Omit<Objective, 'title'> {
-    const { goal, items, cue } = pitches[this.pitch]
+    const { goal, items } = pitches[this.pitch]
     return {
       goal: this.hint || goal,
       seconds: Math.max(0, windowSeconds - this.rumorElapsed),
       progress: this.pitch / pitches.length,
       choices: { items, selected: this.selected },
-      cue: { text: cue },
       prompt: 'Send counter-offer',
     }
   }
