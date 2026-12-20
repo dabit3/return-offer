@@ -294,9 +294,9 @@ export class Game {
         ]
         const current = this.inOpening && (this.opening.stage !== 'done' || !career.done(this.firstJob))
           ? this.firstJob : this.active?.job ?? career.available.find(job => job.id === career.state.assignment)
-        const { dessert, rooftop, marine, spatial, govTech, hydrofoil } = this.world.optionalEncounters
+        const { dessert, rooftop, mural, moneyball, marine, spatial, govTech, hydrofoil } = this.world.optionalEncounters
         return trackerPanel(career, current, hustles, this.encounterPlaces, this.locked, travel,
-          new Set([dessert.place.id, rooftop.place.id, marine.place.id, spatial.place.id, govTech.place.id, hydrofoil.place.id]))
+          new Set([dessert, rooftop, mural, moneyball, marine, spatial, govTech, hydrofoil].map(encounter => encounter.place.id)))
       },
     })
   }
@@ -931,8 +931,8 @@ export class Game {
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
     const { playa, coit, yacht, castro, teaGarden: garden, haightSwag, alcatraz, redwood, mccovey, sourdough, detox,
-      swimmer, sutroFounder, transitFounder, pier14, bark, hardware, dessert, rooftop, marine, spatial,
-      govTech, hydrofoil } = this.world.optionalEncounters
+      swimmer, sutroFounder, transitFounder, pier14, bark, hardware, dessert, rooftop,
+      mural, moneyball, marine, spatial, govTech, hydrofoil } = this.world.optionalEncounters
     playa.update(this.sound.line)
     coit.update(this.sound.line)
     yacht.update(dt, this.sound.line)
@@ -952,6 +952,8 @@ export class Game {
     hardware.update(this.sound.line)
     dessert.update(this.sound.line)
     rooftop.update(this.sound.line)
+    mural.update(this.sound.line)
+    moneyball.update(this.sound.line)
     marine.update(this.sound.line)
     spatial.update(this.sound.line)
     govTech.update(this.sound.line)

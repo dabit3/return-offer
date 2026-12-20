@@ -17,6 +17,8 @@ import { FerrySourdough } from './ferry-sourdough'
 import { barkFounder, hardwareFounder } from './overlook-founders'
 import { Pier14Founder } from './pier-14'
 import { dessertFounder } from './ghirardelli-square'
+import { muralFounder } from './clarion-alley'
+import { moneyballFounder } from './giant-glove'
 import { rooftopFounder } from './salesforce-park'
 import { marineFounder } from './pier-sea-lions'
 import { spatialFounder } from './dewey-plaza'
@@ -131,6 +133,7 @@ export class World {
     pier14: new Pier14Founder(),
     bark: barkFounder(), hardware: hardwareFounder(),
     dessert: dessertFounder(), rooftop: rooftopFounder(),
+    mural: muralFounder(), moneyball: moneyballFounder(),
     marine: marineFounder(), spatial: spatialFounder(),
     govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
   }

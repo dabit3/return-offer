@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Assets, Prop } from './assets'
 
 export type XYZ = [number, number, number]
@@ -6,6 +7,7 @@ const box = new T.BoxGeometry()
 const post = new T.CylinderGeometry(1, 1, 1, 10)
 const globe = new T.SphereGeometry(1, 12, 8)
 const defaultSurface = new T.MeshStandardMaterial({ roughness: 0.78 })
+const coloredSurface = new T.MeshLambertMaterial({ vertexColors: true })
 const yAxis = new T.Vector3(0, 1, 0)
 const zAxis = new T.Vector3(0, 0, 1)
 
@@ -191,6 +193,34 @@ export class Scenery {
     this.shapes.clear()
     return group
   }
+
+  buildMerged(geometry: T.BufferGeometry[] = [], material: T.Material = coloredSurface, solidUv?: T.Vector2) {
+    const parts = [...geometry]
+    for (const [shape, instances] of this.shapes) {
+      for (const { matrix, color } of instances) {
+        const part = shape.clone().applyMatrix4(matrix)
+        part.clearGroups()
+        if (solidUv) {
+          const uv = part.attributes.uv
+          for (let i = 0; i < uv.count; i++) uv.setXY(i, solidUv.x, solidUv.y)
+        } else part.deleteAttribute('uv')
+        const colors = new Float32Array(part.attributes.position.count * 3)
+        for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i)
+        part.setAttribute('color', new T.BufferAttribute(colors, 3))
+        parts.push(part)
+      }
+    }
+    this.shapes.clear()
+    return new T.Mesh(mergeGeometries(parts), material)
+  }
+}
+
+export function freezeScenery(root: T.Object3D) {
+  root.updateWorldMatrix(true, true)
+  root.traverse(node => {
+    node.matrixAutoUpdate = false
+    node.matrixWorldAutoUpdate = false
+  })
 }
 
 export function paintedSurface(

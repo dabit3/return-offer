@@ -9,6 +9,7 @@ import { BoardBudget } from '../src/board-budget'
 import { Career, type Job } from '../src/career'
 import { City } from '../src/city'
 import { cityHallSteps, govTechFounder } from '../src/city-hall'
+import { muralFounder } from '../src/clarion-alley'
 import { CoffeeRun, coffeePickup, coffeeRunId } from '../src/coffee-run'
 import { Collision } from '../src/collision'
 import { buildKiteboarders, hydrofoilFounder } from '../src/crissy-kites'
@@ -17,6 +18,7 @@ import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
 import { FirstHire } from '../src/first-hire'
 import { dessertFounder } from '../src/ghirardelli-square'
+import { moneyballFounder } from '../src/giant-glove'
 import { IncidentReview } from '../src/incident-review'
 import { arrival, neighborhoods } from '../src/locations'
 import { lombardTrialId } from '../src/lombard-trial'
@@ -379,6 +381,7 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
       lombardTrial: {}, zeroDisengagement: {}, twinPeaksDrift: {},
       optionalEncounters: {
         dessert: dessertFounder(), rooftop: rooftopFounder(), marine: marineFounder(), spatial: spatialFounder(),
+        mural: muralFounder(), moneyball: moneyballFounder(),
         govTech, hydrofoil,
       },
     },

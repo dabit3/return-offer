@@ -126,10 +126,9 @@ await p.addInitScript(
         'return-offer.progress.v1',
         JSON.stringify({ completed, discovered: [], company: 'SyncHole' }),
       )
-    if (twinDrift) {
+    if (twinDrift || cut === 'clarionglove' || cut === 'checkclarionglove')
       localStorage.setItem('return-offer.progress.v1', JSON.stringify({ completed: ['localhost'] }))
-      localStorage.setItem('return-offer-weather', 'neon-dusk')
-    }
+    if (twinDrift) localStorage.setItem('return-offer-weather', 'neon-dusk')
     if (cut === 'castroslalom' || cut === 'checkcastroslalom')
       localStorage.setItem(
         'return-offer.progress.v1',
@@ -827,10 +826,18 @@ await p.addInitScript(
       const playaCoitTour = cut === 'playacoit' || cut === 'checkplayacoit'
       const sutroTour = cut === 'sutro' || cut === 'checksutro'
       const shorelinePair = cut === 'shorelinepair'
+      const clarionGloveTour = cut === 'clarionglove' || cut === 'checkclarionglove'
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
       const overlookTour = cut === 'overlooks'
+      const travelEncounter = async (name) => {
+        press('KeyJ')
+        runframe()
+        document.querySelector('[aria-controls="tracker-encounters"]').click()
+        document.querySelector('[aria-label="Fast travel · ' + name + '"]').click()
+        while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
+      }
       let overlookLines = 0
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
@@ -891,6 +898,7 @@ await p.addInitScript(
         await atlas('mccovey-cove')
         press('KeyB')
       }
+      if (clarionGloveTour) await travelEncounter('Mission Dolores & Clarion Alley Murals')
       if (lombardYachtTour) await atlas('lombard-trial')
       if (zeroDemo || twinDrift) {
         press('KeyJ')
@@ -992,6 +1000,8 @@ await p.addInitScript(
         .filter(([frame]) => frame < duration * fps)
         .map(([, line]) => line))
       const parkHaightLines = new Set()
+      const clarionGloveLines = new Set()
+      if (clarionGloveTour) for (const t of [1.4, 9.4, 13]) shots.push(Math.round(t * fps))
       const lombardYachtEvents = new Set()
       let premiereSeen = false, slalomDone = false, slalomWeave = 0, steerUntil = 0
       const slalomCalls = ['PARKED IN PRODUCTION', 'MATCHA QUEUE BYPASSED', 'YOU DODGED THE PIVOT', 'SURGE PRICING EVADED']
@@ -2115,6 +2125,15 @@ await p.addInitScript(
             }
             slalomWeave++
           }
+        } else if (clarionGloveTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(0.35)) press('KeyB')
+          if (at(0.8) || at(8.8)) press('KeyE')
+          if (at(8)) {
+            await travelEncounter('Oracle Park Giant Glove & Promenade')
+            arcX = arcY = 0
+          }
+          if (time > 8) drag(-.14 * Math.min(1, (time - 8) / 2), .25)
         } else if (shorelinePair) {
           const at = (t) => i === Math.round(t * fps)
           if (shorelineDialogue.some(([frame]) => frame === i)) press('KeyE')
@@ -2692,6 +2711,10 @@ await p.addInitScript(
           for (const line of ['idle grazing', 'renewable grass', 'The stain is original', 'one deck and no revenue'])
             if (state.includes(line)) parkHaightLines.add(line)
         }
+        if (clarionGloveTour) {
+          if (state.includes('AI paint-roller wrapper')) clarionGloveLines.add('mural')
+          if (state.includes('launch-angle telemetry')) clarionGloveLines.add('glove')
+        }
         if (lombardYachtTour) {
           if (state.includes('Lombard Hairpin Time Trial') || state.includes('Hairpin')) lombardYachtEvents.add('lombard')
           if (state.includes('Secondary Liquidity as a Lifestyle')) lombardYachtEvents.add('founder')
@@ -2808,6 +2831,8 @@ await p.addInitScript(
         console.warn('Shoreline capture missed dialogue: ' + [...missingShorelineLines].join(', '))
       if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
+      if (clarionGloveTour && duration >= 12 && clarionGloveLines.size !== 2)
+        throw Error('Clarion/Glove capture missed a founder: ' + [...clarionGloveLines].join(', '))
       if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)
         throw Error('Lombard/Yacht capture missed an event: ' + [...lombardYachtEvents].join(', '))
       if (castroSlalomTour && duration >= 28 && (!premiereSeen || !slalomDone || slalomWeave !== slalomCalls.length))

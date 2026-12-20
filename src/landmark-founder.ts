@@ -1,4 +1,4 @@
-import type { Group } from 'three'
+import { LOD, type Group } from 'three'
 import { Actor } from './actors'
 import type { Assets, Character } from './assets'
 import type { City } from './city'
@@ -36,21 +36,38 @@ export class LandmarkFounder {
     collision.objects.add({ ...this.spot, yaw: 0, radius: .29, halfLength: .23, height: 1.7 })
   }
 
-  build(root: Group, assets: Assets, city: City, character: Character, color: number, outfit?: (actor: Actor) => void) {
+  build(root: Group, assets: Assets, city: City, character: Character, color: number,
+    { decorate, lightweight = false }: { decorate?: (actor: Actor) => void, lightweight?: boolean } = {}) {
     const actor = new Actor(assets, character, color)
-    outfit?.(actor)
     actor.place(city, this.spot, bearing(this.spot, this.place))
+    decorate?.(actor)
+    const portraitParent = lightweight ? actor.model.getObjectByName('portrait')?.parent : undefined
+    const lod = portraitParent instanceof LOD ? portraitParent : undefined
+    if (lod) lod.autoUpdate = false
+    if (lightweight) actor.root.traverse(node => { node.castShadow = false })
     actor.animate(.03)
     root.add(actor.root)
     let last = 0
     return (time: number, point: Point) => {
-      const dt = Math.min(.08, Math.max(0, time - last))
-      last = time
-      const close = distance(point, this.spot) < 38
+      const range = distance(point, this.spot)
+      const close = range < 38
       actor.root.visible = close
       actor.root.matrixWorldAutoUpdate = close
-      if (!close) return
-      actor.pose(this.speaking ? 'talk' : 'idle')
+      if (!close) {
+        last = time
+        return
+      }
+      if (lod) {
+        const portrait = this.speaking && range < 8
+        lod.levels[0].object.visible = portrait
+        lod.levels[1].object.visible = !portrait
+      }
+      const elapsed = time - last
+      const pose = this.speaking ? 'talk' : 'idle'
+      if (lightweight && elapsed < (this.speaking ? 1 / 60 : 1 / 24) && actor.action === pose) return
+      const dt = Math.min(.08, Math.max(0, elapsed))
+      last = time
+      actor.pose(pose)
       actor.animate(dt, undefined, point)
     }
   }

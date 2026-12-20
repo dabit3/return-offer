@@ -5,12 +5,16 @@ import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-d
 import type { Assets } from '../src/assets'
 import { City } from '../src/city'
 import { govTechFounder, isCityHall } from '../src/city-hall'
+import { clarionAlley, clarionObstacles, muralFounder } from '../src/clarion-alley'
 import { Collision } from '../src/collision'
 import { hydrofoilFounder } from '../src/crissy-kites'
 import { spatialFounder } from '../src/dewey-plaza'
 import { dessertFounder, ghirardelliObstacles } from '../src/ghirardelli-square'
+import { giantGlove, gloveObstacles, moneyballFounder } from '../src/giant-glove'
 import { Landmarks } from '../src/landmarks'
+import { arrival } from '../src/locations'
 import { distance, offset } from '../src/math'
+import { McCoveyCove, mccoveyObstacles } from '../src/mccovey-cove'
 import { Pier14Founder, pier14Walk } from '../src/pier-14'
 import { marineFounder } from '../src/pier-sea-lions'
 import { buildRedwoodPark, redwoodBirdMix, RedwoodPark, redwoodPark } from '../src/redwood-park'
@@ -75,6 +79,42 @@ it('lands at each new discovery and cycles its three lines around the founder, n
   }
 })
 
+it.each([
+  [muralFounder, clarionAlley, clarionObstacles, 'clarion-alley', 'Generative Mural-Wrapper Founder',
+    'We tokenized every mural in the Mission, pivoted to an AI paint-roller wrapper, and raised $18M pre-seed.'],
+  [moneyballFounder, giantGlove, gloveObstacles, 'oracle-park-giant-glove', 'Moneyball-for-Hiring Founder',
+    'We replaced whiteboard interviews with launch-angle telemetry — 0.412 on-base percentage for staff engineers.'],
+] as const)('routes players to %s without blocking the approach or nearby encounters',
+  (create, site, addObstacles, id, speaker, firstLine) => {
+    const founder = create()
+    const cove = new McCoveyCove()
+    const collision = new Collision(city)
+    mccoveyObstacles(collision)
+    addObstacles(collision)
+    founder.obstacle(collision)
+    const { place, spot } = founder
+    expect(place.id).toBe(id)
+    expect(encounterProgress([place, cove.place], [id])).toMatchObject({
+      entries: [{ place, found: true }, { place: cove.place, found: false }], count: 1,
+    })
+    expect(arrival(place, city)).toBe(place)
+    expect(collision.safePoint(place)).toEqual({ x: place.x, z: place.z })
+    expect(city.ground(place)).toBeGreaterThan(city.waterLevel(place))
+    expect(collision.blocked(site)).toBe(true)
+    expect(collision.blocked(spot)).toBe(true)
+    expect(collision.blocked(cove.place)).toBe(false)
+    expect(cove.near(place)).toBeUndefined()
+    expect(founder.near(cove.place)).toBeUndefined()
+    const nearFounderOnly = offset(spot, place.yaw!, 2.8)
+    const nearArrivalOnly = offset(place, place.yaw!, -1.5)
+    expect(founder.near(nearFounderOnly)?.title).toBe(speaker)
+    expect(founder.interact(nearArrivalOnly)).toEqual([])
+    const lines = Array.from({ length: 4 }, () => founder.interact(place)[0])
+    expect(lines[0]).toMatchObject({ speaker, text: firstLine })
+    expect(new Set(lines.map(line => line.text)).size).toBe(3)
+    expect(lines[3]).toEqual(lines[0])
+  })
+
 it('leaves Beach Street pavement open and stops walkers at the rotated brick facade', () => {
   const collision = new Collision(city)
   ghirardelliObstacles(collision)
@@ -82,11 +122,27 @@ it('leaves Beach Street pavement open and stops walkers at the rotated brick fac
   expect(collision.blocked({ x: 2325.1, z: -5126.1 })).toBe(true)
 })
 
+it.each([
+  ['mural wall', clarionAlley, clarionObstacles, .08, [5.8, 0], [5.8, .9]],
+  ['glove pedestal', giantGlove, gloveObstacles, -2.28, [3.3, 0], [.2, 1.6]],
+] as const)('blocks the visible %s without blocking the adjacent pavement',
+  (_name, site, addObstacles, meshYaw, inside, outside) => {
+    const collision = new Collision(city)
+    addObstacles(collision)
+    const worldPoint = ([x, z]: readonly [number, number]) => {
+      const local = new Vector3(x, 0, z).applyAxisAngle(new Vector3(0, 1, 0), meshYaw)
+      return { x: site.x + local.x, z: site.z + local.z }
+    }
+    expect(collision.blocked(worldPoint(inside))).toBe(true)
+    expect(collision.blocked(worldPoint(outside))).toBe(false)
+  })
+
 it('blocks the Salesforce plaza planters and posts without blocking its entrance', () => {
   const collision = new Collision(city)
   const rooftop = rooftopFounder()
   new Landmarks(new Scene(), {} as Assets, new City(city.heights, city.bay), null!, collision, null!, null!, null!, null!, {
     alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop,
+    mural: muralFounder(), moneyball: moneyballFounder(),
     marine: marineFounder(), spatial: spatialFounder(), govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
@@ -106,6 +162,7 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
   new Landmarks(new Scene(), {} as Assets, savedCity, null!, collision, null!, null!, null!, null!,
     {
       alcatraz: dock, pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
+      mural: muralFounder(), moneyball: moneyballFounder(),
       marine: marineFounder(), spatial: spatialFounder(), govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
     } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
@@ -117,6 +174,7 @@ it('keeps both founders grounded on dry approaches before the landmark geometry 
   const hydrofoil = hydrofoilFounder()
   new Landmarks(new Scene(), {} as Assets, city, null!, collision, null!, null!, null!, null!, {
     alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
+    mural: muralFounder(), moneyball: moneyballFounder(),
     marine: marineFounder(), spatial: spatialFounder(), govTech, hydrofoil,
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   const hall = city.sites.find(isCityHall)!

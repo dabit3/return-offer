@@ -6,7 +6,7 @@ import type { Collision } from './collision'
 import type { Site } from './landmarks'
 import type { Place } from './locations'
 import { bearing, distance, type Point } from './math'
-import { label, Scenery } from './scenery'
+import { freezeScenery, label, Scenery } from './scenery'
 import type { Line } from './sound'
 
 const title = 'McCovey Cove · IPO Splash Hit'
@@ -76,12 +76,13 @@ export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, enco
   for (const side of [-1, 1]) {
     kayak.sphere([0.385, 0.303, side * 1.13], [0.075, 0.033, 0.275], black)
   }
-  afloat.add(kayak.build(undefined, false))
+  afloat.add(kayak.buildMerged())
 
   const founder = new Actor(assets, 'toni', 0xb1b9be)
   founder.yaw = bearing(splashKayak, overlook) + afloat.rotation.y
   founder.root.position.set(0, 0.27, 0)
   founder.shadow.visible = false
+  founder.model.traverse(node => { node.castShadow = false })
   founder.sit(assets)
   founder.animate(0.001)
   afloat.add(founder.root)
@@ -107,7 +108,7 @@ export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, enco
   })
   patch.position.set(9, 6, 20.2)
   const chest = founder.model.getObjectByName('Spine02')!
-  chest.add(vest.build(undefined, false), patch)
+  chest.add(vest.buildMerged(), patch)
 
   const mitt = new Scenery()
   mitt.sphere([0, 5, 1.5], [9, 7.2, 4.3], '#824b2a')
@@ -118,7 +119,7 @@ export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, enco
     mitt.beam([x, 10.2, 4.1], [x, 15.3, 4.5], 0.45, '#f1bb75')
   }
   mitt.sphere([7.5, 6.8, 2.5], [4.8, 5.5, 3.8], '#b47740')
-  founder.model.getObjectByName('LeftHand')!.add(mitt.build(undefined, false))
+  founder.model.getObjectByName('LeftHand')!.add(mitt.buildMerged())
 
   const sign = new T.Group()
   const signYaw = bearing(board, overlook)
@@ -146,21 +147,22 @@ export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, enco
     ctx.fillText('BOTTOM OF THE FUNDING ROUND', w / 2, h * 0.91)
   })
   scoreboard.position.set(0, 1.29, 0.057)
-  sign.add(frame.build(undefined, false), scoreboard)
+  sign.add(frame.buildMerged(), scoreboard)
   root.add(sign)
+  freezeScenery(sign)
 
   const bollard = new Scenery()
   const cleatY = city.ground(cleat)
   bollard.cylinder([cleat.x, cleatY + 0.1, cleat.z], 0.085, 0.2, '#333634')
   bollard.box([cleat.x, cleatY + 0.2, cleat.z], [0.34, 0.075, 0.13], '#494842')
   const rope = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, 1, 6), new T.MeshStandardMaterial({ color: '#dfc697' }))
-  root.add(bollard.build(undefined, false), rope)
+  const mooring = bollard.buildMerged()
+  root.add(mooring, rope)
+  freezeScenery(mooring)
   const tether = new T.Vector3(cleat.x, cleatY + 0.21, cleat.z)
   const bow = new T.Vector3(), line = new T.Vector3(), up = new T.Vector3(0, 1, 0)
   let last = 0
   return (time: number, point: Point) => {
-    const dt = Math.min(0.08, Math.max(0, time - last))
-    last = time
     afloat.position.y = water + Math.sin(time * 1.64) * 0.071
     afloat.rotation.z = Math.sin(time * 1.3) * 0.042
     afloat.localToWorld(bow.set(0, 0.18, -2.01))
@@ -168,7 +170,15 @@ export function buildMcCoveyCove(root: T.Group, assets: Assets, city: City, enco
     rope.position.copy(tether).lerp(bow, 0.5)
     rope.scale.y = line.length()
     rope.quaternion.setFromUnitVectors(up, line.normalize())
-    if (distance(point, overlook) > 24) return
+    const range = distance(point, overlook)
+    if (range > 24) {
+      last = time
+      return
+    }
+    const elapsed = time - last
+    if (!encounter.speaking && range > 7 && elapsed < 1 / 24) return
+    const dt = Math.min(0.08, Math.max(0, elapsed))
+    last = time
     founder.animate(dt * (encounter.speaking ? 1.7 : 1), undefined, point)
   }
 }
