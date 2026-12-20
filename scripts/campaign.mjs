@@ -172,6 +172,7 @@ try {
        guidanceShots++
      }
      if(labels.includes('MISSION FAILED')){
+       if(frames.length)throw Error('Failed before '+frames[0].name+': '+labels.join(' '))
        if(guidance&&guidanceShots!==2)throw Error('missing rejection capture '+site)
        if(cut.includes('miss')||cut.includes('late'))return labels.join(' ')
        throw Error('unexpected failure '+site+' '+labels.join(' '))
@@ -270,6 +271,15 @@ async function checkBranches() {
 
 async function playCampaign() {
   await sampleMemory('initial')
+  const evidence = {
+    morningafter: ['Get both job numbers in frame.', 'Take photo', 'IN FRAME'],
+    paidpilot: ['INVOICE #204', '$500', 'PAID'],
+    renewal: ['CLOCK PAUSED'],
+    secondshift: ['Patch Jobs to Toni'],
+    showyourwork: ['H-204', 'Project proof'],
+    seriesaroom: ['RIGHT BID  /  SWING LEFT'],
+    returnoffer: ['25/25 CAMPAIGN COMPLETE'],
+  }
   let beforeActTwo, beforeActThree, beforeActFour, beforeActFive
   for (const [i, site] of list.entries()) {
     if (i) await press('Enter')
@@ -309,7 +319,9 @@ async function playCampaign() {
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     if (site === 'paidpilot') {
-      assert.match(await run(site, 'miss'), /Retry return leg/)
+      const late = await run(site, 'miss', [{ name: 'signed', labels: ['SIGNED  /  #204'] }])
+      assert.match(late, /Two robots shipped #204. Kim’s signature is safe./)
+      assert.match(late, /Retry return leg/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
       await shot('duplicate-dispatch')
       assert.match(await press('e'), /Sprint to Carmen/)
@@ -321,7 +333,8 @@ async function playCampaign() {
       assert.match(await press('e'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
-    const next = await run(site, site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok')
+    const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
+    const next = await run(site, cut, evidence[site] ? [{ name: site, labels: evidence[site] }] : [])
     console.log('next', next)
     await sampleMemory('end:' + site)
     assert.deepEqual((await get()).completed, list.slice(0, i + 1))
