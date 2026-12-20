@@ -40,7 +40,7 @@ export class AcquiHireRumor extends FounderStation {
   constructor(crew: Crew) {
     super(crew, {
       id: 'acquihirerumor', name: 'Acqui-Hire Rumor', area: 'Dolores Park', type: 'story',
-      x: 1995, z: 120, yaw: -2.2, payout: 0, result: 'Core team retained',
+      x: 2020, z: 95, yaw: -2.2, payout: 0, result: 'Core team retained',
       brief: 'Intercept Parallax’s poaching rumor and counter-pitch key engineers before the story drops.',
     }, 'kim', 'incident', '#ff9e7d', 'RETENTION WAR ROOM')
   }
