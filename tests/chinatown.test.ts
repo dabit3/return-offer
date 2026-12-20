@@ -95,3 +95,20 @@ it('keeps Grant Avenue, Bush Street and the sidewalks clear at the Dragon Gate',
     vi.unstubAllGlobals()
   }
 }, 15000)
+
+it('removes the old Dragon Gate supports without removing neighboring buildings', async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(new URL('../public' + url, import.meta.url))))
+  try {
+    const city = await City.load()
+    const collision = new Collision(city)
+    const props = city.nearby({ x: 3892, z: -3539 }, 8).flatMap(block => block.buildings)
+    for (const [x, z] of [[3899.625, -3540.25], [3895.875, -3539.5], [3889, -3538.5], [3885.25, -3537.75]]) {
+      expect(props.some(prop => prop.code === 4 && prop.x === x && prop.z === z)).toBe(false)
+    }
+    for (const [x, z] of [[3895.875, -3539.5], [3889, -3538.5]])
+      expect(collision.blocked({ x, z })).toBe(false)
+    expect(collision.building({ x: 3907.5, z: -3538.625 }, 0.32)?.code).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}, 15000)

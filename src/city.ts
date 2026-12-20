@@ -602,6 +602,8 @@ export class City {
       }
       const x = (x0 + x1) / 8
       const z = (z0 + z1) / 8
+      // The Dragon Gate's four old surveyed supports were replaced by new scenery at Bush Street.
+      if (code === 4 && x >= 3885 && x <= 3900 && z >= -3541 && z <= -3537) continue
       const radius = Math.hypot(x1 - x0, z1 - z0) / 8
       const building: Building = { polygon, height, code, x, z, radius }
       if (code === 2 || code === 3) building.lobby = lobbyPlan(building)
