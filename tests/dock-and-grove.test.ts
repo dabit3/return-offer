@@ -3,6 +3,7 @@ import { Group, Mesh, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three
 import { beforeAll, expect, it, vi } from 'vitest'
 import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-dock'
 import type { Assets } from '../src/assets'
+import { dimSumFounder } from '../src/chinatown'
 import { City } from '../src/city'
 import { govTechFounder, isCityHall } from '../src/city-hall'
 import { clarionAlley, clarionObstacles, muralFounder } from '../src/clarion-alley'
@@ -15,6 +16,7 @@ import { Landmarks } from '../src/landmarks'
 import { arrival } from '../src/locations'
 import { distance, offset } from '../src/math'
 import { McCoveyCove, mccoveyObstacles } from '../src/mccovey-cove'
+import { mindfulnessFounder } from '../src/park-and-haight'
 import { Pier14Founder, pier14Walk } from '../src/pier-14'
 import { marineFounder } from '../src/pier-sea-lions'
 import { buildRedwoodPark, redwoodBirdMix, RedwoodPark, redwoodPark } from '../src/redwood-park'
@@ -144,6 +146,7 @@ it('blocks the Salesforce plaza planters and posts without blocking its entrance
     alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop,
     mural: muralFounder(), moneyball: moneyballFounder(),
     marine: marineFounder(), spatial: spatialFounder(), govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
+    dimSum: dimSumFounder(), mindfulness: mindfulnessFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
   expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
@@ -164,6 +167,7 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
       alcatraz: dock, pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
       mural: muralFounder(), moneyball: moneyballFounder(),
       marine: marineFounder(), spatial: spatialFounder(), govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
+      dimSum: dimSumFounder(), mindfulness: mindfulnessFounder(),
     } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
 })
@@ -176,6 +180,7 @@ it('keeps both founders grounded on dry approaches before the landmark geometry 
     alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder(),
     mural: muralFounder(), moneyball: moneyballFounder(),
     marine: marineFounder(), spatial: spatialFounder(), govTech, hydrofoil,
+    dimSum: dimSumFounder(), mindfulness: mindfulnessFounder(),
   } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
   const hall = city.sites.find(isCityHall)!
   expect(collision.building(hall, .32)?.code).toBe(4)

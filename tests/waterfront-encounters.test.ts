@@ -7,6 +7,7 @@ import type { Crew } from '../src/assignment'
 import { Atlas } from '../src/atlas'
 import { BoardBudget } from '../src/board-budget'
 import { Career, type Job } from '../src/career'
+import { dimSumFounder } from '../src/chinatown'
 import { City } from '../src/city'
 import { cityHallSteps, govTechFounder } from '../src/city-hall'
 import { muralFounder } from '../src/clarion-alley'
@@ -28,6 +29,7 @@ import { distance, offset } from '../src/math'
 import { MorningAfter } from '../src/morning-after'
 import { NotAFeature } from '../src/not-a-feature'
 import { PaidPilot } from '../src/paid-pilot'
+import { mindfulnessFounder } from '../src/park-and-haight'
 import { marineFounder, seaLionRaft } from '../src/pier-sea-lions'
 import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
@@ -363,13 +365,15 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
   }
   const govTech = govTechFounder()
   const hydrofoil = hydrofoilFounder()
-  const places = [govTech.place, hydrofoil.place]
+  const dimSum = dimSumFounder()
+  const mindfulness = mindfulnessFounder()
+  const places = [govTech.place, hydrofoil.place, dimSum.place, mindfulness.place]
   const slalom = { ...govTech.place, id: 'slalom', x: 0, z: 0 }
   const hustles = [coffeeRunId, deckDropId, lombardTrialId, zeroDisengagementId, twinPeaksDriftId]
     .map(id => ({ ...slalom, id }))
   const career = new Career([], [...places, ...hustles])
   expect(career.discover(govTech.place, govTech.place.yaw!)).toEqual(govTech.place)
-  expect(encounterProgress(places, career.state.discovered).entries.map(row => row.found)).toEqual([true, false])
+  expect(encounterProgress(places, career.state.discovered).entries.map(row => row.found)).toEqual([true, false, false, false])
   const travel = vi.fn()
   const atlas = { open: vi.fn((_page: string, options: { tracker: (select: typeof travel) => Element }) => options.tracker(travel)) }
   const game = Object.assign(Object.create(Game.prototype), {
@@ -382,7 +386,7 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
       optionalEncounters: {
         dessert: dessertFounder(), rooftop: rooftopFounder(), marine: marineFounder(), spatial: spatialFounder(),
         mural: muralFounder(), moneyball: moneyballFounder(),
-        govTech, hydrofoil,
+        govTech, hydrofoil, dimSum, mindfulness,
       },
     },
     coffee: {}, deckDrop: {}, slalom: { place: slalom },
@@ -393,7 +397,7 @@ it('adds both founders to the live Tracker with independent discovery and Fast T
     const tracker = atlas.open.mock.results[0].value as Element
     const panel = tracker.children.find(node => node.id === 'tracker-encounters')!
     const rows = panel.children[1].children
-    expect(rows.map(row => row.children[2].textContent)).toEqual(['Discovered', 'Undiscovered'])
+    expect(rows.map(row => row.children[2].textContent)).toEqual(['Discovered', 'Undiscovered', 'Undiscovered', 'Undiscovered'])
     for (const [i, row] of rows.entries()) {
       const button = row.children[3]
       expect(button.textContent).toBe('Fast travel')

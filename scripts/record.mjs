@@ -126,9 +126,9 @@ await p.addInitScript(
         'return-offer.progress.v1',
         JSON.stringify({ completed, discovered: [], company: 'SyncHole' }),
       )
-    if (twinDrift || cut === 'clarionglove' || cut === 'checkclarionglove')
+    if (twinDrift || cut === 'clarionglove' || cut === 'checkclarionglove' || cut.endsWith('dragontea'))
       localStorage.setItem('return-offer.progress.v1', JSON.stringify({ completed: ['localhost'] }))
-    if (twinDrift) localStorage.setItem('return-offer-weather', 'neon-dusk')
+    if (twinDrift || cut.endsWith('dragontea')) localStorage.setItem('return-offer-weather', 'neon-dusk')
     if (cut === 'castroslalom' || cut === 'checkcastroslalom')
       localStorage.setItem(
         'return-offer.progress.v1',
@@ -830,6 +830,7 @@ await p.addInitScript(
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
+      const dragonTeaTour = cut === 'dragontea' || cut === 'checkdragontea'
       const overlookTour = cut === 'overlooks'
       const travelEncounter = async (name) => {
         press('KeyJ')
@@ -882,6 +883,10 @@ await p.addInitScript(
         await atlas('tea-garden-bison')
         press('KeyB')
       }
+      if (dragonTeaTour) {
+        await atlas('dragon')
+        press('KeyB')
+      }
       if (overlookTour) {
         await atlas('barkllm')
         press('KeyB')
@@ -924,6 +929,7 @@ await p.addInitScript(
         fund = document.getElementById('fundraise')
       const startWall = performance.now()
       let lanternDemoRoast = false
+      const landmarkPitches = new Set()
       let demoFinished = false
       if (twinDrift && !window.twinDriftGame) throw Error('Launch the Vite dev server to record twinsunset')
       const driftPilot = twinDrift ? window.makeTwinDriftPilot(window.twinDriftGame) : undefined
@@ -2066,6 +2072,24 @@ await p.addInitScript(
           }
           if (time < 9) drag(-0.09 + 0.18 * Math.min(1, time / 8), -0.02)
           if (at(1.3) || at(5.1) || at(10.1) || at(14)) press('KeyE')
+        } else if (dragonTeaTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(4)) {
+            await travelEncounter('Dragon Gate · Dim-Sum Logistics')
+            arcX = arcY = 0
+          }
+          if (at(5.1) || at(20.0)) press('KeyE')
+          if (at(11.4)) press('KeyL')
+          if (at(13.1)) {
+            await atlas('tea-garden-bison')
+            arcX = arcY = 0
+          }
+          if (time >= 13.1 && time < 18.7)
+            drag(-0.41 + 0.16 * (time - 13.1) / 5.6, -0.01)
+          if (at(18.7)) {
+            await travelEncounter('Japanese Tea Garden · Mindfulness SaaS')
+            arcX = arcY = 0
+          }
         } else if (lombardYachtTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.3)) press('KeyF')
@@ -2696,6 +2720,10 @@ await p.addInitScript(
           if (state.includes('raising at eighty post')) marinaHayesLines.add('vibe-cafe-3')
         }
         if (lanternDemoTour && /down round|FAQ back on|wrapped the NDA/.test(state)) lanternDemoRoast = true
+        if (dragonTeaTour) {
+          if (state.includes('Palantir for soup dumplings')) landmarkPitches.add('dim sum')
+          if (state.includes('Zen contemplation')) landmarkPitches.add('mindfulness')
+        }
         if (satireTour) {
           if (state.includes('about founder resilience')) satireLines.add('thought leader')
           if (state.includes('second two percent')) satireLines.add('fractional CTO')
@@ -2831,6 +2859,8 @@ await p.addInitScript(
         console.warn('Shoreline capture missed dialogue: ' + [...missingShorelineLines].join(', '))
       if (parkHaightTour && duration >= 18 && parkHaightLines.size !== 4)
         throw Error('Park/Haight capture missed a line: ' + [...parkHaightLines].join(', '))
+      if (dragonTeaTour && duration >= 21 && landmarkPitches.size !== 2)
+        throw Error('Dragon Gate/Tea Garden capture missed a pitch: ' + [...landmarkPitches].join(', '))
       if (clarionGloveTour && duration >= 12 && clarionGloveLines.size !== 2)
         throw Error('Clarion/Glove capture missed a founder: ' + [...clarionGloveLines].join(', '))
       if (lombardYachtTour && duration >= 16 && lombardYachtEvents.size < 2)

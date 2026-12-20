@@ -24,10 +24,11 @@ import { marineFounder } from './pier-sea-lions'
 import { spatialFounder } from './dewey-plaza'
 import { govTechFounder } from './city-hall'
 import { hydrofoilFounder } from './crissy-kites'
+import { dimSumFounder } from './chinatown'
 import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
-import { haightSwagEncounter, teaGardenEncounter } from './park-and-haight'
+import { haightSwagEncounter, mindfulnessFounder, teaGardenEncounter } from './park-and-haight'
 import { AlcatrazDock } from './alcatraz-dock'
 import { RedwoodPark } from './redwood-park'
 import { FounderYacht } from './founder-yacht'
@@ -126,7 +127,7 @@ export class World {
   readonly twinPeaksDrift = new TwinPeaksDrift()
   readonly optionalEncounters = {
     playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
-    teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
+    mindfulness: mindfulnessFounder(), teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),
     alcatraz: new AlcatrazDock(), redwood: new RedwoodPark(),
     mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(), swimmer: new BaySwimmer(),
     sutroFounder: new SutroFounder(), transitFounder: new TransitFounder(),
@@ -136,6 +137,7 @@ export class World {
     mural: muralFounder(), moneyball: moneyballFounder(),
     marine: marineFounder(), spatial: spatialFounder(),
     govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
+    dimSum: dimSumFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
