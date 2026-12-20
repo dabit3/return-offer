@@ -234,6 +234,33 @@ describe('Career saves', () => {
     expect(readProgress('{"completed":["termsheetwar"],"outcome":"invalid"}').outcome).toBeUndefined()
   })
 
+  it('replaces rather than stacks the founder payout on replay and keeps the seed receipt', () => {
+    const deal = { ...found, id: 'termsheetwar' }
+    const finale = { ...found, id: 'returnoffer' }
+    const load = () => new Career([found, pitch, deal, finale, gig], [])
+    const funding = { round: 1, raised: 7_800_000, receipt: 'a'.repeat(32) }
+    load().complete(found, position, 0, false, { company: companies[0] })
+    load().complete(pitch, position, 0, false, funding)
+    load().complete(gig, position, 0)
+    expect(load().complete(deal, position, 0, true, { terms: 'founder' })).toBe(true)
+    expect(load().next).toBe(finale)
+    expect(load().state).toMatchObject({ ...funding, outcome: 'acquired', terms: 'founder' })
+    expect(load().earnings).toBe(gig.payout + 3_000_000)
+    load().complete(finale, position, 0)
+    expect(load().complete(deal, position, 0, false, { terms: 'team' })).toBe(false)
+    expect(load().state).toMatchObject({ ...funding, best: funding.raised, outcome: 'independent', terms: 'team' })
+    expect(load().earnings).toBe(gig.payout + 500_000)
+    expect(load().next).toBeUndefined()
+  })
+
+  it('keeps old outcomes and ignores missing, invalid, and unearned deal terms', () => {
+    const old = { completed: ['termsheetwar'], outcome: 'acquired', discovered: [] }
+    expect(readProgress(JSON.stringify(old))).toEqual(old)
+    expect(readProgress(JSON.stringify({ ...old, terms: 'both' }))).toEqual(old)
+    expect(readProgress(JSON.stringify({ ...old, terms: 'team', completed: [] })).terms).toBeUndefined()
+    expect(readProgress(JSON.stringify({ ...old, terms: 'team', outcome: 'neither' })).terms).toBeUndefined()
+  })
+
   it('keeps progress in memory when local storage is unavailable', () => {
     vi.stubGlobal('localStorage', undefined)
     const career = resume()

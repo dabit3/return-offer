@@ -217,34 +217,47 @@ it('can retry live and save the only tape for launch, even outside green', () =>
   expect(mission.objective?.timing?.secondary).toBe('TAPE')
 })
 
-it('navigates the three-way Term Sheet War gauntlet and supports both independent and strategic exit paths', () => {
+it.each([
+  [0, 0, 'founder', 'Independent Series B  ·  You $800,000  ·  Team $1,200,000 in 90 days'],
+  [1, 0, 'team', 'Independent Series B  ·  You $500,000  ·  Team $1,500,000 today'],
+  [0, 1, 'founder', 'Apex acquisition  ·  You $3,000,000  ·  Team $7,000,000 in 90 days'],
+  [1, 1, 'team', 'Apex acquisition  ·  You $2,000,000  ·  Team $8,000,000 today'],
+] as const)('locks extension %i before signing ending %i', (extension, ending, terms, receipt) => {
+  const { mission, open, input, finish } = station(TermSheetWar)
+  open()
+  expect(mission.objective?.choices?.deal).toEqual({ terms: 'founder', locked: false })
+  input(extension)
+  expect(mission.objective?.choices).toMatchObject({ selected: 0, deal: { terms, locked: true } })
+  expect(mission.objective?.prompt).toBe('Sign final deal')
+  expect(mission.venture.terms).toBeUndefined()
+  input(ending)
+  finish()
+  expect(mission.alternate).toBe(ending === 1)
+  expect(mission.venture).toEqual({ terms })
+  expect(mission.result).toBe(receipt)
+})
+
+it('restores the extension on abort and replay without carrying over a signature', () => {
   const { mission, start, open, input, finish } = station(TermSheetWar)
   open()
   input(1)
-  expect(mission.objective?.goal).toContain('2x participating')
-  input(0)
-  input(0)
-  expect(mission.objective?.goal).toContain('14 days')
-  input(1)
-  input(0)
-  expect(mission.objective?.goal).toContain('team retention grants')
-  input(2)
-  expect(mission.objective?.prompt).toBe('Sign final deal')
-  input(0)
-  finish()
-  expect(mission.alternate).toBe(false)
-  expect(mission.result).toBe('Independent path chosen')
-
-  // Replay and choose the strategic exit branch
+  mission.leave()
   start()
   open()
+  expect(mission.objective?.prompt).toBe('Spend extension')
   input(0)
   input(1)
-  input(2)
-  input(1)
   finish()
-  expect(mission.alternate).toBe(true)
-  expect(mission.result).toBe('Strategic exit accepted')
+  mission.leave()
+  start({ completed: [mission.job.id], discovered: [], outcome: 'acquired', terms: 'founder' })
+  open()
+  expect(mission.objective?.choices?.deal?.locked).toBe(false)
+  expect(mission.venture).toEqual({})
+  input(1)
+  input(0)
+  finish()
+  expect(mission.venture.terms).toBe('team')
+  expect(mission.alternate).toBe(false)
 })
 
 it('closes out the founder arc in Return Offer, reflects the Term Sheet War outcome, and rings the ceremonial bell', () => {

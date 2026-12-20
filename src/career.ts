@@ -1,6 +1,7 @@
 import type { Point } from './math'
 import { distance } from './math'
 import type { Place } from './locations'
+import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
 
@@ -22,6 +23,7 @@ export interface Venture {
   round?: number
   raised?: number
   receipt?: string
+  terms?: DealTerms
 }
 
 export interface Progress extends Venture {
@@ -34,7 +36,7 @@ export interface Progress extends Venture {
   assignment?: string
   outfit?: 'chicago' | 'saltlake'
   alternative?: string
-  outcome?: 'independent' | 'acquired'
+  outcome?: DealOutcome
 }
 
 const saveName = 'return-offer.progress.v1'
@@ -70,6 +72,7 @@ export function readProgress(raw: string | null): Progress {
     if (typeof data.alternative === 'string') result.alternative = data.alternative
     if (result.completed.includes('termsheetwar') && (data.outcome === 'independent' || data.outcome === 'acquired')) {
       result.outcome = data.outcome
+      if (data.terms === 'founder' || data.terms === 'team') result.terms = data.terms
     }
     if (result.completed.includes('found')) {
       result.company = companies.includes(data.company) ? data.company : companies[0]
@@ -124,7 +127,9 @@ export class Career {
   }
 
   get earnings() {
-    return this.jobs.reduce((total, job) => this.done(job) ? total + job.payout : total, 0)
+    const { outcome, terms } = this.state
+    const founder = outcome && terms ? dealSplit(outcome, terms).founder : 0
+    return this.jobs.reduce((total, job) => this.done(job) ? total + job.payout : total, founder)
   }
 
   done(job: Job) {
@@ -187,7 +192,10 @@ export class Career {
     if (job.alternative) this.state.alternative = alternate ? job.id : undefined
     if (job.id === 'routine') this.state.outfit = alternate ? 'saltlake' : 'chicago'
     if (job.id === 'exit') this.state.angel = alternate ? 2000 : 500
-    if (job.id === 'termsheetwar') this.state.outcome = alternate ? 'acquired' : 'independent'
+    if (job.id === 'termsheetwar') {
+      this.state.outcome = alternate ? 'acquired' : 'independent'
+      this.state.terms = venture.terms
+    }
     if (venture.company) this.state.company = venture.company
     if (venture.round !== undefined) {
       this.state.round = venture.round
@@ -259,15 +267,21 @@ export class Career {
       investment.textContent = 'Angel investor    ·    ' + dollars(this.state.angel) + ' invested in Isaac’s pre-seed'
       profile.append(investment)
     }
+    const { outcome, terms } = this.state
+    if (outcome) {
+      const deal = document.createElement('p')
+      deal.className = 'company'
+      deal.textContent = terms ? dealReceipt(outcome, terms)
+        : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B'
+      profile.append(deal)
+    }
     if (this.state.company) {
       const company = document.createElement('p')
       const offer = this.state.round === undefined ? undefined : offers[this.state.round]
       const funding = offer ? dollars(this.state.raised!) + ' seed raised    ·    ' +
-        (100 - offer.equity) + '% founding team ownership' : 'Bootstrapped'
+        (100 - offer.equity) + '% founding team ownership at seed' : 'Bootstrapped'
       company.className = 'company'
-      const outcome = this.state.outcome === 'acquired' ? '    ·    Strategic exit signed'
-        : this.state.outcome === 'independent' ? '    ·    Independent Series B' : ''
-      company.textContent = this.state.company + ', Inc.    ·    $30 MRR    ·    ' + funding + outcome
+      company.textContent = this.state.company + ', Inc.    ·    $30 MRR    ·    ' + funding
       profile.append(company)
       if (this.state.best) profile.append(fundingPanel(this.state.best, this.state.receipt))
     }

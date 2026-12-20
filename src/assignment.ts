@@ -7,6 +7,7 @@ import type { Job, Progress, Venture } from './career'
 import type { City } from './city'
 import type { Collision, Obstacle } from './collision'
 import type { Controls } from './controls'
+import type { DealTerms } from './deal'
 import type { DevinSession } from './devin'
 import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
@@ -32,6 +33,7 @@ export interface Objective {
     items: string[]
     selected: number
     budget?: BudgetBoard
+    deal?: { terms: DealTerms, locked: boolean }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }

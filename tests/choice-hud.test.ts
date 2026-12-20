@@ -4,6 +4,39 @@ import { Hud } from '../src/hud'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it.each([[390, 844], [568, 320]])('previews both offers above tappable controls at %i×%i', (width, height) => {
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
+  vi.stubGlobal('devicePixelRatio', 1)
+  const controls: Controls = Object.assign(Object.create(Controls.prototype), { touch: true, choosing: true })
+  const fillText = vi.fn<CanvasRenderingContext2D['fillText']>()
+  const hud: Hud = Object.assign(Object.create(Hud.prototype), {
+    controls, box: vi.fn(), canvas: { parentElement: { style: { setProperty: vi.fn() } } },
+    c: { setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(), restore: vi.fn(), fillText },
+  })
+  hud['resize']()
+  const preview = (terms: 'founder' | 'team') => {
+    fillText.mockClear()
+    hud['deal']({
+      items: ['Increase my cut', 'Pay the team today'], selected: terms === 'founder' ? 0 : 1,
+      deal: { terms, locked: false },
+    }, 'Spend extension')
+    return fillText.mock.calls.map(([label]) => label)
+  }
+  expect(preview('founder')).toEqual(expect.arrayContaining([
+    'You  $800,000', 'Team  $1,200,000  ·  Day 90', 'You  $3,000,000', 'Team  $7,000,000  ·  Day 90',
+  ]))
+  expect(preview('team')).toEqual(expect.arrayContaining([
+    'You  $500,000', 'Team  $1,500,000  ·  Today', 'You  $2,000,000', 'Team  $8,000,000  ·  Today',
+  ]))
+  const panel = controls.panel!
+  expect(panel.count).toBe(2)
+  expect(panel.x).toBeGreaterThan(0)
+  expect(panel.x + panel.width).toBeLessThan(width)
+  expect(panel.y + (panel.count + 1) * panel.step).toBeLessThan(height)
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+})
+
 it.each([
   [1280, 720, false],
   [560, 380, false],

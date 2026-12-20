@@ -2,7 +2,9 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import type { City } from './city'
 import type { Controls } from './controls'
+import { dealSplit } from './deal'
 import type { Turn } from './directions'
+import { dollars } from './fundraising'
 import { metric } from './locations'
 import type { Objective } from './assignment'
 import type { Line, Sound } from './sound'
@@ -400,7 +402,7 @@ export class Hud {
     c.restore()
   }
 
-  private choicePanel(top: number, count: number, step = 50) {
+  private choicePanel(top: number, count: number, { step = 50, embeddedActions = false } = {}) {
     const c = this.c
     const w = 476
     const bottom = top + count * step
@@ -411,7 +413,7 @@ export class Hud {
     const y = portrait ? this.height - h * zoom - 48 : (this.height - h * zoom) / 2 + 24
     this.controls.panel = {
       x: (left + 12 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
-      width: (w - 24) * zoom * this.scale, step: step * zoom * this.scale, count,
+      width: (w - 24) * zoom * this.scale, step: step * zoom * this.scale, count, embeddedActions,
     }
     c.save()
     c.translate(left, y)
@@ -426,7 +428,7 @@ export class Hud {
     const { items, selected, budget: { stage, lanes, wave } } = task.choices
     const ledger = stage === 'fund' || stage === 'report'
     const top = 119
-    const { w, h, step, bottom } = this.choicePanel(top, items.length, 64)
+    const { w, h, step, bottom } = this.choicePanel(top, items.length, { step: 64 })
     const ink = '#101c24', muted = '#b3c7ce', orange = '#ff997d'
     const small = '500 14px ' + mono
     this.box(0, 0, w, h, ink, 17)
@@ -494,6 +496,60 @@ export class Hud {
     } else {
       this.text(stage === 'report' ? 'BUDGET APPROVED' : 'DISPATCHED', w / 2, y, '600 17px ' + mono, mint, 'center')
     }
+    this.c.restore()
+  }
+
+  private deal(choices: NonNullable<Objective['choices']>, action: string) {
+    const { items, selected, deal } = choices
+    if (!deal) return
+    const { terms, locked } = deal
+    const top = 282
+    const { w, h, step, bottom } = this.choicePanel(top, items.length, { embeddedActions: true })
+    const ink = '#112728', muted = '#516463', paper = '#fffdf5'
+    this.box(0, 0, w, h, paper, 15)
+    this.c.shadowBlur = 0
+    this.box(0, 0, w, 57, ink, 15)
+    this.box(0, 33, w, 24, ink, 0)
+    this.text('Closing payouts', 20, 28, '700 24px ' + sans, paper)
+    this.text(locked ? 'TERMS LOCKED' : '1 EXTENSION', w - 20, 28, '500 16px ' + mono, locked ? mint : yellow, 'right')
+
+    const paths = ['independent', 'acquired'] as const
+    paths.forEach((path, i) => {
+      const { founder, team, teamDays } = dealSplit(path, terms)
+      const share = founder / (founder + team)
+      const y = 64 + i * 107
+      const color = locked && selected !== i ? muted : ink
+      if (locked && selected === i) this.box(10, y, w - 20, 102, '#deefe7', 9)
+      this.text(i ? 'Apex Cloud  ·  Acquisition' : 'Redwood + Harbor  ·  Series B',
+        22, y + 21, '700 18px ' + sans, color)
+      this.text(dollars(founder + team), w - 22, y + 21, '600 18px ' + mono, color, 'right')
+      const width = w - 44, split = width * share
+      this.box(22, y + 39, split - 2, 25, yellow, 4)
+      this.box(22 + split + 2, y + 39, width - split - 2, 25, mint, 4)
+      this.text(share * 100 + '%', 22 + split / 2, y + 51, '600 16px ' + mono, ink, 'center')
+      this.text((1 - share) * 100 + '%', 22 + (width + split) / 2, y + 51, '600 16px ' + mono, ink, 'center')
+      this.text('You  ' + dollars(founder), 22, y + 83, '600 17px ' + sans, color)
+      this.text('Team  ' + dollars(team) + (teamDays ? '  ·  Day ' + teamDays : '  ·  Today'),
+        w - 22, y + 83, '600 17px ' + sans, color, 'right')
+    })
+
+    const notes = locked ? ['Keep control', 'Hand over control'] : ['Team waits 90 days', 'Smaller founder cut']
+    items.forEach((item, i) => {
+      const y = top + i * step
+      const active = i === selected
+      this.box(12, y + 2, w - 24, step - 5, active ? ink : '#edf0e9', 7)
+      this.box(24, y + 16, 17, 17, active ? yellow : '#b4c0bc', 9)
+      this.box(29, y + 21, 7, 7, active ? ink : paper, 4)
+      this.text(item, 52, y + 25, '600 19px ' + sans, active ? paper : ink)
+      this.text(notes[i], w - 25, y + 25, '500 15px ' + sans, active ? mint : muted, 'right')
+    })
+    this.box(12, bottom + 4, w - 24, step - 4, yellow, 8)
+    if (!this.controls.touch) {
+      this.text('A / D   Switch', 25, bottom + 27, '500 15px ' + mono, ink)
+      this.text('E', w - 192, bottom + 27, '600 17px ' + mono, ink)
+    }
+    this.text(action, this.controls.touch ? w / 2 : w - 26, bottom + 27,
+      '700 18px ' + sans, ink, this.controls.touch ? 'center' : 'right')
     this.c.restore()
   }
 
@@ -1067,7 +1123,9 @@ export class Hud {
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
     const promptY = Math.min(bannerBottom - 24,
       this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94))
-    if (data.objective?.choices?.devin) {
+    if (data.objective?.choices?.deal) {
+      this.deal(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {
       this.podcast(data.objective.choices, data.objective.prompt!)

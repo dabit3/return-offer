@@ -252,7 +252,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1msupwe': ['Not one dropped frame. Check your mail. Two funds and a Big Tech buyer just sent terms.', 'Forty thousand witnesses. Three offers. Two VCs want in, and a tech giant wants the whole thing.'],
 
   // termsheetwar
-  'vo-12xv8py': ['Two funds and a Big Tech buyer want answers tonight. Check all three deals, then choose independence or an exit.', 'Three offers. Read the traps out of each one before you decide whether to sell or stay independent.'],
+  'vo-8h1x10': ['The lawyers gave us one extension. Use it to boost your cut or pay the team today. Somehow they billed us for both.', 'One last edit, Miles. A bigger cut for you, or a faster payout for the team. Then raise a Series B or sell to Apex.'],
+  'vo-z4h26o': ['Sold to Apex. You get paid today. Your team gets paid in ninety days. Go see Priya by the Golden Gate.', 'The deal with Apex is done. You keep more, the team waits a quarter. Priya wants to see you by the Golden Gate.'],
   'vo-ipoq08': ['Sold. Everybody vests, and millions get the product. Priya’s by the Golden Gate. Go tell her.', 'The acquisition’s signed. Everyone’s vested. Priya’s waiting where you started, by the Golden Gate.'],
   'vo-1kom7w': ['Clean Series B. You keep the company and the team. Go see Priya by the Golden Gate.', 'You’re still independent. Everyone’s staying. Priya asked to meet back at the Golden Gate.'],
 
