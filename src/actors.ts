@@ -453,8 +453,8 @@ export class Vehicle implements Obstacle {
     this.body.add(...registration(this.kind, plates[this.kind]))
   }
 
-  brake(value: boolean) {
-    this.lights.setRGB(3.8, .037, .006).multiplyScalar(value ? 1 : .015)
+  brake(value: boolean, player = false) {
+    this.lights.setRGB(3.8, .037, .006).multiplyScalar(value ? player ? 2.1 : 1 : player ? .085 : .015)
   }
 
   detail(near: boolean) {

@@ -48,6 +48,11 @@ const fittings: Record<Car, Fit> = {
   },
 }
 
+export function frontLens(kind: Car) {
+  const fit = fittings[kind]
+  return [fit.lens[0], fit.lens[1] - .07, fit.plates[3]] as const
+}
+
 const reflection = `
   uniform vec3 streetOrigin;
   uniform samplerCube roadside;

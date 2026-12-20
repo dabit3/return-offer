@@ -13,7 +13,7 @@ export type Music = typeof tracks[number]
 const effects = ['rubber0', 'rubber1', 'rubber2', 'gravel0', 'gravel1', 'gravel2', 'surf', 'city', 'park',
   'sand0', 'sand1', 'sand2', 'splash0', 'splash1', 'splash2',
   'wind', 'take', 'unlock', 'bell', 'horn', 'screech', 'bump', 'sting', 'pager', 'passby', 'whoosh', 'gull', 'fail',
-  'skid', 'door', 'ignition', 'engine', 'motor', 'shift', 'turn', 'crosswalk', 'foley', 'map', 'cafe',
+  'door', 'ignition', 'engine', 'motor', 'shift', 'turn', 'crosswalk', 'foley', 'map', 'cafe',
   'streetcar', 'grip', 'brakes']
 
 export interface Line {
@@ -126,6 +126,28 @@ export class Sound {
       texture[i] = (road - low) * 0.76 * Math.min(1, t * 50, (2 - t) * 50)
     }
     this.buffers.set('tire', tire)
+
+    const screech = context.createBuffer(1, rate, rate)
+    const rubber = screech.getChannelData(0)
+    let grit = 0
+    for (let i = 0; i < rubber.length; i++) {
+      const t = i / rate
+      const wobble = Math.sin(t * Math.PI * 14)
+      const phase = Math.PI * 2 * 931 * t + wobble * 1.7
+      grit = grit * .65 + (random() - .5) * .35
+      rubber[i] = (.39 * Math.sin(phase) + .24 * Math.sin(2 * phase) +
+        .13 * Math.sin(3 * phase) + .52 * grit) * (.82 + .18 * wobble) * Math.min(1, t * 150, (1 - t) * 150)
+    }
+    this.buffers.set('tireScreech', screech)
+
+    const shutter = context.createBuffer(1, Math.round(rate * .12), rate)
+    const clicks = shutter.getChannelData(0)
+    for (let i = 0; i < clicks.length; i++) {
+      const t = i / rate
+      const impulse = Math.exp(-t * 238) + (t >= .044 ? .56 * Math.exp(-(t - .044) * 155) : 0)
+      clicks[i] = impulse * (.73 * (random() * 2 - 1) + .27 * Math.sin(Math.PI * 2 * 1450 * t))
+    }
+    this.buffers.set('pressShutter', shutter)
 
     const chirps = context.createBuffer(1, rate, rate)
     const samples = chirps.getChannelData(0)
@@ -471,6 +493,17 @@ export class Sound {
     const gain = 0.28 + level * 0.032
     this.play('newsSting', gain, rate)
     if (level >= 5) this.play('sting', 0.22, 1.08)
+  }
+
+  tireScreech(strength: number, speed: number) {
+    const context = this.context
+    if (!this.playing || this.pauses.size || context?.state !== 'running') return
+    const velocity = clamp(speed / 32, 0, 1)
+    this.loop('tireScreech', this.muted ? 0 : (.075 + velocity * .085) * strength, .8 + velocity * .49)
+  }
+
+  pressShutter() {
+    if (!this.muted && !this.pauses.size && this.context?.state === 'running') this.play('pressShutter', .42)
   }
 
   loop(name: string, volume: number, speed = 1, pan = 0) {
