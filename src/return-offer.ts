@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { laptop, Vehicle } from './actors'
 import { Assignment, frameShot, type Crew, type Objective } from './assignment'
-import type { Progress } from './career'
-import { roadPose, type Street } from './city'
+import type { Job, Progress } from './career'
+import { roadPose, type City } from './city'
 import { dealSplit } from './deal'
 import { finale } from './dialogue'
 import { dollars } from './fundraising'
@@ -17,6 +17,16 @@ const startAt = 63
 const escape = startAt + 80
 const speed = 5.1
 const bellAt = 59
+
+export function returnOfferRoute(city: City) {
+  const road = city.streets.get('19507000')!
+  const job: Job = {
+    id: 'returnoffer', name: 'Return Offer', area: 'Presidio', type: 'story',
+    ...roadPose(road, bellAt, 4.35), payout: 0, result: 'Return offer delivered',
+    brief: 'Cut off the runaway robotaxi and give the next intern a different first day.',
+  }
+  return { job, road, pier: roadPose(road, bellAt, 6.15), spawn: roadPose(road, startAt, 4.15), escape }
+}
 
 function ceremony() {
   const stand = new T.Group()
@@ -68,7 +78,7 @@ function ceremony() {
 }
 
 export class ReturnOffer extends Assignment {
-  private road: Street
+  private route: ReturnType<typeof returnOfferRoute>
   private taxi: Vehicle
   private gate: Liftgate
   private intern = this.character('asha')
@@ -89,15 +99,11 @@ export class ReturnOffer extends Assignment {
   private payout?: string
 
   constructor(crew: Crew) {
-    const road = crew.city.streets.get('19507000')!
-    const pier = roadPose(road, bellAt, 6.15)
-    super(crew, {
-      id: 'returnoffer', name: 'Return Offer', area: 'Presidio', type: 'story',
-      ...roadPose(road, bellAt, 4.35), payout: 0, result: 'Return offer delivered',
-      brief: 'Cut off the runaway robotaxi and give the next intern a different first day.',
-    }, 'priya', finale, 'chase', ['steiner', 'ding', 'door'])
-    this.road = road
-    this.closedStreet = road.id
+    const route = returnOfferRoute(crew.city)
+    super(crew, route.job, 'priya', finale, 'chase', ['steiner', 'ding', 'door'])
+    this.route = route
+    const { pier } = route
+    this.closedStreet = route.road.id
     this.taxi = new Vehicle(crew.assets, 'car', true)
     this.gate = new Liftgate(this.taxi)
     this.scanner.rotation.x = -Math.PI / 2
@@ -109,7 +115,7 @@ export class ReturnOffer extends Assignment {
     this.device.add(this.nearEdge)
   }
 
-  override get spawn() { return roadPose(this.road, startAt, 4.15) }
+  override get spawn() { return this.route.spawn }
 
   private enter(phase: Phase) {
     this.phase = phase
@@ -144,22 +150,22 @@ export class ReturnOffer extends Assignment {
     this.taxi.speed = speed
     this.at += dt * speed
     this.taxi.roll(dt * speed)
-    const p = roadPose(this.road, this.at, 1.7)
+    const p = roadPose(this.route.road, this.at, 1.7)
     this.taxi.place(this.crew.city, p, p.yaw)
     this.taxi.brake(false)
   }
 
   private runIntern(dt: number) {
     this.internAt += dt * 4.1
-    const p = roadPose(this.road, this.internAt, .7 + 2.15 * smoothstep(0, 4, this.clock))
+    const p = roadPose(this.route.road, this.internAt, .7 + 2.15 * smoothstep(0, 4, this.clock))
     this.intern.place(this.crew.city, p, p.yaw)
     this.intern.locomotion(4.1)
   }
 
-  private get cutoff() { return roadPose(this.road, this.at + 6, 4.05) }
+  private get cutoff() { return roadPose(this.route.road, this.at + 6, 4.05) }
   private get canFlag() {
     const p = this.crew.runner.position
-    return distance(p, this.taxi) < 6.5 && this.road.closest(p).s > this.at + .5
+    return distance(p, this.taxi) < 6.5 && this.route.road.closest(p).s > this.at + .5
   }
 
   private get trunk() { return offset(this.taxi, this.taxi.yaw, -this.taxi.halfLength) }
@@ -315,7 +321,7 @@ export class ReturnOffer extends Assignment {
         this.walk(dt, this.bell.stand.position)
         this.internAt = Math.max(bellAt, this.internAt - 6 * dt)
         const aside = smoothstep(bellAt, bellAt + 18, this.internAt)
-        const p = roadPose(this.road, this.internAt, 6.61 - 3.76 * aside)
+        const p = roadPose(this.route.road, this.internAt, 6.61 - 3.76 * aside)
         intern.place(this.crew.city, offset(p, p.yaw, -.65 * (1 - aside)), p.yaw + Math.PI)
         intern.locomotion(this.internAt > bellAt ? 6 : 0)
         if (this.use && this.task.prompt) this.ring()
@@ -345,7 +351,7 @@ export class ReturnOffer extends Assignment {
 
   private offer() {
     const { runner } = this.crew
-    const yaw = this.intern.yaw = roadPose(this.road, this.internAt).yaw
+    const yaw = this.intern.yaw = roadPose(this.route.road, this.internAt).yaw
     runner.travel(offset(this.intern.position, yaw, 1.03), yaw + Math.PI)
     this.tuck(0)
     this.intern.rightGrip = () => this.support(this.device, this.phase === 'offer' ? smoothstep(.2, .65, this.clock) : 1)
