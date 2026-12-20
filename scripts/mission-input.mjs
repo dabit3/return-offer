@@ -23,7 +23,6 @@ export function installMissionInput() {
     taken,
   }) => {
     const founderChoices = {
-      firsthire: [['Shortlist candidate', 'KeyD'], ['Send offer', 'KeyA']],
       publicbeta: [['SEND NOW'], ['SEND NOW'], ['SEND NOW']],
       boardbudget: [['Fund Reliability', 'KeyD'], ['Fund Support', 'KeyD'], ['Fund Growth']],
       incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
@@ -40,7 +39,33 @@ export function installMissionInput() {
       termsheetwar: [['Counter terms'], ['Counter terms', 'KeyD'], ['Counter terms', 'KeyA'], ['Sign final deal']],
       returnoffer: [['Sign the plaque'], ['Issue return offer'], ['Ring ceremonial bell']],
     }
-    if (site in founderChoices) {
+    if (site === 'firsthire') {
+      const count = labels.find(label => /^\d \/ 3 muted/.test(label))
+      if (count && cut !== 'miss') {
+        const muted = Number(count[0])
+        if (muted > action) {
+          up('KeyW')
+          action = muted
+          verified = i
+          if (muted < 3) down('KeyS')
+        } else if (muted === 0) {
+          if (!approached) approached = i
+          if (i - approached === Math.round(0.45 * fps)) down('KeyW')
+        } else if (muted < 3) {
+          // Double back behind the next cart: center, left, then right.
+          const across = muted === 1 ? 'KeyA' : 'KeyD'
+          const back = Math.round(2 * fps)
+          if (i - verified === back) {
+            up('KeyS')
+            down(across)
+          }
+          if (i - verified === back + Math.round(0.59 * muted * fps)) {
+            up(across)
+            down('KeyW')
+          }
+        }
+      }
+    } else if (site in founderChoices) {
       if (action === 0) {
         if (!taken) {
           down('KeyW')

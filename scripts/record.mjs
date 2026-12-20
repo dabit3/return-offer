@@ -2845,7 +2845,8 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
-        if (reel && action === 1 && labels.includes('E') && !reelScreens.has(site)) {
+        const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
+        if ((herding || (reel && action === 1 && labels.includes('E'))) && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }
@@ -2910,6 +2911,8 @@ await p.addInitScript(
       if (satireTour && duration >= 31 && satireLines.size !== 2)
         throw Error('Waterfront capture missed a conversation: ' + [...satireLines].join(', '))
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
+      if (cut === 'mission-firsthire' && duration >= 30 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('firsthire'))
+        throw Error('Meeting bots did not reach the conference room')
       if (reel) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         if (reel.some(id => !saved.completed.includes(id) || !reelScreens.has(id))) {

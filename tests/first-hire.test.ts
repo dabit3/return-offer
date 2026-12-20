@@ -1,0 +1,137 @@
+import { Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector2, Vector3 } from 'three'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Crew } from '../src/assignment'
+import type { City } from '../src/city'
+import { Collision } from '../src/collision'
+import { doorway, plaza } from '../src/conference-room'
+import { Controls } from '../src/controls'
+import { firstHireLines } from '../src/dialogue'
+import { FirstHire } from '../src/first-hire'
+import type { Point } from '../src/math'
+import { Runner } from '../src/runner'
+
+vi.mock('../src/actors', () => ({
+  Actor: class {
+    root = new Group()
+    get position() { return this.root.position }
+    place(city: City, p: Point, yaw: number) {
+      this.position.set(p.x, city.ground(p), p.z)
+      this.root.rotation.y = -yaw
+    }
+    pose() {}
+  },
+  laptop: () => new Group(),
+}))
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  label: () => new Mesh(undefined, new MeshStandardMaterial()),
+}))
+
+afterEach(() => vi.unstubAllGlobals())
+
+function setup(input = 'keyboard', fps = 30) {
+  const listener = { addEventListener: vi.fn() }
+  vi.stubGlobal('window', listener)
+  vi.stubGlobal('matchMedia', () => ({ matches: input === 'touch' }))
+  const controls = new Controls(listener as unknown as HTMLCanvasElement)
+  const axes = [0, 0, 0, 0]
+  const action = { pressed: false, value: 0 }
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes, buttons: [action] }] })
+  const city = { blocks: new Map(), ground: () => 2.44, nearby: () => [], waterLevel: () => 0 } as unknown as City
+  const collision = new Collision(city)
+  const sound = { play: vi.fn(), say: vi.fn(), clear: vi.fn(), score: vi.fn(), loop: vi.fn(), speaking: false }
+  const runner: Runner = Object.assign(Object.create(Runner.prototype), {
+    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(),
+    locomotion: vi.fn(), carry: vi.fn(), yaw: 0,
+  })
+  const assets = { object: () => new Group() }
+  const mission = new FirstHire({ runner, controls, city, collision, sound, assets, scene: new Scene() } as unknown as Crew)
+  const progress = { completed: ['pitch'], discovered: [] }
+  mission.start(progress)
+  function move(seconds: number, forward = 0, side = 0) {
+    if (input === 'touch') controls.stick = { id: 1, x: 80, y: 180, dx: side, dy: -forward }
+    else if (input === 'controller') {
+      axes[0] = side
+      axes[1] = -forward
+    } else {
+      controls.held.clear()
+      if (forward) controls.held.add(forward > 0 ? 'KeyW' : 'KeyS')
+      if (side) controls.held.add(side > 0 ? 'KeyD' : 'KeyA')
+    }
+    for (let i = 0; i < Math.round(seconds * fps); i++) {
+      controls.pollGamepad(1 / fps)
+      mission.step(1 / fps, i / fps)
+      controls.endFrame()
+    }
+  }
+  move(1 / fps)
+  return { mission, move, sound, collision, progress, runner, action }
+}
+
+it.each([['keyboard', 15], ['controller', 30], ['touch', 60]] as const)(
+  'herds three bots with %s movement, not confirmations, then resets on replay', (input, fps) => {
+    const { mission, move, sound, collision, progress } = setup(input, fps)
+    expect(sound.say).toHaveBeenCalledWith(firstHireLines[0])
+    expect(mission.objective).toMatchObject({ progress: 0, seconds: 45 })
+    expect(mission.objective?.choices).toBeUndefined()
+    const pace = input === 'touch' ? 7.92 : 4.32
+    move(10.9 / pace, 1)
+    expect(mission.objective?.progress).toBe(1 / 3)
+    move(8.8 / pace, -1)
+    move(2.5 / pace, 0, -1)
+    move(9.3 / pace, 1)
+    expect(mission.objective?.progress).toBe(2 / 3)
+    move(9.3 / pace, -1)
+    move(5 / pace, 0, 1)
+    move(9.5 / pace, 1)
+    expect(mission.objective?.progress).toBe(1)
+    expect(sound.say).toHaveBeenCalledTimes(1)
+    move(1.5)
+    expect(sound.say).toHaveBeenCalledWith(firstHireLines[1])
+    expect(mission.status).toBe('done')
+    mission.leave()
+    expect(collision.objects.size).toBe(0)
+    mission.start({ ...progress, completed: ['pitch', 'firsthire'] })
+    move(0.1)
+    expect(mission.objective?.progress).toBe(0)
+  },
+)
+
+it('lets unattended carts drift back, times out and offers an intro skip on retry', () => {
+  const { mission, move, collision, progress, sound, action } = setup('controller')
+  move(1.5, 1)
+  const center = mission['bots'][1]
+  const pushed = center.forward
+  expect(pushed).toBeGreaterThan(3)
+  move(1, -1)
+  move(3)
+  expect(center.forward).toBeLessThan(pushed)
+  move(41)
+  expect(mission.status).toBe('failed')
+  expect(mission.objective?.prompt).toBe('Retry mission')
+  mission.leave()
+  expect(collision.objects.size).toBe(0)
+  mission.start({ ...progress, failed: ['firsthire'] })
+  sound.speaking = true
+  move(0.25)
+  expect(mission.objective?.prompt).toBe('Skip intro')
+  action.pressed = true
+  move(1 / 30)
+  expect(mission.objective).toMatchObject({ progress: 0, seconds: 45 })
+})
+
+it.each([16 / 9, 390 / 844])('keeps the playable strip in view at aspect %f', aspect => {
+  const { mission, runner } = setup()
+  const camera = new PerspectiveCamera(55, aspect)
+  for (const [f, side] of [[-3.5, 0], [6, -3.5], [6, 3.5]]) {
+    const p = plaza(f, side)
+    runner.position.set(p.x, 2.44, p.z)
+    mission.camera(camera)
+    camera.updateMatrixWorld()
+    for (const target of [p, plaza(doorway, -3.3), plaza(doorway, 3.3), plaza(-0.5, -3.2), plaza(-0.5, 3.2)]) {
+      const screen = new Vector3(target.x, 2.44, target.z).project(camera)
+      expect(Math.max(Math.abs(screen.x), Math.abs(screen.y))).toBeLessThan(1)
+    }
+  }
+})

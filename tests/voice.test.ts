@@ -9,7 +9,7 @@ import { Shuffle } from '../src/shuffle'
 import { Sound } from '../src/sound'
 import { overheard, streetReplies } from '../src/street-banter'
 import { bulletins } from '../src/tech-radio'
-import { mouthTracks, spoken, voiceId, VoiceDirector } from '../src/voice'
+import { mouthTracks, voiceId, VoiceDirector } from '../src/voice'
 
 describe('the voice bank', () => {
   it('retains the production cast for scripts, radio, street voices and scene aliases', () => {
@@ -43,9 +43,11 @@ describe('the voice bank', () => {
       for (const text of lines) expect(mouthTracks[voiceId(speaker, text)], text).toBeTruthy()
     }
     for (const text of overheard) expect(mouthTracks[voiceId('pedestrian', text)], text).toBeTruthy()
-    const line = spoken('Kim', 'The check cleared. You can afford an engineer. You cannot afford to make three engineers’ worth of promises.')
-    expect(retakes[line.audio]).toHaveLength(2)
-    expect(line.audio).not.toBe(voiceId('Miles', line.text))
+    for (const line of scripts.firstHireLines) {
+      expect(retakes[line.audio]).toHaveLength(2)
+      expect(line.audio).toBe(voiceId('Kim', line.text))
+      expect(line.audio).not.toBe(voiceId('Miles', line.text))
+    }
   })
 })
 

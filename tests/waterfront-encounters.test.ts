@@ -19,7 +19,8 @@ import { deckDropId } from '../src/deck-drop'
 import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza'
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
 import { ferryDashId } from '../src/ferry-dash'
-import { FirstHire } from '../src/first-hire'
+import { doorway, plaza } from '../src/conference-room'
+import { firstHire } from '../src/first-hire'
 import { dessertFounder } from '../src/ghirardelli-square'
 import { biotechLongevityFounder } from '../src/cal-academy'
 import { courtsideFounder } from '../src/chase-center'
@@ -107,7 +108,7 @@ it('can pick each Act II mission and its nearby landmark independently on the at
   const landmarks = neighborhoods(city)
   const crew = {} as Crew
   const pairs = [
-    [new FirstHire(crew).job, 'market'],
+    [firstHire, 'market'],
     [new PublicBeta(crew).job, 'south-park'],
     [new BoardBudget(crew).job, 'palace'],
     [new IncidentReview(crew).job, 'hut'],
@@ -128,12 +129,26 @@ it('can pick each Act II mission and its nearby landmark independently on the at
 it('keeps the public beta and first hire clear of the nearby free-roam encounters', () => {
   const crew = {} as Crew
   const beta = new PublicBeta(crew).job
-  const hire = new FirstHire(crew).job
   for (const popup of [parkPoint(2.4, -2.9), parkPoint(17.8, 2.25)]) {
     expect(distance(beta, popup)).toBeGreaterThanOrEqual(5 + 4)
   }
   expect(distance(beta, new StealthDemo().place)).toBeGreaterThanOrEqual(5 + 3.15)
-  expect(distance(hire, new FerrySourdough().place)).toBeGreaterThanOrEqual(5 + 2.35)
+  expect(distance(firstHire, new FerrySourdough().place)).toBeGreaterThanOrEqual(5 + 2.35)
+})
+
+it('keeps the whole herding area on flat paving clear of stalls, trees and traffic', () => {
+  const collision = new Collision(city)
+  sourdoughObstacles(collision)
+  const roads = [...city.streets.values()].filter(r => r.grade !== 7 && r.closest(firstHire).distance < 32)
+  const ground = city.ground(firstHire)
+  for (let f = -4.5; f <= doorway + 3; f += 0.5) {
+    for (let side = -3.75; side <= 3.75; side += 0.5) {
+      const point = plaza(f, side)
+      expect(city.ground(point)).toBeCloseTo(ground)
+      expect(collision.blocked(point, 0.45), JSON.stringify(point)).toBe(false)
+      expect(roads.some(r => r.closest(point).distance < r.halfWidth + 0.85)).toBe(false)
+    }
+  }
 })
 
 it('keeps Act III stations and their approaches clear of existing pins, encounters and buildings', () => {
@@ -143,7 +158,7 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
   mccoveyObstacles(collision)
   sourdoughObstacles(collision)
   const missions = [new MorningAfter(crew).job, new PaidPilot(crew).job, new Renewal(crew).job, new NotAFeature(crew).job]
-  const actTwo = [new FirstHire(crew).job, new PublicBeta(crew).job, new BoardBudget(crew).job, new IncidentReview(crew).job]
+  const actTwo = [firstHire, new PublicBeta(crew).job, new BoardBudget(crew).job, new IncidentReview(crew).job]
   const pins = [
     ...neighborhoods(city), ...actTwo, new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
   ]
@@ -190,10 +205,10 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
     mccoveyObstacles(collision)
     sourdoughObstacles(collision)
     const { job } = new Mission(crew)
-    const stations = [FirstHire, PublicBeta, BoardBudget, IncidentReview, MorningAfter, PaidPilot, Renewal, NotAFeature,
+    const stations = [PublicBeta, BoardBudget, IncidentReview, MorningAfter, PaidPilot, Renewal, NotAFeature,
       ...laterMissions.filter(Other => Other !== Mission)]
     const pins = [
-      ...neighborhoods(city), ...stations.map(Station => new Station(crew).job),
+      ...neighborhoods(city), firstHire, ...stations.map(Station => new Station(crew).job),
       new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
     ]
     const avocado = stalls(city)[0]
