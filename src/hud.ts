@@ -62,6 +62,7 @@ const sans = 'Inter, sans-serif'
 const circle = Math.PI * 2
 const tipTop = 39, tipHeight = 43
 const radarLeft = 38, radarBottom = 63
+const missionLeft = 38, timerWidth = 116
 
 export class Hud {
   readonly soundButton = document.querySelector<HTMLButtonElement>('#sound')!
@@ -238,7 +239,7 @@ export class Hud {
 
   private mission(data: Display, task: Objective) {
     const c = this.c
-    const x = 38, y = 36
+    const x = missionLeft, y = 36
     const w = Math.min(365, this.width - 124)
     const height = 103 + (task.detail ? 23 : 0) + (task.feedback ? 23 : 0)
     const fade = c.createLinearGradient(x, 0, x + w + 55, 0)
@@ -260,8 +261,8 @@ export class Hud {
     if (task.seconds !== undefined) {
       const left = Math.max(0, task.seconds)
       const time = Math.floor(left / 60) + ':' + (left % 60).toFixed(1).padStart(4, '0')
-      this.box(x, y + 115, 116, 43, black)
-      this.text(time, x + 58, y + 136, '500 23px ' + mono, left < 5 ? '#ff8469' : white, 'center')
+      this.box(x, y + 115, timerWidth, 43, black)
+      this.text(time, x + timerWidth / 2, y + 136, '500 23px ' + mono, left < 5 ? '#ff8469' : white, 'center')
     }
     if (task.destination) this.marker(data, task.destination, task.lift ?? 2)
     if (task.locator) {
@@ -511,16 +512,20 @@ export class Hud {
 
   private challenge(task: Objective, bottom: number) {
     const x = this.width / 2
-    const w = Math.min(385, this.width - 66)
+    const inset = 33
+    const w = Math.min(385, this.width - 2 * inset)
     const timingY = bottom - 66
     if (task.cue) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
       const y = task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 29px ' + condensed
       this.c.font = font
-      const width = Math.min(w, this.c.measureText(task.cue.text).width + 44)
-      this.box(x - width / 2, y - 23, width, 46, task.cue.warning ? '#ff815e' : mint, 2)
-      this.text(task.cue.text, x, y, font, '#101515', 'center', width - 24)
+      const left = task.seconds === undefined ? inset : missionLeft + timerWidth + 10
+      const available = Math.min(w, this.width - left - inset)
+      const center = Math.max(x, left + available / 2)
+      const width = Math.min(available, this.c.measureText(task.cue.text).width + 44)
+      this.box(center - width / 2, y - 23, width, 46, task.cue.warning ? '#ff815e' : mint, 2)
+      this.text(task.cue.text, center, y, font, '#101515', 'center', width - 24)
     }
     if (task.timing) {
       const { center, cursor, tolerance } = task.timing
