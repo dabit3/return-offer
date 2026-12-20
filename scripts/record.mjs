@@ -6,11 +6,11 @@ import { finished } from 'node:stream/promises'
 import { writeFile, mkdir } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
 import { once } from 'node:events'
-const [cut = 'opening', fpsArg = '60', wArg = '1920', durArg = '36', port = '3000'] = process.argv.slice(2)
+const [cut = 'opening', fpsArg = '60', wArg = '1920', durArg, port = '3000'] = process.argv.slice(2)
 const width = +wArg,
   height = Math.round((width * 9) / 16),
   fps = +fpsArg,
-  duration = +durArg
+  duration = Number(durArg ?? (cut.endsWith('marinahayes') ? 44 : 36))
 if (
   !/^[a-zA-Z0-9_-]+$/.test(cut) ||
   !Number.isInteger(fps) ||
@@ -1216,10 +1216,12 @@ await p.addInitScript(
           if (at(20)) await atlas('rent-service')
           if (at(2) || at(12) || at(22)) press('KeyE')
         } else if (marinaHayesTour) {
-          const at = (t) => i === Math.round(t * fps)
-          if (at(0)) press('KeyB')
-          if (at(1.2) || at(20.7)) press('KeyE')
-          if (at(19.5)) await atlas('vibe-coding-cafe')
+          if (!i) press('KeyB')
+          if (taken === 0) talk('Join the warm-up', 1.2, 1)
+          else if (taken === 1 && labels.includes('Join the warm-up')) {
+            await atlas('vibe-coding-cafe')
+            taken++
+          } else if (taken === 2) talk('Check the live demo', 0, 3)
         } else if (satireTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
@@ -2906,8 +2908,8 @@ await p.addInitScript(
       }
       if (missionTour && duration >= 30 && missionLines.size !== 3)
         throw Error('Mission District capture missed a conversation: ' + [...missionLines].join(', '))
-      if (marinaHayesTour && duration >= 36 && marinaHayesLines.size !== 4)
-        throw Error('Marina/Hayes capture missed a conversation: ' + [...marinaHayesLines].join(', '))
+      if (marinaHayesTour && duration >= 36 && (marinaHayesLines.size !== 4 || !labels.includes('Check the live demo')))
+        throw Error('Marina/Hayes capture ended before both conversations finished: ' + [...marinaHayesLines].join(', '))
       if (lanternDemoTour && duration >= 20 && !lanternDemoRoast)
         throw Error('Demo Day capture missed the pitch roast')
       if (playaCoitTour && duration >= 17 && playaCoitLines.size !== 2)
