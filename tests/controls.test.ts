@@ -151,6 +151,35 @@ it('allows the gamepad menu edge while paused without firing or buffering gamepl
   expect(onAction).toHaveBeenCalledExactlyOnceWith('KeyE')
 })
 
+it('routes fresh A and D-pad edges to the map without leaking gameplay actions', () => {
+  const controls = input()
+  const buttons = Array.from({ length: 14 }, () => ({ pressed: false }))
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
+  const onAction = controls.onAction = vi.fn()
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016)
+  expect(controls.gamepadAction).toBe(true)
+  controls.reset()
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadMapInput).toBeUndefined()
+  expect(controls.gamepadAction).toBe(false)
+  buttons[0].pressed = false
+  buttons[13].pressed = true
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadMapInput).toBe('next')
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadMapInput).toBeUndefined()
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadMapInput).toBe('travel')
+  expect(controls.pressed('KeyE')).toBe(false)
+  controls.reset()
+  controls.pollGamepad(0.016)
+  expect(controls.gamepadAction).toBe(false)
+  expect(controls.pressed('KeyE')).toBe(false)
+  expect(onAction).toHaveBeenCalledExactlyOnceWith('KeyE')
+})
+
 it('restores a held gamepad brake after the map closes without replaying its press', () => {
   const controls = input()
   controls.driving = true

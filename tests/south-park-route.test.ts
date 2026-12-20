@@ -84,6 +84,45 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
   }))
 })
 
+it('uses controller A for travel only when no nearby interaction takes it', async () => {
+  const { Game } = await import('../src/game')
+  const target: Place = { id: 'firsthire', name: 'Headcount of One', area: 'Ferry Plaza', type: 'story', x: 4935, z: -3935 }
+  const controller = { gamepadAction: false, pressed: (code: string) => code === 'KeyE' }
+  const interact = vi.fn()
+  const travel = vi.fn()
+  const game = Object.assign(Object.create(Game.prototype), {
+    target, travel, started: false, time: 0, controls: controller, driving: {}, railway: {},
+    career: new Career([], []), sound: {}, runner: { position: parkPoint(0, 0), look: vi.fn(), move: vi.fn() },
+    deckDrop: new DeckDrop(), coffee: new CoffeeRun(), founderMode: new FounderMode(), slalom: slalom(),
+    world: {
+      zeroDisengagement: new ZeroDisengagement(), twinPeaksDrift: new TwinPeaksDrift(), ferryDash: new FerryDash(),
+      lombardTrial: new LombardTrial(),
+    },
+  })
+  const nearby = { prompt: 'Hear the pitch', interact }
+  const guide = { destination: target }
+  Object.defineProperties(game, {
+    nearViewer: { value: undefined },
+    nearEncounter: { value: nearby, writable: true },
+    objective: { value: { ...guide, prompt: nearby.prompt }, writable: true },
+  })
+  game.updateRoam(0.016)
+  expect(interact).toHaveBeenCalledOnce()
+  expect(travel).not.toHaveBeenCalled()
+  controller.gamepadAction = true
+  game.updateRoam(0.016)
+  expect(interact).toHaveBeenCalledTimes(2)
+  expect(travel).not.toHaveBeenCalled()
+  game.nearEncounter = undefined
+  game.objective = guide
+  controller.gamepadAction = false
+  game.updateRoam(0.016)
+  expect(travel).not.toHaveBeenCalled()
+  controller.gamepadAction = true
+  game.updateRoam(0.016)
+  expect(travel).toHaveBeenCalledExactlyOnceWith(target)
+})
+
 it.each([
   ['opening', { inOpening: true }],
   ['dialogue panel', { objective: { dialogue: true } }],

@@ -140,6 +140,7 @@ export class Atlas {
     window.addEventListener('keydown', e => {
       if (!this.visible) return
       e.stopImmediatePropagation()
+      this.setGamepadHint(false)
       if (e.key === 'Tab') return
       if (e.target === this.boarding && e.key !== 'Escape') return
       if (e.target === this.search) {
@@ -182,16 +183,32 @@ export class Atlas {
       if (e.code === 'Equal') this.selectAction('in')
       if (e.code === 'Minus') this.selectAction('out')
       if (e.code === 'ArrowDown' || e.code === 'ArrowUp') {
-        const matches = this.filter()
-        if (!matches.length) return
-        const index = matches.indexOf(this.selected)
-        const delta = e.code === 'ArrowDown' ? 1 : -1
-        this.select(matches[(index + delta + matches.length) % matches.length], true)
+        this.cycle(e.code === 'ArrowDown' ? 1 : -1)
       }
     }, true)
   }
 
   get visible() { return !this.menu.hidden }
+
+  setGamepadHint(gamepad: boolean) {
+    const hint = element('[data-action="travel"] kbd')
+    hint.textContent = gamepad ? 'A' : 'Enter'
+    hint.classList.toggle('gamepad', gamepad)
+  }
+
+  mapInput(action: 'travel' | 'previous' | 'next') {
+    if (this.page !== 'map') return
+    this.setGamepadHint(true)
+    if (action === 'travel') this.selectAction('travel')
+    else this.cycle(action === 'next' ? 1 : -1)
+  }
+
+  private cycle(delta: number) {
+    const matches = this.filter()
+    if (!matches.length) return
+    const index = matches.indexOf(this.selected)
+    this.select(matches[(index + delta + matches.length) % matches.length], true)
+  }
 
   open(page: Page, options: SessionMap) {
     this.options = options

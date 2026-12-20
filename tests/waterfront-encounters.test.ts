@@ -404,7 +404,10 @@ it('lists the landmark founders in the live Tracker with independent discovery a
   expect(encounterProgress(places, career.state.discovered).entries.map(row => row.found))
     .toEqual([true, false, false, false, true, false, true, false, true, false, false, true])
   const travel = vi.fn()
-  const atlas = { open: vi.fn((_page: string, options: { tracker: (select: typeof travel) => Element }) => options.tracker(travel)) }
+  const atlas = {
+    open: vi.fn((_page: string, options: { tracker: (select: typeof travel) => Element }) => options.tracker(travel)),
+    setGamepadHint: vi.fn(),
+  }
   const game = Object.assign(Object.create(Game.prototype), {
     atlas, career, encounterPlaces: places, controls: { reset: vi.fn(), label: () => 'Y' }, quality: 0,
     runner: { position: govTech.place }, sound: { pause: vi.fn() }, driving: {}, view: { weather: {} },

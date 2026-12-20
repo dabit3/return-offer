@@ -45,6 +45,7 @@
   border-radius: 4px;
   font: 600 0.77em Inter, sans-serif;
 }
+#menu kbd.gamepad { display: inline; }
 #menu header {
   background-color: #111719e8;
   border-bottom: var(--rule);

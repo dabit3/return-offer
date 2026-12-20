@@ -424,6 +424,7 @@ export class Game {
           this.stuntProgress.total, this.controls.touch ? 'Tap CAR' : 'Press ' + this.controls.label('KeyF'))
       },
     })
+    this.atlas.setGamepadHint(this.controls.gamepad)
   }
 
   private menuAction(action: MenuAction, place: Place) {
@@ -540,6 +541,14 @@ export class Game {
     }
     if (this.career.state.assignment) return
     if (this.target?.type === 'story' || this.target?.type === 'gig') return this.target
+  }
+
+  private get gamepadFastTravelTarget() {
+    const target = this.fastTravelTarget
+    if (!target || this.inOpening || this.active || this.driving.active || this.railway.aboard || this.sound.speaking ||
+      distance(this.runner.position, target) < 5) return
+    const objective = this.objective
+    if (objective?.destination === target && !objective.prompt) return target
   }
 
   private async travel(place: Place, waitForCar = false) {
@@ -943,7 +952,15 @@ export class Game {
         } else if (this.founderMode.order(runner.position)) {
           this.sound.playMatchaChime()
         } else {
-          this.nearEncounter?.interact()
+          const encounter = this.nearEncounter
+          if (encounter) encounter.interact()
+          else {
+            const target = controls.gamepadAction && this.gamepadFastTravelTarget
+            if (target) {
+              this.started = true
+              return void this.travel(target)
+            }
+          }
         }
       }
       runner.look(dt, controls)
@@ -1343,6 +1360,9 @@ export class Game {
       this.shortcut.classList.toggle('next', complete)
       const label = complete ? 'Fast travel to ' + target.name : 'Fast travel'
       if (this.shortcutLabel.textContent !== label) this.shortcutLabel.textContent = label
+      const key = this.shortcut.querySelector('kbd')!
+      const binding = this.controls.gamepad && this.gamepadFastTravelTarget ? this.controls.actionLabel : 'Enter'
+      if (key.textContent !== binding) key.textContent = binding
     }
     const player = objective?.tracking ?? runner.position
     const storySpeaking = this.active?.job.type === 'story' && this.sound.speaking
@@ -1415,11 +1435,14 @@ export class Game {
         this.view.uniforms.flash.value = 0
       }
     }
-    this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active || this.phone.open)
+    this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active || this.phone.open, this.atlas.visible)
     if (this.photo.active) {
       if (this.controls.pressed('Escape', 'KeyP') || this.controls.gamepadMenu) this.closePhoto()
       else if (!this.view.contextLost) this.photo.frame(this.controls, dt)
-    } else if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
+    } else if (this.atlas.visible) {
+      if (this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
+      else if (this.controls.gamepadMapInput) this.atlas.mapInput(this.controls.gamepadMapInput)
+    }
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('KeyP')) this.openPhoto()
       else if (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {

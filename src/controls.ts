@@ -52,6 +52,9 @@ export class Controls {
   private padAnalog = [0, 0, 0, 0, 0, 0]
   private gamepadAllowed = true
   gamepadMenu = false
+  gamepadMapInput?: 'travel' | 'previous' | 'next'
+  gamepadAction = false
+  private padMapHeld = new Set<number>()
   private drag = false
   onAction?: (code?: string) => void
   onBlur?: () => void
@@ -169,12 +172,16 @@ export class Controls {
     canvas.addEventListener('pointercancel', end)
   }
 
-  pollGamepad(dt: number, paused = false) {
+  pollGamepad(dt: number, paused = false, map = false) {
     const held = this.padHeld
+    const mapHeld = this.padMapHeld
+    this.padMapHeld = new Set()
     this.padHeld = new Set()
     this.padPaused = paused
     this.padForward = this.padSide = 0
     this.gamepadMenu = false
+    this.gamepadMapInput = undefined
+    this.gamepadAction = false
     let pad: Gamepad | null | undefined
     if (this.gamepadAllowed) {
       try {
@@ -188,6 +195,15 @@ export class Controls {
     if (!pad) {
       this.padAnalog.fill(0)
       return
+    }
+    const mapButtons = [[0, 'travel'], [12, 'previous'], [13, 'next']] as const
+    for (const [index, action] of mapButtons) {
+      if (!pad.buttons[index]?.pressed) continue
+      this.padMapHeld.add(index)
+      if (map && !mapHeld.has(index) && !this.gamepadMapInput) {
+        this.gamepadMapInput = action
+        this.setDevice('gamepad')
+      }
     }
     const [side, forward] = stickInput(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), 0.16)
     const [lookX, lookY] = stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2)
@@ -213,6 +229,7 @@ export class Controls {
       if (fresh && code === 'KeyM') this.gamepadMenu = true
       if (fresh && (!paused || code === 'KeyM')) this.setDevice('gamepad')
       if (paused || !fresh) continue
+      if (code === 'KeyE') this.gamepadAction = true
       this.presses.add(code)
       this.onAction?.(code)
     }
