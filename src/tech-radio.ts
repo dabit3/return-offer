@@ -23,8 +23,8 @@ export class TechRadio {
     return bulletins[this.index]
   }
 
-  toggle(driving: boolean) {
-    if (!driving) return
+  toggle(available: boolean) {
+    if (!available) return
     if (this.enabled) this.clear()
     else {
       this.enabled = true
@@ -44,9 +44,9 @@ export class TechRadio {
     this.duration = undefined
   }
 
-  update(dt: number, driving: boolean, interrupted: boolean) {
+  update(dt: number, available: boolean, interrupted: boolean) {
     if (!this.enabled) return
-    if (!driving) return this.clear()
+    if (!available) return this.clear()
     if (interrupted) return this.interrupt()
     if (this.duration === undefined) {
       this.duration = this.audio.playRadio(this.bulletin.audio)
