@@ -142,14 +142,17 @@ it.each([
   frame(1.1)
   expect(sound.say).toHaveBeenCalledWith(expect.objectContaining({ audio: 'cab04' }))
   expect(mission.objective?.choices).toBeUndefined()
+  frame(.26)
   act()
   expect(mission.objective?.feedback).toContain('Off beat')
   expect(mission.objective?.progress).toBe(0)
   for (let beat = 0; beat < 3; beat++) {
-    for (let i = 0; i < 100 && (mission.objective?.prompt !== 'Dance now' || mission.objective.feedback); i++) frame()
+    for (let i = 0; i < 100 && mission.objective?.prompt !== 'Dance now'; i++) frame()
     expect(mission.objective?.prompt).toBe('Dance now')
+    expect(mission.objective?.feedback).toBeUndefined()
     expect(mission.objective?.progress).toBe(beat / 3)
     act()
+    if (beat < 2) expect(mission.objective?.progress).toBe((beat + 1) / 3)
   }
   frame(1.2)
   expect(mission.objective?.prompt).toBeUndefined()
