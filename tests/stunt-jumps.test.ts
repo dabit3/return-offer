@@ -96,16 +96,17 @@ describe('stunt jumps', () => {
   })
 
   it.each([
-    { launch: true, height: 1.56, clean: true },
-    { launch: true, height: 5, clean: false },
-    { launch: false, height: 1.56, clean: false },
-  ])('checks traffic clearance with launch=$launch and obstacle height=$height', ({ launch, height, clean }) => {
+    { launch: true, height: 1.56, trafficZ: -11, clean: true },
+    { launch: true, height: 5, trafficZ: -11, clean: false },
+    { launch: false, height: 1.56, trafficZ: -11, clean: false },
+    { launch: true, height: 1.56, trafficZ: -55, clean: false },
+  ])('checks traffic clearance with launch=$launch, height=$height and traffic z=$trafficZ', ({ launch, height, trafficZ, clean }) => {
     const city = {
       blocks: new Map(), ground: ({ z }: { z: number }) => 88 + Math.max(-9, Math.min(0, z * .27)),
       waterLevel: () => 0, nearby: () => [], closestStreet: () => undefined,
     } as unknown as City
     const collision = new Collision(city)
-    collision.objects.add({ x: 2, z: -11, yaw: 0, halfLength: 2.2, radius: .92, height })
+    collision.objects.add({ x: 2, z: trafficZ, yaw: 0, halfLength: 2.2, radius: .92, height })
     const root = new Group()
     root.position.set(before.x, before.y, before.z)
     const driving: Driving = Object.assign(Object.create(Driving.prototype), {
@@ -138,6 +139,14 @@ describe('stunt jumps', () => {
     expect(airborne).toBe(launch)
     expect(driving.bumped).toBe(!clean)
     expect(!!driving.stuntLanding).toBe(clean)
+    if (trafficZ === -55) {
+      const car = driving.active!
+      expect(driving.stuntTelemetry).toBeUndefined()
+      expect(collision.fits(car, car, car.yaw)).toBe(true)
+      const stoppedAt = root.position.clone()
+      for (let step = 0; step < 100; step++) driving.update(.01, controls, [crest])
+      expect(root.position.distanceTo(stoppedAt)).toBeGreaterThan(1)
+    }
   })
 
   it('scales press heat with distance and awards five stars for a huge jump', () => {

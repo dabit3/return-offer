@@ -146,7 +146,7 @@ export class Driving {
   private stop() {
     const car = this.active
     if (car) {
-      if (this.stuntFlight) car.place(this.city, car, car.yaw)
+      if (this.stuntFlight) this.finishStunt(car)
       car.speed = 0
       car.brake(false)
       car.roll(0)
@@ -166,15 +166,26 @@ export class Driving {
     this.personal.root.visible = false
   }
 
+  private finishStunt(car: Vehicle, clean?: JumpTelemetry) {
+    if (!this.collision.fits(car, car, car.yaw)) {
+      const free = this.collision.freeVehiclePosition(car)
+      if (free) car.place(this.city, free, car.yaw)
+      this.bumped = true
+      this.motion = car.yaw
+      car.speed = 0
+    } else car.place(this.city, car, car.yaw)
+    this.stuntFlight = undefined
+    this.stuntLanding = this.bumped ? undefined : clean
+  }
+
   private advance(car: Vehicle, dt: number, paved: boolean) {
     const { yawRate, grip } = cornering(car.speed, car.halfLength * 1.22, this.steer, this.acceleration, paved)
     const heading = car.yaw + yawRate * dt
     this.motion = turn(this.motion, heading, grip, dt)
     const step = car.speed * dt
     const target = offset(car, this.motion, step)
-    const airborneY = this.stuntFlight?.airborne
-      ? car.root.position.y - car.halfLength * Math.abs(Math.sin(car.root.rotation.x))
-      : undefined
+    const pose = this.stuntFlight?.airborne ? this.stuntFlight.poseAt(dt) : undefined
+    const airborneY = pose && pose.y - car.halfLength * Math.abs(Math.sin(pose.pitch))
     if (this.collision.fits(car, target, heading, airborneY)) {
       car.place(this.city, target, heading)
       car.roll(step, this.steer)
@@ -207,10 +218,7 @@ export class Driving {
     this.stuntLanding = undefined
     const car = this.active
     if (!car) return
-    if (!crests && this.stuntFlight) {
-      car.place(this.city, car, car.yaw)
-      this.stuntFlight = undefined
-    }
+    if (!crests && this.stuntFlight) this.finishStunt(car)
     this.runner.look(dt, controls)
     const stats = chassis[car.kind]
     this.jolt = damp(this.jolt, 0, 6.7, dt)
@@ -258,13 +266,10 @@ export class Driving {
         if (crest) this.stuntFlight = new StuntFlight(crest, from, car.speed)
       }
       if (this.stuntFlight) {
+        const airborne = this.stuntFlight.airborne
         const result = this.stuntFlight.advance(car.root.position, step, this.bumped)
         if (result.y !== undefined) car.airborne(result.y, result.pitch!)
-        if (result.finished) {
-          car.place(this.city, car, car.yaw)
-          this.stuntFlight = undefined
-          this.stuntLanding = result.clean
-        }
+        else if (result.finished || (airborne && !this.collision.fits(car, car, car.yaw))) this.finishStunt(car, result.clean)
       }
     }
     if (this.bumped) this.stuntLanding = undefined

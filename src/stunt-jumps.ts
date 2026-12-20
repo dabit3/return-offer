@@ -52,16 +52,24 @@ export class StuntFlight {
 
   get airborne() { return this.elapsed > 0 && !this.landing }
 
+  poseAt(dt: number) {
+    const elapsed = this.elapsed + dt
+    return {
+      y: this.origin.y + elapsed * (this.lift - gravity * elapsed / 2),
+      pitch: Math.atan2(this.lift - gravity * elapsed, 25),
+    }
+  }
+
   advance(ground: Position, dt: number, bumped: boolean) {
     if (bumped) return { finished: true }
     if (this.landing) {
       this.settling += dt
       return this.settling < landingWindow ? {} : { finished: true, clean: this.landing }
     }
+    const pose = this.poseAt(dt)
     this.elapsed += dt
     this.distance = distance(this.origin, ground)
-    const y = this.origin.y + this.elapsed * (this.lift - gravity * this.elapsed / 2)
-    if (y > ground.y) return { y, pitch: Math.atan2(this.lift - gravity * this.elapsed, 25) }
+    if (pose.y > ground.y) return pose
     if (this.elapsed < 0.28 || this.distance < 5) return { finished: true }
     this.landing = { crest: this.crest, seconds: this.elapsed, meters: this.distance }
     return {}

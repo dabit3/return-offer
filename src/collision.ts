@@ -54,6 +54,15 @@ export function touches(p: Point, obstacle: Obstacle, radius: number) {
   return clearance(p, obstacle, radius) < radius
 }
 
+function nearbyFreePoint(origin: Point, free: (p: Point) => boolean) {
+  for (let r = 0.5; r < 42; r += 0.6) {
+    for (let j = 0; j < 18; j++) {
+      const p = offset(origin, j * Math.PI / 9, r)
+      if (free(p)) return p
+    }
+  }
+}
+
 export class Collision {
   private city: City
   objects = new Set<Obstacle>()
@@ -174,6 +183,10 @@ export class Collision {
     return true
   }
 
+  freeVehiclePosition(body: Obstacle) {
+    return nearbyFreePoint(body, p => this.fits(body, p, body.yaw))
+  }
+
   move(p: Point, dx: number, dz: number, jumping: boolean, previousFloor?: number) {
     const startY = this.city.ground(p, previousFloor)
     const valid = (q: Point) => {
@@ -197,13 +210,8 @@ export class Collision {
   }
 
   safePoint(origin: Point, radius = 0.32, floor?: number): Point {
-    if (!this.blocked(origin, radius, undefined, false, this.city.ground(origin, floor))) return { x: origin.x, z: origin.z }
-    for (let r = 0.5; r < 42; r += 0.6) {
-      for (let j = 0; j < 18; j++) {
-        const p = offset(origin, j * Math.PI / 9, r)
-        if (!this.blocked(p, radius, undefined, false, this.city.ground(p, floor))) return p
-      }
-    }
-    return { x: -1921, z: -5407 }
+    const free = (p: Point) => !this.blocked(p, radius, undefined, false, this.city.ground(p, floor))
+    if (free(origin)) return { x: origin.x, z: origin.z }
+    return nearbyFreePoint(origin, free) ?? { x: -1921, z: -5407 }
   }
 }
