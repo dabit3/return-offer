@@ -185,8 +185,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-v3ipfo': ['Service is back. Keep that timeline. Memory gets generous after an outage.', 'We’re back up. Leave the timeline where our next hire can see it.'],
 
   // morningafter
-  'vo-17t0ooe': ['The server was fine by lunch. Three customers at Ferry Plaza weren’t. Put their reports in order.', 'We have our recovery time. Now reconstruct what happened to the three crews at Ferry Plaza.'],
-  'vo-lyly4m': ['The server recovered first. The shift change didn’t. Kim lined up a handoff for us to watch.', 'We rolled back the code, not the lost time. Kim found a crew willing to show us.'],
+  'vo-1ydj3li': ['Three photos, any order. Both dates, both robots’ job numbers, and the owner board. No selfies, Miles.', 'Get photos of the dates, the robots and the owner board, in any order. Let’s see what “recovered” means.'],
+  'vo-nzilgi': ['Good news. We found the missing owner. It’s you. Run Carmen’s dispatch in South Park.', 'Let’s try one intern instead of two robots. Take Carmen’s slip to Kim in South Park and bring it back signed.'],
 
   // paidpilot
   'vo-1wadmua': ['Get Kim to sign this and bring it back. One delivery, five hundred bucks.', 'One crew. Five hundred dollars. I need Kim’s signature before the second robot leaves.'],
@@ -232,7 +232,7 @@ export const retakes: Record<string, readonly [string, string]> = {
 
   // thekeynote
   'vo-1q4l6o7': ['Forty thousand viewers. No reliable Wi-Fi. Parallax in the second row. Watch the green windows, they’re getting shorter.', 'The live demo starts now. Forty thousand people and two paid hecklers. Hit green on every cue as it speeds up.'],
-  'vo-1msupwe': ['Not one dropped frame. Check your mail. Two funds and a Big Tech buyer just sent terms.', 'Forty thousand witnesses. Three offers. Two VCs want in, and a tech giant wants the whole thing.'],
+  'vo-uysyj2': ['That was fast. Redwood and Harbor just offered a joint Series B. Apex offered to buy us.', 'Check your inbox, Miles. Two offers. One to grow the company. One to stop owning it.'],
 
   // termsheetwar
   'vo-8h1x10': ['The lawyers gave us one extension. Use it to boost your cut or pay the team today. Somehow they billed us for both.', 'One last edit, Miles. A bigger cut for you, or a faster payout for the team. Then raise a Series B or sell to Apex.'],

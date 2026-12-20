@@ -151,7 +151,7 @@ export class TheKeynote extends FounderStation {
     this.hint = ''
     this.clock = 0
     if (++this.stage === stages.length) return this.succeed('STANDING OVATION',
-      'Forty thousand viewers watched it ship without a single dropped frame. Three term sheets just hit your inbox — two VCs and a Big Tech acquirer.')
+      'Forty thousand viewers. Two offers. Redwood and Harbor want in together. Apex wants the whole company.')
     this.crew.sound.play('click')
     this.showCue()
   }

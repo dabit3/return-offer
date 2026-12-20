@@ -13,8 +13,8 @@ export const morningAfterJob: Job = {
 }
 
 const lines = [
-  spoken('Priya', 'We told the board when the service recovered. Three customers at the Ferry Plaza told me when their work recovered. Build their timeline.'),
-  spoken('Priya', 'The rollback fixed the server, not the shift change. Kim found a crew that will let us watch a real handoff.'),
+  spoken('Priya', 'The dashboard says we’re fine. Photograph the dates, both robots and the owner board. Any order.'),
+  spoken('Priya', 'Two robots. No owner. You’re running the next handoff, Miles. Meet Carmen in South Park.'),
 ]
 
 const aperture = .52 / printAspect
