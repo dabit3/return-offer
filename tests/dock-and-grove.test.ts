@@ -5,10 +5,13 @@ import { AlcatrazDock, alcatrazWalk, buildAlcatrazDock } from '../src/alcatraz-d
 import type { Assets } from '../src/assets'
 import { City } from '../src/city'
 import { Collision } from '../src/collision'
+import { dessertFounder } from '../src/ghirardelli-square'
 import { Landmarks } from '../src/landmarks'
 import { distance, offset } from '../src/math'
 import { Pier14Founder, pier14Walk } from '../src/pier-14'
 import { buildRedwoodPark, redwoodBirdMix, RedwoodPark, redwoodPark } from '../src/redwood-park'
+import { rooftopFounder } from '../src/salesforce-park'
+import { encounterProgress } from '../src/tracker'
 import type { World } from '../src/world'
 
 vi.mock('../src/actors', () => ({
@@ -41,6 +44,33 @@ beforeAll(async () => {
   }
 }, 15000)
 
+it('lands at each new discovery and cycles its three lines around the founder, not the arrival', () => {
+  const dessert = dessertFounder()
+  const rooftop = rooftopFounder()
+  const collision = new Collision(city)
+  const encounters = [dessert, rooftop]
+  const places = encounters.map(encounter => encounter.place)
+  expect(encounterProgress(places, ['ghirardelli-square'])).toEqual({
+    entries: [{ place: dessert.place, found: true }, { place: rooftop.place, found: false }], count: 1,
+  })
+  const pitches = [
+    '$19 Vertically Integrated Hot Fudge — Series A at $120M Post',
+    'Our 5.4-acre sky garden boosted cross-functional alignment by 400% while cutting the free snacks',
+  ]
+  for (const [i, encounter] of encounters.entries()) {
+    encounter.obstacle(collision)
+    const { x, z, yaw } = encounter.place
+    expect(collision.safePoint({ x, z })).toEqual({ x, z })
+    expect(encounter.near({ x, z })?.goal).toBe(pitches[i])
+    expect(encounter.near(offset(encounter.spot, yaw!, 2.8))).toBeDefined()
+    expect(encounter.interact(offset(encounter.place, yaw!, -1.6))).toEqual([])
+    const lines = Array.from({ length: 4 }, () => encounter.interact({ x, z })[0].text)
+    expect(lines[0]).toContain(pitches[i])
+    expect(new Set(lines).size).toBe(3)
+    expect(lines[3]).toBe(lines[0])
+  }
+})
+
 it('keeps a saved binoculars position valid before landmark geometry streams in', () => {
   const dock = new AlcatrazDock()
   const savedCity = new City(city.heights, city.bay)
@@ -50,7 +80,7 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
   const floor = 2.12
   expect(savedCity.ground(position)).toBeLessThan(0.24)
   new Landmarks(new Scene(), {} as Assets, savedCity, null!, collision, null!, null!, null!, null!,
-    { alcatraz: dock, pier14: new Pier14Founder() } as World['optionalEncounters'], null!, null!)
+    { alcatraz: dock, pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop: rooftopFounder() } as World['optionalEncounters'], null!, null!)
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
 })
 

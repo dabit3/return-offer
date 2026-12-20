@@ -57,7 +57,7 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
 }
 
 export function trackerPanel(career: Career, current: Place | undefined, hustles: TimedHustle[],
-  places: readonly Place[], locked: boolean, travel: (place: Place) => void) {
+  places: readonly Place[], locked: boolean, travel: (place: Place) => void, visitable: ReadonlySet<string>) {
   const acts = campaignProgress(career, current)
   const { entries, count } = encounterProgress(places, career.state.discovered)
   const missions = [...acts.values()].flatMap(act => act.missions)
@@ -153,6 +153,7 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
     const detail = node('div', 'tracker-detail')
     detail.append(node('b', '', place.name), node('small', '', place.area))
     item.append(mark, detail, node('span', 'tracker-tally', found ? 'Discovered' : 'Undiscovered'))
+    if (visitable.has(place.id)) item.append(travelButton(place, 'Fast travel'))
     checklist.append(item)
   }
   encounters.append(checklist)

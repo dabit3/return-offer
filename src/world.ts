@@ -16,6 +16,8 @@ import { McCoveyCove } from './mccovey-cove'
 import { FerrySourdough } from './ferry-sourdough'
 import { barkFounder, hardwareFounder } from './overlook-founders'
 import { Pier14Founder } from './pier-14'
+import { dessertFounder } from './ghirardelli-square'
+import { rooftopFounder } from './salesforce-park'
 import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
@@ -122,6 +124,7 @@ export class World {
     sutroFounder: new SutroFounder(), transitFounder: new TransitFounder(),
     pier14: new Pier14Founder(),
     bark: barkFounder(), hardware: hardwareFounder(),
+    dessert: dessertFounder(), rooftop: rooftopFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain

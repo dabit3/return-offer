@@ -29,6 +29,8 @@ import { buildFerrySourdough, ferrySourdough, sourdoughObstacles } from './ferry
 import { buildTransitFounder, transitFounderObstacles, transitFounderSite } from './transit-founder'
 import { buildPier14, pier14Site, pier14Walk } from './pier-14'
 import { buildBaySwimmer, swimmerSite } from './bay-swimmer'
+import { buildGhirardelliSquare, ghirardelliObstacles, ghirardelliSquare } from './ghirardelli-square'
+import { buildSalesforcePark, salesforcePark } from './salesforce-park'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
 import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
@@ -118,10 +120,14 @@ export class Landmarks {
     transitFounderObstacles(collision)
     pier14Walk(city, collision, this.optionalEncounters.pier14)
     overlookWalk(city, collision)
+    ghirardelliObstacles(collision)
+    this.optionalEncounters.dessert.obstacle(collision)
+    this.optionalEncounters.rooftop.obstacle(collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
-      mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops, ...satireSites].map(site => {
+      mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
+      ghirardelliSquare, salesforcePark, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -170,6 +176,8 @@ export class Landmarks {
       if (site === transitFounderSite) district.animate = buildTransitFounder(group, this.assets, this.city, this.optionalEncounters.transitFounder)
       if (site === pier14Site) district.animate = buildPier14(group, this.assets, this.city, this.optionalEncounters.pier14)
       if (site === swimmerSite) district.animate = buildBaySwimmer(group, this.assets, this.city, this.optionalEncounters.swimmer)
+      if (site === ghirardelliSquare) district.animate = buildGhirardelliSquare(group, this.assets, this.city, this.optionalEncounters.dessert)
+      if (site === salesforcePark) district.animate = buildSalesforcePark(group, this.assets, this.city, this.optionalEncounters.rooftop)
       if (site === sutroFounderSite) district.animate = buildSutroFounder(group, this.assets, this.city, this.optionalEncounters.sutroFounder)
       if (site === alamoSquare) district.animate = buildAlamoSquare(group, this.assets, this.city, this.optionalEncounters.bark)
       if (site === tunnelTops) district.animate = buildTunnelTops(group, this.assets, this.city, this.optionalEncounters.hardware)
