@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
-import { AcquiHireRumor } from '../src/acqui-hire-rumor'
+import { acquiHireJob } from '../src/acqui-hire-rumor'
 import type { Assets } from '../src/assets'
 import type { Crew } from '../src/assignment'
 import { Atlas } from '../src/atlas'
@@ -210,8 +210,21 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
 })
 
 const growthMissions = [RunwayWeather, SecondShift, ShowYourWork, SeriesARoom]
-const finaleMissions = [AcquiHireRumor, TheKeynote, TermSheetWar, ReturnOffer]
+const finaleMissions = [TheKeynote, TermSheetWar, ReturnOffer]
 const laterMissions = [...growthMissions, ...finaleMissions]
+
+it('starts the shuttle chase on clear parkland with a clear run to 20th Street', () => {
+  const job = acquiHireJob(city)
+  const collision = new Collision(city)
+  for (const pin of neighborhoods(city)) expect(distance(pin, job), pin.name).toBeGreaterThan(10)
+  for (const side of [-22, 0, 22]) {
+    for (let d = -3.7; d < 41; d += .25) {
+      const point = offset(job, job.yaw!, d, side)
+      expect(collision.blocked(point, .4), JSON.stringify(point)).toBe(false)
+      expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point))
+    }
+  }
+})
 
 it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
   'keeps %s and its approach clear of existing stations and landmarks',
@@ -226,7 +239,7 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
     const stations = [PublicBeta, BoardBudget, IncidentReview, Renewal, NotAFeature,
       ...laterMissions.filter(Other => Other !== Mission)]
     const pins = [
-      ...neighborhoods(city), firstHire, morningAfterJob, paidPilotJob, ...stations.map(Station => new Station(crew).job),
+      ...neighborhoods(city), firstHire, morningAfterJob, paidPilotJob, acquiHireJob(city), ...stations.map(Station => new Station(crew).job),
       new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
     ]
     const avocado = stalls(city)[0]

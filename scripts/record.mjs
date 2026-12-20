@@ -2848,6 +2848,7 @@ await p.addInitScript(
           }
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
+        const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
         const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
         const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
         const captureChoice = site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
@@ -2857,7 +2858,7 @@ await p.addInitScript(
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :
           action === 1 && labels.includes('E')
-        if ((herding || projecting || (reel && captureChoice)) && !reelScreens.has(site)) {
+        if ((herding || projecting || (reel && (captureChoice || shuttleChase))) && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }

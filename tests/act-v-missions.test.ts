@@ -2,6 +2,7 @@ import { Group, PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import type { Progress } from '../src/career'
+import type { Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import { ReturnOffer } from '../src/return-offer'
 import { TermSheetWar } from '../src/term-sheet-war'
@@ -10,8 +11,21 @@ import { TheKeynote } from '../src/the-keynote'
 vi.mock('../src/actors', () => ({
   Actor: class {
     root = new Group()
-    place() {}
+    constructor(_assets: unknown, readonly name: string) { this.root.name = name }
+    get position() { return this.root.position }
+    place(_city: unknown, p: Point) { this.position.set(p.x, 2, p.z) }
     pose() {}
+    animate() {}
+    locomotion() {}
+  },
+  Vehicle: class {
+    root = new Group()
+    constructor() { this.root.name = 'van' }
+    get x() { return this.root.position.x }
+    get z() { return this.root.position.z }
+    place(_city: unknown, p: Point) { this.root.position.set(p.x, 2, p.z) }
+    brake() {}
+    roll() {}
   },
 }))
 
@@ -38,8 +52,10 @@ function station(Mission: new (crew: Crew) => Assignment, progress: Progress = {
   }
   const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false) }
   const obstacles = new Set()
+  const road = { length: 200, sample: (s: number) => ({ x: -s, z: 0 }) }
   const crew = {
-    sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles },
+    sound, runner, controls, scene: new Group(), collision: { objects: obstacles },
+    city: { ground: () => 2, streets: new Map([['1061000', road]]) },
   } as unknown as Crew
   const mission = new Mission(crew)
   const start = (nextProgress = progress) => mission.start(nextProgress)
@@ -64,69 +80,97 @@ function station(Mission: new (crew: Crew) => Assignment, progress: Progress = {
     expect(mission.objective).toBeUndefined()
   }
   start()
-  return { mission, sound, start, open, input, finish, obstacles, clearDialogue }
+  return { mission, runner, sound, start, open, input, finish, obstacles, clearDialogue }
 }
 
-it('only skips a failed mission’s intro and never sends a choice with the same press', () => {
-  const { mission, sound, start, open, input } = station(AcquiHireRumor, {
+it('starts the shuttle clocks after the briefing and only lets a failed player skip it', () => {
+  const { mission, sound, start, input, clearDialogue, obstacles } = station(AcquiHireRumor, {
     completed: [], discovered: [], failed: ['publicbeta'],
   })
   expect(mission.objective?.prompt).toBeUndefined()
-  input()
+  input(undefined, 15)
   expect(sound.speaking).toBe(true)
-  open()
-  input(0, 51)
-  expect(mission.status).toBe('failed')
-  const retry = { completed: [], discovered: [], failed: [mission.job.id] }
-  mission.leave()
-  start(retry)
-  expect(mission.objective?.prompt).toBe('Skip intro')
-  input()
-  expect(sound.speaking).toBe(false)
-  expect(mission.objective?.destination).toBeDefined()
-  expect(mission.objective?.prompt).toBeUndefined()
-
-  mission.leave()
-  start(retry)
-  open(false)
-  expect(mission.objective).toMatchObject({ dialogue: true, prompt: 'Skip intro' })
-  mission.step(4, 0)
-  expect(sound.speaking).toBe(true)
-  input(1)
-  expect(mission.objective).toMatchObject({ seconds: 50, progress: 0, prompt: 'Send counter-offer' })
-  input(1)
-  input(0)
-  input(2)
-  expect(mission.objective?.prompt).toBeUndefined()
-  input()
-  expect(sound.speaking).toBe(true)
-})
-
-it('starts the acqui-hire rumor clock after the briefing, fails on timeout, and retains all three engineers', () => {
-  const { mission, start, open, input, finish, obstacles, clearDialogue } = station(AcquiHireRumor)
-  open(false)
-  expect(mission.objective).toMatchObject({ dialogue: true })
-  input(1, 6)
   expect(mission.objective?.seconds).toBeUndefined()
   clearDialogue()
-  expect(mission.objective).toMatchObject({ seconds: 50, progress: 0, prompt: 'Send counter-offer' })
-  input(0)
-  expect(mission.objective?.goal).toContain('real refresh equity')
-  input(1)
-  expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  input(1, 50)
+  mission.step(.1, 0)
+  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  const dev = mission.objective!.destination!
+  const startZ = dev.z
+  input(undefined, 4)
+  expect(dev.z).toBeGreaterThan(startZ)
+  expect(mission.objective?.progress).toBe(0)
+  expect(mission.objective?.choices).toBeUndefined()
+  mission.step(8, 0)
+  expect(mission.site.getObjectByName('dev')!.visible).toBe(false)
+  const van = mission.site.getObjectByName('van')!
+  const parked = van.position.clone()
+  mission.step(2, 0)
+  expect(parked.distanceTo(van.position)).toBeGreaterThan(5)
   expect(mission.status).toBe('failed')
-  expect(mission.objective?.prompt).toBe('Retry mission')
+  expect(mission.objective).toMatchObject({ prompt: 'Retry mission', goal: expect.stringContaining('Dev') })
   mission.leave()
   expect(obstacles.size).toBe(0)
-  start()
-  open()
-  expect(mission.objective).toMatchObject({ seconds: 50, progress: 0 })
-  input(1)
-  input(0)
-  input(2)
+
+  start({ completed: [], discovered: [], failed: [mission.job.id] })
+  expect(mission.objective).toMatchObject({ dialogue: true, prompt: 'Skip intro' })
+  input()
+  expect(sound.speaking).toBe(false)
+  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(dev.z).toBe(startZ)
+  expect(mission.site.getObjectByName('dev')!.visible).toBe(true)
+  expect(obstacles.size).toBe(3)
+})
+
+it('lets the player cut across the park and stall a more urgent shuttle by intercepting Toni first', () => {
+  const { mission, runner, clearDialogue, finish, obstacles } = station(AcquiHireRumor)
+  clearDialogue()
+  mission.step(.1, 0)
+  const dev = mission.objective!.destination!
+  const toni = mission.site.getObjectByName('toni')!.position
+  const intercept = (point: Point) => {
+    runner.position = { x: point.x, z: point.z }
+    mission.step(.1, 0)
+  }
+  intercept(toni)
+  expect(mission.objective?.progress).toBeCloseTo(1 / 3)
+  expect(mission.objective?.cue?.text).toBe('Toni stayed  ·  Dev +6s')
+  expect(mission.objective?.detail).toContain('Kim')
+  const waiting = dev.z
+  mission.step(5, 0)
+  expect(dev.z).toBeCloseTo(waiting)
+  expect(mission.objective?.progress).toBeCloseTo(1 / 3)
+  mission.step(7, 0)
+  expect(dev.z).toBeGreaterThan(waiting)
+  expect(mission.status).toBe('running')
+  intercept(mission.objective!.destination!)
+  expect(mission.objective?.cue?.text).toBe('Kim stayed  ·  Dev +6s')
+  expect(mission.objective?.seconds).toBeCloseTo(11.8)
+  expect(mission.objective?.progress).toBeCloseTo(2 / 3)
+  intercept(dev)
   finish()
   expect(mission.result).toBe('Core team retained')
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+})
+
+it('does not count a late intercept or carry any saved teammates into a retry', () => {
+  const { mission, runner, clearDialogue, start } = station(AcquiHireRumor)
+  clearDialogue()
+  mission.step(.1, 0)
+  runner.position = { ...mission.objective!.destination! }
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe('Dev stayed  ·  Toni +6s')
+  mission.step(16.8, 0)
+  runner.position = { ...mission.objective!.destination! }
+  mission.step(.1, 0)
+  mission.step(2, 0)
+  expect(mission.failure).toContain('Kim')
+  mission.leave()
+  start()
+  clearDialogue()
+  mission.step(.1, 0)
+  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.objective?.detail).toContain('Dev')
 })
 
 const liveTargets = [0.36 * 2.6, 0.66 * 2.25, 0.45 * 1.95, 0.58 * 1.7]

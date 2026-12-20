@@ -30,7 +30,6 @@ export function installMissionInput() {
       ],
       notafeature: [['0 / 2 SLOTS'], ['1 / 2 SLOTS', 'KeyD'], ['2 / 2 SLOTS']],
       runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
-      acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
       termsheetwar: cut.startsWith('acquired')
         ? [['Spend extension'], ['Sign final deal', 'KeyD']]
@@ -330,6 +329,27 @@ export function installMissionInput() {
         down('KeyD')
         action = 1
         verified = 0
+      }
+    } else if (site === 'acquihirerumor' && cut !== 'miss') {
+      // Sprint straight to Dev, swing right to Kim, then double back to Toni.
+      const safe = labels.find(label => label.includes('/ 3 safe'))
+      if (action === 0 && safe) {
+        down('ShiftLeft')
+        down('KeyW')
+        action++
+      } else if ((action === 1 && safe?.startsWith('1')) || (action === 3 && safe?.startsWith('2'))) {
+        up('KeyW')
+        down(action === 1 ? 'ArrowRight' : 'ArrowLeft')
+        verified = time
+        action++
+      } else if ((action === 2 && time - verified >= .78) || (action === 4 && time - verified >= 1.52)) {
+        up(action === 2 ? 'ArrowRight' : 'ArrowLeft')
+        down('KeyW')
+        action++
+      } else if (action === 5 && !safe) {
+        up('KeyW')
+        up('ShiftLeft')
+        action++
       }
     } else if (site === 'podcast') {
       const at = (t) => i === Math.round(t * fps)

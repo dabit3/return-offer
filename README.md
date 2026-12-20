@@ -33,7 +33,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 22 · Acqui-Hire Rumor | Intercept Parallax’s poaching rumor at Dolores Park and counter-pitch key engineers with real retention terms. |
+| 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
 | 23 · The Keynote | Hit four live cues at Civic Center in green. Play one backup tape (Space, gamepad X or TAPE) to cover the latest miss on this cue, or save it for the fastest cue. Three misses drop the stream. |
 | 24 · Term Sheet War | Use one extension for a bigger founder payout or an immediate team wire. Compare both cash splits at the Palace of Fine Arts, then stay independent or sell to Apex. |
 | 25 · Return Offer | Close out the founder arc near the Golden Gate, ring the ceremonial bell, and unlock free roam and replay across the city. |

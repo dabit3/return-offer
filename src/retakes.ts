@@ -227,7 +227,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1bowu82': ['Signed. Eight million for twenty percent, and we still own the roadmap. Team first, press second.', 'Eight million. Twenty percent. We pick what ships. Tell the team before somebody posts it.'],
 
   // acquihirerumor
-  'vo-g1qokt': ['Parallax leaked a takeover story. Once you open the console, you’ve got fifty seconds to give Dev, Toni and me a reason to stay.', 'Parallax is calling the team. Fifty seconds on the console. Real offers for Dev, Toni and me, not another hoodie.'],
+  'vo-yw2s67': ['Parallax says they bought us. Is that true? Catch us before those shuttles leave. Whoever you reach can hold up another driver.', 'Since when do we work for Parallax? There’s a van for each of us. Run! Catch one of us and we’ll stall the next shuttle.'],
   'vo-vvhd3h': ['All three of us are staying. Parallax can leave a message. Civic Center, ten minutes to showtime.', 'Nobody took the bait. Get to Civic Center. We’re on in ten.'],
 
   // thekeynote
