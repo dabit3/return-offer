@@ -21,6 +21,10 @@ import { NotAFeature } from '../src/not-a-feature'
 import { PaidPilot } from '../src/paid-pilot'
 import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
+import { RunwayWeather } from '../src/runway-weather'
+import { SecondShift } from '../src/second-shift'
+import { SeriesARoom } from '../src/series-a-room'
+import { ShowYourWork } from '../src/show-your-work'
 import { bayLapMix } from '../src/sound'
 import { parkEncounter, parkPoint } from '../src/south-park'
 import { StealthDemo } from '../src/stealth-demo'
@@ -141,6 +145,53 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
     expect(distance(player, approach), job.name).toBeLessThan(0.8)
   }
 })
+
+const growthMissions = [RunwayWeather, SecondShift, ShowYourWork, SeriesARoom]
+
+it.each(growthMissions.map(Mission => [Mission.name, Mission] as const))(
+  'keeps %s and its workstation approach clear of existing stations and landmarks',
+  (_, Mission) => {
+    const crew = {} as Crew
+    const collision = new Collision(city)
+    wharfWalk(city, collision)
+    mccoveyObstacles(collision)
+    sourdoughObstacles(collision)
+    const { job } = new Mission(crew)
+    const stations = [FirstHire, PublicBeta, BoardBudget, IncidentReview, MorningAfter, PaidPilot, Renewal, NotAFeature,
+      ...growthMissions.filter(Other => Other !== Mission)]
+    const pins = [
+      ...neighborhoods(city), ...stations.map(Station => new Station(crew).job),
+      new StealthDemo().place, new FerrySourdough().place, new McCoveyCove().place,
+    ]
+    const avocado = stalls(city)[0]
+    const checkout = offset(avocado, avocado.yaw, -1.86, 0.59)
+    const coffee = new CoffeeRun()
+    coffee.interact(coffeePickup)
+    const handoff = coffee.objective(coffeePickup, true)!.destination!
+    for (const pin of pins) expect(distance(pin, job), pin.name).toBeGreaterThan(10)
+    const yaw = job.yaw!
+    const desk = offset(job, yaw, 0, -1.3)
+    const approach = offset(desk, yaw, -1.25)
+    const spawn = offset(approach, yaw, -3.6)
+    const roads = [...city.streets.values()].filter(street => street.grade !== 7 && street.closest(job).distance < 32)
+    for (const point of [job, desk, approach, ...[0.9, 1.8, 2.7, 3.6].map(d => offset(approach, yaw, -d))]) {
+      expect(city.ground(point), JSON.stringify(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
+      expect(collision.blocked(point, 0.85), JSON.stringify(point)).toBe(false)
+      expect(roads.find(street => street.closest(point).distance < street.halfWidth + 0.85)?.name).toBeUndefined()
+      expect(parkEncounter(point)).toBeUndefined()
+      for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+      for (const interaction of [checkout, handoff, parkPoint(7.76, 4.84)]) {
+        expect(distance(interaction, point)).toBeGreaterThan(5)
+      }
+    }
+    let player = spawn
+    for (let step = 0; step < 45 && distance(player, approach) >= 0.8; step++) {
+      const next = offset(player, yaw, 0.08)
+      player = collision.move(player, next.x - player.x, next.z - player.z, false, city.ground(player))
+    }
+    expect(distance(player, approach)).toBeLessThan(0.8)
+  },
+)
 
 it.each([
   { encounter: new McCoveyCove(), speaker: 'Splash Hit Founder', copy: ['IPO Splash Hit', 'Public markets', 'down round'] },

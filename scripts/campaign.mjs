@@ -1,5 +1,5 @@
 import { openBrowser, useCompactAssets } from './browser.mjs'
-import { actTwo, actThree, installMissionInput } from './mission-input.mjs'
+import { actTwo, actThree, actFour, installMissionInput } from './mission-input.mjs'
 import { mkdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const [name = 'campaign', port = '3000', width = '896', fpsArg = '15'] = process.argv.slice(2)
@@ -20,8 +20,12 @@ const actOne = [
   'podcast',
   'pitch',
 ]
-const list = [...actOne, ...actTwo, ...actThree]
-const actEnds = { pitch: 'ACT I COMPLETE', incidentreview: 'ACT II COMPLETE', notafeature: 'ACT III COMPLETE' }
+const acts = [actOne, actTwo, actThree, actFour]
+const list = acts.flat()
+const actEnds = {
+  pitch: 'ACT I COMPLETE', incidentreview: 'ACT II COMPLETE',
+  notafeature: 'ACT III COMPLETE', seriesaroom: 'ACT IV COMPLETE',
+}
 let errors = 0
 p.on('response', (r) => {
   if (!r.ok() && r.status() != 304) {
@@ -121,6 +125,8 @@ try {
           throw Error('Completing the pitch did not offer travel to Mission 10')
         if(site==='incidentreview'&&!document.getElementById('fast-travel').textContent.includes('Fast travel to The Morning After'))
           throw Error('Completing the incident did not offer travel to Mission 14')
+        if(site==='notafeature'&&!document.getElementById('fast-travel').textContent.includes('Fast travel to Runway Weather'))
+          throw Error('Completing Not a Feature did not offer travel to Mission 18')
      }
      if(done>=0 && time>done+5.4)return labels.join(' ')
    }
@@ -130,13 +136,13 @@ try {
   await p.goto('http://localhost:' + port + '/')
   await load()
   await tick(3)
-  let beforeActTwo, beforeActThree
+  let beforeActTwo, beforeActThree, beforeActFour
   for (const [i, site] of list.entries()) {
     if (i) await press('Enter')
     const start = await tick(1)
     console.log('starting', site, start)
-    assert.ok(start.includes((i < actOne.length ? 'ACT I' : i < actOne.length + actTwo.length ? 'ACT II' : 'ACT III') +
-      ' · ' + (i + 1) + '/' + list.length))
+    const act = ['ACT I', 'ACT II', 'ACT III', 'ACT IV'][acts.findIndex(act => act.includes(site))]
+    assert.ok(start.includes(act + ' · ' + (i + 1) + '/' + list.length))
     if (site === 'pitch') {
       await p.reload()
       await load()
@@ -161,6 +167,7 @@ try {
     assert.deepEqual((await get()).completed, list.slice(0, i + 1))
     if (site === 'pitch') beforeActTwo = await get()
     if (site === 'incidentreview') beforeActThree = await get()
+    if (site === 'notafeature') beforeActFour = await get()
   }
   let saved = await get()
   console.log('funded', saved)
@@ -266,15 +273,37 @@ try {
   }, beforeActThree)
   await p.reload()
   await load()
-  assert.match(await tick(3), /ACT III · 14\/17.*THE MORNING AFTER/)
+  assert.match(await tick(3), /ACT III · 14\/21.*THE MORNING AFTER/)
   await press('j')
   await p.locator('.history button.next').waitFor()
   assert.match(await p.locator('.history button.next').innerText(), /14\s*\/\s*The Morning After/)
   await press('Escape')
   await press('Enter')
-  assert.match(await tick(3), /ACT III · 14\/17.*THE MORNING AFTER/)
+  assert.match(await tick(3), /ACT III · 14\/21.*THE MORNING AFTER/)
   assert.deepEqual((await get()).completed, [...actOne, ...actTwo, 'routine', 'dinner', 'exit', 'theft'])
   console.log('Act II save resumed at Mission 14 with past gigs intact')
+  const pastGigs = ['routine', 'dinner', 'exit', 'theft']
+  await p.evaluate(({ saved, pastGigs }) => {
+    saved.completed.push(...pastGigs)
+    saved.outfit = 'saltlake'
+    saved.angel = 2000
+    localStorage.setItem('return-offer.progress.v1', JSON.stringify(saved))
+  }, { saved: beforeActFour, pastGigs })
+  await p.reload()
+  await load()
+  assert.match(await tick(3), /ACT IV · 18\/21.*RUNWAY WEATHER/)
+  await press('j')
+  await p.locator('.history button.next').waitFor()
+  assert.match(await p.locator('.history button.next').innerText(), /18\s*\/\s*Runway Weather/)
+  await press('Escape')
+  await press('Enter')
+  assert.match(await tick(3), /ACT IV · 18\/21.*RUNWAY WEATHER/)
+  saved = await get()
+  assert.deepEqual(saved.completed, [...actOne, ...actTwo, ...actThree, ...pastGigs])
+  assert.equal(saved.outfit, 'saltlake')
+  assert.equal(saved.angel, 2000)
+  assert.equal(saved.receipt, firstReceipt)
+  console.log('Act III save resumed at Mission 18 with past gigs intact')
   console.log('browser errors', errors)
   assert.equal(errors, 0)
   console.log('Campaign complete: ' + list.length + '/' + list.length + ' story missions')

@@ -147,11 +147,12 @@ describe('Career saves', () => {
     expect(finished.earnings).toBe(pastGigs.length * gig.payout)
   })
 
-  it('plays all 17 story jobs and resumes an Act II-complete save at Mission 14', () => {
+  it('plays all 21 story jobs and resumes Act II and III saves at Missions 14 and 18', () => {
     const acts = [
       ['localhost', 'whiteboard', 'thermal', 'labels', 'driver', 'alignment', 'found', 'podcast', 'pitch'],
       ['firsthire', 'publicbeta', 'boardbudget', 'incidentreview'],
       ['morningafter', 'paidpilot', 'renewal', 'notafeature'],
+      ['runwayweather', 'secondshift', 'showyourwork', 'seriesaroom'],
     ]
     const pastGigs = ['routine', 'dinner', 'exit', 'theft']
     const jobs = [...acts.flatMap(act => act.map(id => ({ ...found, id }))), ...pastGigs.map(id => ({ ...gig, id }))]
@@ -166,7 +167,7 @@ describe('Career saves', () => {
         const job = career.next!
         expect(job.id).toBe(id)
         expect(career.mission(job)).toEqual({
-          number: ++number, total: 17, act: ['Act I', 'Act II', 'Act III'][index],
+          number: ++number, total: 21, act: ['Act I', 'Act II', 'Act III', 'Act IV'][index],
           endsAct: stage === act.length - 1,
         })
         expect(career.available.filter(job => job.type === 'story')).toHaveLength(number)
@@ -178,10 +179,17 @@ describe('Career saves', () => {
         expect(career.next?.id).toBe('morningafter')
         expect(career.state.completed).toEqual([...acts[0], ...acts[1], ...pastGigs])
       }
+      if (index === 2) {
+        career = load()
+        expect(career.next?.id).toBe('runwayweather')
+        expect(career.state.completed).toEqual([...acts[0], ...acts[1], ...pastGigs, ...acts[2]])
+        expect(career.available.filter(job => job.type === 'gig').every(job => career.done(job))).toBe(true)
+        expect(career.available.filter(job => job.type === 'story')).toHaveLength(18)
+      }
     }
     const finished = load()
     expect(finished.next).toBeUndefined()
-    expect(finished.state.completed).toEqual([...acts[0], ...acts[1], ...pastGigs, ...acts[2]])
+    expect(finished.state.completed).toEqual([...acts[0], ...acts[1], ...pastGigs, ...acts[2], ...acts[3]])
     expect(finished.earnings).toBe(gig.payout * pastGigs.length)
   })
 
