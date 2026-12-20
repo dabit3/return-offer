@@ -3,6 +3,7 @@ import type { Point } from './math'
 import { bearing, offset } from './math'
 import { roadPose } from './city'
 import { coffeePickup, coffeeRunId, coffeeYaw } from './coffee-run'
+import { dragonGateOverlook } from './chinatown'
 import { deckDropId, deckDropTitle, deckPickup, deckYaw } from './deck-drop'
 import { lombardStart, lombardStartYaw, lombardTrialId, lombardTrialTitle } from './lombard-trial'
 import { satireApproach, satireSites } from './tech-satire'
@@ -55,7 +56,6 @@ const overlooks: [string, string, string, number, number, number, number, number
   ['wharf', 'Torpedo Wharf', 'Crissy Field', -1819.3, -5385.6, -1763.3, -5492.9, -.035],
   ['palace', 'Palace of Fine Arts', 'Marina', 255.8, -4782, 141, -4767, 0.064],
   ['coit', 'Coit Tower', 'Telegraph Hill', 3875.5, -4752, 3891, -4708, 0.591],
-  ['dragon', 'Dragon Gate', 'Chinatown', 3890.67, -3518.9, 3892, -3539, 0.16],
   ['ferry', 'Ferry Building', 'Embarcadero', 4889, -3877.1, 4964, -3933, 0.285],
   ['market', 'Ferry Plaza Farmers Market', 'Embarcadero', 4942.45, -3940.1, 4949.86, -3946.55, 0.013],
   ['union', 'Union Square', 'Union Square', 3758.4, -3063.5, 3743.6, -3102.75, 0.246],
@@ -126,6 +126,7 @@ export function neighborhoods(city: City): Place[] {
   for (const [id, name, area, x, z, tx, tz, pitch] of overlooks) {
     places.push({ id, name, type: 'place', area, x, z, yaw: bearing({ x, z }, { x: tx, z: tz }), pitch })
   }
+  places.push({ id: 'dragon', name: 'Dragon Gate', area: 'Chinatown', type: 'place', ...dragonGateOverlook })
   places.push(surfFounderStop)
   for (const site of satireSites) {
     const p = satireApproach(site)

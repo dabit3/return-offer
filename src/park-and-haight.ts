@@ -4,6 +4,7 @@ import { Actor } from './actors'
 import type { Assets, Character } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
+import { LandmarkFounder } from './landmark-founder'
 import type { Site } from './landmarks'
 import type { Place } from './locations'
 import { bearing, distance, offset, randomSource, type Point } from './math'
@@ -13,6 +14,16 @@ import type { Line } from './sound'
 export const teaGarden: Site = {
   name: 'Japanese Tea Garden & Bison Paddock', x: -1709.8, z: -1154.8, range: 115, models: [],
 }
+const gardenPoint = (x: number, z: number) => offset(teaGarden, 0, -z, x)
+const lantern = [-1.93, 3.05] as const
+export const mindfulnessFounder = () => new LandmarkFounder(gardenPoint(-2.8, 3.23), gardenPoint(-3.5, 5.51), {
+  id: 'tea-garden-mindfulness', name: 'Japanese Tea Garden · Mindfulness SaaS', area: 'Golden Gate Park',
+  keywords: 'Japanese Tea Garden Torii Drum Bridge koi stone lantern Enterprise Mindfulness SaaS Founder',
+}, 'Enterprise Mindfulness SaaS Founder', 'Golden Gate Park · Japanese Tea Garden', [
+  'We distilled 800 years of Zen contemplation into a $29/seat Slack bot that pings you to breathe between standups.',
+  'Our dashboard tracks mindful minutes. Managers get a red badge if their team is not relaxing hard enough.',
+  'The Enterprise tier adds single sign-on and a quarterly offsite about having fewer meetings.',
+])
 export const haightSwag: Site = {
   name: 'Vintage Startup Swag Pop-Up', x: 321.73, z: -1128.35, range: 75, models: [],
 }
@@ -148,11 +159,15 @@ function bison(props: Scenery, floor: (x: number, z: number) => number, x: numbe
 }
 
 const bisonFur = new T.SphereGeometry(1, 14, 10)
+const koiShape = new T.SphereGeometry(1, 10, 6)
+const lanternGlow = new T.MeshStandardMaterial({
+  color: '#ffdea0', emissive: '#ff9b43', emissiveIntensity: 0.58, roughness: 0.7, vertexColors: true,
+})
 
 export function buildTeaGarden(root: T.Group, assets: Assets, city: City, collision: Collision, stop: ReturnType<typeof teaGardenEncounter>) {
   return stop.build(root, assets, city, collision, 'otto', 0xc0b6a0, vest, (stage, floor) => {
-    const hard = new Scenery(), soft = new Scenery()
-    const red = '#b4211d', darkRed = '#762725', wood = '#ac8154', jade = '#223d37'
+    const hard = new Scenery(), soft = new Scenery(), glow = new Scenery()
+    const red = '#c43a20', darkRed = '#812b1b', wood = '#ac8154', jade = '#223d37'
     const random = randomSource(149)
     const garden = -4.4
     for (const z of [-3.8, -3.13, -2.52, 2.28, 2.94, 3.62, 4.36, 5.06]) {
@@ -169,19 +184,31 @@ export function buildTeaGarden(root: T.Group, assets: Assets, city: City, collis
       hard.box([x, ground + 0.13, gate], [0.46, 0.27, 0.44], '#686963')
       block(x, gate, 0, 0.16, 0.17, 3)
     }
-    hard.box([garden, gateFloor + 2.72, gate], [3.65, 0.19, 0.30], red)
-    hard.box([garden, gateFloor + 3.06, gate], [3.97, 0.21, 0.52], darkRed)
+    hard.box([garden, gateFloor + 2.57, gate], [3.65, 0.20, 0.30], red)
+    hard.box([garden, gateFloor + 2.86, gate], [0.22, 0.48, 0.27], darkRed)
+    hard.box([garden, gateFloor + 3.13, gate], [3.97, 0.21, 0.49], red)
     hard.box([garden, gateFloor + 3.25, gate], [3.35, 0.21, 0.93], jade)
     for (const side of [-1, 1])
       hard.beam([garden + side * 1.65, gateFloor + 3.26, gate], [garden + side * 2.16, gateFloor + 3.41, gate], 0.91, jade, 0.18)
     for (let i = -11; i <= 11; i++)
       hard.beam([garden + i * 0.16, gateFloor + 3.39, gate - 0.43], [garden + i * 0.16, gateFloor + 3.35, gate + 0.46], 0.09, '#34524a')
-    sign(stage, [garden, gateFloor + 2.65, gate + 0.28], 2.48, 0.56, '#ffe6ba', '#352a23', 'JAPANESE TEA GARDEN', 'GOLDEN GATE PARK')
+    sign(stage, [garden, gateFloor + 2.87, gate + 0.18], 1.26, 0.36, '#ffe6ba', '#352a23', 'JAPANESE TEA GARDEN', 'GOLDEN GATE PARK')
 
     const bridge = -0.2, half = 2.19
     const rise = (z: number) => 0.72 * Math.max(0, 1 - ((z - bridge) / half) ** 2)
     const deck = (z: number) => floor(garden, z) + rise(z)
-    soft.sphere([garden, floor(garden, bridge) + 0.075, bridge], [2.83, 0.076, 1.68], '#326c65')
+    const water = floor(garden, bridge) + 0.16
+    soft.sphere([garden, water - 0.025, bridge], [2.83, 0.038, 1.76], '#255751')
+    soft.sphere([garden - 0.92, water - 0.016, bridge + 0.29], [1.73, 0.032, 1.25], '#377973')
+    for (const [x, z, angle, color] of [
+      [-6.21, 0.57, 0.62, '#ee7c3d'], [-5.75, -0.48, -0.48, '#f3e2b6'],
+      [-6.56, -0.58, 1.4, '#ebad52'], [-2.95, 0.55, 0.25, '#f3e2b6'],
+      [-2.74, -0.41, -0.62, '#e27136'], [-2.31, 0.12, 1.65, '#edd8a9'],
+    ] as const) {
+      soft.solid(koiShape, [x, water + 0.023, z], [0.09, 0.028, 0.21], color, angle)
+      soft.solid(koiShape, [x - 0.08 * Math.sin(angle), water + 0.033, z - 0.08 * Math.cos(angle)], [0.051, 0.022, 0.068], '#e97541', angle)
+      soft.solid(koiShape, [x + 0.24 * Math.sin(angle), water + 0.019, z + 0.24 * Math.cos(angle)], [0.086, 0.016, 0.10], color, angle)
+    }
     for (let i = 0; i < 22; i++) {
       const z = bridge - half + (i + 0.5) * 0.2
       hard.box([garden, deck(z) - 0.05, z], [1.72, 0.1, 0.197], i % 3 ? '#b87a50' : '#a76843')
@@ -190,12 +217,13 @@ export function buildTeaGarden(root: T.Group, assets: Assets, city: City, collis
       const x = garden + side * 0.90
       for (let i = 0; i <= 8; i++) {
         const z = bridge + (i - 4) * half / 4
-        hard.box([x, deck(z) + 0.34, z], [0.117, 0.84, 0.117], red)
-        hard.sphere([x, deck(z) + 0.78, z], [0.075, 0.071, 0.075], '#e98a44')
+        hard.box([x, deck(z) + 0.34, z], [0.117, 0.84, 0.117], darkRed)
+        hard.sphere([x, deck(z) + 0.78, z], [0.075, 0.071, 0.075], wood)
         if (!i) continue
         const prev = z - half / 4
         for (const y of [0.44, 0.70])
-          hard.beam([x, deck(prev) + y, prev], [x, deck(z) + y, z], 0.09, red)
+          hard.beam([x, deck(prev) + y, prev], [x, deck(z) + y, z], 0.09, '#a44828')
+        hard.beam([x, deck(prev) - 0.14, prev], [x, deck(z) - 0.14, z], 0.14, '#6c3e27', 0.26)
       }
       block(x, bridge, 0, 0.05, half, 1.18)
     }
@@ -228,11 +256,18 @@ export function buildTeaGarden(root: T.Group, assets: Assets, city: City, collis
         soft.sphere([x + (random() - 0.5) * 1.8, y + 0.13 + random() * 0.38, z + (random() - 0.5) * 0.8],
           [0.46, 0.34, 0.4], ['#456331', '#6e893d', '#3e653e'][i % 3])
     }
-    for (const [x, z] of [[-6.2, 3.1], [-2.85, -2.9]]) {
+    const cap = new T.ConeGeometry(1, 1, 4)
+    for (const [x, z, scale] of [[-6.2, 3.1, 0.77], [-2.85, -2.9, 0.71], [...lantern, 1.27]] as const) {
       const y = floor(x, z)
-      hard.box([x, y + 0.26, z], [0.22, 0.53, 0.23], '#777a72')
-      hard.box([x, y + 0.58, z], [0.38, 0.17, 0.38], '#c1ae72')
-      hard.solid(new T.ConeGeometry(1, 1, 4), [x, y + 0.72, z], [0.37, 0.20, 0.37], '#777a72', Math.PI / 4)
+      hard.box([x, y + 0.076 * scale, z], [0.46 * scale, 0.15 * scale, 0.46 * scale], '#76776e')
+      hard.box([x, y + 0.34 * scale, z], [0.22 * scale, 0.53 * scale, 0.23 * scale], '#8c8d82')
+      hard.box([x, y + 0.61 * scale, z], [0.40 * scale, 0.10 * scale, 0.40 * scale], '#777a72')
+      for (const dx of [-0.137, 0.137]) for (const dz of [-0.137, 0.137])
+        hard.box([x + dx * scale, y + 0.77 * scale, z + dz * scale], [0.057 * scale, 0.24 * scale, 0.057 * scale], '#696c62')
+      glow.box([x, y + 0.765 * scale, z], [0.244 * scale, 0.202 * scale, 0.244 * scale], '#ffffff')
+      hard.solid(cap, [x, y + 0.985 * scale, z], [0.43 * scale, 0.24 * scale, 0.43 * scale], '#85857a', Math.PI / 4)
+      hard.sphere([x, y + 1.14 * scale, z], [0.079 * scale, 0.09 * scale, 0.079 * scale], '#777a72')
+      block(x, z, 0, 0.23 * scale, 0.23 * scale, 1.23 * scale)
     }
 
     const corners = [[1.9, -1.7], [9.5, -1.7], [9.5, -8.8], [1.9, -8.8], [1.9, -1.7]]
@@ -261,7 +296,11 @@ export function buildTeaGarden(root: T.Group, assets: Assets, city: City, collis
       hard.box([x, floor(x, -1.66) + 0.67, -1.66], [0.10, 1.43, 0.10], '#634939')
     hard.box([5.75, board + 1.36, -1.64], [2.56, 0.61, 0.075], '#634939')
     sign(stage, [5.75, board + 1.36, -1.595], 2.47, 0.54, '#523522', '#efd9a9', 'GRASS-FED COMPUTE', 'BISON PADDOCK / BATCH INFERENCE')
-    stage.add(hard.build(), soft.build(undefined, false))
+    const structures = hard.buildMerged()
+    structures.castShadow = structures.receiveShadow = true
+    const gardenDetails = soft.buildMerged()
+    gardenDetails.receiveShadow = true
+    stage.add(structures, gardenDetails, glow.buildMerged([], lanternGlow))
   })
 }
 

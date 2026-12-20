@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { expect, it } from 'vitest'
-import { chinatown } from '../src/chinatown'
+import { expect, it, vi } from 'vitest'
+import { chinatown, dimSumFounder, dragonGateObstacles } from '../src/chinatown'
 import { City, roadPose, Street } from '../src/city'
 import { Collision } from '../src/collision'
 
@@ -16,9 +16,7 @@ it('blocks movement at the lantern poles without obstructing the Chinatown roadw
   for (const street of grant) city.streets.set(street.id, street)
   city.ground = () => 30
   const collision = new Collision(city)
-  const site = { name: 'Dragon Gate', x: 3892, z: -3540, range: 530, models: [] }
-
-  chinatown(site, city)
+  chinatown(city)
 
   const poles = [...city.blocks.values()].flatMap(block => block.poles)
   expect(poles).toHaveLength(16)
@@ -40,3 +38,32 @@ it('blocks movement at the lantern poles without obstructing the Chinatown roadw
     }
   }
 })
+
+it('leaves Grant Avenue and the sidewalks open under the Dragon Gate', async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(readFileSync(new URL('../public' + url, import.meta.url))))
+  try {
+    const city = await City.load()
+    const collision = new Collision(city)
+    const founder = dimSumFounder()
+    dragonGateObstacles(collision)
+    founder.obstacle(collision)
+    const grant = city.streets.get('6389000')!
+    for (let s = 4; s <= 8; s += 0.5) {
+      for (const side of [-1, 1]) {
+        const lane = roadPose(grant, s, side * 2.5)
+        expect(collision.fits({ ...lane, radius: 1.29, halfLength: 4.8 }, lane, lane.yaw)).toBe(true)
+        expect(collision.blocked(roadPose(grant, s, side * (grant.halfWidth + 0.42)))).toBe(false)
+      }
+    }
+    for (const obstacle of collision.objects) expect(collision.blocked(obstacle)).toBe(true)
+    expect(collision.blocked(founder.place)).toBe(false)
+    expect(founder.place.id).toBe('dragon-gate-dim-sum')
+    expect(founder.interact({ x: founder.spot.x + 3.1, z: founder.spot.z })).toEqual([])
+    const lines = Array.from({ length: 3 }, () => founder.interact(founder.place)[0].text)
+    expect(lines[0]).toContain('sub-millisecond bamboo-steamer telemetry')
+    expect(new Set(lines).size).toBe(3)
+    expect(founder.interact(founder.place)[0].text).toBe(lines[0])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}, 15000)
