@@ -5,7 +5,7 @@ import type { Collision } from './collision'
 import { LandmarkFounder } from './landmark-founder'
 import type { Site } from './landmarks'
 import { randomSource } from './math'
-import { label, Scenery } from './scenery'
+import { freezeScenery, Scenery } from './scenery'
 
 export const clarionAlley: Site = { name: 'Mission Dolores & Clarion Alley Murals', x: 2107, z: -484, range: 85, models: [] }
 const wall = { x: clarionAlley.x, z: clarionAlley.z, yaw: .08, radius: 7.2, halfLength: .22, height: 3.65 }
@@ -101,35 +101,45 @@ function paintMural(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 
 export function warmMissionFacade(model: T.Object3D) {
+  const palette = new Map<T.MeshStandardMaterial, T.MeshStandardMaterial>()
+  const warmed = (material: T.Material) => {
+    if (!(material instanceof T.MeshStandardMaterial)) return material
+    let surface = palette.get(material)
+    if (!surface) {
+      surface = material.clone()
+      surface.emissive.set('#ffc085')
+      surface.emissiveIntensity = .045
+      palette.set(material, surface)
+    }
+    return surface
+  }
   model.traverse(part => {
     if (!(part instanceof T.Mesh)) return
-    const warmed = (material: T.Material) => {
-      if (!(material instanceof T.MeshStandardMaterial)) return material
-      const surface = material.clone()
-      surface.emissive.set('#ffc085')
-      surface.emissiveMap = surface.map
-      surface.emissiveIntensity = .12
-      return surface
-    }
     part.material = Array.isArray(part.material) ? part.material.map(warmed) : warmed(part.material)
   })
 }
 
 export function buildClarionAlley(root: T.Group, assets: Assets, city: City, encounter: LandmarkFounder) {
+  const solid = new T.Group()
   const stone = new Scenery()
   stone.box([0, 1.78, 0], [wall.radius * 2, 3.56, wall.halfLength * 2], '#c89172')
   stone.box([0, 3.59, 0], [wall.radius * 2, .12, .5], '#e2ba90')
-  for (const x of [-5.5, 0, 5.5]) stone.box([x, 3.43, .33], [.44, .16, .33], '#543649')
-  const solid = stone.build()
-  const art = label(14.1, 3.13, 1536, paintMural)
+  for (const x of [-5.5, 0, 5.5]) {
+    stone.box([x, 3.43, .33], [.44, .16, .33], '#543649')
+    stone.box([x, 3.343, .4], [.30, .02, .14], '#ffc997')
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = 1536
+  canvas.height = 341
+  paintMural(canvas.getContext('2d')!, canvas.width, canvas.height)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  const art = new T.Mesh(new T.PlaneGeometry(14.1, 3.13), new T.MeshLambertMaterial({
+    map, emissiveMap: map, emissive: '#ffc394', emissiveIntensity: .34,
+  }))
   art.position.set(0, 1.74, .225)
-  art.material.emissive.set('#ffc394')
-  art.material.emissiveMap = art.material.map
-  art.material.emissiveIntensity = .34
-  solid.add(art)
-  const bulbs = new Scenery()
-  for (const x of [-5.5, 0, 5.5]) bulbs.box([x, 3.343, .4], [.30, .02, .14], '#ffc997')
-  solid.add(bulbs.build(new T.MeshBasicMaterial({ color: new T.Color(1.45, 1.16, .9) }), false))
+  solid.add(stone.buildMerged(), art)
   solid.position.set(wall.x, city.ground(wall) - .09, wall.z)
   solid.rotation.y = wall.yaw
   root.add(solid)
@@ -146,8 +156,10 @@ export function buildClarionAlley(root: T.Group, assets: Assets, city: City, enc
   }
   kit.box([0, 1.19, 0], [.25, .15, .14], '#24242e')
   kit.box([0, 1.19, -.084], [.095, .09, .062], '#593845')
-  const stand = kit.build()
+  const stand = kit.buildMerged()
   stand.position.set(tripod.x, city.ground(tripod), tripod.z)
   root.add(stand)
-  return encounter.build(root, assets, city, 'juno', 0xd85671)
+  freezeScenery(solid)
+  freezeScenery(stand)
+  return encounter.build(root, assets, city, 'juno', 0xd85671, { lightweight: true })
 }

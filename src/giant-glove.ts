@@ -6,9 +6,9 @@ import { LandmarkFounder } from './landmark-founder'
 import type { Site } from './landmarks'
 import { offset, randomSource } from './math'
 import { gripBar } from './reach'
-import { label, paintedSurface, Scenery, type XYZ } from './scenery'
+import { freezeScenery, label, Scenery, type XYZ } from './scenery'
 
-export const giantGlove: Site = { name: 'Oracle Park Giant Glove & Promenade', x: 5415.7, z: -1987.4, range: 120, models: [] }
+export const giantGlove: Site = { name: 'Oracle Park Giant Glove & Promenade', x: 5415.7, z: -1987.4, range: 90, models: [] }
 const base = { x: giantGlove.x, z: giantGlove.z, yaw: -2.28, radius: 3.7, halfLength: 1.12, height: .67 }
 
 export function moneyballFounder() {
@@ -26,8 +26,8 @@ export function gloveObstacles(collision: Collision) {
   collision.objects.add(base)
   for (const [left, right, height] of [[-3.01, -.9, 4.02], [-.9, 1.66, 5.62], [1.66, 3.25, 4.72]]) {
     collision.objects.add({
-      ...offset(base, -base.yaw, -.10, (left + right) / 2),
-      yaw: base.yaw, radius: (right - left) / 2, halfLength: .58, height,
+      ...offset(base, -base.yaw, -.33, (left + right) / 2),
+      yaw: base.yaw, radius: (right - left) / 2, halfLength: .91, height,
     })
   }
 }
@@ -40,31 +40,31 @@ const outline = new T.SplineCurve([
   [3.02, 2.55], [2.7, 1.8], [2.12, .98], [1.18, .52], [-1.3, .52],
 ].map(([x, y]) => new T.Vector2(x, y)))
 
-const leather = new T.MeshStandardMaterial({ vertexColors: true, roughness: .85 })
-
 function glovePoint(edge: T.Vector2, radius: number, front: boolean): XYZ {
   const x = edge.x * radius
-  const y = 2.59 + (edge.y - 2.59) * radius
-  const bias = -.085 * (y - 2.7)
-  const bulk = (1 - radius * radius) * Math.max(.045, Math.min(1, (y - .46) * .78))
-  return [x, y, .36 + bias + (front ? .94 * radius - .34 : -.93) * bulk]
+  const y = 2.42 + (edge.y - 2.42) * radius
+  const tilt = .35 - .15 * (y - 2.42)
+  const bulk = Math.sqrt(1 - radius * radius) * Math.min(1, .3 + (y - .52) * .9)
+  const lip = Math.exp(-(((radius - .84) / .19) ** 2))
+  return [x, y, tilt + (front ? -.54 + 2.12 * lip : -1.03 - .42 * lip) * bulk]
 }
 
-function gloveSculpture() {
-  const count = 100, rings = 12
+function gloveSculpture(details: Scenery) {
+  const count = 80
+  const radii = [.001, .14, .28, .43, .58, .71, .81, .89, .95, .982, 1]
   const perimeter = outline.getSpacedPoints(count)
   const positions: number[] = [], colors: number[] = [], faces: number[] = []
   const rng = randomSource(1958)
   const shade = new T.Color()
   for (const front of [true, false]) {
     const start = positions.length / 3
-    for (let j = 0; j <= rings; j++) {
-      const radius = Math.max(.001, j / rings)
+    for (const [j, radius] of radii.entries()) {
       for (let i = 0; i < count; i++) {
         const [x, y, z] = glovePoint(perimeter[i], radius, front)
-        const crease = front ? Math.exp(-3 * ((x + .25) ** 2 + (y - 3.1) ** 2)) : 0
-        shade.set(front ? '#b36f39' : '#855033')
-          .multiplyScalar(.93 + (rng() - .5) * .09 * radius + .18 * radius - .41 * crease + .055 * Math.sin(y * 2.0 + x))
+        const pocket = front ? Math.exp(-1.7 * ((x + .27) ** 2 + (y - 2.64) ** 2)) : 0
+        const edge = Math.max(0, (radius - .95) * 20)
+        shade.set(front ? '#9d5730' : '#75452e')
+          .multiplyScalar(.96 + (rng() - .5) * .07 - .39 * pocket - .48 * edge + .07 * Math.sin(y * 2 + x))
         positions.push(x, y, z)
         colors.push(shade.r, shade.g, shade.b)
         if (j === 0) continue
@@ -82,49 +82,59 @@ function gloveSculpture() {
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
   geometry.setIndex(faces)
   geometry.computeVertexNormals()
-  const skin = new T.Mesh(geometry, leather)
-  skin.castShadow = skin.receiveShadow = true
 
-  const lacing = new Scenery()
-  for (let i = 0; i < count; i++) {
-    const a = glovePoint(perimeter[i], .993, true)
-    const b = glovePoint(perimeter[i + 1], .993, true)
-    lacing.tube(a, b, .057, '#4f2a1e')
-    if (i % 2 === 0 && a[1] > .8) {
-      const [x, y, z] = glovePoint(perimeter[i], .945, true)
-      lacing.tube([a[0], a[1], a[2] + .048], [x, y, z + .045], .026, '#e4b47c')
-    }
+  for (let i = 0; i < count; i += 2) {
+    const [x, y, z] = glovePoint(perimeter[i], .97, true)
+    const [ix, iy, iz] = glovePoint(perimeter[i], .916, true)
+    if (y > .9) details.beam([x, y, z + .055], [ix, iy, iz + .053], .06, '#50291d', .035)
   }
-  for (const [x, y, endX, endY] of [[.49, 4.92, .18, 2.63], [1.68, 4.8, .95, 2.69], [2.62, 3.97, 1.53, 2.36]]) {
-    const seam = new T.SplineCurve([new T.Vector2(x, y), new T.Vector2((x + endX) / 2 + .1, (y + endY) / 2),
-      new T.Vector2(endX, endY)]).getSpacedPoints(18)
-    for (let i = 0; i < seam.length - 1; i++) {
-      const a = seam[i], b = seam[i + 1]
-      const z = (py: number) => .49 - .085 * (py - 2.7)
-      lacing.tube([a.x, a.y, z(a.y)], [b.x, b.y, z(b.y)], .029, '#754124')
+  for (const edge of [new T.Vector2(.49, 4.92), new T.Vector2(1.68, 4.8), new T.Vector2(2.62, 3.97)]) {
+    for (let i = 0; i < 8; i++) {
+      const a = glovePoint(edge, .49 + i * .052, true)
+      const b = glovePoint(edge, .54 + i * .052, true)
+      a[2] += .043
+      b[2] += .043
+      details.beam(a, b, .072, '#653822', .043)
     }
   }
   for (let i = 0; i < 4; i++) {
-    const y = 3.29 + i * .18
-    lacing.tube([-1.66, y + .15, .32], [-.91, y, .34], .083, '#aa6336')
-    lacing.tube([-1.64, y + .24, .38], [-.95, y - .08, .40], .036, '#65381f')
+    const y = 3.42 + i * .19
+    details.beam([-1.86, y + .14, .39], [-.76, y, .28], .13, '#8d502c', .11)
+    details.beam([-1.82, y + .19, .45], [-.79, y - .08, .34], .055, '#50291d')
   }
-  lacing.box([0, 1.06, .52], [2.4, .38, .26], '#60351e')
-  const patch = label(1.43, .27, 256, (c, w, h) => {
-    c.fillStyle = '#542e20'
-    c.fillRect(0, 0, w, h)
-    c.strokeStyle = '#c58f59'
-    c.lineWidth = 4
-    c.strokeRect(4, 4, w - 8, h - 8)
-    c.fillStyle = '#edbf81'
-    c.font = 'bold 25px monospace'
-    c.textAlign = 'center'
-    c.fillText('SAN FRANCISCO', w / 2, h * .68)
-  })
-  patch.position.set(0, 1.06, .653)
-  const glove = lacing.build(undefined, false)
-  glove.add(skin, patch)
-  return glove
+  details.beam([-1.77, 3.49, .44], [-1.06, 4.19, .34], .074, '#50291d')
+  details.beam([-.9, 3.42, .36], [-1.54, 4.23, .40], .074, '#50291d')
+  details.box([0, 1.06, .65], [2.4, .38, .26], '#60351e')
+  return geometry
+}
+
+function paintGlovePatch(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.fillStyle = '#542e20'
+  c.fillRect(0, 0, w, h)
+  c.strokeStyle = '#c58f59'
+  c.lineWidth = 4
+  c.strokeRect(4, 4, w - 8, h - 8)
+  c.fillStyle = '#edbf81'
+  c.font = 'bold 25px monospace'
+  c.textAlign = 'center'
+  c.fillText('SAN FRANCISCO', w / 2, h * .68)
+}
+
+function baseball(details: Scenery) {
+  const center: XYZ = [-.27, 2.55, .52]
+  const radius = .66
+  details.sphere(center, [radius, radius, radius], '#ecd6ad')
+  for (const side of [-1, 1]) {
+    const seam = (t: number): XYZ => {
+      const x = side * (.23 + .19 * Math.cos(t))
+      const y = Math.sin(t) * .56
+      return [center[0] + x, center[1] + y, center[2] + Math.sqrt(radius ** 2 - x ** 2 - y ** 2) + .014]
+    }
+    for (let i = 0; i < 14; i++) {
+      const t = -.98 + i * .145
+      details.beam(seam(t), seam(t + .081), .026, '#902e27')
+    }
+  }
 }
 
 function brickPattern(c: CanvasRenderingContext2D, w: number, h: number) {
@@ -140,8 +150,8 @@ function brickPattern(c: CanvasRenderingContext2D, w: number, h: number) {
   }
 }
 
-function promenade(city: City) {
-  const width = 11, depth = 5.1, segments = 12
+function promenade(city: City, worldToExhibit: T.Matrix4) {
+  const width = 11, depth = 5.1, segments = 6
   const geometry = new T.PlaneGeometry(width, depth, segments, segments)
   geometry.rotateX(-Math.PI / 2)
   geometry.rotateY(base.yaw)
@@ -151,10 +161,54 @@ function promenade(city: City) {
     const z = points.getZ(i) + base.z - .91
     points.setXYZ(i, x, city.ground({ x, z }) + .046, z)
   }
+  geometry.applyMatrix4(worldToExhibit)
   geometry.computeVertexNormals()
-  const surface = new T.Mesh(geometry, paintedSurface(1024, 512, brickPattern))
-  surface.receiveShadow = true
-  return surface
+  return geometry
+}
+
+function paintPlaque(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.fillStyle = '#362f2d'
+  c.fillRect(0, 0, w, h)
+  c.fillStyle = '#f2bd76'
+  c.textAlign = 'center'
+  c.font = 'bold 40px "Barlow Condensed", sans-serif'
+  c.fillText('ORACLE PARK  /  GIANT GLOVE', w / 2, h * .71, w - 20)
+}
+
+function gloveAtlas(skin: T.BufferGeometry, city: City, worldToExhibit: T.Matrix4) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 1024
+  const ctx = canvas.getContext('2d')!
+  const solidUv = new T.Vector2(32 / 1024, 32 / 1024)
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 960, 64, 64)
+  const paint = (geometry: T.BufferGeometry, x: number, y: number, width: number, height: number,
+    brush: (c: CanvasRenderingContext2D, w: number, h: number) => void) => {
+    ctx.save()
+    ctx.translate(x, y)
+    brush(ctx, width, height)
+    ctx.restore()
+    const { uv, position } = geometry.attributes
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, (x + 2 + (width - 4) * uv.getX(i)) / 1024,
+        1 - (y + 2 + (height - 4) * (1 - uv.getY(i))) / 1024)
+    }
+    geometry.setAttribute('color', new T.BufferAttribute(new Float32Array(position.count * 3).fill(1), 3))
+    return geometry
+  }
+  const skinUv = new Float32Array(skin.attributes.position.count * 2).fill(solidUv.x)
+  skin.setAttribute('uv', new T.BufferAttribute(skinUv, 2))
+  const parts = [
+    skin,
+    paint(promenade(city, worldToExhibit), 2, 2, 1020, 508, brickPattern),
+    paint(new T.PlaneGeometry(1.43, .27).translate(0, 1.06, .783), 2, 524, 256, 48, paintGlovePatch),
+    paint(new T.PlaneGeometry(3, .35).translate(0, .23, base.halfLength + .006), 2, 584, 600, 70, paintPlaque),
+  ]
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 4
+  return { parts, material: new T.MeshLambertMaterial({ map, vertexColors: true }), solidUv }
 }
 
 function glowingClipboard() {
@@ -176,38 +230,34 @@ function glowingClipboard() {
   panel.material.emissive.set('#76ffec')
   panel.material.emissiveMap = panel.material.map
   panel.material.emissiveIntensity = 1.7
-  const board = frame.build(undefined, false)
-  board.add(panel)
+  const board = new T.Group()
+  board.add(frame.buildMerged(), panel)
   return board
 }
 
 export function buildGiantGlove(root: T.Group, assets: Assets, city: City, encounter: LandmarkFounder) {
-  const blocks = new Scenery()
-  blocks.box([0, .28, 0], [base.radius * 2, .56, base.halfLength * 2], '#793e32')
-  blocks.box([0, .58, 0], [base.radius * 2, .14, base.halfLength * 2], '#b28d69')
-  const exhibit = blocks.build()
-  const sculpture = gloveSculpture()
-  sculpture.position.y = .1
-  exhibit.add(sculpture)
-  const plaque = label(3, .35, 600, (c, w, h) => {
-    c.fillStyle = '#362f2d'
-    c.fillRect(0, 0, w, h)
-    c.fillStyle = '#f2bd76'
-    c.textAlign = 'center'
-    c.font = 'bold 40px "Barlow Condensed", sans-serif'
-    c.fillText('ORACLE PARK  /  GIANT GLOVE', w / 2, h * .71, w - 20)
-  })
-  plaque.position.set(0, .33, base.halfLength + .006)
-  exhibit.add(plaque)
-  exhibit.position.set(base.x, city.ground(base) - .06, base.z)
+  const exhibit = new T.Group()
+  exhibit.position.set(base.x, city.ground(base) + .04, base.z)
   exhibit.rotation.y = base.yaw
-  root.add(exhibit, promenade(city))
-  return encounter.build(root, assets, city, 'asha', 0xff783a, actor => {
-    const clipboard = glowingClipboard()
-    clipboard.position.set(-.195, 1.06, -.30)
-    clipboard.rotation.set(-.21, Math.PI, -.14)
-    actor.root.add(clipboard)
-    const grip = gripBar(actor.model, 'Left', new T.Vector3(-.13, -.085, .025))
-    actor.leftGrip = () => grip(clipboard)
+  exhibit.updateMatrix()
+  const glove = new Scenery()
+  glove.box([0, .18, 0], [base.radius * 2, .56, base.halfLength * 2], '#793e32')
+  glove.box([0, .48, 0], [base.radius * 2, .14, base.halfLength * 2], '#b28d69')
+  const skin = gloveSculpture(glove)
+  baseball(glove)
+  const { parts, material, solidUv } = gloveAtlas(skin, city, exhibit.matrix.clone().invert())
+  exhibit.add(glove.buildMerged(parts, material, solidUv))
+  root.add(exhibit)
+  freezeScenery(exhibit)
+  return encounter.build(root, assets, city, 'asha', 0xff783a, {
+    lightweight: true,
+    decorate: actor => {
+      const clipboard = glowingClipboard()
+      clipboard.position.set(-.195, 1.06, -.30)
+      clipboard.rotation.set(-.21, Math.PI, -.14)
+      actor.root.add(clipboard)
+      const grip = gripBar(actor.model, 'Left', new T.Vector3(-.13, -.085, .025))
+      actor.leftGrip = () => grip(clipboard)
+    },
   })
 }
