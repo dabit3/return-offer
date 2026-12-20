@@ -11,6 +11,7 @@ import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
 import type { Runner } from './runner'
+import type { ReceiptReview } from './receipt-review'
 import type { Line, Music, Sound } from './sound'
 
 export interface Objective {
@@ -39,6 +40,7 @@ export interface Objective {
     }
   }
   viewfinder?: boolean
+  receipt?: { review: ReceiptReview, lens: T.Vector3 }
   dialogue?: boolean
   actionOnly?: boolean
   flash?: number

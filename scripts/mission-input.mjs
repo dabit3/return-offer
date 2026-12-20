@@ -33,14 +33,13 @@ export function installMissionInput() {
       notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
       runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
       secondshift: [['Assign alert', 'KeyA'], ['Assign alert'], ['Assign alert', 'KeyD']],
-      showyourwork: [['Submit evidence', 'KeyD'], ['Submit evidence'], ['Submit evidence', 'KeyA']],
       seriesaroom: [['Answer investors', 'KeyD'], ['Answer investors', 'KeyA'], ['Answer investors'], ['Sign term sheet']],
       acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
       termsheetwar: [['Counter terms'], ['Counter terms', 'KeyD'], ['Counter terms', 'KeyA'], ['Sign final deal']],
       returnoffer: [['Sign the plaque'], ['Issue return offer'], ['Ring ceremonial bell']],
     }
-    if (site in founderChoices) {
+    if (site in founderChoices || site === 'showyourwork') {
       if (action === 0) {
         if (!taken) {
           down('KeyW')
@@ -51,6 +50,28 @@ export function installMissionInput() {
           press('KeyE')
           action = 1
           taken = 0
+        }
+      } else if (site === 'showyourwork') {
+        if (labels.includes('Project proof')) {
+          // Try a leaky projection, clear the top row, then make room for the small mask.
+          const moves = ['KeyE', 'KeyW', 'KeyW', 'Space', 'KeyA', 'Space', 'KeyS', 'KeyS', 'Space', 'Space', 'KeyA', 'KeyE']
+          if (!verified) verified = time
+          const key = moves[action - 1]
+          if (key && time - verified > (action === 2 || key === 'KeyE' ? 0.95 : key === 'Space' ? 0.27 : 0.48)) {
+            press(key)
+            verified = time
+            action++
+          }
+        } else if (labels.includes('Scrub forward  →')) {
+          if (time - verified > 0.65) down('KeyD')
+        } else if (labels.includes('Stamp expiry')) {
+          up('KeyD')
+          if (!approached) approached = time
+          if (labels.includes('DAY 18')) {
+            up('KeyA')
+            if (!taken) taken = time
+            if (time - taken > 0.7) press('KeyE')
+          } else if (time - approached > 1.25) down('KeyA')
         }
       } else {
         const choices = cut === 'miss' && site === 'publicbeta'

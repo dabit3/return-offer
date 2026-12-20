@@ -14,6 +14,7 @@ import type { HeatDisplay } from './virality-heat'
 import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
+import { drawReceipt, receiptLayout } from './receipt-projection'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -940,10 +941,15 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.controls.panel = undefined
+    this.controls.dragArea = undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.controls.touch ? 'Drag to pan   ·   Left stick to lean   ·   ACT to exit'
         : 'Drag to pan   ·   W / S to lean   ·   E to exit')
+    } else if (data.objective?.receipt) {
+      if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
+        this.mission(data, { ...data.objective, feedback: undefined })
+      }
     } else if (!data.objective?.dialogue) {
       if (data.objective) this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder()
@@ -984,7 +990,9 @@ export class Hud {
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
     const promptY = Math.min(bannerBottom - 24,
       this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94))
-    if (data.objective?.choices?.devin) {
+    if (data.objective?.receipt) {
+      drawReceipt(c, this.controls, data.camera, this.scale, data.objective)
+    } else if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {
       this.podcast(data.objective.choices, data.objective.prompt!)
