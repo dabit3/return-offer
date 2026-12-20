@@ -511,11 +511,14 @@ export class Hud {
 
   private challenge(task: Objective, bottom: number) {
     const x = this.width / 2
-    const w = Math.min(385, this.width - 66)
-    const timingY = bottom - 66
+    // On short screens, fit the badge and meter between the thumb buttons.
+    const betweenButtons = this.controls.touch && task.timing && task.cue && bottom - 76 < 190
+    const w = Math.min(385, this.width - (betweenButtons ? 224 / this.scale : 66))
+    const timingY = betweenButtons ? this.height - 40 : bottom - 66
     if (task.cue) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
-      const y = task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
+      const y = betweenButtons ? timingY - 45 :
+        task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 29px ' + condensed
       this.c.font = font
       const width = Math.min(w, this.c.measureText(task.cue.text).width + 44)
@@ -532,6 +535,7 @@ export class Hud {
       this.box(left + cursor * w - 3, y - 6, 6, 32, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
+    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom)
   }
 
   private choiceRow({ items, selected }: NonNullable<Objective['choices']>, bottom: number) {
@@ -994,7 +998,6 @@ export class Hud {
       this.meetup(data.objective.choices, data.objective.prompt!)
     } else if (data.objective) {
       this.challenge(data.objective, promptY)
-      if (data.objective.prompt) this.prompt(touch ? 'ACT' : 'E', data.objective.prompt, promptY)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)
     if (data.tip && !touch && this.width > 900) {

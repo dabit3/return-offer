@@ -217,7 +217,9 @@ export class Controls {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
       if (!secondary) buttons.delete('Space')
-      else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: secondary })
+      else if (x <= 550) buttons.set('Space', short && !this.choosing
+        ? { x: 48, y: y - 38, radius: 30, text: secondary }
+        : { x: 61, y: y - 73, radius: 37, text: secondary })
     } else if (this.passenger) {
       buttons.delete('KeyF')
       buttons.delete('Space')
