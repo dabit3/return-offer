@@ -44,6 +44,7 @@ export type HeatTrigger =
   | 'robotaxi-near-miss'
   | 'robotaxi-bump'
   | 'hill-jump'
+  | 'stunt-jump'
   | 'rail-bell'
   | 'scooter-smash'
   | 'side-hustle-gate'
@@ -52,6 +53,7 @@ const triggerConfig: Record<HeatTrigger, { gain: number, cooldown: number }> = {
   'robotaxi-near-miss': { gain: 18, cooldown: 1.5 },
   'robotaxi-bump': { gain: 24, cooldown: 1.3 },
   'hill-jump': { gain: 20, cooldown: 2.2 },
+  'stunt-jump': { gain: 22, cooldown: 0 },
   'rail-bell': { gain: 16, cooldown: 0.25 },
   'scooter-smash': { gain: 20, cooldown: 1.1 },
   'side-hustle-gate': { gain: 17, cooldown: 0.7 },
@@ -115,14 +117,18 @@ export class ViralityHeat {
    * Award heat for a free-roam chaotic action.
    * Returns the new star level (1..5) if stars escalated on this trigger, else 0.
    */
-  trigger(kind: HeatTrigger, suppressed = false): number {
+  stuntJump(meters: number) {
+    this.trigger('stunt-jump', false, clamp((meters - 10) * 1.8, 0, 78))
+  }
+
+  trigger(kind: HeatTrigger, suppressed = false, bonus = 0): number {
     if (suppressed) return 0
     const { gain, cooldown } = triggerConfig[kind]
     const last = this.lastTrigger.get(kind)
     if (last !== undefined && this.clock - last < cooldown) return 0
     this.lastTrigger.set(kind, this.clock)
     const before = this.stars
-    this.heat = clamp(this.heat + gain, 0, heatMax)
+    this.heat = clamp(this.heat + gain + bonus, 0, heatMax)
     this.calmFor = 0
     this.stars = starsForHeat(this.heat)
     if (this.stars > before) {

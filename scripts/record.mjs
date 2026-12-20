@@ -28,6 +28,8 @@ if (
 const draft = cut.startsWith('check')
 const zeroDemo = cut === 'zerodemo' || cut === 'checkzerodemo'
 const twinDrift = cut === 'twinsunset' || cut === 'checktwinsunset'
+const stunt = cut === 'stunt' || cut === 'checkstunt'
+const stuntHill = process.env.STUNT_HILL || 'Filbert St Russian Hill Drop'
 const out = 'shots/' + cut
 const ready = [
   'localhost',
@@ -103,17 +105,17 @@ await p.exposeFunction('buttons', async () => {
   }
 })
 await p.addInitScript(installMissionInput)
-if (twinDrift) {
-  await p.addInitScript(installTwinDriftPilot)
+if (twinDrift || stunt) {
+  if (twinDrift) await p.addInitScript(installTwinDriftPilot)
   await p.route('**/src/main.ts*', async (route) => {
     const response = await route.fetch()
     const body = (await response.text()).replace('requestAnimationFrame(game.frame);',
-      'window.twinDriftGame = game; requestAnimationFrame(game.frame);')
+      'window.captureGame = game; requestAnimationFrame(game.frame);')
     await route.fulfill({ response, body })
   })
 }
 await p.addInitScript(
-  ({ duration, completed, cut, reel, zeroDemo, twinDrift }) => {
+  ({ duration, completed, cut, reel, zeroDemo, twinDrift, stunt, stuntHill }) => {
     window.addEventListener(
       'blur',
       (e) => {
@@ -126,7 +128,7 @@ await p.addInitScript(
         'return-offer.progress.v1',
         JSON.stringify({ completed, discovered: [], company: 'SyncHole' }),
       )
-    if (twinDrift || cut === 'clarionglove' || cut === 'checkclarionglove')
+    if (twinDrift || stunt || cut === 'clarionglove' || cut === 'checkclarionglove')
       localStorage.setItem('return-offer.progress.v1', JSON.stringify({ completed: ['localhost'] }))
     if (twinDrift) localStorage.setItem('return-offer-weather', 'neon-dusk')
     if (cut === 'castroslalom' || cut === 'checkcastroslalom')
@@ -900,6 +902,13 @@ await p.addInitScript(
       }
       if (clarionGloveTour) await travelEncounter('Mission Dolores & Clarion Alley Murals')
       if (lombardYachtTour) await atlas('lombard-trial')
+      if (stunt) {
+        press('KeyJ')
+        runframe()
+        document.querySelector('[aria-controls="tracker-stunts"]').click()
+        document.querySelector('[aria-label="Fast travel · ' + stuntHill + '"]').click()
+        while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
+      }
       if (zeroDemo || twinDrift) {
         press('KeyJ')
         runframe()
@@ -925,9 +934,11 @@ await p.addInitScript(
       const startWall = performance.now()
       let lanternDemoRoast = false
       let demoFinished = false
-      if (twinDrift && !window.twinDriftGame) throw Error('Launch the Vite dev server to record twinsunset')
-      const driftPilot = twinDrift ? window.makeTwinDriftPilot(window.twinDriftGame) : undefined
-      const drift = window.twinDriftGame?.world.twinPeaksDrift
+      if ((twinDrift || stunt) && !window.captureGame) throw Error('Launch the Vite dev server to record ' + cut)
+      const driftPilot = twinDrift ? window.makeTwinDriftPilot(window.captureGame) : undefined
+      const drift = window.captureGame?.world.twinPeaksDrift
+      const driving = stunt ? window.captureGame.driving : undefined
+      let stuntAir = false, stuntDone = false
       let driftFinished = false
       const shots = [
         0, 2.7, 3.45, 4.35, 5.7, 7.2, 9.8, 11.5, 12.9, 14.7, 16.9, 18.5, 20.5, 22.5, 23.5, 25.5, 27.3, 30,
@@ -1062,7 +1073,13 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (driftPilot) {
+        if (stunt) {
+          if (i === 0) {
+            press('KeyF')
+            down('KeyW')
+          }
+          if (i === Math.round(.25 * fps) && window.captureGame.runner.firstPerson) press('KeyB')
+        } else if (driftPilot) {
           if (i === 0) drag(-0.36, 0.14)
           if (i === Math.round(1.1 * fps)) drag(0, 0)
           if (i === Math.round(1.2 * fps)) press('KeyF')
@@ -2737,7 +2754,9 @@ await p.addInitScript(
           console.log(time.toFixed(2), state)
           log = state
         }
-        if (!draft || i % fps === 0 || shots.includes(i)) {
+        const stuntFlightFrame = stunt && !stuntAir && driving.stuntTelemetry?.seconds >= .38
+        const stuntLandingFrame = stunt && !stuntDone && window.captureGame.stuntProgress.total > 0
+        if (!draft || i % fps === 0 || shots.includes(i) || stuntFlightFrame || stuntLandingFrame) {
           c.drawImage(scene, 0, 0, width, height)
           if (!cut.includes('cinema')) c.drawImage(hud, 0, 0, width, height)
           const state =
@@ -2768,6 +2787,16 @@ await p.addInitScript(
         if (twinDrift && drift.checkpoint === 1 && !verified) {
           verified = 1
           await window.storeData('descent-rings.png', canvas.toDataURL().split(',')[1])
+        }
+        if (stuntFlightFrame) {
+          stuntAir = true
+          await window.storeData('airborne.png', canvas.toDataURL().split(',')[1])
+        }
+        if (stuntLandingFrame) {
+          stuntDone = true
+          up('KeyW')
+          down('Space')
+          await window.storeData('completed.png', canvas.toDataURL().split(',')[1])
         }
         if (draft && i % fps === 0)
           await window.storeData(
@@ -2804,6 +2833,7 @@ await p.addInitScript(
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
       if (zeroDemo && duration >= 24 && !demoFinished) throw Error('Capture did not finish the demo run')
       if (twinDrift && duration >= 34 && !driftFinished) throw Error('Capture did not finish Sunset Drift')
+      if (stunt && (!stuntAir || !stuntDone)) throw Error('Capture did not finish ' + stuntHill)
       if (bayTour && duration >= 11 && !bayPitch) throw Error('Bay capture missed the swimmer’s pitch')
       if (overlookTour && duration >= 12 && overlookLines !== 3) throw Error('Overlook capture missed a founder pitch')
       if (cut.includes('duskride') && (!approached || duration >= 11 && !verified || duration >= 14 && !taken))
@@ -2854,7 +2884,7 @@ await p.addInitScript(
       return { action, approached, verified, taken, save: localStorage.getItem('return-offer.progress.v1') }
     }
   },
-  { duration, completed: ready.slice(0, Math.max(0, before)), cut, reel, zeroDemo, twinDrift },
+  { duration, completed: ready.slice(0, Math.max(0, before)), cut, reel, zeroDemo, twinDrift, stunt, stuntHill },
 )
 try {
   await p.goto('http://localhost:' + port + '/', { waitUntil: 'load' })
@@ -2866,6 +2896,15 @@ try {
   const result = await p.evaluate((args) => window.renderGame(args), { fps, width, height, draft, cut })
   console.log(JSON.stringify(result), errors, 'errors')
   if (errors) throw Error('Capture had browser errors. See the log above.')
+  if (stunt) {
+    await p.keyboard.press('j')
+    await p.evaluate(() => window.tickCapture())
+    await p.locator('[aria-controls="tracker-stunts"]').click()
+    const rows = p.locator('#tracker-stunts .tracker-row')
+    const record = await rows.filter({ hasText: stuntHill }).textContent()
+    if (await rows.count() !== 5 || !record.includes('Best ')) throw Error('Tracker is missing the stunt jump completion')
+    await p.screenshot({ path: out + '/tracker.png' })
+  }
   if (zeroDemo || twinDrift) {
     await p.keyboard.press('j')
     await p.evaluate(() => window.tickCapture())

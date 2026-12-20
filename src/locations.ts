@@ -9,6 +9,7 @@ import { satireApproach, satireSites } from './tech-satire'
 import { surfFounderStop } from './surf-founder'
 import { twinPeaksDriftId, twinPeaksDriftStart, twinPeaksDriftTitle } from './twin-peaks-drift'
 import { demoStart, zeroDisengagementId, zeroDisengagementTitle } from './zero-disengagement'
+import { lane } from './vehicle-motion'
 
 export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
 
@@ -21,6 +22,40 @@ export interface Place extends Point {
   yaw?: number
   pitch?: number
   platform?: { line: RailLine, s: number }
+}
+
+export interface StuntCrest extends Point {
+  approach: Place
+  yaw: number
+  halfWidth: number
+  markerOffset: number
+  subtitle: string
+}
+
+// Surveyed centerlines and distances along the road in meters. Negative
+// distances measure back from the road's end.
+const stuntSites = [
+  ['california', 'California St Nob Hill Crest', 'Nob Hill', '3543000', -3, 1, '3543000', -63, 'BULLITT-GRADE SERIES A ENERGY'],
+  ['filbert', 'Filbert St Russian Hill Drop', 'Russian Hill', '5513000', 34, 1, '5513000', 8, 'ZERO DISENGAGEMENTS (AIRBORNE)'],
+  ['jones', 'Jones St Nob Hill Plunge', 'Nob Hill', '7578000', -17, -1, '7579000', 39, 'FOUNDER MODE GRAVITY'],
+  ['divisadero', 'Divisadero Alamo Square Crest', 'Alamo Square', '4806201', 52, 1, '4806201', 23, 'PITCH DECK IN LOW EARTH ORBIT'],
+  ['hyde', 'Hyde / Lombard Crest', 'Russian Hill', '7145000', 15, 1, '7144000', -42, 'UNSCHEDULED RUNWAY EXTENSION'],
+] as const
+
+export function stuntCrests(city: City): StuntCrest[] {
+  return stuntSites.flatMap(([id, name, area, roadId, at, direction, runupId, runupAt, subtitle]) => {
+    const road = city.streets.get(roadId)
+    const runup = city.streets.get(runupId)
+    if (!road || !runup) return []
+    const crest = roadPose(road, at < 0 ? road.length + at : at)
+    const start = roadPose(runup, runupAt < 0 ? runup.length + runupAt : runupAt, direction * lane(runup.halfWidth))
+    const turn = direction < 0 ? Math.PI : 0
+    return [{
+      ...crest, yaw: crest.yaw + turn, halfWidth: road.halfWidth - 0.7,
+      markerOffset: road.oneWay ? 0 : lane(road.halfWidth), subtitle,
+      approach: { ...start, yaw: start.yaw + turn, id: 'stunt-' + id, name, area, type: 'place' },
+    }]
+  })
 }
 
 // Each location starts on a real block. Distances are measured along the surveyed centerline.

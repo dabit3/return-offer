@@ -6,12 +6,14 @@ import { Cockpit } from './cockpit'
 import { clearance, type Collision } from './collision'
 import type { Controls } from './controls'
 import { localStreet } from './directions'
+import type { StuntCrest } from './locations'
 import { angleDelta, bearing, clamp, damp, distance, mix, offset, smoothstep, turn } from './math'
 import { Motorist } from './motorist'
 import { seats } from './seats'
 import type { Runner } from './runner'
 import type { Sound } from './sound'
 import { roadPose } from './streets'
+import { crossedCrest, StuntFlight, type JumpTelemetry } from './stunt-jumps'
 import { cornering, lane, throttle, type Handling } from './vehicle-motion'
 
 const chassis: Record<Car, Handling> = {
@@ -48,8 +50,12 @@ export class Driving {
   private reverseTime = 0
   private cameraLift = 0
   private cabinFocus = 0
+  private stuntFlight?: StuntFlight
+  stuntLanding?: JumpTelemetry
   gear = 1
   active?: Vehicle
+
+  get stuntTelemetry() { return this.stuntFlight?.telemetry }
 
   constructor(scene: T.Scene, assets: Assets, city: City, collision: Collision, runner: Runner, sound: Sound) {
     this.city = city
@@ -140,11 +146,14 @@ export class Driving {
   private stop() {
     const car = this.active
     if (car) {
+      if (this.stuntFlight) car.place(this.city, car, car.yaw)
       car.speed = 0
       car.brake(false)
       car.roll(0)
       car.body.rotation.set(0, 0, 0)
     }
+    this.stuntFlight = undefined
+    this.stuntLanding = undefined
     for (const track of ['engine', 'motor', 'wind', 'skid', 'roadTires']) this.sound.loop(track, 0)
     this.active = undefined
     this.exit = false
@@ -189,11 +198,16 @@ export class Driving {
     this.motion = car.yaw
   }
 
-  update(dt: number, controls: Controls) {
+  update(dt: number, controls: Controls, crests?: readonly StuntCrest[]) {
     this.honked = false
     this.bumped = false
+    this.stuntLanding = undefined
     const car = this.active
     if (!car) return
+    if (!crests && this.stuntFlight) {
+      car.place(this.city, car, car.yaw)
+      this.stuntFlight = undefined
+    }
     this.runner.look(dt, controls)
     const stats = chassis[car.kind]
     this.jolt = damp(this.jolt, 0, 6.7, dt)
@@ -226,14 +240,31 @@ export class Driving {
     this.steer = damp(this.steer, angle, side ? 6.9 : 10.6, dt)
     car.brake(brake || forward * car.speed < -0.25 || v < 0.25)
     const yaw = car.yaw
+    const nearby = crests?.find(crest => Math.abs(car.x - crest.x) < 10 && Math.abs(car.z - crest.z) < 10)
     const steps = Math.max(1, Math.ceil((v + 1) * dt / 0.36))
     for (let i = 0; i < steps; i++) {
       const step = dt / steps
       const speed = car.speed
-      car.speed = throttle(speed, forward, brake, paved, car.root.rotation.x, stats, step)
+      if (!this.stuntFlight?.airborne) car.speed = throttle(speed, forward, brake, paved, car.root.rotation.x, stats, step)
       if (step > 0) this.acceleration = damp(this.acceleration, (car.speed - speed) / step, 9, step)
+      const from = nearby && !this.stuntFlight && !this.bumped && car.speed >= 13
+        ? { x: car.x, y: car.root.position.y, z: car.z, yaw: car.yaw } : undefined
       this.advance(car, step, paved)
+      if (from && nearby && !this.bumped) {
+        const crest = crossedCrest([nearby], from, { x: car.x, z: car.z, y: car.root.position.y, yaw: car.yaw }, car.speed)
+        if (crest) this.stuntFlight = new StuntFlight(crest, from, car.speed)
+      }
+      if (this.stuntFlight) {
+        const result = this.stuntFlight.advance(car.root.position, step, this.bumped)
+        if (result.y !== undefined) car.airborne(result.y, result.pitch!)
+        if (result.finished) {
+          car.place(this.city, car, car.yaw)
+          this.stuntFlight = undefined
+          this.stuntLanding = result.clean
+        }
+      }
     }
+    if (this.bumped) this.stuntLanding = undefined
     this.runner.position.copy(car.root.position)
     this.runner.yaw = car.yaw
     if (this.runner.firstPerson) this.runner.yawView += angleDelta(yaw, car.yaw)
