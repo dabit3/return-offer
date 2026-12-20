@@ -78,6 +78,18 @@ it('leaves Beach Street pavement open and stops walkers at the rotated brick fac
   expect(collision.blocked({ x: 2325.1, z: -5126.1 })).toBe(true)
 })
 
+it('blocks the Salesforce plaza planters and posts without blocking its entrance', () => {
+  const collision = new Collision(city)
+  const rooftop = rooftopFounder()
+  new Landmarks(new Scene(), {} as Assets, new City(city.heights, city.bay), null!, collision, null!, null!, null!, null!, {
+    alcatraz: new AlcatrazDock(), pier14: new Pier14Founder(), dessert: dessertFounder(), rooftop,
+  } as World['optionalEncounters'], null!, null!)
+  expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
+  expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
+  expect(collision.blocked({ x: 4734.7, z: -3324.5 })).toBe(false)
+  expect(collision.blocked(rooftop.place)).toBe(false)
+})
+
 it('keeps a saved binoculars position valid before landmark geometry streams in', () => {
   const dock = new AlcatrazDock()
   const savedCity = new City(city.heights, city.bay)

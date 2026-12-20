@@ -30,7 +30,7 @@ import { buildTransitFounder, transitFounderObstacles, transitFounderSite } from
 import { buildPier14, pier14Site, pier14Walk } from './pier-14'
 import { buildBaySwimmer, swimmerSite } from './bay-swimmer'
 import { buildGhirardelliSquare, ghirardelliObstacles, ghirardelliSquare } from './ghirardelli-square'
-import { buildSalesforcePark, salesforcePark } from './salesforce-park'
+import { buildSalesforcePark, salesforcePark, salesforceParkObstacles } from './salesforce-park'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
 import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
@@ -121,6 +121,7 @@ export class Landmarks {
     pier14Walk(city, collision, this.optionalEncounters.pier14)
     overlookWalk(city, collision)
     ghirardelliObstacles(collision)
+    salesforceParkObstacles(collision)
     this.optionalEncounters.dessert.obstacle(collision)
     this.optionalEncounters.rooftop.obstacle(collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,

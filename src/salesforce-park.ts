@@ -1,14 +1,29 @@
 import * as T from 'three'
 import type { Assets } from './assets'
 import type { City } from './city'
+import type { Collision } from './collision'
 import { LandmarkFounder } from './landmark-founder'
 import type { Site } from './landmarks'
-import { distance, mix, randomSource } from './math'
+import { distance, mix, offset, randomSource } from './math'
 import { label, Scenery, type XYZ } from './scenery'
 
 export const salesforcePark: Site = { name: 'Salesforce Park', x: 4690, z: -3246, range: 310, models: [] }
 const yaw = Math.PI / 4
 const pitch = 'Our 5.4-acre sky garden boosted cross-functional alignment by 400% while cutting the free snacks'
+const entranceSite = { x: 4734.7, z: -3324.5 }
+const entranceSides = [-2.18, 2.18]
+const entranceFixtures: [z: number, y: number, size: XYZ, color: number][] = [
+  [.9, 1.6, [.19, 3.2, .21], 0xe2e7de],
+  [-.8, .25, [1.05, .46, .71], 0x9eaaa1],
+]
+
+export function salesforceParkObstacles(collision: Collision) {
+  for (const x of entranceSides) for (const [z, y, [width, height, depth]] of entranceFixtures) {
+    collision.objects.add({
+      ...offset(entranceSite, -yaw, -z, x), yaw: -yaw, radius: width / 2, halfLength: depth / 2, height: y + height / 2,
+    })
+  }
+}
 
 export function rooftopFounder() {
   return new LandmarkFounder({ x: 4736.4, z: -3325.6 }, { x: 4737.4, z: -3327.65 }, {
@@ -103,9 +118,8 @@ function skyGarden() {
 function plaza() {
   const entrance = new Scenery()
   entrance.box([0, .05, 0], [7.5, .1, 4.7], 0xbdb5a5)
-  for (const x of [-2.18, 2.18]) {
-    entrance.box([x, 1.6, .9], [.19, 3.2, .21], 0xe2e7de)
-    entrance.box([x, .25, -.8], [1.05, .46, .71], 0x9eaaa1)
+  for (const x of entranceSides) {
+    for (const [z, y, size, color] of entranceFixtures) entrance.box([x, y, z], size, color)
     entrance.sphere([x, .64, -.8], [.48, .47, .37], 0x416d46)
   }
   entrance.box([0, 3.13, .65], [4.8, .35, 2.15], 0xd7e1d5)
@@ -144,8 +158,7 @@ export function buildSalesforcePark(root: T.Group, assets: Assets, city: City, f
   deck.position.set(salesforcePark.x, city.ground(salesforcePark), salesforcePark.z)
   deck.rotation.y = yaw
   const entrance = plaza()
-  const { x, z } = founder.spot
-  entrance.position.set(x - 1.7, city.ground({ x: x - 1.7, z: z + 1.1 }), z + 1.1)
+  entrance.position.set(entranceSite.x, city.ground(entranceSite), entranceSite.z)
   entrance.rotation.y = yaw
   root.add(deck, entrance)
   const shuttle = new T.Group()
