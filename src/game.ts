@@ -518,6 +518,7 @@ export class Game {
   }
 
   private restart() {
+    if (this.active?.retryCheckpoint?.()) return
     const selected = this.career.available.find(job => job.id === this.target?.id)
     return this.travel(this.inOpening ? this.firstJob : this.active?.job ?? selected ?? this.career.next ?? this.firstJob)
   }

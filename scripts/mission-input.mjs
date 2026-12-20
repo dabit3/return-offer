@@ -28,7 +28,6 @@ export function installMissionInput() {
       boardbudget: [['Fund Reliability', 'KeyD'], ['Fund Support', 'KeyD'], ['Fund Growth']],
       incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
       morningafter: [['File report', 'KeyD'], ['File report'], ['File report', 'KeyA']],
-      paidpilot: [['Choose scope', 'KeyD'], ['Send pilot offer', 'KeyA']],
       renewal: [['Route call', 'KeyD'], ['Route call', 'KeyA'], ['Route call'], ['Offer renewal', 'KeyA']],
       notafeature: [['Rank next', 'KeyD'], ['Rank next'], ['Rank next'], ['Counter deal', 'KeyD']],
       runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
@@ -70,6 +69,49 @@ export function installMissionInput() {
             }
           }
         }
+      }
+    } else if (site === 'paidpilot') {
+      const running = labels.includes('Sprint to Carmen before #204 ships twice.')
+      const retry = cut.endsWith('retry-paidpilot')
+      if (action === 0 && !running) {
+        if (!taken) {
+          down('KeyW')
+          taken = 1
+        }
+        if (labels.includes('Take dispatch slip')) {
+          press('KeyE')
+          down('ShiftLeft')
+          action++
+        }
+      } else if (action === 1 && labels.includes('Hold to match stride')) {
+        up('ShiftLeft')
+        down('KeyE')
+        action++
+      } else if (action === 2 && labels.includes('SIGNED  /  #204')) {
+        up('KeyE')
+        up('KeyW')
+        action++
+      } else if (action === 4 && labels.includes('MISSION FAILED')) {
+        up('KeyW')
+        up('ShiftLeft')
+        if (!verified) verified = time
+        if (retry && time - verified > 3.5) {
+          press('KeyE')
+          action = 0
+        }
+      } else if ((action === 0 || action === 3) && running && cut !== 'miss') {
+        // A late start puts the coffee customer directly in the sprint lane.
+        if (!verified) verified = time
+        if (!retry || action === 0 || time - verified > 0.5) {
+          down('KeyW')
+          down('ShiftLeft')
+          action = 4
+          verified = 0
+        }
+      } else if (action === 4 && labels.includes('PAID')) {
+        up('KeyW')
+        up('ShiftLeft')
+        action++
       }
     } else if (site === 'podcast') {
       const at = (t) => i === Math.round(t * fps)

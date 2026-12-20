@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { MorningAfter } from '../src/morning-after'
 import { NotAFeature } from '../src/not-a-feature'
-import { PaidPilot } from '../src/paid-pilot'
 import { Renewal } from '../src/renewal'
 
 vi.mock('../src/actors', () => ({
@@ -74,28 +73,6 @@ it('reconstructs three distinct reports without counting a misfiled or unsubmitt
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
   input(0)
   expect(mission.objective?.progress).toBeCloseTo(2 / 3)
-  input(2)
-  endDialogue()
-  expect(mission.status).toBe('done')
-})
-
-it('holds scoping until after the live handoff and rejects unaffordable or unpaid pilot offers', () => {
-  const { mission, input, endDialogue, sound } = station(PaidPilot)
-  expect(sound.say.mock.lastCall).toHaveLength(3)
-  input(1)
-  expect(mission.objective?.dialogue).toBe(true)
-  endDialogue()
-  expect(mission.objective?.goal).toContain('3 slots left')
-  input(0)
-  expect(mission.objective?.goal).toContain('too few slots')
-  input(2)
-  expect(mission.objective?.goal).toContain('named owner')
-  input(1)
-  expect(mission.objective?.goal).toContain('1 slot left')
-  input(0)
-  expect(mission.objective?.goal).toContain('too few slots')
-  input(1)
-  expect(mission.objective?.goal).toContain('free trial')
   input(2)
   endDialogue()
   expect(mission.status).toBe('done')

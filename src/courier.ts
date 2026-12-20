@@ -4,6 +4,7 @@ import type { Assets } from './assets'
 import { label, Scenery } from './scenery'
 
 const messages = {
+  dispatch: ['#204', '#ffcf4b'],
   airport: ['SFO   T2', '#70fbd4'],
   warning: ['SCAN', '#ffcf4b'],
   scanning: ['FREEZE', '#ff5a4a'],

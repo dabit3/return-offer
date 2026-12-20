@@ -126,7 +126,7 @@ export class Runner extends Actor {
     }
   }
 
-  move(dt: number, controls: Controls, follow?: Point, sprintMultiplier = 1) {
+  move(dt: number, controls: Controls, follow?: Point, sprintMultiplier = 1, speedLimit = Infinity) {
     const floor = this.position.y - this.lift
     const { forward, side } = controls
     if (follow && this.lastLook > 1.2 && forward > 0 && Math.abs(side) < 0.08) {
@@ -143,7 +143,7 @@ export class Runner extends Actor {
     }
     const pace = controls.sprint ? 7.92 * sprintMultiplier : controls.down('AltLeft', 'KeyX') ? 1.46 : 4.32
     const desired = this.yawView + Math.atan2(side, forward)
-    const speed = input * pace
+    const speed = Math.min(input * pace, speedLimit)
     const accel = this.lift > 0 ? 4.4 : speed > 0 ? 11 : 16
     if (input > 0.05) this.yaw = turn(this.yaw, desired, 14.8, dt)
     this.velocity.x = damp(this.velocity.x, Math.sin(desired) * speed, accel, dt)
