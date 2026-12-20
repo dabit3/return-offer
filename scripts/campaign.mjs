@@ -272,7 +272,7 @@ async function checkBranches() {
 async function playCampaign() {
   await sampleMemory('initial')
   const evidence = {
-    morningafter: ['Get both job numbers in frame.', 'Take photo', 'IN FRAME'],
+    morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
     renewal: ['CLOCK PAUSED'],
     secondshift: ['Patch Jobs to Toni'],
@@ -320,7 +320,7 @@ async function playCampaign() {
     }
     if (site === 'paidpilot') {
       const late = await run(site, 'miss', [{ name: 'signed', labels: ['SIGNED  /  #204'] }])
-      assert.match(late, /Two robots shipped #204. Kim’s signature is safe./)
+      assert.ok(late.includes('Two robots shipped #204. Kim’s signature is safe.'))
       assert.match(late, /Retry return leg/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
       await shot('duplicate-dispatch')
