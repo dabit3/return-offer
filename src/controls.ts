@@ -34,6 +34,8 @@ export class Controls {
   passenger = false
   choice?: number
   panel?: { x: number, y: number, width: number, step: number, count: number, direct?: boolean, embeddedActions?: boolean }
+  dragArea?: { x: number, y: number, width: number, height: number }
+  swipe?: { id: number, startX: number, startY: number, x: number, y: number, ended?: boolean }
   dialogue = false
   stick?: Finger
   private eye?: Finger
@@ -93,6 +95,12 @@ export class Controls {
           return
         }
       }
+      const area = this.dragArea
+      if (area && x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height) {
+        const startX = (x - area.x) / area.width, startY = (y - area.y) / area.height
+        if (!this.swipe || this.swipe.ended) this.swipe = { id, startX, startY, x: startX, y: startY }
+        return
+      }
       if (e.pointerType === 'mouse') {
         this.drag = true
         return
@@ -109,7 +117,15 @@ export class Controls {
       else if (!this.eye) this.eye = finger
       else if (!this.pinch) this.pinch = finger
     })
+    const slide = (e: PointerEvent) => {
+      const area = this.dragArea, swipe = this.swipe
+      if (!area || !swipe || swipe.id !== e.pointerId) return false
+      swipe.x = (e.clientX - area.x) / area.width
+      swipe.y = (e.clientY - area.y) / area.height
+      return true
+    }
     canvas.addEventListener('pointermove', e => {
+      if (slide(e)) return
       if (e.pointerType === 'mouse') {
         if (this.drag || document.pointerLockElement === canvas) {
           this.lookX += e.movementX * 0.0032
@@ -137,6 +153,10 @@ export class Controls {
     })
     const end = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' && e.type === 'pointerup') this.onAction?.()
+      if (this.swipe?.id === e.pointerId) {
+        if (e.type === 'pointerup') slide(e)
+        this.swipe.ended = true
+      }
       if (e.pointerType === 'mouse') this.drag = false
       if (e.pointerId === this.stick?.id) this.stick = undefined
       if (e.pointerId === this.eye?.id) {
@@ -257,6 +277,7 @@ export class Controls {
   }
 
   endFrame() {
+    if (this.swipe?.ended || !this.dragArea) this.swipe = undefined
     this.choice = undefined
     this.presses.clear()
     this.lookX = 0
@@ -266,6 +287,7 @@ export class Controls {
 
   reset() {
     this.panel = undefined
+    this.dragArea = this.swipe = undefined
     this.held.clear()
     this.touchKeys.clear()
     this.buttons.clear()

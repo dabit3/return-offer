@@ -8,6 +8,7 @@ import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
+import { backup, copies } from '../src/receipt-review'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -38,7 +39,7 @@ function station(Mission: new (crew: Crew) => Assignment) {
     travel: vi.fn((point) => { runner.position = point }),
     pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
   }
-  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false) }
+  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), forward: 0, steering: 0 }
   const obstacles = new Set()
   const crew = {
     sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles },
@@ -51,9 +52,9 @@ function station(Mission: new (crew: Crew) => Assignment) {
     if (skipBriefing) clearDialogue()
     input()
   }
-  function input(choice?: number, dt = 0.1) {
+  function input(choice?: number, dt = 0.1, key = 'KeyE') {
     controls.choice = choice
-    controls.pressed.mockImplementation((...codes: string[]) => codes.includes('KeyE'))
+    controls.pressed.mockImplementation((...codes: string[]) => codes.includes(key))
     mission.step(dt, 0)
     controls.choice = undefined
     controls.pressed.mockImplementation(() => false)
@@ -66,7 +67,7 @@ function station(Mission: new (crew: Crew) => Assignment) {
     expect(mission.objective).toBeUndefined()
   }
   start()
-  return { mission, start, open, input, finish, obstacles, clearDialogue, runner, crew }
+  return { mission, start, open, input, finish, obstacles, clearDialogue, runner, crew, controls }
 }
 
 it('balances hiring and infrastructure through three changing forecasts', () => {
@@ -204,24 +205,52 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   expect(mission.objective?.goal).toContain('Run Outage')
 })
 
-it('traces the sampled receipt and requires access and retention evidence', () => {
-  const { mission, open, input, finish } = station(ShowYourWork)
+it('rejects exposed details, requires the surviving backup’s origin, then replays the corrected purge', () => {
+  const { mission, start, open, input, finish, controls } = station(ShowYourWork)
   open()
-  mission.step(1, 0)
-  expect(mission.objective?.progress).toBe(0)
-  input(0)
-  expect(mission.objective?.goal).toContain('H-204')
-  expect(mission.objective?.progress).toBe(0)
-  input(1)
-  input(1)
-  expect(mission.objective?.goal).toContain('role that authorized it')
-  expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  input(0)
-  input(1)
-  expect(mission.objective?.goal).toContain('both storage tiers')
-  expect(mission.objective?.progress).toBeCloseTo(2 / 3)
-  input(2)
+  const review = mission.objective!.receipt!.review
+  expect(mission.objective?.choices).toBeUndefined()
+  input()
+  expect(mission.objective?.feedback).toContain('NAME exposed · SIGNED hidden')
+  const tap = (key: string) => input(undefined, 0.1, key)
+  tap('ArrowRight')
+  expect(mission.objective?.feedback).toContain('Blocked by mask 02')
+  tap('ArrowDown')
+  expect(mission.objective?.feedback).toContain('Edge of receipt')
+  for (const key of ['KeyW', 'ArrowUp', 'Space', 'KeyA', 'Space', 'KeyS', 'KeyS', 'Space', 'Space', 'KeyA']) tap(key)
+  expect(review.exposed).toEqual([])
+  expect(review.hiddenProof).toEqual([])
+  input()
+  expect(review).toMatchObject({ stage: 'trace', day: 0 })
+  input()
+  expect(mission.objective?.feedback).toContain('Check day 30 first')
+  controls.steering = 1
+  mission.step(3, 0)
+  controls.steering = 0
+  expect(review).toMatchObject({ stage: 'rewind', day: 30 })
+  expect(copies.filter(copy => review.expiry(copy) > review.day)).toEqual([backup])
+  input()
+  expect(mission.objective?.feedback).toContain('Rewind')
+  controls.steering = -1
+  mission.step(0.85, 0)
+  controls.steering = 0
+  expect(review.day).toBe(18)
+  tap('Enter')
+  expect(review.stage).toBe('verify')
+  expect(review.expiry(backup)).toBe(30)
+  mission.step(1.3, 0)
+  expect(review.day).toBe(30)
+  expect(copies.every(copy => review.expiry(copy) <= review.day)).toBe(true)
+  mission.step(1.4, 0)
   finish()
+  expect(mission.result).toBe('Enterprise readiness verified')
+  mission.leave()
+  start()
+  open()
+  const replay = mission.objective!.receipt!.review
+  expect(replay).toMatchObject({ stage: 'mask', day: 0, selected: 0 })
+  expect(replay.exposed.length).toBe(3)
+  expect(replay.expiry(backup)).toBe(Infinity)
 })
 
 it('requires defensible unit economics, paid cohort retention and a shared roadmap before signing', () => {

@@ -26,7 +26,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 18 · Runway Weather | Rebalance hiring and cloud capacity as demand forecasts shift. |
 | 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
-| 20 · Show Your Work | Trace a sample handoff record and show evidence that access and retention controls work. |
+| 20 · Show Your Work | Slide masks over a projected receipt, scrub forward 30 days and trace the backup that outlived the original. |
 | 21 · Series A Room | Defend unit economics, retention and the roadmap to close the Series A term sheet. |
 
 **Act V: The Return Offer (22–25)** closes out the founder arc after the Series A:
