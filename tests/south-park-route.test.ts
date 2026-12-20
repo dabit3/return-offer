@@ -122,7 +122,8 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
     target, runner, coffee: new CoffeeRun(), deckDrop: new DeckDrop(),
     founderMode: new FounderMode(),
     slalom: slalom(),
-    sound: { play: vi.fn() }, driving: {}, railway: {}, controls: { pressed: (code: string) => pickUp && code === 'KeyE' },
+    sound: { play: vi.fn(), comment: vi.fn((speaker, text) => ({ speaker, text })) },
+    driving: {}, railway: {}, controls: { pressed: (code: string) => pickUp && code === 'KeyE' },
     career: { available: [], state: {}, discover: vi.fn() },
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
@@ -147,6 +148,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
   game.updateRoam(1 / 30)
   expect(game.target).toBeUndefined()
   expect(game.objective).toMatchObject({ destination: deckHandoff, seconds: 35 })
+  expect(game.sound.comment).toHaveBeenCalledWith('Robotaxi traffic', game.deckDrop.pickupCallout)
 })
 
 it('shows and plays the waterfront encounter only when the coffee timer is inactive', async () => {
@@ -306,5 +308,5 @@ it('cycles all three Pier 14 pitches through E in free roam', async () => {
   const lines = say.mock.calls.map(([line]) => line)
   expect(lines.every(line => line.speaker === 'Post-Pivot Web3-to-AI Founder')).toBe(true)
   expect(new Set(lines.slice(0, 3).map(line => line.text)).size).toBe(3)
-  expect(lines[3]).toEqual(lines[0])
+  expect(lines[3]).not.toEqual(lines[2])
 })

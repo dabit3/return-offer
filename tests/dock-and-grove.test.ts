@@ -87,7 +87,7 @@ it('lands at each new discovery and cycles its three lines around the founder, n
     const lines = Array.from({ length: 4 }, () => encounter.interact({ x, z })[0].text)
     expect(lines[0]).toContain(pitches[i])
     expect(new Set(lines).size).toBe(3)
-    expect(lines[3]).toBe(lines[0])
+    expect(lines[3]).not.toBe(lines[2])
   }
 })
 
@@ -114,7 +114,7 @@ it.each([
   expect(lines[0]).toMatchObject({ speaker: title })
   expect(lines[0].text).toContain(pitch)
   expect(new Set(lines.map(line => line.text)).size).toBe(3)
-  expect(lines[3]).toEqual(lines[0])
+  expect(lines[3]).not.toEqual(lines[2])
 })
 
 it('places the Fort Point gate uplight in fort-local coordinates despite the brick mesh scale', () => {
@@ -205,7 +205,7 @@ it.each([
     const lines = Array.from({ length: 4 }, () => founder.interact(place)[0])
     expect(lines[0]).toMatchObject({ speaker, text: firstLine })
     expect(new Set(lines.map(line => line.text)).size).toBe(3)
-    expect(lines[3]).toEqual(lines[0])
+    expect(lines[3]).not.toEqual(lines[2])
   })
 
 it('leaves Beach Street pavement open and stops walkers at the rotated brick facade', () => {
@@ -465,9 +465,11 @@ it('paces on a clear park path and cycles exactly three VC lines', () => {
   const first = park.interact(park.walker)
   expect(first).toHaveLength(1)
   expect(first[0]).toMatchObject({ speaker: 'Walking VC', text: expect.stringContaining('Walking 1:1 on Asynchronous Alignment') })
-  expect(park.interact(park.walker)[0].text).toContain('vesting')
-  expect(park.interact(park.walker)[0].text).toContain('offline')
-  expect(park.interact(park.walker)).toEqual(first)
+  const rest = [park.interact(park.walker)[0], park.interact(park.walker)[0]]
+  expect(rest.map(line => line.text)).toEqual(expect.arrayContaining([
+    expect.stringContaining('vesting'), expect.stringContaining('offline'),
+  ]))
+  expect(park.interact(park.walker)[0]).not.toEqual(rest[1])
   const start = park.walker
   for (let i = 1; i <= 180; i++) {
     animate(i / 60, park.place)

@@ -70,7 +70,7 @@ import { SecondShift } from './second-shift'
 import { SeriesARoom } from './series-a-room'
 import { ShowYourWork } from './show-your-work'
 import { Startup } from './startup'
-import type { Sound } from './sound'
+import type { Line, Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
 import { TermSheetWar } from './term-sheet-war'
 import { TheKeynote } from './the-keynote'
@@ -114,6 +114,8 @@ export class Game {
   private pedestrians: Pedestrians
   private streetRiders: StreetRiders
   private streetBanter = new StreetBanter()
+  private passenger?: { speaker: string, text: string }
+  private passengerLine?: Line
   private virality = new ViralityHeat()
   private pressDrone: PressDrone
   private neighborhoodBanner = new NeighborhoodBanner()
@@ -288,6 +290,11 @@ export class Game {
   private notify(message: string, seconds = 2.7) {
     this.tipTime = seconds
     this.tip = message
+  }
+
+  private announce(text: string, seconds: number) {
+    const line = this.sound.comment('Robotaxi traffic', text)
+    this.notify('SF Tech Radio  /  ' + line.text, seconds)
   }
 
   private get phoneContext(): PhoneContext {
@@ -758,8 +765,8 @@ export class Game {
     if (ferry.tick(dt)) this.sound.play('fail', 0.42)
     if (!driftRunning) tickDrift()
     if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
-    if (this.deckDrop.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
-    if (this.world.lombardTrial.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
+    if (this.deckDrop.tick(dt, text => this.announce(text, 4))) this.sound.play('fail', 0.42)
+    if (this.world.lombardTrial.tick(dt, text => this.announce(text, 4))) this.sound.play('fail', 0.42)
     const useViewer = controls.pressed('KeyE') && (this.viewer || this.nearViewer)
     if (useViewer) {
       if (this.viewer) this.leaveViewer()
@@ -812,7 +819,7 @@ export class Game {
           drift.cancel()
           ferry.cancel()
           if (this.target?.id === lombardTrialId) this.target = undefined
-          this.notify('SF Tech Radio  /  ' + this.world.lombardTrial.startCallout, 5)
+          this.announce(this.world.lombardTrial.startCallout, 5)
           this.sound.play('take', 0.54)
         } else if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && drift.start(driving.active)) {
           demo.cancel()
@@ -841,7 +848,7 @@ export class Game {
         }
         const step = this.world.lombardTrial.advance(driving.active)
         if (step?.kind === 'checkpoint') {
-          this.notify('SF Tech Radio  /  ' + step.callout, 3.8)
+          this.announce(step.callout, 3.8)
           this.sound.play('bell', 0.48, 1 + step.index * 0.08)
           this.triggerHeat('side-hustle-gate')
         } else if (step?.kind === 'finish') {
@@ -884,12 +891,12 @@ export class Game {
         this.deckDrop.cancel()
         this.slalom.cancel()
         if (this.target?.id === lombardTrialId) this.target = undefined
-        this.notify('SF Tech Radio  /  ' + this.world.lombardTrial.startCallout, 5)
+        this.announce(this.world.lombardTrial.startCallout, 5)
         this.sound.play('take', 0.54)
       } else if (deck === 'pickup') {
         this.world.lombardTrial.cancel()
         if (this.target?.id === deckDropId) this.target = undefined
-        this.notify('SF Tech Radio  /  ' + this.deckDrop.pickupCallout, 5)
+        this.announce(this.deckDrop.pickupCallout, 5)
         this.sound.play('take', 0.54)
       } else if (deck) {
         this.sound.play('bell', 0.58)
@@ -929,7 +936,7 @@ export class Game {
         runner.move(dt, controls, undefined, this.founderMode.sprintMultiplier)
         const step = this.world.lombardTrial.advance(runner.position)
         if (step?.kind === 'checkpoint') {
-          this.notify('SF Tech Radio  /  ' + step.callout, 3.8)
+          this.announce(step.callout, 3.8)
           this.sound.play('bell', 0.48, 1 + step.index * 0.08)
           this.triggerHeat('side-hustle-gate')
         } else if (step?.kind === 'finish') {
@@ -1072,7 +1079,13 @@ export class Game {
     this.sound.tireScreech(screech, driving.tireSpeed)
     const radioAvailable = !!driving.active && !this.active
     if (controls.pressed('KeyT') && radioAvailable) this.toggleRadio()
-    const radioInterrupted = !!this.active || this.sound.speaking
+    const passenger = this.world.ferryDash.commentary ?? this.world.twinPeaksDrift.commentary ??
+      this.world.zeroDisengagement.commentary
+    if (passenger !== this.passenger) {
+      this.passenger = passenger
+      this.passengerLine = passenger && this.sound.comment(passenger.speaker, passenger.text)
+    }
+    const radioInterrupted = !!this.active || this.sound.speaking || this.sound.commenting
     this.radio.update(dt, !!driving.active || this.handheldRadio, radioInterrupted)
     this.displayRadio(radioAvailable, radioInterrupted)
     // Resolve the speaker before posing the cast and choosing the camera.
@@ -1141,8 +1154,13 @@ export class Game {
     driving.rider.update(car, dt, !!this.active?.ride && !driving.active)
     if (!car && !this.railway.aboard) runner.animate(dt)
     const cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
-    this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking ||
+    const previousBubble = this.streetBanter.line
+    this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking || passenger ||
       this.railway.aboard || this.career.state.assignment))
+    const bubble = this.streetBanter.line
+    if (bubble && bubble !== previousBubble && !this.radio.enabled && !this.sound.commenting) {
+      this.sound.comment(bubble.kind, bubble.text, bubble.reaction ? .67 : .48)
+    }
     this.view.uniforms.focus.value = cutaway ? this.view.camera.focus : 0
     let eyes = runner.firstPerson && !cutaway && !this.locked && !this.viewer
     if (this.viewer) this.viewer.aim(this.view.camera, controls, dt)
@@ -1349,8 +1367,7 @@ export class Game {
       objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
       remaining: route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
-      time: this.time, line: this.sound.line ?? this.world.ferryDash.commentary ??
-        this.world.twinPeaksDrift.commentary ?? this.world.zeroDisengagement.commentary,
+      time: this.time, line: this.sound.line ?? this.passengerLine,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: this.district,
       missionLabel, actComplete, campaignComplete,

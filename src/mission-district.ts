@@ -8,6 +8,7 @@ import type { Place } from './locations'
 import { bearing, distance, offset, type Point } from './math'
 import { label, ModelBatch, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
 
 export const doloresPark: Site = { name: 'Dolores Park', x: 1988, z: 122, range: 106, models: [] }
 export const valenciaStreet: Site = { name: 'Valencia Street', x: 2530, z: 35, range: 85, models: [] }
@@ -102,7 +103,7 @@ export class MissionDistrict {
 
   interact(stop: Encounter): Line[] {
     this.revealed.add(stop.id)
-    return stop.dialogue.map(([speaker, text]) => ({ speaker, text, audio: '', duration: 3.9 }))
+    return stop.dialogue.map(([speaker, text]) => spoken(speaker, text))
   }
 
   hasRevealed(id: string) {
@@ -113,7 +114,7 @@ export class MissionDistrict {
     const props = new ModelBatch(), fixtures = new Scenery()
     const cast: Actor[] = []
     const boards = this.encounters.filter(stop => stop.site === site).map(stop => {
-      const host = new Actor(assets, stop.actor)
+      const host = new Actor(assets, stop.actor, undefined, stop.dialogue[0][0])
       host.place(city, stop.position, stop.yaw + Math.PI)
       host.pose('talk', 0)
       root.add(host.root)

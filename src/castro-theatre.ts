@@ -8,6 +8,7 @@ import type { Place } from './locations'
 import { bearing, distance, offset, type Point } from './math'
 import { label, Scenery, type XYZ } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
 
 const title = 'AI Indie Film Premiere'
 const speaker = 'Prompt Auteur'
@@ -35,9 +36,9 @@ export class CastroPremiere {
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
     return [
-      { speaker, text: 'Four hours. Fully generative. It’s about an intern waiting for their stock options to vest.', duration: 5.3, audio: '' },
-      { speaker, text: 'The first three hours are just a loading bar. We call it slow cinema.', duration: 4.4, audio: '' },
-      { speaker, text: 'There’s no post-credits scene. The options expire when you leave.', duration: 4.4, audio: '' },
+      spoken(speaker, 'Four hours. Fully generative. It’s about an intern waiting for their stock options to vest.'),
+      spoken(speaker, 'The first three hours are just a loading bar. We call it slow cinema.'),
+      spoken(speaker, 'There’s no post-credits scene. The options expire when you leave.'),
     ]
   }
 
@@ -148,7 +149,7 @@ export function buildCastroTheatre(root: T.Group, assets: Assets, city: City, co
     }
   }
   stage.add(stone.build(), glow.build(new T.MeshBasicMaterial({ toneMapped: false }), false))
-  const host = new Actor(assets, 'isaac', 0x202127)
+  const host = new Actor(assets, 'isaac', 0x202127, speaker)
   host.place(city, director, bearing(director, audience))
   const neck = host.model.getObjectByName('neck')!
   const collar = new Scenery()

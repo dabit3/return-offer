@@ -16,10 +16,10 @@ describe('Dawn Patrol Surf Founder', () => {
     expect(surfFounderEncounter({ ...surfFounderStop, y: 3.8 }, city)).toBeUndefined()
   })
 
-  it('pitches Cold-Water Clarity and the AI-shaped board without requiring audio assets', () => {
+  it('voices the pitch for Cold-Water Clarity and the AI-shaped board', () => {
     expect(surfFounderLines).toHaveLength(3)
     expect(surfFounderLines[0].text).toContain('Cold-Water Clarity')
     expect(surfFounderLines[1].text).toContain('AI-shaped')
-    expect(surfFounderLines.every(line => line.speaker === 'Surf Founder' && line.duration >= 3 && !line.audio)).toBe(true)
+    expect(surfFounderLines.every(line => line.speaker === 'Surf Founder' && line.duration >= 3 && line.audio)).toBe(true)
   })
 })

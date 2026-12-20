@@ -9,6 +9,8 @@ import { bearing, distance, offset, type Point } from './math'
 import { reachArm } from './reach'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Ferry Plaza · Transit-Oriented Founder'
 const speaker = 'Transit-Oriented Urbanist Founder'
@@ -29,7 +31,7 @@ export class TransitFounder {
     keywords: 'F-Market streetcar ferry building clipper transit urbanist founder Uber for Trains', ...approach,
     yaw: bearing(approach, transitFounderSite), pitch: -0.035,
   }
-  private next = 0
+  private order = Shuffle.pitch(dialogue.length)
   speaking = false
 
   near(point: Point) {
@@ -40,9 +42,8 @@ export class TransitFounder {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    const text = dialogue[this.next]
-    this.next = (this.next + 1) % dialogue.length
-    return [{ speaker, text, duration: 6, audio: '' }]
+    const text = dialogue[this.order.next()]
+    return [spoken(speaker, text)]
   }
 
   update(line?: Line) {
@@ -114,7 +115,7 @@ function holdClipper(founder: Actor) {
 }
 
 export function buildTransitFounder(root: T.Group, assets: Assets, city: City, encounter: TransitFounder) {
-  const founder = new Actor(assets, 'mei', 0x476876)
+  const founder = new Actor(assets, 'mei', 0x476876, speaker)
   founder.place(city, transitFounderSite, facing)
   holdClipper(founder)
   founder.model.traverse(mesh => { mesh.castShadow = false })

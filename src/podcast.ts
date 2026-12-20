@@ -12,8 +12,9 @@ type Phase = 'approach' | 'intro' | 'product' | 'followup' | 'story' |
 
 // Word boundaries of the uncut answer, in seconds. Both ends snap to the
 // corresponding cut in the recorded playback, even on a slow phone.
-const start = 1.3 / 2.66
-const end = 2.16 / 2.66
+const answerDuration = podcast[19].duration
+const start = 1.23 / answerDuration
+const end = 2.52 / answerDuration
 
 export class Podcast extends Assignment {
   private house: Residence
@@ -53,7 +54,7 @@ export class Podcast extends Assignment {
   }
 
   private get cursor() {
-    return clamp(((this.clock % 3.6) - 0.54) / 2.66, 0, 1)
+    return clamp(((this.clock % 3.6) - 0.54) / answerDuration, 0, 1)
   }
 
   protected get task(): Objective {

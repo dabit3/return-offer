@@ -10,6 +10,8 @@ import type { Place } from './locations'
 import { bearing, distance, offset, randomSource, type Point } from './math'
 import { label, Scenery, type XYZ } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 export const teaGarden: Site = {
   name: 'Japanese Tea Garden & Bison Paddock', x: -1709.8, z: -1154.8, range: 115, models: [],
@@ -35,15 +37,14 @@ function encounter(site: Site, rotation: number, host: XYZ, entry: XYZ, focus: X
   const approach = at(entry)
   const place: Place = { ...approach, yaw: bearing(approach, at(focus)), pitch: -0.06, id, name: site.name, area, keywords, type: 'place' }
   const near = (point: Point) => distance(point, position) < radius ? { title: site.name, goal: area, prompt } : undefined
-  let next = 0
+  const order = Shuffle.pitch(dialogue.length)
   let speaking = false
   return {
     place, position, at, near,
     interact(point: Point): Line[] {
       if (!near(point)) return []
-      const text = dialogue[next]
-      next = (next + 1) % dialogue.length
-      return [{ speaker, text, duration: 3.3, audio: '' }]
+      const text = dialogue[order.next()]
+      return [spoken(speaker, text)]
     },
     update(line?: Line) { speaking = line?.speaker === speaker },
     build(root: T.Group, assets: Assets, city: City, collision: Collision, character: Character,
@@ -58,7 +59,7 @@ function encounter(site: Site, rotation: number, host: XYZ, entry: XYZ, focus: X
         node.matrixAutoUpdate = false
         node.matrixWorldAutoUpdate = false
       })
-      const actor = new Actor(assets, character, shirt)
+      const actor = new Actor(assets, character, shirt, speaker)
       actor.place(city, position, bearing(position, approach))
       actor.pose('idle', 0)
       decorate(actor)

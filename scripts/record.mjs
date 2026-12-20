@@ -997,6 +997,7 @@ await p.addInitScript(
       let blankFrames = 0
       const parkLines = new Set()
       const missionLines = new Set()
+      const briefings = new Set()
       if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
       const marinaHayesLines = new Set()
       if (marinaHayesTour) for (const t of [0.8, 3.5, 11.5, 15, 18, 25]) shots.push(Math.round(t * fps))
@@ -1008,10 +1009,10 @@ await p.addInitScript(
       const playaCoitLines = new Set()
       const dockGroveScenes = new Set()
       const shorelineDialogue = shorelinePair ? [
-        [0.7, 'The glove’s for the ball'],
-        [5.5, 'Public markets are closed today'],
-        [10.4, 'I feed it twice a day'],
-        [16.05, 'We’re staying single-origin'],
+        [0.7, /The glove’s for the ball/],
+        [5.5, /Public markets are closed today|that’s a down round/],
+        [10.4, /I feed it twice a day/],
+        [16.05, /We’re staying single-origin|I bake at four on Saturdays/],
       ].map(([t, line]) => [Math.round(t * fps), line]) : []
       const missingShorelineLines = new Set(shorelineDialogue
         .filter(([frame]) => frame < duration * fps)
@@ -1079,7 +1080,14 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (stunt) {
+        if (cut === 'retries-driver' && action < 2) {
+          if (labels.includes('Get behind the wheel')) {
+            press('KeyR')
+            runframe()
+            while (!document.getElementById('transit').hidden) await new Promise(r => setTimeout(r, 8))
+            action++
+          }
+        } else if (stunt) {
           if (i === 0) {
             press('KeyF')
             down('KeyW')
@@ -2705,6 +2713,9 @@ await p.addInitScript(
             (action === 3 && time - taken < 1.61))
         if (!handoff && blankFrames > 0.28 * fps + 2) throw Error('Game paused at ' + time)
         const state = labels.filter((s) => !/^\d+ m$/.test(s) && !/^\d+:\d+\.\d$/.test(s)).join(' ')
+        if (cut === 'retries-driver' && state.includes('waterfront')) {
+          briefings.add(labels.find(label => label.includes('waterfront')))
+        }
         if (overlookTour) {
           if (state.includes('confidence score')) overlookLines |= 1
           if (state.includes('end-to-end')) overlookLines |= 2
@@ -2717,8 +2728,8 @@ await p.addInitScript(
           if (state.includes('Unlimited breathing')) action |= 4
         }
         if (parkTour) {
-          if (state.includes('the only way we can keep up')) parkLines.add('founder')
-          if (state.includes('our cooling tier')) parkLines.add('barista')
+          if (/the only way we can keep up|have to know somebody|reopen the waitlist/.test(state)) parkLines.add('founder')
+          if (/our cooling tier|cooling plan|cooling tier for the cubes/.test(state)) parkLines.add('barista')
         }
         if (cut.includes('duskride')) {
           if (state.includes('MUNI  /  ON BOARD')) approached = 1
@@ -2726,15 +2737,15 @@ await p.addInitScript(
           if (state.includes('MUNI  /  STOP REQUESTED')) taken = 1
         }
         if (missionTour) {
-          if (state.includes('fold the blanket')) missionLines.add('picnic')
-          if (state.includes('still breathe in')) missionLines.add('yoga')
-          if (state.includes('second bedroom')) missionLines.add('rent')
+          if (/fold the blanket|ride home|pack up the blanket/.test(state)) missionLines.add('picnic')
+          if (/still breathe in|exhaling to the paid plan|Plus to let it out/.test(state)) missionLines.add('yoga')
+          if (/second bedroom|convertible dining area|a two-bedroom/.test(state)) missionLines.add('rent')
         }
         if (marinaHayesTour) {
-          if (state.includes('not on Strava')) marinaHayesLines.add('run-club-1')
-          if (state.includes('pitch me at the turnaround')) marinaHayesLines.add('run-club-3')
-          if (state.includes('AGI wrapper')) marinaHayesLines.add('vibe-cafe-1')
-          if (state.includes('raising at eighty post')) marinaHayesLines.add('vibe-cafe-3')
+          if (/Strava|watch running/.test(state)) marinaHayesLines.add('run-club-1')
+          if (/pitch me at the turnaround|Pitch on the way home|Investors are at/.test(state)) marinaHayesLines.add('run-club-3')
+          if (/AGI wrapper|working AGI demo|emotional reasons/.test(state)) marinaHayesLines.add('vibe-cafe-1')
+          if (/raising at eighty post|Eighty million post|worth eighty million/.test(state)) marinaHayesLines.add('vibe-cafe-3')
         }
         if (lanternDemoTour && /down round|FAQ back on|wrapped the NDA/.test(state)) lanternDemoRoast = true
         if (dragonTeaTour) {
@@ -2742,19 +2753,19 @@ await p.addInitScript(
           if (state.includes('Zen contemplation')) landmarkPitches.add('mindfulness')
         }
         if (satireTour) {
-          if (state.includes('about founder resilience')) satireLines.add('thought leader')
-          if (state.includes('second two percent')) satireLines.add('fractional CTO')
+          if (/about founder resilience|immediately opened LinkedIn|three-part series/.test(state)) satireLines.add('thought leader')
+          if (/second two percent|your blockchain guy|a separate engagement/.test(state)) satireLines.add('fractional CTO')
         }
         if (playaCoitTour) {
           if (state.includes('post-playa existential dread')) playaCoitLines.add('playa')
           if (state.includes('founder aura')) playaCoitLines.add('coit')
         }
         for (const line of missingShorelineLines) {
-          if (state.includes(line)) missingShorelineLines.delete(line)
+          if (line.test(state)) missingShorelineLines.delete(line)
         }
         if (parkHaightTour) {
-          for (const line of ['idle grazing', 'renewable grass', 'The stain is original', 'one deck and no revenue'])
-            if (state.includes(line)) parkHaightLines.add(line)
+          for (const line of [/idle grazing/, /renewable grass|business chews/, /The stain is original/, /one deck and no revenue|store credit/])
+            if (line.test(state)) parkHaightLines.add(line.source)
         }
         if (clarionGloveTour) {
           if (state.includes('AI paint-roller wrapper')) clarionGloveLines.add('mural')
@@ -2766,7 +2777,7 @@ await p.addInitScript(
           if (state.includes('S/V Lockup Expired')) lombardYachtEvents.add('bell')
         }
         if (castroSlalomTour) {
-          if (state.includes('stock options to vest')) premiereSeen = true
+          if (/stock options to vest|intern’s stock options|shares to vest/.test(state)) premiereSeen = true
           if (!slalomDone && state.includes('Best times')) {
             slalomDone = true
             up('KeyW')
@@ -2774,7 +2785,7 @@ await p.addInitScript(
           }
         }
         if (alcatrazRedwoodTour) {
-          if (state.includes('last ferry is our retention strategy')) dockGroveScenes.add('founder')
+          if (/last ferry is our retention strategy|last boat up to four|look at our retention/.test(state)) dockGroveScenes.add('founder')
           if (state.includes('Extremely low employee turnover')) dockGroveScenes.add('binoculars')
           if (state.includes('we can align asynchronously')) dockGroveScenes.add('vc')
         }
@@ -2857,6 +2868,8 @@ await p.addInitScript(
           await new Promise((r) => setTimeout(r, 0))
         }
       }
+      if (cut === 'retries-driver' && briefings.size !== 3)
+        throw Error('Expected three different waterfront briefings, heard ' + briefings.size)
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
       if (zeroDemo && duration >= 24 && !demoFinished) throw Error('Capture did not finish the demo run')

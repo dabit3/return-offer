@@ -78,7 +78,7 @@ it.each(cases)('builds %o in static material batches and lands within range of i
   expect(lines[0].speaker).toBe(title)
   expect(lines[0].text).toContain(pitch)
   expect(new Set(lines.map(line => line.text)).size).toBe(3)
-  expect(lines[3]).toEqual(lines[0])
+  expect(lines[3]).not.toEqual(lines[2])
 
   const root = new Group()
   build(root, {} as Assets, city, founder)

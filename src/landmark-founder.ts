@@ -6,15 +6,18 @@ import type { Collision } from './collision'
 import type { Place } from './locations'
 import { bearing, distance, type Point } from './math'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 export class LandmarkFounder {
   readonly place: Place
-  private next = 0
+  private order: Shuffle
   private speaking = false
 
   constructor(readonly spot: Point, arrival: Point, place: Omit<Place, 'x' | 'z' | 'yaw' | 'type'>,
     private title: string, private goal: string, private lines: [string, string, string]) {
     this.place = { ...place, ...arrival, type: 'place', yaw: bearing(arrival, spot) }
+    this.order = Shuffle.pitch(this.lines.length)
   }
 
   near(point: Point) {
@@ -23,9 +26,8 @@ export class LandmarkFounder {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    const text = this.lines[this.next]
-    this.next = (this.next + 1) % this.lines.length
-    return [{ speaker: this.title, text, duration: 6, audio: '' }]
+    const text = this.lines[this.order.next()]
+    return [spoken(this.title, text)]
   }
 
   update(line?: Line) {
@@ -38,7 +40,7 @@ export class LandmarkFounder {
 
   build(root: Group, assets: Assets, city: City, character: Character, color: number,
     { decorate, lightweight = false }: { decorate?: (actor: Actor) => void, lightweight?: boolean } = {}) {
-    const actor = new Actor(assets, character, color)
+    const actor = new Actor(assets, character, color, this.title)
     actor.place(city, this.spot, bearing(this.spot, this.place))
     decorate?.(actor)
     const portraitParent = lightweight ? actor.model.getObjectByName('portrait')?.parent : undefined

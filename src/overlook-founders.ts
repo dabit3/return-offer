@@ -9,6 +9,8 @@ import type { Place } from './locations'
 import { bearing, clamp, distance, offset, randomSource, type Point } from './math'
 import { label, Scenery, type XYZ } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 export const alamoSquare: Site = { name: 'Alamo Square Park', x: 1480, z: -1809, range: 110, models: [] }
 export const tunnelTops: Site = { name: 'Presidio Tunnel Tops', x: -613, z: -5008, range: 115, models: [] }
@@ -63,11 +65,12 @@ const hardware: Pitch = {
 
 class OverlookFounder {
   readonly place: Place
-  private next = 0
+  private order: Shuffle
   speaking = false
 
   constructor(private pitch: Pitch) {
     this.place = pitch.place
+    this.order = Shuffle.pitch(this.pitch.lines.length)
   }
 
   near(p: Point) {
@@ -77,9 +80,8 @@ class OverlookFounder {
 
   interact(p: Point): Line[] {
     if (!this.near(p)) return []
-    const text = this.pitch.lines[this.next]
-    this.next = (this.next + 1) % this.pitch.lines.length
-    return [{ speaker: this.pitch.speaker, text, duration: 5.5, audio: '' }]
+    const text = this.pitch.lines[this.order.next()]
+    return [spoken(this.pitch.speaker, text)]
   }
 
   update(line?: Line) {
@@ -273,7 +275,7 @@ function headphones(props: Scenery, city: City, p: Point) {
 }
 
 function buildPitch(root: T.Group, props: Scenery, assets: Assets, city: City, pitch: Pitch, encounter: OverlookFounder, signSpot: Point) {
-  const founder = new Actor(assets, pitch.actor, pitch.color)
+  const founder = new Actor(assets, pitch.actor, pitch.color, pitch.speaker)
   founder.place(city, pitch.founder, bearing(pitch.founder, pitch.place))
   founder.model.traverse(mesh => { mesh.castShadow = false })
   founder.animate(.01)

@@ -69,6 +69,14 @@ For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and th
 
 The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.
 
+## Voice and dialogue
+
+The game ships its ElevenLabs performances in `public/audio`. No speech service or API key is needed to play. Rhubarb mouth tracks in `src/visemes.json` use one character per 20 ms and supply subtitle timing even when audio is unavailable.
+
+Group a setup and its replies in one `sound.say(...lines)` call. Each column of `src/retakes.ts` is one alternate exchange, with matching `-2.mp3` and `-3.mp3` takes. The game exhausts the choices before reshuffling and keeps the previous choice across retries. Mission cameras still see the original cue ID. Walk-up pitches introduce the product first, then shuffle the follow-ups. The podcast's quoted choices and editable recording stay literal.
+
+Keep the base cue when re-recording scripted lines. For scene-local dialogue, `spoken(speaker, text)` derives the cue from both fields, so edits need a new recording and track. Run `npm test -- tests/voice.test.ts` to check the local bank and retry behavior.
+
 ## Record gameplay
 
 Install Google Chrome with WebGL 2 and H.264 encoding support. Put FFmpeg on your PATH. The recorder uses Playwright Core from `npm ci`. It uses the local Chrome debugging service on port 29229 when available. Otherwise it starts installed Chrome in headless mode. Set `CDP_URL` to select a running browser.
@@ -82,6 +90,9 @@ npm run record -- ultracinemafortwalk_gate 60 1920 10.5 3000
 # Chase the robotaxi with keyboard or emulated touch input.
 npm run record -- opening 60 1920 60 3000
 npm run record -- thumb 60 1920 60 3000
+
+# Restart the waterfront mission twice and verify three different briefings.
+npm run record -- retries-driver 24 1280 34 3000
 
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000
@@ -98,21 +109,21 @@ npm run record -- stunt 30 1280 8 5181
 # Visit the Castro premiere and race the Valencia slalom.
 npm run record -- castroslalom 30 1280 30 3000
 
-# Record a one-minute Act II reel, or play and record each mission individually.
-npm run record -- actii 30 1280 60 3000
-npm run record -- mission-firsthire 30 1280 15 3000
-npm run record -- mission-publicbeta 30 1280 15 3000
-npm run record -- mission-boardbudget 30 1280 15 3000
-npm run record -- mission-incidentreview 30 1280 15 3000
+# Allow for the longest voiced takes in each reel.
+npm run record -- actii 30 1280 95 3000
+npm run record -- mission-firsthire 30 1280 28 3000
+npm run record -- mission-publicbeta 30 1280 22 3000
+npm run record -- mission-boardbudget 30 1280 22 3000
+npm run record -- mission-incidentreview 30 1280 23 3000
 
 # Record Act III gameplay with one named screenshot per mission.
-npm run record -- actiii 30 1280 85 3000
+npm run record -- actiii 30 1280 130 3000
 
 # Record Act IV gameplay with one named screenshot per mission.
-npm run record -- activ 30 1280 85 3000
+npm run record -- activ 30 1280 110 3000
 
 # Record Act V finale gameplay with one named screenshot per mission.
-npm run record -- actv 30 1280 95 3000
+npm run record -- actv 30 1280 135 3000
 
 # Capture one draft JPEG per second and the audio track.
 npm run record -- checkultracinemafortwalk_gate 15 832 10.5 3000

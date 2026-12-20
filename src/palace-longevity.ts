@@ -8,6 +8,8 @@ import type { Place } from './locations'
 import { bearing, distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Biohacker Cold Plunge'
 const overlook = { x: 255.8, z: -4782 }
@@ -43,7 +45,7 @@ export class PalaceLongevity {
     keywords: 'Palace of Fine Arts biohacker longevity cold plunge red light lagoon',
     ...audience, yaw, pitch: -0.04,
   }
-  private next = 0
+  private order = Shuffle.pitch(protocols.length)
   private selected?: number
   private dialogue: Line[] = []
 
@@ -57,12 +59,11 @@ export class PalaceLongevity {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    this.selected = this.next
-    this.next = (this.next + 1) % protocols.length
+    this.selected = this.order.next()
     const protocol = protocols[this.selected]
     this.dialogue = [
-      { speaker: 'Longevity Founder', text: protocol.pitch, duration: 5, audio: '' },
-      { speaker: 'Protocol Coach', text: protocol.reply, duration: 4.6, audio: '' },
+      spoken('Longevity Founder', protocol.pitch),
+      spoken('Protocol Coach', protocol.reply),
     ]
     return this.dialogue
   }
@@ -211,7 +212,7 @@ export function buildPalaceLongevity(root: T.Group, assets: Assets, city: City, 
   ]) collision.objects.add({ ...at(x, z), yaw, radius, halfLength, height: 0.87 })
   const cast = [['juno', 0.12, 0.63], ['carmen', 1.39, -0.39]] as const
   const actors = cast.map(([name, x, z], i) => {
-    const actor = new Actor(assets, name)
+    const actor = new Actor(assets, name, undefined, i ? 'Protocol Coach' : 'Longevity Founder')
     actor.place(city, at(x, z), yaw + Math.PI + (i ? 0.26 : -0.14))
     actor.pose(i ? 'phone' : 'idle', 0)
     actor.animate(0.12)

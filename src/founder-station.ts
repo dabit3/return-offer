@@ -4,6 +4,7 @@ import type { Character } from './assets'
 import type { Job, Progress } from './career'
 import { bearing, distance, offset } from './math'
 import type { Music } from './sound'
+import { spoken } from './voice'
 
 export abstract class FounderStation extends Assignment {
   private station = new T.Group()
@@ -108,7 +109,7 @@ export abstract class FounderStation extends Assignment {
 
   protected talk(line: string) {
     const speaker = this.host[0].toUpperCase() + this.host.slice(1)
-    this.crew.sound.say({ speaker, text: line, audio: '', duration: Math.max(2, line.length / 24) })
+    this.crew.sound.say(spoken(speaker, line))
   }
 
   protected reject(hint: string) {

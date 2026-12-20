@@ -17,9 +17,11 @@ it('cycles three founder lines on separate interactions without advancing out of
   expect(first.text).toContain('Starlink Wi-Fi password on request')
   expect(encounter.interact(at(encounter.place, 21), city)).toEqual([])
   expect(encounter.interact(at(sutroOverlook), city)).toEqual([])
-  expect(play().text).toContain('subscription')
-  expect(play().text).toContain('annual plan')
-  expect(play()).toEqual(first)
+  const rest = [play(), play()]
+  expect(rest.map(line => line.text)).toEqual(expect.arrayContaining([
+    expect.stringContaining('subscription'), expect.stringContaining('annual plan'),
+  ]))
+  expect(play()).not.toEqual(rest[1])
 })
 
 it('anchors the scenic hold at the rail with surf audible on the coast', () => {

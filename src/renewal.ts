@@ -1,5 +1,6 @@
 import type { Crew, Objective } from './assignment'
 import { FounderStation } from './founder-station'
+import { spoken } from './voice'
 
 const calls = [
   { request: 'The outgoing shift never got a receipt. We’re about to send the same job twice.', route: 1, outcome: 'Duplicate stopped' },
@@ -28,9 +29,7 @@ export class Renewal extends FounderStation {
 
   private connect() {
     this.updateScreen('CALL  ' + (this.call + 1) + '  /  ' + calls.length)
-    this.crew.sound.say({
-      speaker: 'Pilot support line', text: calls[this.call].request, audio: '', duration: 3,
-    })
+    this.crew.sound.say(spoken('Pilot support line', calls[this.call].request))
   }
 
   protected get work(): Omit<Objective, 'title'> {

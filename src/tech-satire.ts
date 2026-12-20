@@ -6,6 +6,7 @@ import type { Site } from './landmarks'
 import { distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
 
 const scenes = [
   {
@@ -60,7 +61,7 @@ export function satireEncounter(player: Point) {
 }
 
 export function satireDialogue({ speaker, dialogue }: Encounter): Line[] {
-  return dialogue.map(text => ({ speaker, text, audio: '', duration: 4.2 }))
+  return dialogue.map(text => spoken(speaker, text))
 }
 
 function poster(width: number, height: number, colors: Scene['colors'], copy: readonly string[]) {
@@ -145,7 +146,7 @@ export function buildSatire(root: T.Group, assets: Assets, city: City, site: Sat
   local.add(solid.build())
   root.add(local)
   if (!site.encounter) return
-  const actor = new Actor(assets, site.encounter.character)
+  const actor = new Actor(assets, site.encounter.character, undefined, site.encounter.speaker)
   actor.place(city, site, site.yaw)
   actor.pose(site.encounter.pose, 0)
   root.add(actor.root)

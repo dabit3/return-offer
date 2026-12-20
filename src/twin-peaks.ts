@@ -8,6 +8,7 @@ import { bearing, clamp, damp, distance, offset, randomSource } from './math'
 import type { Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line, Sound } from './sound'
+import { spoken } from './voice'
 
 const center = { x: 292, z: 576 }
 const radius = 19.35
@@ -20,9 +21,9 @@ export const headshotSpot = offset(center, .44, radius - 1.6)
 const tripodSpot = offset(headshotSpot, .44, -2.15)
 
 export const founderLines: Line[] = [
-  { speaker: 'Stealth Founder', text: 'Could you move half a step? You’re blocking my addressable skyline.', audio: '', duration: 3.9 },
-  { speaker: 'Stealth Founder', text: 'I need it to say “I just raised a seed round,” without being legally discoverable.', audio: '', duration: 4.6 },
-  { speaker: 'Stealth Founder', text: 'No product yet. But I do have a headshot in three aspect ratios.', audio: '', duration: 4.1 },
+  spoken('Stealth Founder', 'Could you move half a step? You’re blocking my addressable skyline.'),
+  spoken('Stealth Founder', 'I need it to say “I just raised a seed round,” without being legally discoverable.'),
+  spoken('Stealth Founder', 'No product yet. But I do have a headshot in three aspect ratios.'),
 ]
 
 export function nearHeadshots(p: Point & { y: number }, elevation: number) {
@@ -188,7 +189,7 @@ export class TwinPeaks {
     scope.position.set(viewer.x, this.elevation, viewer.z)
     this.root.add(wall, scope)
     collision.objects.add({ ...viewer, yaw: downtown, radius: .24, halfLength: .24, height: 1.79 })
-    this.tourist = new Actor(assets, 'kyle')
+    this.tourist = new Actor(assets, 'kyle', undefined, 'Stealth Founder')
     const portraitYaw = bearing(headshotSpot, tripodSpot)
     this.tourist.place(city, headshotSpot, portraitYaw)
     this.tourist.pose('wave', 0, 0, .58)

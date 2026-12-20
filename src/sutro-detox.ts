@@ -10,6 +10,8 @@ import type { Place } from './locations'
 import { bearing, clamp, distance, offset, randomSource, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = 'Silent Digital Detox Retreat'
 const speaker = 'Digital Detox Founder'
@@ -90,7 +92,7 @@ export class SutroDetox {
     yaw: bearing(audience, founder), pitch: -.12,
   }
   readonly overlook = new SutroOverlook()
-  private next = 0
+  private order = Shuffle.pitch(dialogue.length)
   speaking = false
 
   near(point: Point & { y: number }, city: Pick<City, 'ground'>) {
@@ -101,9 +103,8 @@ export class SutroDetox {
 
   interact(point: Point & { y: number }, city: Pick<City, 'ground'>): Line[] {
     if (!this.near(point, city)) return []
-    const text = dialogue[this.next]
-    this.next = (this.next + 1) % dialogue.length
-    return [{ speaker, text, duration: 4.2, audio: '' }]
+    const text = dialogue[this.order.next()]
+    return [spoken(speaker, text)]
   }
 
   update(line?: Line) {
@@ -246,7 +247,7 @@ export function buildSutroDetox(root: T.Group, assets: Assets, city: City, encou
   }
   const frame = stand.build()
   frame.position.set(signPoint.x + .035, signY, signPoint.z)
-  const actor = new Actor(assets, 'kyle', 0x906141)
+  const actor = new Actor(assets, 'kyle', 0x906141, speaker)
   actor.place(city, founder, bearing(founder, audience))
   bareFeet(actor)
   retreat.add(actor.root, sign, frame)

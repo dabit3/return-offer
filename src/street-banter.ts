@@ -1,5 +1,7 @@
 import type { Point } from './math'
 import { bearing, distance } from './math'
+import { Shuffle } from './shuffle'
+import { spoken } from './voice'
 
 export type StreetSpeaker = 'pedestrian' | 'scooter' | 'cyclist' | 'driver'
 
@@ -57,8 +59,8 @@ export class StreetBanter {
   line?: StreetLine
   private nextChat = 0
   private nextReaction = 0
-  private chatIndex = 0
-  private replyIndex = { pedestrian: 0, scooter: 0, cyclist: 0, driver: 0 }
+  private chats = new Shuffle(overheard.length)
+  private replies = new Map<StreetSpeaker, Shuffle>()
 
   clear(clock: number) {
     this.line = undefined
@@ -73,9 +75,10 @@ export class StreetBanter {
   show(clock: number, kind: StreetSpeaker, at: StreetLine['at'], reaction: boolean) {
     if (!this.ready(clock, reaction)) return false
     const lines = reaction ? streetReplies[kind] : overheard
-    const index = reaction ? this.replyIndex[kind]++ : this.chatIndex++
-    const text = lines[index % lines.length]
-    const until = clock + Math.max(2.6, text.length / 21)
+    const deck = reaction ? this.replies.get(kind) ?? new Shuffle(lines.length) : this.chats
+    if (reaction) this.replies.set(kind, deck)
+    const text = lines[deck.next()]
+    const until = clock + Math.max(2.6, spoken(kind, text).duration)
     this.line = { kind, at, text, reaction, until }
     this.nextChat = until + 4.4
     if (reaction) this.nextReaction = until + 1.8

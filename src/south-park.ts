@@ -7,6 +7,7 @@ import type { Site } from './landmarks'
 import { bearing, distance, mix, offset, randomSource, smoothstep, type Point } from './math'
 import { label, ModelBatch, paintedSurface, Scenery, type XYZ } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
 
 // Origin midway between the two Jack London Alley crossings. The long axis
 // runs uphill from Third to Second, at 45 degrees to the city grid.
@@ -51,7 +52,7 @@ export function parkEncounter(point: Point) {
 }
 
 export function parkDialogue(encounter: NonNullable<ReturnType<typeof parkEncounter>>): Line[] {
-  return encounter.dialogue.map(text => ({ speaker: encounter.speaker, text, audio: '', duration: 3.4 }))
+  return encounter.dialogue.map(text => spoken(encounter.speaker, text))
 }
 
 export function plantPark(city: City) {
@@ -412,8 +413,8 @@ export function buildPark(root: T.Group, assets: Assets, city: City, collision: 
     models.add('bikecommute', [x, y - 0.006, z + 0.129], 1.12, -0.19, 1, 0.097, 0.04)
     block(x, z, 1.77, 0.52, 1.16)
   }
-  for (const { x, z, character, pose } of popups) {
-    const actor = new Actor(assets, character)
+  for (const { x, z, character, pose, speaker } of popups) {
+    const actor = new Actor(assets, character, undefined, speaker)
     const spot = parkPoint(x, z)
     actor.place(city, spot, bearing(spot, parkPoint(x - 1, z)))
     actor.pose(pose, 0)

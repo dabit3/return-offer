@@ -32,9 +32,11 @@ it('cycles through three lines and animates only while its speaker has the floor
   expect(first.text).toContain("Uber for Trains (It's Just a Train)")
   expect(first.text).toContain('Clipper card')
   expect(founder.interact(ferrySourdough)).toEqual([])
-  expect(founder.interact(founder.place)[0].text).toContain('horizontal scaling')
-  expect(founder.interact(founder.place)[0].text).toContain('track gauge is public')
-  expect(founder.interact(founder.place)).toEqual([first])
+  const rest = [founder.interact(founder.place)[0], founder.interact(founder.place)[0]]
+  expect(rest.map(line => line.text)).toEqual(expect.arrayContaining([
+    expect.stringContaining('horizontal scaling'), expect.stringContaining('track gauge is public'),
+  ]))
+  expect(founder.interact(founder.place)[0]).not.toEqual(rest[1])
 
   expect(founder.speaking).toBe(false)
   founder.update(first)

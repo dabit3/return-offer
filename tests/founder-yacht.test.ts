@@ -86,9 +86,11 @@ describe('Exited Founder Yacht & Brass IPO Bell', () => {
     expect(pitch1?.lines[0].speaker).toBe('Exited Founder')
     expect(pitch1?.lines[0].text).toContain('Secondary Liquidity as a Lifestyle')
     const pitch2 = encounter.interact(founderSpot)
-    expect(pitch2?.lines[0].text).toContain('Sand Hill Road')
     const pitch3 = encounter.interact(founderSpot)
-    expect(pitch3?.lines[0].text).toContain('boat shoes')
-    expect(encounter.interact(founderSpot)).toEqual(pitch1)
+    expect([pitch2, pitch3].map(pitch => pitch?.lines.map(line => line.text))).toEqual(expect.arrayContaining([
+      [expect.stringContaining('Sand Hill Road'), expect.stringContaining('deckhand')],
+      [expect.stringContaining('boat shoes'), expect.stringContaining('clean term sheet')],
+    ]))
+    expect(encounter.interact(founderSpot)).not.toEqual(pitch3)
   })
 })

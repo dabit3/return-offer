@@ -7,6 +7,8 @@ import type { Place } from './locations'
 import { bearing, distance, offset, randomSource, type Point } from './math'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
+import { spoken } from './voice'
+import { Shuffle } from './shuffle'
 
 const title = '6 AM Bay Swimmer Founder'
 const goal = 'Aquatic Park · Hypothermic Product-Market Fit'
@@ -25,7 +27,7 @@ export class BaySwimmer {
     keywords: 'Ghirardelli Square Dolphin Club open water cold swim cap buoy Hypothermic Product-Market Fit',
     ...audience, yaw, pitch: -.06,
   }
-  private next = 0
+  private order = Shuffle.pitch(dialogue.length)
   speaking = false
 
   near(point: Point) {
@@ -34,9 +36,8 @@ export class BaySwimmer {
 
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
-    const text = dialogue[this.next]
-    this.next = (this.next + 1) % dialogue.length
-    return [{ speaker: title, text, duration: 4.5, audio: '' }]
+    const text = dialogue[this.order.next()]
+    return [spoken(title, text)]
   }
 
   update(line?: Line) {
@@ -82,7 +83,7 @@ function dolphinSign() {
 }
 
 export function buildBaySwimmer(root: T.Group, assets: Assets, city: City, encounter: BaySwimmer) {
-  const swimmer = new Actor(assets, 'kyle', 0x233442)
+  const swimmer = new Actor(assets, 'kyle', 0x233442, title)
   swimmer.place(city, swimmerSite, bearing(swimmerSite, audience))
   const head = swimmer.model.getObjectByName('Head')!
   const cap = new T.Mesh(new T.SphereGeometry(1, 20, 12, 0, 2 * Math.PI, 0, Math.PI * .55),

@@ -8,8 +8,8 @@ describe('Twin Peaks headshots', () => {
     expect(nearHeadshots({ ...headshotSpot, x: headshotSpot.x + 4, y: 100 }, 100)).toBe(false)
   })
 
-  it('delivers a timed Stealth Founder conversation without requiring voice assets', () => {
+  it('delivers a voiced Stealth Founder conversation', () => {
     expect(founderLines).toHaveLength(3)
-    expect(founderLines.every(line => line.speaker === 'Stealth Founder' && line.duration >= 3 && !line.audio)).toBe(true)
+    expect(founderLines.every(line => line.speaker === 'Stealth Founder' && line.duration >= 3 && line.audio)).toBe(true)
   })
 })
