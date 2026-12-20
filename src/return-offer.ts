@@ -251,7 +251,7 @@ export class ReturnOffer extends Assignment {
         this.face(dt, taxi, 'dance')
         this.scanner.position.copy(runner.position)
         this.scanner.position.y += .12 + 1.54 * this.timing(time).cursor
-        this.missed = Math.max(0, this.missed - dt)
+        this.missed = this.onBeat(time) ? 0 : Math.max(0, this.missed - dt)
         if (this.use && !this.missed) {
           if (!this.onBeat(time - dt) && !this.onBeat(time)) {
             this.missed = .42
