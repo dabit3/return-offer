@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { PhoneState, wirePosts, type PhoneContext } from '../src/founder-phone'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FounderPhone, PhoneState, wirePosts, type PhoneContext } from '../src/founder-phone'
+
+afterEach(() => vi.unstubAllGlobals())
 
 const roam: PhoneContext = {
   opening: false, mission: false, dialogue: false, viewer: false, photo: false, menu: false, loading: false,
@@ -21,6 +23,35 @@ describe('Founder Phone state', () => {
     expect(phone.sync(roam)).toBe(true)
     expect(phone.open).toBe(false)
   })
+})
+
+it('leaves Tab alone on other HUD controls but opens from the game and closes from the phone', () => {
+  const canvas = { focus: vi.fn() }
+  const body = {}
+  const launcher = { setAttribute: vi.fn() }
+  const close = { focus: vi.fn() }
+  const panel = { hidden: true, querySelector: (selector: string) => selector === '.phone-close' ? close : {},
+    querySelectorAll: () => [], contains: () => false }
+  const document = { body, activeElement: launcher as object, querySelector: (selector: string) =>
+    selector === '#founder-phone' ? panel : launcher }
+  const addEventListener = vi.fn()
+  vi.stubGlobal('document', document)
+  vi.stubGlobal('window', { addEventListener })
+  const phone = new FounderPhone(canvas as unknown as HTMLCanvasElement, () => roam, vi.fn(), vi.fn())
+  const onKeydown = addEventListener.mock.calls[0][1]
+  const pressTab = () => {
+    const event = { code: 'Tab', target: document.activeElement, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() }
+    onKeydown(event)
+    return event.preventDefault
+  }
+  expect(pressTab()).not.toHaveBeenCalled()
+  expect(phone.open).toBe(false)
+  document.activeElement = body
+  expect(pressTab()).toHaveBeenCalledOnce()
+  expect(phone.open).toBe(true)
+  document.activeElement = close
+  expect(pressTab()).toHaveBeenCalledOnce()
+  expect(phone.open).toBe(false)
 })
 
 describe('SF Wire', () => {

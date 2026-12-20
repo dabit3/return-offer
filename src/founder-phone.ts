@@ -81,7 +81,11 @@ export class FounderPhone {
     }
     window.addEventListener('keydown', e => {
       if (e.ctrlKey || e.altKey || e.metaKey || isTyping(e.target)) return
-      if (!this.open && (e.code !== 'Tab' || e.shiftKey || !this.state.sync(this.context()))) return
+      if (!this.open) {
+        const focus = document.activeElement
+        if (e.code !== 'Tab' || e.shiftKey || (focus && focus !== document.body && focus !== this.canvas) ||
+          !this.state.sync(this.context())) return
+      }
       if (this.open && !e.repeat && ['KeyM', 'KeyP', 'KeyJ'].includes(e.code)) {
         this.close()
         return
