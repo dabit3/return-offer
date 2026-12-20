@@ -767,25 +767,55 @@ export class Hud {
     this.bannerBounds = undefined
   }
 
-  private neighborhood(data: Display, upper: number, lower: number, promptY: number, bubble?: Bounds) {
+  private neighborhood(data: Display, upper: number, lower: number, promptY: number,
+    bubble?: Bounds, buttons?: ReturnType<Controls['touchLayout']>) {
     const banner = data.neighborhoodBanner
     if (!banner?.alpha || data.completion || data.failure || data.objective?.choices || data.objective?.viewfinder) return
     const touch = this.controls.touch
     const right = this.width - (touch ? 22 : 38)
     const radar = !touch || this.width >= 730
-    const w = Math.min(touch ? 316 : 355, right - (radar ? 258 : 18))
+    const maxWidth = touch ? 316 : 355
     const h = touch ? 66 : 80
-    if (w < 180) return
-    let bottom = Math.min(lower, this.height - (data.drive && !data.drive.cockpit && !touch ? 135 : 54))
-    if (data.objective?.prompt) bottom = Math.min(bottom, promptY - 34)
-    if (data.objective?.timing) bottom = Math.min(bottom, promptY - 86)
-    const x = right - w + 16 * (1 - banner.alpha)
-    if (bubble && x + w > bubble.x - 10 && x < bubble.x + bubble.w + 10 &&
-      bottom > bubble.y - 10 && bottom - h < bubble.y + bubble.h + 10) bottom = bubble.y - 10
-    const y = bottom - h
-    if (data.objective && x < 458) upper = Math.max(upper, 205)
-    if (data.objective?.cue && x < this.width / 2 + 203) upper = Math.max(upper, this.width < 1200 ? 214 : 107)
-    if (y < upper) return
+    const maxSlide = 16
+    const slide = maxSlide * (1 - banner.alpha)
+    const place = (edge: number): Bounds | undefined => {
+      const w = Math.min(maxWidth, edge - (radar ? 258 : 18))
+      if (w < 180) return
+      const x = edge - w + slide
+      let top = upper
+      let bottom = Math.min(lower, this.height - (data.drive && !data.drive.cockpit && !touch ? 135 : 54))
+      if (data.objective?.prompt) bottom = Math.min(bottom, promptY - 34)
+      if (data.objective?.timing) bottom = Math.min(bottom, promptY - 86)
+      if (buttons) {
+        for (const [code, button] of buttons) {
+          if ((button.x + button.radius) / this.scale + 10 <= x ||
+            (button.x - button.radius) / this.scale - 10 >= x + w) continue
+          if (code === 'KeyB' || code === 'KeyM') top = Math.max(top, (button.y + button.radius) / this.scale + 10)
+          else bottom = Math.min(bottom, (button.y - button.radius) / this.scale - 10)
+        }
+        const stick = this.controls.stick
+        if (stick && (stick.x + 60) / this.scale > x && (stick.x - 60) / this.scale < x + w) {
+          bottom = Math.min(bottom, (stick.y - 60) / this.scale - 10)
+        }
+      }
+      if (bubble && x + w > bubble.x - 10 && x < bubble.x + bubble.w + 10 &&
+        bottom > bubble.y - 10 && bottom - h < bubble.y + bubble.h + 10) bottom = bubble.y - 10
+      if (data.objective && x < 458) top = Math.max(top, 205)
+      if (data.objective?.cue && x < this.width / 2 + 203) top = Math.max(top, this.width < 1200 ? 214 : 107)
+      if (bottom - h >= top) return { x, y: bottom - h, w, h }
+    }
+    let bounds = place(right)
+    if (!bounds && buttons && this.width > this.height) {
+      let edge = right
+      for (const { x, radius } of buttons.values()) {
+        if ((x + radius) / this.scale + 10 > right - maxWidth) {
+          edge = Math.min(edge, (x - radius) / this.scale - 10 - maxSlide)
+        }
+      }
+      if (edge < right) bounds = place(edge)
+    }
+    if (!bounds) return
+    const { x, y, w } = bounds
     const c = this.c
     this.bannerBounds = { x: x - 1, y: y - 1, w: w + 2, h: h + 2 }
     c.save()
@@ -895,29 +925,22 @@ export class Hud {
       if (act) this.text(act.toUpperCase(), this.width / 2, top + 116, '600 15px ' + mono, mint, 'center')
       if (campaign) this.text(campaign.toUpperCase(), this.width / 2, top + 142, '700 16px ' + mono, yellow, 'center')
     }
-    if (touch) {
+    const touchButtons = touch ? this.controls.touchLayout() : undefined
+    if (touchButtons) {
       c.save()
       c.scale(1 / this.scale, 1 / this.scale)
-      for (const [code, button] of this.controls.touchLayout()) {
+      for (const button of touchButtons.values()) {
         const { x, y, radius, text } = button
         this.box(x - radius, y - radius, radius * 2, radius * 2, 'rgba(10,16,19,0.54)', radius)
         this.text(text, x, y, '700 12px ' + sans, white, 'center')
-        if (data.neighborhoodBanner && x + radius > innerWidth - 338 * this.scale) {
-          if (code !== 'KeyB' && code !== 'KeyM') {
-            bannerBottom = Math.min(bannerBottom, (y - radius) / this.scale - 10)
-          } else bannerTop = Math.max(bannerTop, (y + radius) / this.scale + 10)
-        }
       }
       const stick = this.controls.stick
       if (stick) {
         this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
         this.box(stick.x + 38 * stick.dx - 19, stick.y + 38 * stick.dy - 19, 38, 38, '#fffc', 19)
-        if (data.neighborhoodBanner && stick.x + 60 > innerWidth - 338 * this.scale) {
-          bannerBottom = Math.min(bannerBottom, (stick.y - 60) / this.scale - 10)
-        }
       }
       c.restore()
     }
-    if (data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble)
+    if (data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
   }
 }
