@@ -55,6 +55,7 @@ export class Controls {
   gamepadMapInput?: 'travel' | 'previous' | 'next'
   gamepadAction = false
   private padMapHeld = new Set<number>()
+  private padActionNeedsRelease = false
   private drag = false
   onAction?: (code?: string) => void
   onBlur?: () => void
@@ -194,8 +195,11 @@ export class Controls {
     }
     if (!pad) {
       this.padAnalog.fill(0)
+      this.padActionNeedsRelease = false
       return
     }
+    if (!pad.buttons[0]?.pressed) this.padActionNeedsRelease = false
+    else if (paused) this.padActionNeedsRelease = true
     const mapButtons = [[0, 'travel'], [12, 'previous'], [13, 'next']] as const
     for (const [index, action] of mapButtons) {
       if (!pad.buttons[index]?.pressed) continue
@@ -284,7 +288,8 @@ export class Controls {
   }
 
   down(...codes: string[]) {
-    return codes.some(code => this.held.has(code) || this.touchKeys.has(code) || (!this.padPaused && this.padHeld.has(code)))
+    return codes.some(code => this.held.has(code) || this.touchKeys.has(code) ||
+      (!this.padPaused && this.padHeld.has(code) && (code !== 'KeyE' || !this.padActionNeedsRelease)))
   }
 
   pressed(...codes: string[]) {
@@ -326,6 +331,7 @@ export class Controls {
   }
 
   reset() {
+    if (this.padHeld.has('KeyE')) this.padActionNeedsRelease = true
     this.panel = undefined
     this.held.clear()
     this.touchKeys.clear()

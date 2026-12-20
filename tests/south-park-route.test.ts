@@ -87,11 +87,12 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
 it('uses controller A for travel only when no nearby interaction takes it', async () => {
   const { Game } = await import('../src/game')
   const target: Place = { id: 'firsthire', name: 'Headcount of One', area: 'Ferry Plaza', type: 'story', x: 4935, z: -3935 }
-  const controller = { gamepadAction: false, pressed: (code: string) => code === 'KeyE' }
+  const controller = { gamepadAction: false, pressed: (code: string) => code === 'KeyE', label: () => 'Y' }
   const interact = vi.fn()
   const travel = vi.fn()
+  const nearest = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
-    target, travel, started: false, time: 0, controls: controller, driving: {}, railway: {},
+    target, travel, started: false, time: 0, controls: controller, driving: { nearest }, railway: {}, traffic: { parked: [] },
     career: new Career([], []), sound: {}, runner: { position: parkPoint(0, 0), look: vi.fn(), move: vi.fn() },
     deckDrop: new DeckDrop(), coffee: new CoffeeRun(), founderMode: new FounderMode(), slalom: slalom(),
     world: {
@@ -119,6 +120,12 @@ it('uses controller A for travel only when no nearby interaction takes it', asyn
   game.updateRoam(0.016)
   expect(travel).not.toHaveBeenCalled()
   controller.gamepadAction = true
+  nearest.mockReturnValue({ kind: 'car' })
+  expect(game.gamepadFastTravelTarget).toBeUndefined()
+  expect(game.hint).toMatch(/^Y\s+\/\s+Drive /)
+  game.updateRoam(0.016)
+  expect(travel).not.toHaveBeenCalled()
+  nearest.mockReturnValue(undefined)
   game.updateRoam(0.016)
   expect(travel).toHaveBeenCalledExactlyOnceWith(target)
 })

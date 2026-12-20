@@ -548,7 +548,7 @@ export class Game {
     if (!target || this.inOpening || this.active || this.driving.active || this.railway.aboard || this.sound.speaking ||
       distance(this.runner.position, target) < 5) return
     const objective = this.objective
-    if (objective?.destination === target && !objective.prompt) return target
+    if (objective?.destination === target && !objective.prompt && !this.driving.nearest(this.traffic.parked)) return target
   }
 
   private async travel(place: Place, waitForCar = false) {
