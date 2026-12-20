@@ -1,6 +1,8 @@
 import { Group } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
+import { touches } from '../src/collision'
+import { offset } from '../src/math'
 import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
@@ -149,6 +151,19 @@ it('traces the sampled receipt and requires access and retention evidence', () =
   expect(mission.objective?.progress).toBeCloseTo(2 / 3)
   input(2)
   finish()
+})
+
+it('keeps pedestrians out of both projector sightlines without blocking the player', () => {
+  const { mission, obstacles } = station(SeriesARoom)
+  const yaw = mission.job.yaw!
+  const projector = offset(mission.objective!.destination!, yaw, 1.25)
+  const zone = mission.closedDriveway!
+  for (const x of [-2.35, 2.35]) {
+    expect(touches(offset(projector, yaw, 3.8, x), zone, 0.36)).toBe(true)
+    expect(touches(offset(projector, yaw, 2, x / 2), zone, 0.36)).toBe(true)
+  }
+  expect(touches(offset(projector, yaw, 2, 5), zone, 0.36)).toBe(false)
+  expect(obstacles.has(zone)).toBe(false)
 })
 
 it.each([-1, 1])('needs overlapping $4M bids, starting on side %i', side => {
