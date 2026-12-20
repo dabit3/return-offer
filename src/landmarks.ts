@@ -20,6 +20,8 @@ import { buildStore, crissyField, wharfWalk } from './warming-hut'
 import { buildFort, fortWalk, type FortPlan } from './fort-point'
 import { frontSteps, paintedLadies } from './steiner'
 import { buildDragonGate, chinatown, dragonGate, dragonGateObstacles } from './chinatown'
+import { buildConservatory, isConservatory } from './conservatory'
+import { bonfireObstacle, buildOceanBonfire, oceanBonfire } from './ocean-bonfire'
 import { stealthDemo } from './stealth-demo'
 import { buildPalaceLongevity, palaceLongevity, type PalaceLongevity } from './palace-longevity'
 import { buildSurfFounder, surfFounder } from './surf-founder'
@@ -134,6 +136,9 @@ export class Landmarks {
     ghirardelliObstacles(collision)
     salesforceParkObstacles(collision)
     dragonGateObstacles(collision)
+    bonfireObstacle(collision)
+    this.optionalEncounters.verticalFarming.obstacle(collision)
+    this.optionalEncounters.coldPlunge.obstacle(collision)
     this.optionalEncounters.dimSum.obstacle(collision)
     this.optionalEncounters.mindfulness.obstacle(collision)
     this.optionalEncounters.dessert.obstacle(collision)
@@ -149,7 +154,7 @@ export class Landmarks {
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite, twinPeaksDriftSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops,
-      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, crissyKites, ...satireSites].map(site => {
+      ghirardelliSquare, salesforcePark, clarionAlley, giantGlove, seaLionDocks, crissyKites, oceanBonfire, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -167,7 +172,8 @@ export class Landmarks {
     if (district.built || performance.now() < district.retry) return
     if (district.loading) return district.loading
     const { site, root } = district
-    const models = new Set(site.models.map(([name]) => name))
+    const customConservatory = isConservatory(site)
+    const models = new Set(customConservatory ? [] : site.models.map(([name]) => name))
     if (isDeweyPlaza(site)) for (const model of plazaModels) models.add(model)
     if (site.name === 'Lagoon') {
       models.add('mallard')
@@ -183,7 +189,9 @@ export class Landmarks {
     if (site === doloresPark || site === valenciaStreet) for (const name of missionModels) models.add(name)
     if (site === marinaRunClub || site === hayesCafe) for (const name of neighborhoodSatireModels) models.add(name)
     district.loading = runPool(Array.from(models), 3, name => this.assets.loadModel(name)).then(async () => {
-      const group = architecture(this.assets, site)
+      const group = customConservatory ? new T.Group() : architecture(this.assets, site)
+      if (customConservatory) district.animate = buildConservatory(group, this.assets, this.city, this.optionalEncounters.verticalFarming, this.dusk)
+      if (site === oceanBonfire) district.animate = buildOceanBonfire(group, this.assets, this.city, this.optionalEncounters.coldPlunge, this.dusk)
       if (site.name === 'Lagoon') district.animate = lagoon(group, this.assets, this.city, this.leaves)
       if (site.name === 'Ferry Building') district.animate = ferryClock(group, site)
       if (site.name === 'Painted Ladies') group.add(paintedLadies(site, this.assets, this.windows))
