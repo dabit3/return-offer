@@ -37,12 +37,17 @@ const pitches = [
     pitch: 'We have four nested system prompts. The fourth prompt tells the others they’re proprietary.',
     investor: 'Leah · Partner', roast: 'I’d ask for a demo, but you’ve apparently wrapped the NDA around the product too.',
   },
+  {
+    topic: 'RECURRING REVENUE', metric: '$3.65M ARR', caption: '1 customer  ×  $10,000 today  ×  365 days',
+    pitch: 'We signed one customer for $10,000 today. Times 365, that’s $3.65M ARR.',
+    investor: 'David · Growth VC', roast: 'I called her. She’s a little surprised about tomorrow.',
+  },
 ] as const
 
 export class StealthDemo {
   readonly place: Place = {
     id: 'stealth-demo', name: title, type: 'place', area: 'SoMa',
-    keywords: 'SoMa SOMA South Park Stealth AI Demo Day startup pitch VC Patagonia roast',
+    keywords: 'SoMa SOMA South Park Stealth AI Demo Day startup pitch VC Patagonia roast ARR recurring revenue',
     ...audience, yaw, pitch: 0.09,
   }
   private order?: Shuffle
@@ -70,7 +75,7 @@ export class StealthDemo {
   }
 
   update(point: Point, line?: Line) {
-    if (this.selected !== undefined && !this.near(point) && !(line && this.dialogue.includes(line))) {
+    if (this.selected !== undefined && !this.near(point) && !this.dialogue.some(cue => cue.audio === line?.audio)) {
       this.selected = undefined
     }
   }
@@ -125,7 +130,7 @@ export function buildStealthDemo(root: T.Group, assets: Assets, city: City, coll
       ctx.fillStyle = '#b0c8dc'
       ctx.font = '600 32px sans-serif'
       ctx.fillText(pitch.caption, 49, 349, w - 98)
-      for (let j = 0; j < 3; j++) {
+      for (let j = 0; j < pitches.length; j++) {
         ctx.fillStyle = j === i ? teal : '#416073'
         ctx.fillRect(49 + j * 55, h - 49, 37, 7)
       }

@@ -62,12 +62,12 @@ function encounters(city: City): Encounter[] {
     site: valenciaStreet, id: 'rent-service', title: 'Rent as a Service', goal: 'Valencia St · Leasing kiosk',
     prompt: 'Tour the studio', actor: 'joy',
     dialogue: [
-      ['Leasing Agent', 'It’s a true studio. You can fit a mattress or open the front door.'],
-      ['Leasing Agent', 'Opening the door is free. Closing it counts as a second bedroom.'],
+      ['Leasing Agent', 'The owner’s in Paris. You’d be cat-sitting for $6,000 a month.'],
+      ['Leasing Agent', 'Oh, no, honey. You pay her.'],
     ],
     color: '#17336d', ink: '#fefa68',
-    ad: ['VALENCIA LEASING LAB', 'RENT AS A SERVICE', 'STUDIO · 1 DOOR · $3,900/MO'],
-    reveal: ['FLOOR PLAN UPDATED', 'YOU ARE THE WALL', 'ADD A ROOMMATE TO FINISH THE ROOM'],
+    ad: ['VALENCIA LEASING LAB', 'RENT AS A SERVICE', 'FURNISHED STUDIO · $6,000/MO'],
+    reveal: ['AMENITIES INCLUDED', 'GYM · HOT TUB · CAT', 'FEED TWICE DAILY · LITTER NOT INCLUDED'],
     position: curb, sign: offset(curb, curb.yaw, 1.8, -0.29), yaw: curb.yaw,
   }]
 }
@@ -83,7 +83,7 @@ export class MissionDistrict {
   get places(): Place[] {
     return this.encounters.map(stop => ({
       id: stop.id, name: stop.title, area: stop.goal, type: 'place',
-      keywords: 'Mission District ' + (stop.site === doloresPark ? 'Dolores Park picnic' : 'Valencia Street'),
+      keywords: 'Mission District ' + (stop.site === doloresPark ? 'Dolores Park picnic' : 'Valencia Street cat sitting sublet'),
       ...offset(stop.position, stop.yaw, -3.15), yaw: bearing(offset(stop.position, stop.yaw, -3.15), stop.sign),
       pitch: -0.04,
     }))

@@ -54,8 +54,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   labels03: ['One of them just joined our board.', 'Not until the new director ate a herring.'],
   labels04: ['Label three photos. Look at the faces.', 'I need three labeled shots. Check the faces.'],
   labels05: ['Our fund takes the long view.', 'We like to get in before there’s a product.'],
-  labels06: ['Even the vests match.', 'Who gave them matching vests?'],
-  labels07: ['One size fits most.', 'The conference had extras.'],
+  labels06: ['I thought what set these guys apart was taste.', 'He said you can’t teach taste.'],
+  labels07: ['Two independent thinkers. One vest.', 'Then how’d the sea lion know which vest to buy?'],
   labels08: ['Ninety-nine percent. You’re an AI engineer now.', 'We hit ninety-nine percent. Welcome to the team.'],
   labels09: ['Who’d we miss?', 'And the other one percent?'],
   labels10: ['Our newest director.', 'He chairs the audit committee.'],
@@ -88,8 +88,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   attendance09: ['It’s on Zoom too.', 'Somebody’s taking a Zoom in there.'],
   attendance10: ['We’re short a few badges. Another pass?', 'Not everyone made it. Let’s run that again.'],
 
-  found01: ['I left Parallax. I’m going to be a founder.', 'I handed in my badge. Time to start a company.'],
-  found02: ['What are we selling?', 'What’s it do?'],
+  found01: ['Four score and seven standups ago, I joined Parallax. Today, I resign.', 'I handed in my badge. Time to start a company.'],
+  found02: ['Okay, Lincoln. What are we building?', 'What’s it do?'],
   found03: ['An agent that goes to meetings instead of you.', 'It sits through your meetings so you don’t have to.'],
   found04: ['Sold. Give it a name and I’ll help you ship it.', 'Name it. I’ll build it with you. I have a meeting at two.'],
   found05: ['Where do we work?', 'Do we need a lease?'],
@@ -262,6 +262,10 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1x10f4t': ['You sold the company, Miles. Everybody vested. Take the afternoon off. The whole city’s yours to explore or replay.', 'One intern, one runaway cab, one very good exit. Everyone’s vested. Go see the city. You can replay any job.'],
   'vo-1eu8q41': ['Still your company, still your call. Go explore San Francisco. Any job you want to do again is yours.', 'You went from intern to independent founder. No meetings today. Explore the city or replay a mission.'],
 
+  // Stealth AI Demo Day
+  'vo-9x28b': ['One $10,000 sale today. Multiply by 365 and we’re at $3.65M ARR.', 'Our first customer paid $10,000 this morning. Times 365, that’s $3.65M ARR.'],
+  'vo-13e1lj9': ['I read the contract. The only thing that recurs is this slide.', 'Does she know she’s buying it again on weekends?'],
+
   // Picnic Founder
   'vo-197ghrg': ['Sure, take a grape. Common or preferred?', 'There are two classes of grapes. Preferred’s on the left.'],
   'vo-11kig6g': ['Preferred gets first dibs on the ride home when they fold the blanket.', 'Those get eaten before we have to pack up the blanket.'],
@@ -271,8 +275,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1g6zl0z': ['We move exhaling to the paid plan after this.', 'You’ll need Plus to let it out.'],
 
   // Leasing Agent
-  'vo-1ncvmzu': ['There’s room for a bed if you come in through the window.', 'It sleeps one. The door swings in, so plan ahead.'],
-  'vo-125gqrv': ['We’re listing the door as a convertible dining area.', 'With the door shut, technically it’s a two-bedroom.'],
+  'vo-1not5mv': ['Six grand gets you the gym, the hot tub and the cat.', 'It’s $6,000 to watch the cat. I’ll just turn the screen around.'],
+  'vo-yaaw1k': ['No, you can’t bring your own. You’re here to feed hers.', 'The $8,000? That’s the suggested tip for the landlord.'],
 
   // Pace Captain
   'vo-1yqxp0p': ['We just ran a five forty-eight. Somebody tell Strava we closed.', 'The round closes at Crissy Field. Keep your watch running.'],
@@ -285,16 +289,16 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-kldibe': ['Four o’clock on the patio. Eighty million post, subject to Wi-Fi.', 'We demo at four. If the router holds, the patio’s worth eighty million.'],
 
   // Thought Leader
-  'vo-dlvvbv': ['I watched my ferry leave and immediately opened LinkedIn.', 'The ferry left without me. That’s a three-part series on resilience.'],
-  'vo-b0o89f': ['Could you walk away looking disappointed? I need a thumbnail.', 'Can you miss the next one? I need a case study.'],
+  'vo-dlvvbv': ['I watched my ferry leave and immediately opened LinkedIn.', 'Today, at long last, I make the pilgrimage to San Francisco.'],
+  'vo-b0o89f': ['Could you walk away looking disappointed? I need a thumbnail.', 'Two coffees at Philz. Then I fly home.'],
 
   // Fractional CTO
   'vo-q9yb2d': ['Two percent of the company and I’ll recommend Postgres.', 'My fee is two points of equity. My advice is Postgres.'],
   'vo-u9ca81': ['For another two, I’ll say it in front of your blockchain guy.', 'Talking you out of the blockchain is a separate engagement.'],
 
   // Founder
-  'vo-1z03hxw': ['We put you on every waitlist with one click.', 'Our software waits in line for software.'],
-  'vo-ho4hho': ['Except ours. You have to know somebody.', 'You can sign up as soon as we reopen the waitlist.'],
+  'vo-1z03hxw': ['We put you on every waitlist with one click.', 'I pitched in New York. First guy asks, “How do you make money?”'],
+  'vo-ho4hho': ['Except ours. You have to know somebody.', 'I showed him our waitlist. He goes, “No. How do you make money?”'],
 
   // Barista
   'vo-8w0few': ['Nine for the cold brew. Are you bringing your own ice?', 'Cold brew starts at nine. That’s room temperature.'],
@@ -426,9 +430,9 @@ export const retakes: Record<string, readonly [string, string]> = {
   dinner19: ['Can we double-click on two?', 'Let’s double-click on that number.'],
   dinner20: ['On the children?', 'Which number?'],
   dinner21: ['On the number two.', 'Two. The kids one.'],
-  dinner22: ['Did your sister’s wedding go okay?', 'So how did the wedding go? Your sister’s.'],
-  dinner23: ['You remembered that? It was lovely.', 'It was great. I’m surprised you remembered.'],
-  dinner24: ['I take pretty good notes.', 'I have a system.'],
+  dinner22: ['Did your sister’s wedding go okay?', 'Your sister married a billionaire? How’d they meet?'],
+  dinner23: ['You remembered that? It was lovely.', 'She saw him in TechCrunch. Marketing advice for the first date, a warm investor intro for the second.'],
+  dinner24: ['I take pretty good notes.', 'Wait. You asked me for marketing advice.'],
   dinner25: ['What was that restaurant you liked for Thursday?', 'Remind me where we’re going Thursday?'],
   dinner26: ['Here, I’ll share it.', 'I’ll send you the name.'],
   dinner27: ['Did you mean to send me a spreadsheet of all your dates?', 'Miles, why do I have a spreadsheet of everyone you’re seeing?'],
