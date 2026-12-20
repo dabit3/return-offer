@@ -165,12 +165,16 @@ export class Career {
     if (job.type !== 'story' || this.state.failed?.includes(job.id)) return
     this.state.failed ??= []
     this.state.failed.push(job.id)
-    this.save()
+    this.save(this.state.failed)
   }
 
-  private save() {
+  private save(failures?: string[]) {
     try {
-      localStorage.setItem(saveName, JSON.stringify(this.state))
+      // A failure unlocks a skip, but isn't a new checkpoint. Another tab may have progressed.
+      const checkpoint = failures && localStorage.getItem(saveName)
+      const progress = checkpoint ? readProgress(checkpoint) : this.state
+      if (failures) progress.failed = Array.from(new Set([...(progress.failed ?? []), ...failures]))
+      localStorage.setItem(saveName, JSON.stringify(progress))
       this.stored = true
     } catch {
       this.stored = false

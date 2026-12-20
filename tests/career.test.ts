@@ -34,6 +34,21 @@ describe('Career saves', () => {
     expect(readProgress('{"failed":["alignment",3,"alignment"]}').failed).toEqual([lab.id])
   })
 
+  it('does not roll back a newer checkpoint when an older tab fails', () => {
+    const older = resume()
+    older.state.assignment = lab.id
+    older.checkpoint(position, position.yaw)
+    const newer = resume()
+    newer.complete(lab, position, 0)
+    newer.recordFailure(found)
+    older.recordFailure(lab)
+    const saved = resume().state
+    expect(saved.completed).toEqual([lab.id])
+    expect(saved.assignment).toBeUndefined()
+    expect(saved.position?.yaw).toBe(0)
+    expect(saved.failed).toEqual([found.id, lab.id])
+  })
+
   it.each([false, true])('requires a podcast before the pitch on older saves (funded = %s)', funded => {
     const old = resume()
     old.complete(lab, position, 0)
