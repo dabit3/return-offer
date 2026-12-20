@@ -47,7 +47,10 @@ export class PublicBeta extends FounderStation {
     if (!this.use) return
     if (!this.green(this.cursor(Math.max(0, this.clock - dt)))) {
       if (++this.misses === 3) this.fail('The queue fell over. Retry the staged launch.')
-      else this.reject('Outside green · ' + (3 - this.misses) + ' misses until shutdown')
+      else {
+        const left = 3 - this.misses
+        this.reject('Last release missed green · ' + left + (left === 1 ? ' miss' : ' misses') + ' left until shutdown')
+      }
       return
     }
     this.hint = ''
