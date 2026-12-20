@@ -64,7 +64,7 @@ export class FirstHire extends Assignment {
       return { forward, side, body, pushed: false }
     })
     this.muted = 0
-    this.room.update(0)
+    this.room.update('intro')
     this.say(1)
   }
 
@@ -121,6 +121,7 @@ export class FirstHire extends Assignment {
       if (!this.skipIntro() && sound.speaking) return
       this.contact.pose('text')
       this.phase = 'herd'
+      this.room.update(0)
       this.clock = 0
     } else if (this.phase === 'herd') {
       runner.yawView = plazaYaw

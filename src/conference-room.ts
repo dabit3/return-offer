@@ -15,8 +15,8 @@ const mint = '#70ffd0'
 const amber = '#ffb541'
 const navy = '#10202e'
 
-function sign(width: number, height: number, title: string, subtitle: string, color: string) {
-  const panel = label(width, height, subtitle ? 512 : 1024, (c, w, h) => {
+function sign(width: number, height: number, title: string, subtitle: string, color: string, pixels = 512) {
+  const panel = label(width, height, pixels, (c, w, h) => {
     c.fillStyle = navy
     c.fillRect(0, 0, w, h)
     c.fillStyle = color
@@ -56,7 +56,7 @@ export function conferenceRoom(city: City) {
     }
   }
   trim.box([0, 0.07, 4.6], [8, 0.14, 0.09], '#277577')
-  const header = sign(5.9, 0.94, 'CONFERENCE ROOM', '', mint)
+  const header = sign(5.9, 0.94, 'CONFERENCE ROOM', '', mint, 1024)
   header.position.set(0, 2.75, back + 0.08)
   root.add(header)
   const seats = [-1, 0, 1].map(lane => {
@@ -68,18 +68,25 @@ export function conferenceRoom(city: City) {
   })
 
   trim.box([3.56, 0.59, 2.6], [0.16, 1.18, 0.14], navy)
-  trim.box([3.56, 1.45, 2.6], [1.24, 0.78, 0.09], navy)
-  const screens = ['3 MICS LIVE', '2 MICS LIVE', '1 MIC LIVE', 'IN PROGRESS'].map((status, i) =>
-    sign(1.2, 0.74, 'ROLLBACK', status, i === 3 ? mint : amber))
+  const board = new T.Mesh(new T.BoxGeometry(1.24, 0.78, 0.09), new T.MeshStandardMaterial({ color: navy }))
+  const intro = sign(1.2, 0.74, 'ROLLBACK', '3 MICS LIVE', amber)
+  const screens = ['3 LIVE', '2 LIVE', '1 LIVE', 'MUTED'].map((status, i) =>
+    sign(1.2, 0.74, status, '', i === 3 ? mint : amber))
   const complete = sign(1.2, 0.74, 'RESTORED', 'JUNE SIGNED', mint)
-  for (const panel of [...screens, complete]) panel.position.set(3.56, 1.45, 2.65)
-  root.add(trim.build(), ...screens, complete)
+  for (const panel of [intro, ...screens, complete]) panel.position.z = 0.05
+  board.add(intro, ...screens, complete)
+  root.add(trim.build(), board)
   return {
     root,
-    update(muted: number | 'restored', seat?: number) {
+    update(muted: number | 'intro' | 'restored', seat?: number) {
+      const overhead = typeof muted === 'number'
+      board.position.set(overhead ? 3.78 : 3.56, 1.45, 2.6)
+      board.rotation.x = overhead ? -0.6 : 0
+      board.scale.x = overhead ? 1.45 : 1
+      intro.visible = muted === 'intro'
       screens.forEach((screen, i) => { screen.visible = muted === i })
       complete.visible = muted === 'restored'
-      if (muted === 0) seats.forEach(strip => strip.material.color.set('#536877'))
+      if (muted === 'intro') seats.forEach(strip => strip.material.color.set('#536877'))
       if (seat !== undefined) seats[seat].material.color.set(mint)
     },
   }
