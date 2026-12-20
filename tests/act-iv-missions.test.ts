@@ -9,6 +9,7 @@ import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
 import { backup, copies } from '../src/receipt-review'
+import { mouthTracks } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -30,7 +31,7 @@ afterEach(() => vi.unstubAllGlobals())
 function station(Mission: new (crew: Crew) => Assignment) {
   const sound = {
     speaking: false,
-    say: vi.fn(() => { sound.speaking = true }),
+    say: vi.fn((_line: { audio: string }) => { sound.speaking = true }),
     clear: vi.fn(() => { sound.speaking = false }),
     score: vi.fn(),
     play: vi.fn(),
@@ -41,7 +42,7 @@ function station(Mission: new (crew: Crew) => Assignment) {
     travel: vi.fn((point) => { runner.position = point }),
     pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
   }
-  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), forward: 0, steering: 0, lookX: 0 }
+  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), down: vi.fn(() => false), forward: 0, steering: 0, lookX: 0 }
   const obstacles = new Set()
   const crew = {
     sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles },
@@ -69,28 +70,62 @@ function station(Mission: new (crew: Crew) => Assignment) {
     expect(mission.objective).toBeUndefined()
   }
   start()
-  return { mission, start, open, input, finish, obstacles, clearDialogue, runner, crew, controls }
+  return { mission, start, open, input, finish, obstacles, clearDialogue, runner, crew, controls, sound }
 }
 
-it('balances hiring and infrastructure through three changing forecasts', () => {
-  const { mission, open, input, finish } = station(RunwayWeather)
+it('waits for the hire to be signed and released before counting boost time', () => {
+  const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
   open()
-  mission.step(1, 0)
-  expect(mission.objective?.progress).toBe(0)
-  input(3)
-  expect(mission.objective?.goal).toContain('Capacity falls short of 60')
-  input(2)
-  expect(mission.objective?.goal).toContain('Runway falls below 12 months')
+  mission.step(60, 0)
+  expect(mission.objective?.runway).toMatchObject({ cash: 720, progress: 0, waiting: 0 })
+  controls.down.mockReturnValue(true)
   input(0)
-  expect(mission.objective?.goal).toContain('A cheaper plan')
-  expect(mission.objective?.progress).toBe(0)
-  input(1)
-  expect(mission.objective?.goal).toContain('110 crews')
-  input(0)
-  expect(mission.objective?.goal).toContain('40 crews')
-  input(3)
+  mission.step(5, 0)
+  expect(mission.objective?.runway).toMatchObject({ cash: 540, progress: 0, boostLeft: 4 })
+  controls.down.mockReturnValue(false)
+  mission.step(7, 0)
+  expect(mission.objective?.runway).toMatchObject({ month: 1, waiting: 10 })
+  controls.down.mockReturnValue(true)
+  mission.step(2, 0)
+  expect(mission.objective?.runway).toMatchObject({ boosting: true, boostLeft: 2, waiting: 0 })
+  controls.down.mockReturnValue(false)
+  mission.step(9, 0)
   finish()
-  expect(mission.result).toBe('Growth plan approved')
+  expect(mission.result).toBe('Quarter hire · 210 crews served · $510k left')
+  for (const [line] of sound.say.mock.calls) expect(mouthTracks[line.audio]).toBeTruthy()
+})
+
+it('restores the sprint after a walkout and clears its backlog with cloud bursts', () => {
+  const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
+  const sprint = { buyer: true, deferred: 'shift', crews: 28 } as const
+  const save = { completed: ['renewal', 'notafeature'], discovered: [], sprint }
+  mission.leave()
+  mission.start(save)
+  open()
+  input(1)
+  mission.step(4, 0)
+  expect(mission.objective?.goal).toContain('crews walked')
+  mission.leave()
+  mission.start(save)
+  open()
+  expect(mission.objective).toMatchObject({ choices: { selected: 0 }, runway: { cash: 840, waiting: 28, deferred: 28 } })
+  input(1)
+  controls.down.mockReturnValue(true)
+  mission.step(1, 0)
+  expect(mission.objective?.runway).toMatchObject({ waiting: 12, deferred: 6 })
+  mission.step(3, 0)
+  for (const dt of [2, 2, 1.5]) {
+    controls.down.mockReturnValue(false)
+    mission.step(2, 0)
+    controls.down.mockReturnValue(true)
+    mission.step(dt, 0)
+  }
+  controls.down.mockReturnValue(false)
+  mission.step(2.5, 0)
+  finish()
+  expect(mission.result).toBe('Flex cloud · 238 crews served · $577k left')
+  expect(mission.venture).toEqual({})
+  for (const [line] of sound.say.mock.calls) expect(mouthTracks[line.audio]).toBeTruthy()
 })
 
 function handoff() {

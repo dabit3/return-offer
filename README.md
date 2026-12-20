@@ -24,7 +24,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 18 · Runway Weather | Rebalance hiring and cloud capacity as demand forecasts shift. |
+| 18 · Runway Weather | Take the sprint’s cash and backlog into a live quarter. Hire or use flexible cloud capacity, then hold to boost through spikes and release to keep a year of runway. |
 | 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
 | 20 · Show Your Work | Slide masks over a projected receipt, scrub forward 30 days and trace the backup that outlived the original. |
 | 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Hold the beam on each table and get both $4M paddles up at once. |
@@ -158,7 +158,8 @@ npm run record -- bridge-renewal 30 1280 25 3000
 npm run record -- miss-renewal 30 1280 34 3000
 
 # Record Act IV gameplay with one named screenshot per mission.
-npm run record -- activ 30 1280 110 3000
+npm run record -- activ 30 1280 130 3000
+npm run record -- buyer-runwayweather 30 1280 38 3000
 
 # Record Act V finale gameplay with one named screenshot per mission.
 npm run record -- actv 30 1280 135 3000

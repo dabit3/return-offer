@@ -30,7 +30,7 @@ export function installMissionInput() {
       ],
       incidentreview: [['Apply incident action'], ['Apply incident action', 'KeyA'], ['Apply incident action', 'KeyD']],
       notafeature: [['0 / 2 SLOTS'], ['1 / 2 SLOTS', 'KeyD'], ['2 / 2 SLOTS']],
-      runwayweather: [['Apply forecast plan', 'KeyD'], ['Apply forecast plan'], ['Apply forecast plan', 'KeyA']],
+      runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       acquihirerumor: [['Send counter-offer', 'KeyD'], ['Send counter-offer'], ['Send counter-offer', 'KeyA']],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
       termsheetwar: cut.startsWith('acquired')
@@ -181,6 +181,18 @@ export function installMissionInput() {
           taken = 0
         }
       } else {
+        if (site === 'runwayweather' && action === 2 && cut !== 'miss') {
+          const queue = labels.find(label => /^\d+ \/ \d+ waiting$/.test(label))
+          const waiting = parseInt(queue, 10)
+          const closing = labels.includes('ROLLOUT STALLS')
+          if (waiting >= (closing ? 8 : 14) && !taken) {
+            down('KeyE')
+            taken = 1
+          } else if ((!queue || waiting <= (closing ? 0 : 4)) && taken) {
+            up('KeyE')
+            taken = 0
+          }
+        }
         const choices = cut === 'miss' && site === 'publicbeta'
           ? [['HOLD'], ['HOLD'], ['HOLD']] : founderChoices[site]
         const choice = choices[action - 1]
@@ -191,7 +203,7 @@ export function installMissionInput() {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
-              if (site === 'boardbudget' || site === 'termsheetwar') verified = time
+              if (site === 'boardbudget' || site === 'termsheetwar' || site === 'runwayweather') verified = time
             } else {
               press('KeyE')
               action++

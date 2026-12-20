@@ -36,7 +36,7 @@ export class Controls {
   choice?: number
   panel?: {
     x: number, y: number, width: number, step: number, count: number
-    direct?: boolean, embeddedActions?: boolean, confirm?: { y: number, h: number }
+    direct?: boolean, hold?: boolean, embeddedActions?: boolean, confirm?: { y: number, h: number }
   }
   dragArea?: { x: number, y: number, width: number, height: number }
   swipe?: { id: number, startX: number, startY: number, x: number, y: number, ended?: boolean }
@@ -97,6 +97,10 @@ export class Controls {
         if ((row >= 0 && row < panel.count) || confirm) {
           if (!confirm || panel.direct) this.choice = row
           if (confirm || panel.direct) this.presses.add('KeyE')
+          if (confirm && panel.hold) {
+            this.buttons.set(id, 'KeyE')
+            this.touchKeys.add('KeyE')
+          }
           return
         }
       }

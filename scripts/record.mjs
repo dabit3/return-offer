@@ -126,7 +126,10 @@ await p.addInitScript(
     if (completed.length)
       localStorage.setItem(
         'return-offer.progress.v1',
-        JSON.stringify({ completed, discovered: [], company: 'SyncHole' }),
+        JSON.stringify({
+          completed, discovered: [], company: 'SyncHole',
+          sprint: cut.endsWith('buyer-runwayweather') ? { buyer: true, deferred: 'shift', crews: 28 } : undefined,
+        }),
       )
     if (twinDrift || stunt || cut === 'clarionglove' || cut === 'checkclarionglove' || cut.endsWith('dragontea'))
       localStorage.setItem('return-offer.progress.v1', JSON.stringify({ completed: ['localhost'] }))
@@ -2927,6 +2930,12 @@ await p.addInitScript(
       }
       if (cut === 'mission-firsthire' && duration >= 30 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('firsthire'))
         throw Error('Meeting bots did not reach the conference room')
+      if (cut.endsWith('-runwayweather') && duration >= 38) {
+        const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+        if (!saved.completed.includes('runwayweather')) throw Error('Runway capture did not finish the quarter')
+        if (cut.includes('buyer') && (!saved.sprint?.buyer || saved.sprint.crews !== 28))
+          throw Error('Runway capture lost the deferred crews')
+      }
       if (reel) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         if (reel.some(id => !saved.completed.includes(id) || !reelScreens.has(id))) {
