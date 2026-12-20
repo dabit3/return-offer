@@ -20,6 +20,8 @@ import { dessertFounder } from './ghirardelli-square'
 import { rooftopFounder } from './salesforce-park'
 import { marineFounder } from './pier-sea-lions'
 import { spatialFounder } from './dewey-plaza'
+import { govTechFounder } from './city-hall'
+import { hydrofoilFounder } from './crissy-kites'
 import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
 import { SutroDetox } from './sutro-detox'
@@ -130,6 +132,7 @@ export class World {
     bark: barkFounder(), hardware: hardwareFounder(),
     dessert: dessertFounder(), rooftop: rooftopFounder(),
     marine: marineFounder(), spatial: spatialFounder(),
+    govTech: govTechFounder(), hydrofoil: hydrofoilFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain
