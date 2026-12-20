@@ -23,6 +23,7 @@ import { AlcatrazDock } from './alcatraz-dock'
 import { RedwoodPark } from './redwood-park'
 import { FounderYacht } from './founder-yacht'
 import { LombardTrial } from './lombard-trial'
+import { ZeroDisengagement } from './zero-disengagement'
 import { rails } from './rails'
 import { Crossings } from './crossings'
 import type { Point } from './math'
@@ -111,6 +112,7 @@ export class World {
   readonly neighborhoodSatire: NeighborhoodSatire
   readonly palaceLongevity = new PalaceLongevity()
   readonly lombardTrial = new LombardTrial()
+  readonly zeroDisengagement = new ZeroDisengagement()
   readonly optionalEncounters = {
     playa: new PlayaArtCar(), coit: new CoitParrots(), yacht: new FounderYacht(), castro: new CastroPremiere(),
     teaGarden: teaGardenEncounter(), haightSwag: haightSwagEncounter(),

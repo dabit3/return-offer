@@ -6,6 +6,7 @@ export interface TimedHustle {
   place: Place
   title?: string
   best?: number
+  bestLabel?: string
   running: boolean
 }
 
@@ -43,8 +44,8 @@ export function encounterProgress(places: readonly Place[], discovered: readonly
   return { entries, count: entries.filter(entry => entry.found).length }
 }
 
-export function hustleStatus({ best, running }: TimedHustle) {
-  const record = best === undefined ? 'No time recorded' : 'Best · ' + best.toFixed(2) + ' s'
+export function hustleStatus({ best, bestLabel = 'Best', running }: TimedHustle) {
+  const record = best === undefined ? 'No time recorded' : bestLabel + ' · ' + best.toFixed(2) + ' s'
   return running ? 'In progress · ' + record : record
 }
 

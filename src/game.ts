@@ -77,6 +77,7 @@ import { StreetRiders } from './street-riders'
 import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
 import { World } from './world'
+import { zeroDisengagementId } from './zero-disengagement'
 
 const presets: [string, number][] = [['Performance', 0.7], ['High', 1], ['Ultra', 1.26]]
 
@@ -272,11 +273,13 @@ export class Game {
       tracker: travel => {
         const places = new Map(career.places.map(place => [place.id, place]))
         const trials = this.world.lombardTrial
+        const demo = this.world.zeroDisengagement
         const hustles = [
           { place: places.get(coffeeRunId)!, best: this.coffee.best, running: this.coffee.seconds !== undefined },
           { place: places.get(deckDropId)!, best: this.deckDrop.best, running: this.deckDrop.seconds !== undefined },
           { place: this.slalom.place, title: 'Valencia ' + this.slalom.place.name, best: this.slalom.best, running: this.slalom.running },
           { place: places.get(lombardTrialId)!, best: trials.best, running: trials.seconds !== undefined },
+          { place: places.get(zeroDisengagementId)!, best: demo.best, bestLabel: 'Best scored', running: demo.seconds !== undefined },
         ]
         const current = this.inOpening && (this.opening.stage !== 'done' || !career.done(this.firstJob))
           ? this.firstJob : this.active?.job ?? career.available.find(job => job.id === career.state.assignment)
@@ -344,6 +347,7 @@ export class Game {
       this.coffee.cancel()
       this.deckDrop.cancel()
       this.world.lombardTrial.cancel()
+      this.world.zeroDisengagement.cancel()
       this.slalom.cancel()
     }
     this.fundraise.hidden = true
@@ -546,6 +550,8 @@ export class Game {
 
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
+    const demo = this.world.zeroDisengagement
+    if (demo.tick(dt)) this.sound.play('fail', 0.42)
     if (this.coffee.tick(dt)) this.sound.play('fail', 0.42)
     if (this.deckDrop.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
     if (this.world.lombardTrial.tick(dt, text => this.notify('SF Tech Radio  /  ' + text, 4))) this.sound.play('fail', 0.42)
@@ -570,10 +576,19 @@ export class Game {
     }
     if (controls.forward || controls.side) this.started = true
     if (driving.active) {
+      const demoFrom = demo.seconds !== undefined ? { x: driving.active.x, z: driving.active.z } : undefined
       driving.update(dt, controls)
       if (driving.active) {
         if (this.deckDrop.deliver(driving.active)) this.sound.play('bell', 0.58)
-        if (controls.pressed('KeyE') && this.world.lombardTrial.interact(driving.active) === 'start') {
+        if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && demo.start(driving.active)) {
+          this.coffee.cancel()
+          this.deckDrop.cancel()
+          this.slalom.cancel()
+          this.world.lombardTrial.cancel()
+          if (this.target?.id === zeroDisengagementId) this.target = undefined
+          if (!driving.honked) this.sound.play('horn', 0.52)
+        } else if (controls.pressed('KeyE') && this.world.lombardTrial.interact(driving.active) === 'start') {
+          demo.cancel()
           this.coffee.cancel()
           this.deckDrop.cancel()
           this.slalom.cancel()
@@ -586,6 +601,12 @@ export class Game {
           this.notify('SF Tech Radio  /  ' + step.callout, 3.8)
           this.sound.play('bell', 0.48, 1 + step.index * 0.08)
         } else if (step?.kind === 'finish') {
+          this.sound.play('ipoBell', 0.62)
+        }
+        const calibration = demoFrom && demo.advance(demoFrom, driving.active, driving.bumped)
+        if (calibration?.kind === 'gate') {
+          this.sound.play('bell', 0.52, 1 + calibration.index * 0.08)
+        } else if (calibration?.kind === 'finish') {
           this.sound.play('ipoBell', 0.62)
         }
       }
@@ -650,6 +671,7 @@ export class Game {
         }
       }
     }
+    if (!driving.active && demo.exitCar()) this.sound.play('fail', 0.42)
     const slalom = this.slalom.tick(dt, !driving.active && !this.railway.aboard ? runner.position : undefined)
     if (slalom === 'gate' || slalom === 'finished') this.sound.play('bell', 0.46, slalom === 'finished' ? 1.25 : 1)
     if (slalom === 'failed') this.sound.play('fail', 0.42)
@@ -893,6 +915,10 @@ export class Game {
       return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
+    const demo = !this.railway.aboard
+      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch)
+      : undefined
+    if (demo) return demo
     const canStartLombard = !this.driving.active || !this.controls.touch
     const lombard = !this.railway.aboard ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard) : undefined
     if (lombard && (lombard.prompt || lombard.seconds !== undefined)) return lombard
@@ -971,7 +997,8 @@ export class Game {
       return line.electric ? street.name === 'The Embarcadero' : street.reserved
     }, 155)
     const car = driving.active
-    const sideHustle = this.world.lombardTrial.result ?? this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
+    const sideHustle = this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
+      this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
     const mission = this.career.mission(this.inOpening ? this.firstJob : this.active ? this.active.job : this.target)
@@ -988,7 +1015,8 @@ export class Game {
       objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
       remaining: route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
-      time: this.time, line: this.sound.line, streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
+      time: this.time, line: this.sound.line ?? this.world.zeroDisengagement.commentary,
+      streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
       missionLabel, actComplete, campaignComplete,
       mood: this.view.weather.mood,

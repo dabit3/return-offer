@@ -31,6 +31,7 @@ import { buildBaySwimmer, swimmerSite } from './bay-swimmer'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
 import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
+import { buildZeroDisengagement, demoTrialSite } from './zero-disengagement'
 import { buildCastroTheatre, castroTheatre } from './castro-theatre'
 import { buildHaightSwag, buildTeaGarden, haightSwag, teaGarden } from './park-and-haight'
 import { alcatrazDock, alcatrazWalk, buildAlcatrazDock } from './alcatraz-dock'
@@ -116,7 +117,7 @@ export class Landmarks {
     transitFounderObstacles(collision)
     pier14Walk(city, collision, this.optionalEncounters.pier14)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
-      palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite,
+      palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite, demoTrialSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
       mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, ...satireSites].map(site => {
       const root = new T.Group()
@@ -171,6 +172,7 @@ export class Landmarks {
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
       if (site === founderYachtSite) district.animate = buildFounderYacht(group, this.assets, this.city, this.collision, this.optionalEncounters.yacht)
       if (site === lombardTrialSite) district.animate = buildLombardTrial(group, this.city, this.lombardTrial)
+      if (site === demoTrialSite) buildZeroDisengagement(group, this.city)
       if (site === castroTheatre) district.animate = buildCastroTheatre(group, this.assets, this.city, this.collision, this.optionalEncounters.castro)
       if (site === teaGarden) district.animate = buildTeaGarden(group, this.assets, this.city, this.collision, this.optionalEncounters.teaGarden)
       if (site === haightSwag) district.animate = buildHaightSwag(group, this.assets, this.city, this.collision, this.optionalEncounters.haightSwag)

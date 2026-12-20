@@ -7,6 +7,7 @@ import { deckDropId, deckDropTitle, deckPickup, deckYaw } from './deck-drop'
 import { lombardStart, lombardStartYaw, lombardTrialId, lombardTrialTitle } from './lombard-trial'
 import { satireApproach, satireSites } from './tech-satire'
 import { surfFounderStop } from './surf-founder'
+import { demoStart, zeroDisengagementId, zeroDisengagementTitle } from './zero-disengagement'
 
 export type PlaceType = 'story' | 'gig' | 'place' | 'pin'
 
@@ -86,6 +87,7 @@ export function orbit(city: City) {
 export function neighborhoods(city: City): Place[] {
   const garage = meridian(city)
   const gym = orbit(city)
+  const demoArrival = offset(demoStart, demoStart.yaw, -8, 6.35)
   const places: Place[] = stops.map(([id, name, street, meters, right, x, z]) => {
     const road = city.streets.get(street)!
     const face = x !== undefined && z !== undefined ? { x, z } : undefined
@@ -102,6 +104,10 @@ export function neighborhoods(city: City): Place[] {
     id: lombardTrialId, name: lombardTrialTitle, area: 'Russian Hill', type: 'gig',
     keywords: 'lombard crooked street hairpin time trial driving race hydrangea leaderboard repeatable',
     ...lombardStart, yaw: lombardStartYaw, pitch: -0.14,
+  }, {
+    id: zeroDisengagementId, name: zeroDisengagementTitle, area: 'Marina / Crissy Field', type: 'gig',
+    keywords: 'mason marina crissy field timed driving lidar gates leaderboard repeatable',
+    ...demoArrival, yaw: bearing(demoArrival, demoStart), pitch: 0.04,
   })
   places.push({
     id: 'twin', name: 'Twin Peaks', type: 'place', area: 'Christmas Tree Point',
@@ -144,7 +150,8 @@ export function atStop(line: RailLine, [s, stop]: [number, string]): Place {
 }
 
 export function arrival(goal: Place, city: City) {
-  if (goal.type === 'place' || goal.type === 'pin' || goal.id === deckDropId || goal.id === lombardTrialId) return goal
+  if (goal.type === 'place' || goal.type === 'pin' || goal.id === deckDropId ||
+    goal.id === lombardTrialId || goal.id === zeroDisengagementId) return goal
   const road = city.closestStreet(goal, undefined, 110)
   if (road) {
     const p = roadPose(road.street, road.s + (road.s > 18 ? -15 : 15))
