@@ -7,7 +7,9 @@ import type { Music } from './sound'
 import { spoken } from './voice'
 
 export abstract class FounderStation extends Assignment {
-  private station = new T.Group()
+  protected readonly station = new T.Group()
+  protected readonly panel: T.Mesh
+  protected readonly usePrompt: string = 'Use workstation'
   private display = document.createElement('canvas')
   private screen = new T.CanvasTexture(this.display)
   protected phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
@@ -28,11 +30,11 @@ export abstract class FounderStation extends Assignment {
       leg.position.set(x, 0.44, 0)
       this.station.add(leg)
     }
-    const panel = new T.Mesh(new T.PlaneGeometry(2.2, 1.1), new T.MeshBasicMaterial({
+    this.panel = new T.Mesh(new T.PlaneGeometry(2.2, 1.1), new T.MeshBasicMaterial({
       map: this.screen, side: T.DoubleSide, toneMapped: false,
     }))
-    panel.position.set(0, 1.52, 0.22)
-    this.station.add(panel)
+    this.panel.position.set(0, 1.52, 0.22)
+    this.station.add(this.panel)
     this.station.position.set(target.x, crew.city.ground(target), target.z)
     this.station.rotation.y = -(job.yaw ?? 0)
     this.set.add(this.station)
@@ -69,7 +71,7 @@ export abstract class FounderStation extends Assignment {
     const prompt = this.briefing ? this.introPrompt : undefined
     if (this.phase === 'walk') return {
       title, goal: this.job.brief, destination: this.approach, direct: true, lift: 1,
-      prompt: this.near ? 'Use workstation' : prompt,
+      prompt: this.near ? this.usePrompt : prompt,
     }
     if (this.phase === 'outro' || this.crew.sound.speaking) return { title, goal: '', dialogue: true, prompt }
     return { title, ...this.work }

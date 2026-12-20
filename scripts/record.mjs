@@ -61,9 +61,9 @@ if (phone) {
     const issue = (type, touchPoints = []) => screen.send('Input.dispatchTouchEvent', { type, touchPoints })
     const x = 128,
       y = Math.floor(height / 2) - 112
-    if (gesture === 'run') {
+    if (gesture === 'run' || gesture === 'left' || gesture === 'right') {
       await issue('touchStart', [{ x, y }])
-      await issue('touchMove', [{ x, y: y - 64 }])
+      await issue('touchMove', [gesture === 'run' ? { x, y: y - 64 } : { x: x + (gesture === 'left' ? -64 : 64), y }])
     }
     if (gesture === 'stop') await issue('touchEnd')
     if (gesture === 'act') await p.touchscreen.tap(Math.floor(width / 2) - 61, Math.floor(height / 2) - 73)
@@ -2846,6 +2846,7 @@ await p.addInitScript(
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
         const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
+        const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
         const captureChoice = site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
           site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
@@ -2853,7 +2854,7 @@ await p.addInitScript(
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :
           action === 1 && labels.includes('E')
-        if ((herding || (reel && captureChoice)) && !reelScreens.has(site)) {
+        if ((herding || projecting || (reel && captureChoice)) && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }

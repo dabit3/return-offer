@@ -221,7 +221,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-16emlb9': ['They signed off. Take this and the renewal numbers to the Series A meeting.', 'We passed. Save the evidence. The Series A people have the same questions and nicer chairs.'],
 
   // seriesaroom
-  'vo-y624mc': ['Twenty minutes with the lead. Know the numbers, protect the roadmap, get a term sheet.', 'The lead gave us twenty minutes. Back up every number and don’t trade the roadmap for a signature.'],
+  'vo-14za6fq': ['Each table is worth four million. Stay on one too long and the other goes back to email. Get both paddles up at once.', 'I double-booked the pitch. Swing the projector between the tables. If both paddles go up together, we can afford a second one.'],
   'vo-1bowu82': ['Signed. Eight million for twenty percent, and we still own the roadmap. Team first, press second.', 'Eight million. Twenty percent. We pick what ships. Tell the team before somebody posts it.'],
 
   // acquihirerumor

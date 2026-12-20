@@ -15,8 +15,10 @@ vi.mock('../src/actors', () => ({
     root = new Group()
     place() {}
     pose() {}
+    animate() {}
   },
 }))
+vi.mock('../src/reach', () => ({ gripBar: () => () => {} }))
 
 beforeEach(() => {
   vi.stubGlobal('document', {
@@ -39,13 +41,13 @@ function station(Mission: new (crew: Crew) => Assignment) {
     travel: vi.fn((point) => { runner.position = point }),
     pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
   }
-  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), forward: 0, steering: 0 }
+  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), forward: 0, steering: 0, lookX: 0 }
   const obstacles = new Set()
   const crew = {
     sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles },
   } as unknown as Crew
   const mission = new Mission(crew)
-  const start = () => mission.start({ completed: [], discovered: [] })
+  const start = (failed: string[] = []) => mission.start({ completed: [], discovered: [], failed })
   const clearDialogue = () => sound.clear()
   const open = (skipBriefing = true) => {
     runner.position = mission.objective!.destination!
@@ -253,30 +255,59 @@ it('rejects exposed details, requires the surviving backup’s origin, then repl
   expect(replay.expiry(backup)).toBe(Infinity)
 })
 
-it('requires defensible unit economics, paid cohort retention and a shared roadmap before signing', () => {
-  const { mission, open, input, finish } = station(SeriesARoom)
+it.each([-1, 1])('needs overlapping $4M bids, starting on side %i', side => {
+  const { mission, open, controls, finish, obstacles } = station(SeriesARoom)
+  const steer = (direction: number, frames: number) => {
+    controls.steering = direction
+    for (let i = 0; i < frames; i++) mission.step(1 / 60, 0)
+  }
   open()
-  mission.step(1, 0)
-  expect(mission.objective?.progress).toBe(0)
-  input(0)
-  expect(mission.objective?.goal).toContain('both variable costs')
-  expect(mission.objective?.progress).toBe(0)
-  input(1)
-  input(1)
-  expect(mission.objective?.goal).toContain('renewal cohort')
-  expect(mission.objective?.progress).toBe(0.25)
-  input(2)
-  input(1)
-  expect(mission.objective?.goal).toContain('shared roadmap')
+  expect(mission.objective?.choices).toBeUndefined()
+  steer(side, 26)
+  steer(0, 180)
+  expect(mission.objective?.cue?.text).toContain(side < 0 ? 'LEFT BID' : 'RIGHT BID')
   expect(mission.objective?.progress).toBe(0.5)
-  input(0)
-  expect(mission.objective?.prompt).toBe('Sign term sheet')
-  input(1)
-  input(2)
-  expect(mission.objective?.progress).toBe(0.75)
+  steer(-side, 52)
+  steer(0, 180)
+  expect(mission.objective?.cue?.text).toContain(side < 0 ? 'RIGHT BID' : 'LEFT BID')
+  expect(mission.objective?.progress).toBeLessThan(1)
   expect(mission.status).toBe('running')
-  input(0)
+  steer(side, 52)
+  steer(0, 90)
   finish()
   expect(mission.result).toBe('Series A term sheet signed')
   expect(mission.venture).toEqual({})
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+})
+
+it('does not charge wide shots or run the clock during Casey’s briefing; resets on retry', () => {
+  const { mission, open, input, controls, clearDialogue, start, obstacles } = station(SeriesARoom)
+  open(false)
+  mission.step(31, 0)
+  expect(mission.objective?.dialogue).toBe(true)
+  clearDialogue()
+  expect(mission.objective?.seconds).toBe(30)
+  controls.lookX = 1
+  mission.step(0.1, 0)
+  controls.lookX = 0
+  input(0, 2)
+  expect(mission.objective).toMatchObject({ progress: 0, cue: { warning: true } })
+  controls.lookX = -0.33
+  mission.step(0.1, 0)
+  controls.lookX = 0
+  mission.step(4, 0)
+  expect(mission.objective?.progress).toBe(0.5)
+  mission.step(24, 0)
+  expect(mission.status).toBe('failed')
+  expect(mission.objective?.prompt).toBe('Retry mission')
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+  start(['seriesaroom'])
+  expect(mission.objective?.prompt).toBe('Skip intro')
+  input()
+  open(false)
+  expect(mission.objective).toMatchObject({ progress: 0, seconds: 30, cue: { warning: false } })
+  mission.step(2, 0)
+  expect(mission.objective?.progress).toBe(0)
 })
