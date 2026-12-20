@@ -814,6 +814,8 @@ await p.addInitScript(
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
+      const overlookTour = cut === 'overlooks'
+      let overlookLines = 0
       const streetTour = cut.endsWith('streetlife')
       let arcX = 0,
         arcY = 0
@@ -857,6 +859,10 @@ await p.addInitScript(
         await atlas('tea-garden-bison')
         press('KeyB')
       }
+      if (overlookTour) {
+        await atlas('barkllm')
+        press('KeyB')
+      }
       if (playaCoitTour) {
         await atlas('playa-art-car')
         press('KeyL')
@@ -898,6 +904,7 @@ await p.addInitScript(
         for (const t of [0.5, 2.6, 5.2, 8.0, 10.6, 14.5, 16.5]) shots.push(Math.round(t * fps))
       if (castroSlalomTour) for (const t of [3, 6, 19, 21.7, 23.2, 26.8, 28.5]) shots.push(Math.round(t * fps))
       if (parkHaightTour) for (const t of [2.5, 6.5, 11.5, 15.5]) shots.push(Math.round(t * fps))
+      if (overlookTour) for (const t of [2, 8, 10.5, 15.5]) shots.push(Math.round(t * fps))
       if (cut.includes('duskride'))
         for (const t of [3.55, 6.1, 9.1, 10.85, 12.2, 14.2]) shots.push(Math.round(t * fps))
       if (streetTour)
@@ -1978,6 +1985,16 @@ await p.addInitScript(
             down('KeyW')
           }
           if (time > 22.46) drag(-0.32 + 0.44 * amp(22.46, 26.84), -0.16 + 0.15 * amp(22.46, 25.64))
+        } else if (overlookTour) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(8)) {
+            await atlas('tunnel-tops-overlook')
+            arcX = arcY = 0
+          }
+          if (at(1.2) || at(9.2)) press('KeyE')
+          down('KeyS', time < .18)
+          drag(time < 8 ? .12 - .20 * Math.min(time / 7, 1) : .08 * Math.min((time - 8) / 7, 1),
+            time < 8 ? -.05 : -.015)
         } else if (parkHaightTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(9)) {
@@ -2575,6 +2592,10 @@ await p.addInitScript(
             (action === 3 && time - taken < 1.61))
         if (!handoff && blankFrames > 0.28 * fps + 2) throw Error('Game paused at ' + time)
         const state = labels.filter((s) => !/^\d+ m$/.test(s) && !/^\d+:\d+\.\d$/.test(s)).join(' ')
+        if (overlookTour) {
+          if (state.includes('confidence score')) overlookLines |= 1
+          if (state.includes('end-to-end')) overlookLines |= 2
+        }
         if (bayTour && state.includes('that’s retention')) bayPitch = true
         if (sutroTour) {
           if (state.includes('Leave the view')) approached |= time < 2.7 ? 1 : 2
@@ -2700,6 +2721,7 @@ await p.addInitScript(
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
       if (bayTour && duration >= 11 && !bayPitch) throw Error('Bay capture missed the swimmer’s pitch')
+      if (overlookTour && duration >= 12 && overlookLines !== 3) throw Error('Overlook capture missed a founder pitch')
       if (cut.includes('duskride') && (!approached || duration >= 11 && !verified || duration >= 14 && !taken))
         throw Error('Dusk ride missed boarding, ringing the bell, or requesting a stop')
       if (satireTour && duration >= 31 && satireLines.size !== 2)

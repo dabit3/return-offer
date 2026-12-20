@@ -14,6 +14,7 @@ import { PalaceLongevity } from './palace-longevity'
 import { PlayaArtCar } from './playa-art-car'
 import { McCoveyCove } from './mccovey-cove'
 import { FerrySourdough } from './ferry-sourdough'
+import { barkFounder, hardwareFounder } from './overlook-founders'
 import { Pier14Founder } from './pier-14'
 import { BaySwimmer } from './bay-swimmer'
 import { CoitParrots } from './coit-parrots'
@@ -118,6 +119,7 @@ export class World {
     mccovey: new McCoveyCove(), sourdough: new FerrySourdough(), detox: new SutroDetox(), swimmer: new BaySwimmer(),
     sutroFounder: new SutroFounder(), transitFounder: new TransitFounder(),
     pier14: new Pier14Founder(),
+    bark: barkFounder(), hardware: hardwareFounder(),
   }
   readonly slalomCourse: ReturnType<typeof slalomCourse>
   readonly terrain: Terrain

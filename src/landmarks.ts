@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { buildSutroFounder, sutroFounderSite } from './sutro-founder'
+import { alamoSquare, buildAlamoSquare, buildTunnelTops, overlookWalk, tunnelTops } from './overlook-founders'
 import { runPool, type Assets, type Prop } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
@@ -115,10 +116,11 @@ export class Landmarks {
     sourdoughObstacles(collision)
     transitFounderObstacles(collision)
     pier14Walk(city, collision, this.optionalEncounters.pier14)
+    overlookWalk(city, collision)
     this.districts = [...city.sites, southPark, doloresPark, valenciaStreet, marinaRunClub, hayesCafe, stealthDemo,
       palaceLongevity, surfFounder, playaArtCar, coitParrots, founderYachtSite, lombardTrialSite,
       castroTheatre, teaGarden, haightSwag, alcatrazDock, redwoodPark, slalomStreet, baths, sutroDetox, cliffHouse, crissyField,
-      mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, ...satireSites].map(site => {
+      mccoveyCove, ferrySourdough, transitFounderSite, pier14Site, swimmerSite, sutroFounderSite, alamoSquare, tunnelTops, ...satireSites].map(site => {
       const root = new T.Group()
       root.name = site.name
       if (site.name === 'Painted Ladies') frontSteps(site, city, collision)
@@ -168,6 +170,8 @@ export class Landmarks {
       if (site === pier14Site) district.animate = buildPier14(group, this.assets, this.city, this.optionalEncounters.pier14)
       if (site === swimmerSite) district.animate = buildBaySwimmer(group, this.assets, this.city, this.optionalEncounters.swimmer)
       if (site === sutroFounderSite) district.animate = buildSutroFounder(group, this.assets, this.city, this.optionalEncounters.sutroFounder)
+      if (site === alamoSquare) district.animate = buildAlamoSquare(group, this.assets, this.city, this.optionalEncounters.bark)
+      if (site === tunnelTops) district.animate = buildTunnelTops(group, this.assets, this.city, this.optionalEncounters.hardware)
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
       if (site === founderYachtSite) district.animate = buildFounderYacht(group, this.assets, this.city, this.collision, this.optionalEncounters.yacht)
       if (site === lombardTrialSite) district.animate = buildLombardTrial(group, this.city, this.lombardTrial)
