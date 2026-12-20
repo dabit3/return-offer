@@ -946,7 +946,8 @@ export class Hud {
     const touch = this.controls.touch
     const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
-    const promptY = this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94)
+    const promptY = Math.min(bannerBottom - 24,
+      this.height - (aboveButtons ? 136 / this.scale : compact ? 106 / this.scale : data.line ? 167 : 94))
     if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {

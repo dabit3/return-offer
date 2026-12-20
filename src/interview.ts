@@ -106,6 +106,8 @@ type Phase = 'brief' | 'rolling' | 'catch' | 'spin' | 'offer'
 
 const boardStart = 21.7
 const boardSpeed = 5.67
+const slipStart = 1.88
+const slipEnd = 3.34
 
 export class Interview extends Assignment {
   private road: Street
@@ -167,7 +169,7 @@ export class Interview extends Assignment {
   protected get task(): Objective {
     const title = this.job.name
     switch (this.phase) {
-      case 'brief': return { title, goal: 'Listen to the interview question.' }
+      case 'brief': return { title, goal: 'Listen to the interview question.', prompt: this.introPrompt }
       case 'rolling': return {
         title, goal: 'Sprint after the whiteboard!', destination: this.board.frame.position, lift: 2.4,
         prompt: this.close ? 'Grab the whiteboard' : undefined, seconds: (133 - this.at) / boardSpeed, direct: true,
@@ -204,9 +206,14 @@ export class Interview extends Assignment {
     this.stumble -= dt
     if (this.phase === 'brief') {
       // Let the audience see the casters slip before handing control back.
-      const slip = smoothstep(1.88, 3.34, this.clock)
+      const slip = smoothstep(slipStart, slipEnd, this.clock)
       this.face(dt, slip > 0 ? board : this.job, 'idle')
-      if (this.clock < 3.34) {
+      const skipped = this.skipIntro()
+      if (skipped) {
+        // The smoothstep ramp averages half speed. Keep the same head start.
+        this.at = boardStart + boardSpeed * (slipEnd - slipStart) / 2
+        this.roll()
+      } else if (this.clock < slipEnd) {
         if (slip > 0) {
           this.at += dt * boardSpeed * slip
           this.roll()
@@ -220,6 +227,7 @@ export class Interview extends Assignment {
       runner.pitch = -0.25
       runner.lastLook = 2
       this.clock = 0
+      if (skipped) return
     }
     if (this.phase === 'rolling') {
       const inReach = this.close
@@ -278,7 +286,7 @@ export class Interview extends Assignment {
     const yaw = this.job.yaw!
     const board = this.board.frame.position
     if (this.phase === 'brief') {
-      const drift = smoothstep(1.88, 3.34, this.clock)
+      const drift = smoothstep(slipStart, slipEnd, this.clock)
       const eye = offset(this.job, yaw, -3.22 + 0.24 * drift, -1.83)
       const focus = offset(this.job, yaw, 0.39 + 1.15 * drift, -0.82 - 0.76 * drift)
       const fov = 41 * clamp(1.29 / cam.aspect, 1, 2.2)

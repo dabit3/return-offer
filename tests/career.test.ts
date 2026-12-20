@@ -19,6 +19,36 @@ describe('Career saves', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('remembers a failed story job without moving its checkpoint or unlocking the next job', () => {
+    const career = resume()
+    career.state.assignment = lab.id
+    career.checkpoint(position, position.yaw)
+    career.recordFailure(gig)
+    expect(resume().state.failed).toBeUndefined()
+    career.recordFailure(lab)
+    career.recordFailure(lab)
+    const retry = resume()
+    expect(retry.state).toMatchObject({ position, assignment: lab.id, completed: [], failed: [lab.id] })
+    expect(retry.next).toBe(lab)
+    expect(retry.earnings).toBe(0)
+    expect(readProgress('{"failed":["alignment",3,"alignment"]}').failed).toEqual([lab.id])
+  })
+
+  it('does not roll back a newer checkpoint when an older tab fails', () => {
+    const older = resume()
+    older.state.assignment = lab.id
+    older.checkpoint(position, position.yaw)
+    const newer = resume()
+    newer.complete(lab, position, 0)
+    newer.recordFailure(found)
+    older.recordFailure(lab)
+    const saved = resume().state
+    expect(saved.completed).toEqual([lab.id])
+    expect(saved.assignment).toBeUndefined()
+    expect(saved.position?.yaw).toBe(0)
+    expect(saved.failed).toEqual([found.id, lab.id])
+  })
+
   it.each([false, true])('requires a podcast before the pitch on older saves (funded = %s)', funded => {
     const old = resume()
     old.complete(lab, position, 0)

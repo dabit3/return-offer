@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Invalid, Ledger } from '../server/ledger'
 import { fundraises } from '../server/http'
+import { Fundraiser } from '../src/fundraiser'
 import { speedBonus } from '../src/fundraising'
 import type { Book } from '../src/fundraising'
 
@@ -40,6 +41,38 @@ describe('Seed rounds', () => {
     expect(() => ledger.play(owner, id, 'sign', 1 - deal, now + 3200)).toThrow(Invalid)
     return id
   }
+
+  it('queues a fast demo after skipping the pitch intro without losing the verified receipt', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const { company, step, choice } = JSON.parse(String(init.body))
+      const now = Date.now()
+      return Response.json(company ? ledger.start('owner', company, now) :
+        ledger.play('owner', url.split('/').at(-1)!, step, choice, now))
+    })
+    try {
+      const raise = new Fundraiser('SyncHole')
+      raise.play('demo')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(raise.pending).toBe(true)
+      raise.play('traction')
+      raise.play('model', 1)
+      raise.play('open')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(raise.pending).toBe(false)
+      for (let i = 0; i < 4; i++) {
+        raise.play(i, highBid(raise.book))
+        await vi.advanceTimersByTimeAsync(500)
+      }
+      raise.play('sign', 1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(raise.receipt).toBeDefined()
+      expect(ledger.receipt('owner', raise.receipt!)?.cash).toBe(8_000_000)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
 
   it('prices both deals from the four server bids and the elapsed time', () => {
     expect(speedBonus(12_000)).toBe(0)

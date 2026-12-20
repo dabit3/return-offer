@@ -83,6 +83,7 @@ export class Pitch extends Assignment {
     const task: Objective = { title, goal: 'Pitch ' + this.company + ' to Mei.' }
     if (this.timed) task.seconds = this.remaining
     switch (this.phase) {
+      case 'intro': task.prompt = this.introPrompt; break
       case 'approach':
         task.destination = stage
         task.direct = true
@@ -197,7 +198,7 @@ export class Pitch extends Assignment {
       this.raise = new Fundraiser(this.company)
       this.change('intro')
       this.say(1, 3)
-    } else if (phase === 'intro' && !sound.speaking) {
+    } else if (phase === 'intro' && (this.skipIntro() || !sound.speaking)) {
       this.change('demo')
     } else if (phase === 'demo' && this.use) {
       const { cursor, center, tolerance } = this.sync

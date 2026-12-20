@@ -117,6 +117,7 @@ export class Release extends Assignment {
 
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Brief the release team.' }
+    if (this.phase === 'brief') task.prompt = this.introPrompt
     if (this.phase === 'find' || this.phase === 'sync') {
       task.progress = this.online / sockets.length
       task.seconds = this.remaining
@@ -200,7 +201,7 @@ export class Release extends Assignment {
     sound.loop('fans', this.phase === 'find' || this.phase === 'sync' ? 0.24 : 0.13)
     if (this.phase === 'brief') {
       this.face(dt, voice === 'Casey' ? this.casey.position : this.contact.position, 'listen')
-      if (!sound.speaking) this.approach()
+      if (this.skipIntro() || !sound.speaking) this.approach()
     } else if (this.phase === 'find' || this.phase === 'sync') {
       this.connect(dt)
     } else {

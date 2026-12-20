@@ -126,6 +126,7 @@ export class Startup extends Assignment {
         task.goal = 'Leave the AI lab to start a company.'
         task.prompt = 'Resign from Parallax'
         break
+      case 'brief': task.prompt = this.introPrompt; break
       case 'name':
         task.goal = 'Name the company.'
         task.choices = { items: companies, selected: this.selected }
@@ -133,6 +134,7 @@ export class Startup extends Assignment {
         break
       case 'tour':
         task.goal = this.venture.company + ', Inc.   ·   Tour the office.'
+        task.prompt = this.introPrompt
         break
       case 'collect':
       case 'attach': {
@@ -260,7 +262,7 @@ export class Startup extends Assignment {
       this.change('brief')
       this.say(1, 4)
       sound.play('click')
-    } else if (phase === 'brief' && !sound.speaking) {
+    } else if (phase === 'brief' && (this.skipIntro() || !sound.speaking)) {
       this.change('name')
     } else if (phase === 'name') {
       const confirmed = this.select(companies.length)
@@ -271,7 +273,7 @@ export class Startup extends Assignment {
         sound.play('ding')
         this.say(5, 7)
       }
-    } else if (phase === 'tour' && !sound.speaking) {
+    } else if (phase === 'tour' && (this.skipIntro() || !sound.speaking)) {
       sound.play('meter', 0.8)
       this.walkTo('collect')
     } else if (phase === 'boot' && !sound.speaking) {

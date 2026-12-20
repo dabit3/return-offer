@@ -145,6 +145,7 @@ export class RoadTest extends Assignment {
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Meet the safety team.' }
     switch (this.phase) {
+      case 'brief': task.prompt = this.introPrompt; break
       case 'ready':
         task.goal = 'Start the driverless demo.'
         task.prompt = 'Get behind the wheel'
@@ -218,7 +219,7 @@ export class RoadTest extends Assignment {
     if (this.phase === 'brief' || this.phase === 'ready') {
       this.face(dt, this.job, voice === 'Miles' ? 'shrug' : 'idle')
       if (this.phase === 'brief') {
-        if (!sound.speaking) this.change('ready')
+        if (this.skipIntro() || !sound.speaking) this.change('ready')
       } else if (this.use || this.crew.controls.pressed('KeyF')) {
         driving.enter(this.taxi)
         this.blake.root.visible = false
