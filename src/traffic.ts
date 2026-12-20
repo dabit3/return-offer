@@ -505,6 +505,14 @@ export class Traffic {
         moving = true
       }
     }
+    for (const car of this.parked) {
+      if (car.kind !== 'car' || !car.root.visible || car === vehicle) continue
+      const gap = bodyGap(car)
+      if (gap < best) {
+        best = gap
+        moving = false
+      }
+    }
     return best < Infinity ? { gap: best, moving } : undefined
   }
 
