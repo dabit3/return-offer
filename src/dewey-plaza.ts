@@ -151,5 +151,5 @@ export function buildDeweyPlaza(root: T.Group, site: Site, assets: Assets, city:
     node.matrixAutoUpdate = false
     node.matrixWorldAutoUpdate = false
   })
-  return encounter.build(root, assets, city, 'juno', 0x573d81, goggles)
+  return encounter.build(root, assets, city, 'juno', 0x573d81, { decorate: goggles })
 }
