@@ -23,6 +23,7 @@ import { StreetBanter } from '../src/street-banter'
 import { SutroDetox } from '../src/sutro-detox'
 import { satireApproach, satireSites } from '../src/tech-satire'
 import { TransitFounder } from '../src/transit-founder'
+import { ZeroDisengagement } from '../src/zero-disengagement'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
@@ -53,6 +54,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
+      zeroDisengagement: new ZeroDisengagement(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
     driving: { nearest: () => undefined }, traffic: {}, fundraise: {}, shortcut: {},
@@ -85,6 +87,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
+      zeroDisengagement: new ZeroDisengagement(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -118,6 +121,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
+      zeroDisengagement: new ZeroDisengagement(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -160,6 +164,7 @@ it.each([
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: encounters,
+      zeroDisengagement: new ZeroDisengagement(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -206,6 +211,7 @@ it('dispatches the Brass IPO Bell and Exited Founder via E without affecting sto
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: encounters,
+      zeroDisengagement: new ZeroDisengagement(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })
@@ -237,6 +243,7 @@ it('cycles all three Pier 14 pitches through E in free roam', async () => {
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: encounters,
+      zeroDisengagement: new ZeroDisengagement(),
     },
     twinPeaks: { near: () => false, headshots: () => undefined }, obscura: { near: () => false },
   })

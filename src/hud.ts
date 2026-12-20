@@ -11,6 +11,8 @@ import type { Point } from './math'
 import { bearing, clamp, distance } from './math'
 import { moodNames, type Mood } from './weather'
 
+type Subtitle = Pick<Line, 'speaker' | 'text'>
+
 export interface Display {
   telescope?: { bearing: number, power: number, title?: string, caption?: string }
   obscura: boolean
@@ -18,7 +20,7 @@ export interface Display {
   person: Point
   yaw: number
   objective?: Objective
-  line?: Line
+  line?: Subtitle
   streetLine?: StreetLine
   route: Point[]
   ready: boolean
@@ -610,7 +612,7 @@ export class Hud {
     this.text(message, x + 65, y + 1, '700 18px ' + sans, white, 'left', w - 79)
   }
 
-  private subtitle(line: Line) {
+  private subtitle(line: Subtitle) {
     const c = this.c
     const small = this.width < 1020
     const max = Math.max(310, this.width - (small ? 250 : 498))

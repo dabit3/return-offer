@@ -25,6 +25,7 @@ if (
   throw Error('Use npm run record -- SCENE FPS WIDTH SECONDS PORT. Use even dimensions.')
 }
 const draft = cut.startsWith('check')
+const zeroDemo = cut === 'zerodemo' || cut === 'checkzerodemo'
 const out = 'shots/' + cut
 const ready = [
   'localhost',
@@ -101,7 +102,7 @@ await p.exposeFunction('buttons', async () => {
 })
 await p.addInitScript(installMissionInput)
 await p.addInitScript(
-  ({ duration, completed, cut, reel }) => {
+  ({ duration, completed, cut, reel, zeroDemo }) => {
     window.addEventListener(
       'blur',
       (e) => {
@@ -876,6 +877,13 @@ await p.addInitScript(
         press('KeyB')
       }
       if (lombardYachtTour) await atlas('lombard-trial')
+      if (zeroDemo) {
+        press('KeyJ')
+        runframe()
+        document.querySelector('[aria-controls="tracker-hustles"]').click()
+        document.querySelector('[aria-label="Fast travel · Zero-Disengagement Demo Run"]').click()
+        while (!document.getElementById('transit').hidden) await new Promise((r) => setTimeout(r, 8))
+      }
       if (castroSlalomTour || bayTour || bayFog) {
         press('KeyM')
         runframe()
@@ -892,6 +900,7 @@ await p.addInitScript(
         fund = document.getElementById('fundraise')
       const startWall = performance.now()
       let lanternDemoRoast = false
+      let demoFinished = false
       const shots = [
         0, 2.7, 3.45, 4.35, 5.7, 7.2, 9.8, 11.5, 12.9, 14.7, 16.9, 18.5, 20.5, 22.5, 23.5, 25.5, 27.3, 30,
         32.8, 35, 37, 40, 41.5, 43, 44.25, 46.85, 48, 50.6, 52, 56.8, 60, 63, 65, 68, 71, 75,
@@ -1023,7 +1032,23 @@ await p.addInitScript(
           const wait = startWall + time * 1000 - performance.now()
           if (wait > 0) await new Promise((r) => setTimeout(r, wait))
         }
-        if (bayTour || bayFog) {
+        if (zeroDemo) {
+          const at = (t) => i === Math.round(t * fps)
+          if (at(1.15)) press('KeyF')
+          if (at(1.7)) press('KeyE')
+          if (at(2.0)) down('KeyW')
+          if (at(8.0)) down('KeyA')
+          if (at(8.5)) {
+            up('KeyA')
+            down('KeyD')
+          }
+          if (at(9.0)) up('KeyD')
+          if (!demoFinished && localStorage.getItem('return-offer.zero-disengagement.best.v1')) {
+            demoFinished = true
+            up('KeyW')
+            down('Space')
+          }
+        } else if (bayTour || bayFog) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0)) press('KeyB')
           if (!bayTour || time < 8.5) {
@@ -2720,6 +2745,7 @@ await p.addInitScript(
       }
       if (parkTour && duration >= 24 && parkLines.size !== 2)
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
+      if (zeroDemo && duration >= 24 && !demoFinished) throw Error('Capture did not finish the demo run')
       if (bayTour && duration >= 11 && !bayPitch) throw Error('Bay capture missed the swimmer’s pitch')
       if (overlookTour && duration >= 12 && overlookLines !== 3) throw Error('Overlook capture missed a founder pitch')
       if (cut.includes('duskride') && (!approached || duration >= 11 && !verified || duration >= 14 && !taken))
@@ -2768,7 +2794,7 @@ await p.addInitScript(
       return { action, approached, verified, taken, save: localStorage.getItem('return-offer.progress.v1') }
     }
   },
-  { duration, completed: ready.slice(0, Math.max(0, before)), cut, reel },
+  { duration, completed: ready.slice(0, Math.max(0, before)), cut, reel, zeroDemo },
 )
 try {
   await p.goto('http://localhost:' + port + '/', { waitUntil: 'load' })
@@ -2780,6 +2806,15 @@ try {
   const result = await p.evaluate((args) => window.renderGame(args), { fps, width, height, draft, cut })
   console.log(JSON.stringify(result), errors, 'errors')
   if (errors) throw Error('Capture had browser errors. See the log above.')
+  if (zeroDemo) {
+    await p.keyboard.press('j')
+    await p.evaluate(() => window.tickCapture())
+    await p.locator('[aria-controls="tracker-hustles"]').click()
+    const rows = p.locator('#tracker-hustles .tracker-row')
+    if (await rows.count() !== 5 || duration >= 24 && !(await rows.last().textContent()).includes('Best scored'))
+      throw Error('Tracker is missing a side hustle or the new demo record')
+    await p.screenshot({ path: out + '/tracker.png' })
+  }
   if (cut.split('-')[1] === 'pitch') {
     const receipt = JSON.parse(result.save).receipt
     if (!receipt) throw Error('missing receipt')
