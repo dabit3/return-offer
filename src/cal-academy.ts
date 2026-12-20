@@ -30,7 +30,7 @@ export const biotechLongevityFounder = () => new LandmarkFounder(point(9, front 
 ])
 
 export function calAcademyObstacles(collision: Collision) {
-  collision.objects.add({ ...calAcademy, yaw: -yaw, radius: width / 2, halfLength: depth / 2, height: roofLine })
+  collision.objects.add({ ...calAcademy, yaw: -yaw, radius: width / 2 + .08, halfLength: depth / 2 + .08, height: roofLine })
 }
 
 const hills = [
@@ -103,7 +103,8 @@ function rainforest(frame: Scenery, lights: Scenery) {
     const px = x + Math.cos(a) * rx * r, pz = z + Math.sin(a) * rz * r - .5
     const height = 1.9 + rng() * 4.1
     frame.cylinder([px, height / 2, pz], .16, height, 0x675136)
-    frame.sphere([px, height, pz], [1.25 + rng(), .76 + rng(), .7 + rng()], i % 2 ? 0x304c24 : 0x4e632e)
+    const sx = 1.25 + rng(), sy = .76 + rng(), sz = .7 + rng()
+    frame.sphere([px, height, Math.max(pz, front + sz)], [sx, sy, sz], i % 2 ? 0x304c24 : 0x4e632e)
   }
 }
 
@@ -134,7 +135,8 @@ export function buildCalAcademy(root: T.Group, assets: Assets, city: City, found
   }
   for (const x of [-width / 2 + .4, width / 2 - .4]) for (let i = -7; i <= 7; i++) {
     finish.box([x, 4.7, i * 6.25], [.4, 10, .26], 0xe0dcc9)
-    finish.box([x, 4.7, (i + .5) * 6.25], [.25, 8.9, 6.11], 0x456562)
+    const z = (i + .5) * 6.25
+    finish.box([x, 4.7, z], [.25, 8.9, Math.min(6.11, depth - 2 * z)], 0x456562)
   }
   rainforest(finish, lights)
   const sign = label(39, 1.5, 1024, (ctx, w, h) => {

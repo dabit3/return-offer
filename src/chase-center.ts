@@ -4,7 +4,7 @@ import type { City } from './city'
 import type { Collision } from './collision'
 import { LandmarkFounder } from './landmark-founder'
 import type { Site } from './landmarks'
-import { offset } from './math'
+import { mix, offset } from './math'
 import { freezeScenery, label, Scenery, type XYZ } from './scenery'
 
 export const chaseCenter: Site = {
@@ -14,6 +14,7 @@ export const chaseCenter: Site = {
 const yaw = .075
 const rx = 43, rz = 32, height = 23
 const groundFacadeScale = .975
+const columnCount = 100
 const sculpture: XYZ = [22, 0, 47]
 const screen: XYZ = [-20, 0, 37]
 const point = (x: number, z: number) => offset(chaseCenter, -yaw, -z, x)
@@ -44,14 +45,26 @@ export function chaseCenterObstacles(collision: Collision) {
     const shift = sagitta - halfDepth
     add(x + shift * nx, z + shift * nz, chord / 2 + .27, halfDepth, height, Math.atan2(dz, dx))
   }
-  add(sculpture[0], sculpture[2], 2.8, 2.3, .42)
+  for (let i = 0; i < columnCount; i++) {
+    const { foot, top, width } = column(i)
+    const t = (3.2 - foot[1]) / (top[1] - foot[1]) / 2
+    const radius = width / Math.SQRT2 + t * Math.hypot(top[0] - foot[0], top[2] - foot[2])
+    add(mix(foot[0], top[0], t), mix(foot[2], top[2], t), radius, radius, 3.2)
+  }
+  add(sculpture[0], sculpture[2], 2.88, 2.38, .49)
   add(sculpture[0], sculpture[2], 1.4, .66, 9.5)
-  for (const x of [-5.3, 5.3]) add(screen[0] + x, screen[2], .275, .72, 4.4)
+  add(sculpture[0] + 3.15, sculpture[2] + 1.15, .68, 1.12, 3.2)
+  for (const x of [-5.3, 5.3]) add(screen[0] + x, screen[2], .355, .8, 4.4)
 }
 
 const radial = (angle: number, y: number, scale = 1): XYZ => [
   Math.sin(angle) * rx * scale, y, Math.cos(angle) * rz * scale,
 ]
+
+function column(i: number) {
+  const angle = i * Math.PI * 2 / columnCount
+  return { foot: radial(angle, .15, .985), top: radial(angle, 12.35, .99), width: i % 5 === 0 ? .32 : .13 }
+}
 
 function facade(metal: Scenery, glass: Scenery, lighting: Scenery) {
   const shell = (profile: [number, number][], color: number, batch = metal) => {
@@ -62,11 +75,11 @@ function facade(metal: Scenery, glass: Scenery, lighting: Scenery) {
   shell([[.95, 11.7], [1, 12.8], [1.012, 16.2], [.994, 16.7], [.977, 17.4], [.976, 21.75], [.932, height], [0, height]], 0xc0ced3)
   shell([[.985, 17.04], [.989, 17.05], [.989, 17.24], [.983, 17.25]], 0x8dc6ff, lighting)
   shell([[.949, 3.2], [.992, 3.44], [.995, 3.92], [.949, 4.06]], 0xb9c1c4)
-  const count = 100
-  for (let i = 0; i < count; i++) {
-    const a = i * Math.PI * 2 / count, b = (i + 1) * Math.PI * 2 / count, m = (a + b) / 2
+  for (let i = 0; i < columnCount; i++) {
+    const a = i * Math.PI * 2 / columnCount, b = (i + 1) * Math.PI * 2 / columnCount, m = (a + b) / 2
     glass.beam(radial(a + .001, 7.83, .979), radial(b - .001, 7.83, .979), .19, i % 7 < 2 ? 0x6387a7 : 0x284d66, 7.61)
-    metal.beam(radial(a, .15, .985), radial(a, 12.35, .99), i % 5 === 0 ? .32 : .13, 0xa6bcc7)
+    const { foot, top, width } = column(i)
+    metal.beam(foot, top, width, 0xa6bcc7)
     if (i % 2 === 0) metal.beam(radial(a, 12.58, 1.007), radial(m, 16.51, 1.017), .12, 0x8d9da8)
     if (i % 4 === 0) {
       lighting.beam(radial(a, 4.32, .988), radial(b, 4.32, .988), .12, 0x77b8ff, .1)
