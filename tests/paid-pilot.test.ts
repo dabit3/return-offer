@@ -1,11 +1,14 @@
-import { Group, Mesh, MeshStandardMaterial, Scene } from 'three'
+import { Group, Mesh, MeshStandardMaterial, Scene, Texture } from 'three'
 import { expect, it, vi } from 'vitest'
+import type { Character } from '../src/assets'
 import type { Crew } from '../src/assignment'
 import { Collision } from '../src/collision'
+import { Face } from '../src/face'
 import type { Footprints } from '../src/footprints'
 import { bearing, distance, offset, type Point } from '../src/math'
 import { PaidPilot } from '../src/paid-pilot'
 import { Runner } from '../src/runner'
+import { Sound } from '../src/sound'
 import { coffeeCartObstacle, parkPoint, parkYaw } from '../src/south-park'
 import { mouthTracks } from '../src/voice'
 
@@ -15,11 +18,14 @@ vi.mock('../src/actors', () => ({
     root = new Group()
     model = new Group()
     position = this.root.position
-    constructor(_assets: unknown, readonly name: string) {}
+    expression: Face
+    constructor(_assets: unknown, readonly name: Character) {
+      this.expression = new Face(this.model, name, new Texture())
+    }
     place(_city: unknown, p: Point) { this.position.set(p.x, 2, p.z) }
     pose() {}
     locomotion() {}
-    animate() {}
+    animate(dt: number, sound?: Sound) { this.expression.animate(dt, sound, 0, 0) }
   },
 }))
 vi.mock('../src/reach', () => ({ gripBar: () => vi.fn(), supportLaptop: () => vi.fn() }))
@@ -168,6 +174,29 @@ it('charges a spill once, adds the duplicate robot and retries with the signed s
   expect(sound.say).toHaveBeenCalledTimes(calls)
   sprint()
   expect(mission.status).toBe('done')
+})
+
+it('animates Carmen, not Kim, on failure and stops the line on checkpoint retry', () => {
+  const { mission, sign, until } = pilot()
+  sign()
+  const sound = new Sound()
+  mission['crew'].sound = sound
+  until(() => mission.status === 'failed')
+  const carmen = mission['contact'].expression['lips']
+  const kim = mission['kim'].expression['lips']
+  for (let i = 0; i < 250 && sound.speaking; i++) {
+    sound.update(.02, mission.job)
+    mission.show(false, .02)
+    expect(kim.length()).toBe(0)
+    if (/[B-H]/.test(sound.mouthShape)) break
+  }
+  expect(sound.line?.speaker).toBe('Carmen')
+  expect(carmen.x).toBeGreaterThan(0)
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(sound.speaking).toBe(false)
+  expect(sound.mouthShape).toBe('X')
+  mission.show(false, .4)
+  expect(carmen.length()).toBeCloseTo(0)
 })
 
 it('lets Miles sprint around the closed line on the lawn and still catch Carmen', () => {

@@ -1,15 +1,22 @@
-import { Group } from 'three'
+import { Group, Texture } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { Character } from '../src/assets'
 import type { Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
+import { Face } from '../src/face'
 import { Hud } from '../src/hud'
 import { Renewal, Switchboard } from '../src/renewal'
-import type { Line } from '../src/sound'
+import { Sound, type Line } from '../src/sound'
 import { mouthTracks } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
     root = new Group()
+    expression: Face
+    constructor(_assets: unknown, name: Character) {
+      this.expression = new Face(this.root, name, new Texture())
+    }
+    animate(dt: number, sound?: Sound) { this.expression.animate(dt, sound, 0, 0) }
     place() {}
     pose() {}
   },
@@ -79,6 +86,32 @@ function play(device: 'keyboard' | 'gamepad' | 'touch') {
   }
   return { mission, sound, start, tick, controls, pointer }
 }
+
+it.each(['end', 'leave'])('animates Toni only for her failure reply and stops on %s', stop => {
+  const { mission, start, tick } = play('keyboard')
+  start()
+  const sound = new Sound()
+  mission['crew'].sound = sound
+  tick(true, false, 10)
+  expect(mission.status).toBe('failed')
+  const lips = mission['contact'].expression['lips']
+  sound.update(0, mission.job)
+  expect(sound.line?.speaker).toBe('Pilot support line')
+  for (let i = 0; i < 500 && sound.speaking; i++) {
+    sound.update(.02, mission.job)
+    mission.show(false, .02)
+    if (sound.line?.speaker === 'Pilot support line') expect(lips.length()).toBe(0)
+    if (sound.line?.speaker === 'Toni' && /[B-H]/.test(sound.mouthShape)) break
+  }
+  expect(sound.line?.speaker).toBe('Toni')
+  expect(lips.x).toBeGreaterThan(0)
+  if (stop === 'leave') mission.leave()
+  else sound.update(10, mission.job)
+  expect(sound.speaking).toBe(false)
+  expect(sound.mouthShape).toBe('X')
+  mission.show(true, .4)
+  expect(lips.length()).toBeCloseTo(0)
+})
 
 for (const device of ['keyboard', 'gamepad', 'touch'] as const) {
   it.each(['bridge', 'quarter', 'lost'])('plays the same first fix to %s with ' + device, outcome => {

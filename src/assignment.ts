@@ -161,7 +161,8 @@ export abstract class Assignment {
       this.contact.yaw = turn(this.contact.yaw, yaw, 6, dt)
       this.contact.pose(close ? 'talk' : 'idle')
     }
-    this.contact.animate(dt, this.status === 'running' ? this.crew.sound : undefined, this.contact.attention ?? this.crew.runner)
+    const sound = this.status === 'running' || this.status === 'failed' ? this.crew.sound : undefined
+    this.contact.animate(dt, sound, this.contact.attention ?? this.crew.runner)
   }
 
   protected block(p: Point, radius: number, halfLength = radius, yaw = 0): Obstacle {
