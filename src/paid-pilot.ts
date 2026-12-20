@@ -152,8 +152,8 @@ export class PaidPilot extends Assignment {
     const before = along(runner.position)
     const gap = (this.kimX - before) * this.direction
     runner.look(dt, controls)
-    // Cap the pace, not the input: stopping, crossing or backpedalling earns no ink.
-    runner.move(dt, controls, undefined, 1, holding ? clamp(pace + gap * 1.7, 0.6, 4) : Infinity)
+    // Match Kim instead of walking or sprinting, but still require movement input.
+    runner.move(dt, controls, undefined, 1, holding ? clamp(pace + gap * 1.7, 0.6, 4) : undefined)
     const stride = (along(runner.position) - before) * this.direction
     if (!holding || !this.nearKim || controls.forward <= 0 || runner.lift || Math.abs(gap) > 1.1 ||
       stride < pace * dt * 0.55 || stride > pace * dt * 1.55) return
