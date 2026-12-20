@@ -3,12 +3,52 @@ import { Controls, stickInput } from '../src/controls'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function input() {
-  const listener = { addEventListener: vi.fn() }
+function input(handlers = new Map<string, (event: object) => void>(), coarse = false) {
+  const listener = {
+    addEventListener: (type: string, handler: (event: object) => void) => handlers.set(type, handler),
+    setPointerCapture: vi.fn(),
+  }
   vi.stubGlobal('window', listener)
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', () => ({ matches: coarse }))
   return new Controls(listener as unknown as HTMLCanvasElement)
 }
+
+it('follows the last deliberate input and labels the corresponding bindings', () => {
+  const handlers = new Map<string, (event: object) => void>()
+  const controls = input(handlers, true)
+  const buttons = Array.from({ length: 10 }, () => ({ value: 0, pressed: false }))
+  const axes = [0.08, 0.08, 0, 0]
+  vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, mapping: 'standard', axes, buttons }] })
+  vi.stubGlobal('HTMLButtonElement', class {})
+  vi.stubGlobal('innerWidth', 960)
+  vi.stubGlobal('innerHeight', 540)
+
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('ACT')
+  expect(controls.choiceLabel).toBe('NEXT')
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('A')
+  expect(controls.pressed('KeyE')).toBe(true)
+  expect(['KeyB', 'Space', 'KeyF', 'KeyH', 'ShiftLeft', 'KeyM'].map(code => controls.label(code)))
+    .toEqual(['B', 'X', 'Y', 'LB', 'RB', 'Menu'])
+  expect(controls.choiceLabel).toBe('X')
+
+  handlers.get('keydown')!({ code: 'KeyW' })
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('E')
+  expect(controls.choiceLabel).toBe('A / D')
+  axes[0] = 0.7
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('A')
+
+  handlers.get('pointerdown')!({ pointerType: 'touch', clientX: 30, clientY: 400, pointerId: 1 })
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('ACT')
+  controls.driving = true
+  expect(controls.actionLabel).toBe('HORN')
+  expect(controls.label('KeyF')).toBe('EXIT')
+})
 
 it('steers with the arrows when driving without changing on-foot look', () => {
   const controls = input()

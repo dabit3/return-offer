@@ -1295,27 +1295,32 @@ export class Game {
     }
     if (place) return {
       title: place.name, goal: this.driving.active && distance(this.runner.position, place) < 20
-        ? 'Stop and exit the car with F.' : 'Follow the route to ' + place.area + '.', destination: place,
+        ? 'Stop and exit the car with ' + this.controls.label('KeyF') + '.'
+        : 'Follow the route to ' + place.area + '.', destination: place,
     }
   }
 
   private get hint() {
+    const { controls } = this
     if (this.viewer) return
     if (this.tipTime > 0) return this.tip
     if (this.inOpening) {
-      if (this.opening.stage === 'ready') return 'M  map & free roam    ·    F  drive    ·    B  view'
+      if (this.opening.stage === 'ready') {
+        return controls.label('KeyM') + '  map & free roam    ·    ' + controls.label('KeyF') + '  drive    ·    ' + controls.label('KeyB') + '  view'
+      }
       if (this.opening.stage === 'chase' && !this.controls.sprint && distance(this.runner.position, this.opening.taxi) > 10) {
-        return 'Hold Shift to sprint'
+        return 'Hold ' + controls.label('ShiftLeft') + ' to sprint'
       }
     } else if (this.active) {
-      if (this.active.status === 'failed') return 'M  map    ·    R  retry'
+      if (this.active.status === 'failed') return controls.label('KeyM') + '  map    ·    ' + (controls.gamepad ? controls.actionLabel : 'R') + '  retry'
     } else if (this.railway.aboard) {
-      const next = this.railway.aboard.requested ? 'Space  cancel stop' : 'Space  next stop'
-      const seat = this.railway.seated ? 'F  outside' : 'F  sit'
-      return next + '    ·    B  view' + (this.railway.aboard.line.electric ? '' : '    ·    ' + seat) + '    ·    H  bell'
+      const next = controls.label('Space') + (this.railway.aboard.requested ? '  cancel stop' : '  next stop')
+      const seat = controls.label('KeyF') + (this.railway.seated ? '  outside' : '  sit')
+      return next + '    ·    ' + controls.label('KeyB') + '  view' +
+        (this.railway.aboard.line.electric ? '' : '    ·    ' + seat) + '    ·    ' + controls.label('KeyH') + '  bell'
     } else if (!this.driving.active) {
       const car = this.driving.nearest(this.traffic.parked)
-      if (car) return 'F   /   Drive ' + modelNames[car.kind]
+      if (car) return controls.label('KeyF') + '   /   Drive ' + modelNames[car.kind]
     }
   }
 
