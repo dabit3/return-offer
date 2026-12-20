@@ -8,11 +8,14 @@ export function canSummonValet({ onFoot, busy }: { onFoot: boolean, busy: boolea
 }
 
 const reach = 38
+const railClearance = 1.95
 type LanePose = Point & { yaw: number, street: Street }
 
 export function valetSpot(city: Pick<City, 'nearby' | 'ground' | 'waterLevel'>, player: Point,
   car: { halfLength: number, radius: number }, fits: (pose: LanePose) => boolean, closedStreet?: string) {
-  const roads = new Set(city.nearby(player, reach).flatMap(block => block.streets))
+  const blocks = city.nearby(player, reach)
+  const roads = new Set(blocks.flatMap(block => block.streets))
+  const tracks = [...new Set(blocks.flatMap(block => block.tracks))]
   const candidates: { pose: LanePose, gap: number }[] = []
   for (const street of roads) {
     if (!localStreet(street) || street.reserved || street.id === closedStreet) continue
@@ -36,6 +39,14 @@ export function valetSpot(city: Pick<City, 'nearby' | 'ground' | 'waterLevel'>, 
   }
   candidates.sort((a, b) => a.gap - b.gap)
   for (const { pose } of candidates) {
+    const onTracks = tracks.some(track => {
+      const near = track.closest(pose)
+      if (near.distance > car.halfLength + railClearance) return false
+      const angle = pose.yaw - roadPose(track, near.s).yaw
+      const width = car.radius * Math.abs(Math.cos(angle)) + car.halfLength * Math.abs(Math.sin(angle))
+      return near.distance < width + railClearance
+    })
+    if (onTracks) continue
     const dry = [-car.halfLength, 0, car.halfLength].every(ahead =>
       [-car.radius, 0, car.radius].every(side => {
         const corner = offset(pose, pose.yaw, ahead, side)

@@ -8,8 +8,8 @@ const road = (x: number, oneWay = false) =>
   new Street([String(x), 'Valet St', 'San Francisco', 3, 60, 25, Number(oneWay), x * 4, 200, x * 4, -200])
 const car = { halfLength: 2.26, radius: 0.99 }
 const player = { x: 8, z: 0 }
-const city = (streets: Street[], terrain: { ground?: (p: Point) => number, waterLevel?: (p: Point) => number } = {}) => ({
-  nearby: () => [{ streets }] as ReturnType<City['nearby']>,
+const city = (streets: Street[], terrain: { ground?: (p: Point) => number, waterLevel?: (p: Point) => number, tracks?: Street[] } = {}) => ({
+  nearby: () => [{ streets, tracks: terrain.tracks ?? [] }] as ReturnType<City['nearby']>,
   ground: terrain.ground ?? (() => 2),
   waterLevel: terrain.waterLevel ?? (() => 0),
 })
@@ -44,5 +44,13 @@ describe('valet', () => {
     expect(valetSpot(city([oneWay], { ground: () => -1 }), player, car, () => true)).toBeUndefined()
     expect(valetSpot(city([oneWay]), player, car, () => false)).toBeUndefined()
     expect(valetSpot(city([road(100)]), player, car, () => true)).toBeUndefined()
+  })
+
+  it('skips a lane that would block empty streetcar tracks on an unreserved street', () => {
+    const street = road(0)
+    const x = lane(street.halfWidth)
+    const track = new Street(['rail-f', 'F', '', 7, 0, 0, 1, x * 4, 200, x * 4, -200])
+    expect(valetSpot(city([street]), player, car, () => true)?.x).toBeCloseTo(x)
+    expect(valetSpot(city([street], { tracks: [track] }), player, car, () => true)?.x).toBeCloseTo(-x)
   })
 })
