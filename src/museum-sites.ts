@@ -10,6 +10,7 @@ export const museumPoint = (site: Point, yaw: number, x: number, z: number) => o
 export function museumFootprint(code: number, x: number, z: number) {
   return code === 0 && (
     (x === 4350.875 && z === -2878.25) ||
-    (x === -1649.375 && z === -1276.75)
+    (x === -1649.375 && z === -1276.75) ||
+    (x === -1417.5 && z === -1091.125)
   )
 }

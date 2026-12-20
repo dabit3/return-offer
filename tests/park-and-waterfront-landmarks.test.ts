@@ -1,0 +1,106 @@
+import { readFile } from 'node:fs/promises'
+import { Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
+import { beforeAll, expect, it, vi } from 'vitest'
+import type { Assets } from '../src/assets'
+import { biotechLongevityFounder, buildCalAcademy, calAcademy, calAcademyObstacles } from '../src/cal-academy'
+import { buildChaseCenter, chaseCenter, chaseCenterObstacles, courtsideFounder } from '../src/chase-center'
+import { City } from '../src/city'
+import { Collision, touches } from '../src/collision'
+import { arrival, stuntCrests } from '../src/locations'
+import { distance, offset } from '../src/math'
+import { museumObstacles } from '../src/museums'
+import { deYoung } from '../src/museum-sites'
+import { encounterProgress } from '../src/tracker'
+
+vi.mock('../src/actors', () => ({
+  Actor: class {
+    root = new Group()
+    model = this.root
+    place() {}
+    animate() {}
+  },
+}))
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  label: () => new Mesh(new PlaneGeometry(), new MeshStandardMaterial()),
+}))
+
+let city: City
+beforeAll(async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(await readFile(new URL('../public' + url, import.meta.url))))
+  try {
+    city = await City.load()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}, 15000)
+
+const cases = [
+  [calAcademy, biotechLongevityFounder, buildCalAcademy, calAcademyObstacles, 'cal-academy-living-roof',
+    'Biotech Longevity Founder', 'Photosynthetic Compute Under a Living Roof', ['Music Concourse Dr', 'Nancy Pelosi Dr']],
+  [chaseCenter, courtsideFounder, buildChaseCenter, chaseCenterObstacles, 'chase-center-thrive-city',
+    'Courtside VC Founder', 'Series C Valuations Priced in Courtside Seats', ['Terry A Francois Blvd', 'Warriors Way', 'Presidio']],
+] as const
+
+it.each(cases)('builds %o in static material batches and lands within range of its founder', (site, create, build, obstacles, id, title, pitch) => {
+  const collision = new Collision(city)
+  museumObstacles(collision)
+  obstacles(collision)
+  const founder = create()
+  founder.obstacle(collision)
+  const { place, spot } = founder
+  expect(place).toMatchObject({ id, name: site.name, type: 'place' })
+  expect(arrival(place, city)).toBe(place)
+  expect(collision.safePoint(place)).toEqual({ x: place.x, z: place.z })
+  expect(collision.blocked(spot)).toBe(true)
+  expect(founder.near(offset(spot, place.yaw!, 2.8))).toMatchObject({ title, goal: pitch })
+  expect(founder.interact(offset(place, place.yaw!, -1))).toEqual([])
+  const lines = Array.from({ length: 4 }, () => founder.interact(place)[0])
+  expect(lines[0].speaker).toBe(title)
+  expect(lines[0].text).toContain(pitch)
+  expect(new Set(lines.map(line => line.text)).size).toBe(3)
+  expect(lines[3]).toEqual(lines[0])
+
+  const root = new Group()
+  build(root, {} as Assets, city, founder)
+  const [structure] = root.children
+  expect(structure.children.length).toBeLessThanOrEqual(9)
+  for (const node of structure.children) {
+    expect(node).toBeInstanceOf(Mesh)
+    expect(node.matrixWorldAutoUpdate).toBe(false)
+    expect((node as Mesh).geometry.attributes.position.count).toBeGreaterThan(0)
+  }
+})
+
+it.each(cases)('keeps streets and sidewalks clear around %o', (site, create, _build, obstacles, _id, _title, _pitch, roads) => {
+  const collision = new Collision(city)
+  expect(collision.building(site, .2)).toBeUndefined()
+  obstacles(collision)
+  create().obstacle(collision)
+  expect(collision.blocked(site)).toBe(true)
+  const names = new Set<string>()
+  for (const road of new Set(city.nearby(site, 185).flatMap(block => block.streets))) {
+    for (let s = 0; s <= road.length; s += 1.5) {
+      const sample = road.sample(s)
+      if (distance(site, sample) > 165) continue
+      names.add(road.name)
+      expect([...collision.objects].some(obstacle => touches(sample, obstacle, road.halfWidth + road.sidewalk))).toBe(false)
+    }
+  }
+  for (const name of roads) expect(names.has(name)).toBe(true)
+  expect([...collision.objects].some(obstacle => touches(deYoung, obstacle, 0))).toBe(false)
+  for (const crest of stuntCrests(city)) {
+    expect([...collision.objects].some(obstacle => touches(crest, obstacle, crest.halfWidth) ||
+      touches(crest.approach, obstacle, 1))).toBe(false)
+  }
+})
+
+it('tracks the two landmark discoveries independently', () => {
+  const places = [biotechLongevityFounder().place, courtsideFounder().place]
+  for (const place of places) {
+    const progress = encounterProgress(places, [place.id])
+    expect(progress.count).toBe(1)
+    expect(progress.entries.filter(entry => entry.found).map(entry => entry.place)).toEqual([place])
+  }
+})
