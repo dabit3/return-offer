@@ -23,6 +23,7 @@ export class Controls {
   lookY = 0
   zoom = 0
   touch = false
+  phoneOpen = false
   driving = false
   onFootMission = false
   riding = false
@@ -73,9 +74,11 @@ export class Controls {
     }, { passive: false })
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
+      if (this.phoneOpen) return
       this.zoom += Math.sign(e.deltaY)
     }, { passive: false })
     canvas.addEventListener('pointerdown', e => {
+      if (this.phoneOpen) return
       this.onAction?.()
       canvas.setPointerCapture(e.pointerId)
       const { clientX: x, clientY: y, pointerId: id } = e

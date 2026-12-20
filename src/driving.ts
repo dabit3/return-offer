@@ -8,13 +8,14 @@ import type { Controls } from './controls'
 import { localStreet } from './directions'
 import { brakeLightsOn, driftIntensity } from './driving-effects'
 import type { StuntCrest } from './locations'
-import { angleDelta, bearing, clamp, damp, distance, mix, offset, smoothstep, turn } from './math'
+import { angleDelta, bearing, clamp, damp, distance, mix, offset, smoothstep, turn, type Point } from './math'
 import { Motorist } from './motorist'
 import { seats } from './seats'
 import type { Runner } from './runner'
 import type { Sound } from './sound'
 import { roadPose } from './streets'
 import { crossedCrest, StuntFlight, type JumpTelemetry } from './stunt-jumps'
+import { valetSpot } from './valet'
 import { cornering, lane, throttle, type Handling } from './vehicle-motion'
 
 const chassis: Record<Car, Handling> = {
@@ -87,12 +88,25 @@ export class Driving {
         const p = roadPose(street, s + shift, sign * side)
         const yaw = p.yaw + (!street.oneWay && sign < 0 ? Math.PI : 0)
         if (!this.collision.fits(car, p, yaw)) continue
-        car.place(this.city, p, yaw)
-        car.root.visible = true
-        this.collision.objects.add(car)
-        return car
+        return this.placePersonal(p, yaw)
       }
     }
+  }
+
+  summonValet(closedStreet: string | undefined, hasStreetUser: (p: Point, radius: number) => boolean) {
+    if (this.active) return
+    const car = this.personal
+    const spot = valetSpot(this.city, this.runner.position, car,
+      p => this.collision.fits(car, p, p.yaw) && !hasStreetUser(p, car.halfLength + 0.6), closedStreet)
+    if (spot) return this.placePersonal(spot, spot.yaw)
+  }
+
+  private placePersonal(p: Point, yaw: number) {
+    const car = this.personal
+    car.place(this.city, p, yaw)
+    car.root.visible = true
+    this.collision.objects.add(car)
+    return car
   }
 
   nearest(parked: Vehicle[]) {

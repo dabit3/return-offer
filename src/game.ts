@@ -27,6 +27,7 @@ import { Driving } from './driving'
 import { DrivingEffects } from './driving-effects'
 import { PressDrone } from './press-drone'
 import { FirstHire } from './first-hire'
+import { FounderPhone, type PhoneAction, type PhoneContext } from './founder-phone'
 import { dollars } from './fundraising'
 import { BoulderingGym } from './gym'
 import { Routine } from './routine'
@@ -82,8 +83,10 @@ import { Traffic } from './traffic'
 import { TwinPeaks } from './twin-peaks'
 import { outsideDriftRoad, twinPeaksDriftId } from './twin-peaks-drift'
 import { ViralityHeat, type HeatTrigger } from './virality-heat'
+import { canSummonValet } from './valet'
 import { NeighborhoodBanner } from './neighborhood-banner'
 import { World } from './world'
+import { moodNames } from './weather'
 import { zeroDisengagementId } from './zero-disengagement'
 
 const presets: [string, number][] = [['Performance', 0.7], ['High', 1], ['Ultra', 1.26]]
@@ -94,6 +97,7 @@ export class Game {
   private city: City
   private sound: Sound
   private radio: TechRadio
+  private handheldRadio = false
   private radioPanel = document.querySelector<HTMLElement>('#tech-radio')!
   private radioButton = this.radioPanel.querySelector('button')!
   private radioKind = this.radioPanel.querySelector('.radio-bulletin strong')!
@@ -121,6 +125,8 @@ export class Game {
   private atlas: Atlas
   private readonly encounterPlaces: Place[]
   private photo: PhotoMode
+  private phone: FounderPhone
+  private district = 'San Francisco'
   private route: Guidance
   private career: Career
   private firstJob: Job
@@ -225,6 +231,10 @@ export class Game {
     this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
     this.photo = new PhotoMode(view, p => city.ground(p),
       (p, height, subject) => !!this.collision.cameraBlocked(p, height, subject), () => this.closePhoto())
+    this.phone = new FounderPhone(canvas, () => this.phoneContext, open => {
+      controls.reset()
+      controls.phoneOpen = open
+    }, action => this.phoneAction(action))
     this.fundraise.onclick = () => this.pause('career')
     this.hud.soundButton.addEventListener('click', () => {
       sound.switchPlayback()
@@ -233,7 +243,7 @@ export class Game {
     this.radioButton.addEventListener('click', () => {
       if (!this.driving.active || this.active || this.busy || this.atlas.visible) return
       sound.start()
-      this.radio.toggle(true)
+      this.toggleRadio()
       canvas.focus({ preventScroll: true })
     })
     this.shortcut.addEventListener('click', () => {
@@ -275,6 +285,71 @@ export class Game {
   private notify(message: string, seconds = 2.7) {
     this.tipTime = seconds
     this.tip = message
+  }
+
+  private get phoneContext(): PhoneContext {
+    return {
+      opening: this.inOpening, mission: !!this.active, dialogue: this.sound.speaking,
+      viewer: !!this.viewer, photo: this.photo.active, menu: this.atlas.visible,
+      loading: this.busy || this.view.contextLost,
+    }
+  }
+
+  private get valetAvailable() {
+    return canSummonValet({
+      onFoot: !this.driving.active && !this.railway.aboard,
+      busy: Object.values(this.phoneContext).some(Boolean) || this.slalom.running ||
+        [this.coffee, this.deckDrop, this.world.lombardTrial, this.world.zeroDisengagement, this.world.twinPeaksDrift]
+          .some(hustle => hustle.seconds !== undefined),
+    })
+  }
+
+  private toggleRadio(handheld = false) {
+    this.radio.toggle(true)
+    this.handheldRadio = handheld && this.radio.enabled
+  }
+
+  private phoneAction(action: PhoneAction) {
+    this.sound.start()
+    if (action === 'weather') this.view.weather.cycle()
+    else if (action === 'radio') this.toggleRadio(true)
+    else if (action === 'photo') this.openPhoto()
+    else if (action === 'tracker') this.pause('tracker')
+    else if (this.valetAvailable) {
+      if (this.driving.summonValet(this.traffic.closedStreet, (p, radius) => {
+        const inLane = (at: { x: number, z: number }) => {
+          const gap = distance(at, p)
+          return gap < radius ? gap : Infinity
+        }
+        return !!(this.pedestrians.nearbySpeaker(inLane) || this.streetRiders.nearest(inLane))
+      })) {
+        this.sound.play('unlock', 0.46)
+        this.phone.close()
+        this.phone.notify('Valet arrived · 4.9★ on BurnRate')
+      } else this.phone.notify('Valet couldn’t find a clear lane nearby')
+    }
+    this.phone.sync()
+  }
+
+  private updatePhone() {
+    this.phone.sync(this.controls.touch, !!this.driving.active)
+    if (!this.phone.open) return
+    this.phone.update({
+      rank: this.career.rank,
+      completed: this.career.jobs.filter(job => job.type === 'story' && this.career.done(job)).length,
+      total: this.career.mission(this.firstJob)!.total,
+      district: this.district,
+      heat: this.virality.stars,
+      jump: Math.max(0, ...this.world.stuntCrests.map(({ approach }) => this.stuntProgress.best(approach.id) ?? 0)) || undefined,
+      hustles: [
+        { name: 'Coffee Run', best: this.coffee.best },
+        { name: 'Deck Drop', best: this.deckDrop.best },
+        { name: 'Scooter Slalom', best: this.slalom.best },
+        { name: 'Lombard Time Trial', best: this.world.lombardTrial.best },
+        { name: 'Zero Disengagement (scored)', best: this.world.zeroDisengagement.best },
+        { name: 'Twin Peaks Drift', best: this.world.twinPeaksDrift.best },
+      ],
+    }, moodNames[this.view.weather.mood], this.radio.enabled, this.valetAvailable)
   }
 
   private pause(page: Page) {
@@ -446,6 +521,7 @@ export class Game {
     this.shortcut.hidden = true
     this.radioPanel.hidden = true
     this.radio.clear()
+    this.handheldRadio = false
     const { collision, runner, sound, transit } = this
     this.controls.reset()
     this.traffic.clear()
@@ -958,9 +1034,9 @@ export class Game {
     const screech = this.drivingEffects.update(dt, driving.active, driving.tireSlip, driving.touchedDown)
     this.sound.tireScreech(screech, driving.tireSpeed)
     const radioAvailable = !!driving.active && !this.active
-    if (controls.pressed('KeyT') && radioAvailable) this.radio.toggle(true)
+    if (controls.pressed('KeyT') && radioAvailable) this.toggleRadio()
     const radioInterrupted = !!this.active || this.sound.speaking
-    this.radio.update(dt, !!driving.active, radioInterrupted)
+    this.radio.update(dt, !!driving.active || this.handheldRadio, radioInterrupted)
     this.displayRadio(radioAvailable, radioInterrupted)
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
@@ -1204,6 +1280,7 @@ export class Game {
       return line.electric ? street.name === 'The Embarcadero' : street.reserved
     }, 155)
     const car = driving.active
+    this.district = road?.street.area || 'San Francisco'
     const sideHustle = this.world.twinPeaksDrift.result ?? this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
       this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
@@ -1224,7 +1301,7 @@ export class Game {
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line ?? this.world.twinPeaksDrift.commentary ?? this.world.zeroDisengagement.commentary,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
-      title: this.career.rank, street: road?.street.name || '', district: road?.street.area || 'San Francisco',
+      title: this.career.rank, street: road?.street.name || '', district: this.district,
       missionLabel, actComplete, campaignComplete,
       mood: this.view.weather.mood,
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
@@ -1249,7 +1326,7 @@ export class Game {
         this.view.uniforms.flash.value = 0
       }
     }
-    this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active)
+    this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active || this.phone.open)
     if (this.photo.active) {
       if (this.controls.pressed('Escape', 'KeyP') || this.controls.gamepadMenu) this.closePhoto()
       else if (!this.view.contextLost) this.photo.frame(this.controls, dt)
@@ -1260,6 +1337,7 @@ export class Game {
         this.pause(this.controls.pressed('KeyJ') ? 'tracker' : 'map')
       } else this.simulate(dt)
     }
+    this.updatePhone()
     this.controls.endFrame()
     requestAnimationFrame(this.frame)
   }

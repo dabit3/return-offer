@@ -1,4 +1,5 @@
 import './game.css'
+import './founder-phone.css'
 import { Assets } from './assets'
 import { City } from './city'
 import { Controls } from './controls'
