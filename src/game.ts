@@ -644,7 +644,7 @@ export class Game {
     // Don't advance Career.next before the verifier has answered.
     this.busy = true
     const save = () => {
-      if (!this.campaign.needsRestart && !this.career.done(job)) complete()
+      if (!this.campaign.needsRestart && job === this.career.next) complete()
     }
     // A cached page may be discarded without another callback.
     window.addEventListener('pagehide', save)

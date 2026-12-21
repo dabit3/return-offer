@@ -98,6 +98,37 @@ describe('Career saves', () => {
     expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 2 })
   })
 
+  it('keeps the local score and pitch receipt while the verifier needs a retry', async () => {
+    const career = resume()
+    career.state.campaign = 'a'.repeat(32)
+    const receipt = 'b'.repeat(32)
+    career.startAttempt(lab).activeMs = 1000
+    career.complete(lab, position, 0)
+    career.startAttempt(found).activeMs = 2000
+    career.complete(found, position, 0, false, { company: companies[1] })
+    const performance = career.performance
+    career.startAttempt(pitch).activeMs = 3000
+    career.complete(pitch, position, 0, false, { round: 1, receipt })
+    const restart = { id: pitch.id, activeMs: 2000, errors: 1 }
+    vi.stubGlobal('fetch', async () => Response.json({
+      id: career.state.campaign, sequence: 5, phase: 'running', completed: 2, performance, restart,
+    }))
+    const restored = resume()
+    await restored.campaign.connect(restored)
+    expect(restored.next).toBe(pitch)
+    restored.checkpoint(position, 0)
+    const loaded = resume()
+    expect(loaded.state.receipt).toBe(receipt)
+    expect(loaded.performance).toEqual(career.performance)
+    await loaded.campaign.connect(loaded)
+    expect(loaded.next).toBe(pitch)
+    loaded.startAttempt(pitch).activeMs += 2000
+    loaded.complete(pitch, position, 0, false, { round: 1, receipt })
+    expect(loaded.next).toBeUndefined()
+    expect(loaded.state.completed).toEqual([lab.id, found.id, pitch.id])
+    expect(loaded.state.runs?.pitch).toEqual({ activeMs: 4000, errors: 1 })
+  })
+
   it('does not reopen an earlier clear or a clear from a different run', () => {
     const career = resume()
     const empty = career.performance
@@ -106,8 +137,8 @@ describe('Career saves', () => {
     career.startAttempt(found).activeMs = 2000
     career.complete(found, position, 0)
     const before = career.performance
-    career.reopenClear(lab.id, 0, empty)
-    career.reopenClear(found.id, 1, empty)
+    expect(career.canRetryClear(lab.id, 0, empty)).toBe(false)
+    expect(career.canRetryClear(found.id, 1, empty)).toBe(false)
     expect(career.next).toBe(pitch)
     expect(career.performance).toEqual(before)
   })

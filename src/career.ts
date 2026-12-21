@@ -185,18 +185,15 @@ export class Career {
     return campaignScore(this.scored)
   }
 
-  reopenClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
+  canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
     // pagehide may have checkpointed one clear while its replay was in flight.
-    // Reopen only that last job, and only if all preceding scores agree.
+    // Keep local awards and receipts until the retry actually settles.
     const scored = this.scored
     if (this.state.completed.at(-1) !== id || this.story[completed]?.id !== id ||
         scored.length !== completed + 1 || !this.state.runs?.[id] ||
-        this.story.some((job, index) => this.done(job) !== (index <= completed))) return
+        this.story.some((job, index) => this.done(job) !== (index <= completed))) return false
     const prior = campaignScore(scored.slice(0, -1))
-    if (prior.score !== verified.score || prior.activeMs !== verified.activeMs || prior.errors !== verified.errors) return
-    this.state.completed.pop()
-    delete this.state.runs[id]
-    this.state.assignment = id
+    return prior.score === verified.score && prior.activeMs === verified.activeMs && prior.errors === verified.errors
   }
 
   scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number) {
@@ -219,7 +216,7 @@ export class Career {
     }
   }
 
-  // Only the next uncleared story mission owns the saved attempt. Practice and gigs are detached.
+  // Only the next story mission owns the saved attempt. Practice and gigs are detached.
   startAttempt(job: Job): MissionRun {
     if (job !== this.next) return { activeMs: 0, errors: 0 }
     if (this.state.attempt?.id !== job.id) this.state.attempt = { id: job.id, activeMs: 0, errors: 0 }
@@ -239,7 +236,8 @@ export class Career {
   }
 
   get next() {
-    return this.story.find(job => !this.done(job))
+    const retry = this.campaign.online ? this.state.attempt?.id : undefined
+    return this.story.find(job => job.id === retry || !this.done(job))
   }
 
   mission(place?: Place) {
@@ -297,8 +295,9 @@ export class Career {
   }
 
   complete(job: Job, p: Point, yaw: number, alternate = false, venture: Venture = {}) {
-    const first = !this.done(job)
-    if (first) this.state.completed.push(job.id)
+    const recorded = this.done(job)
+    const first = !recorded || job === this.next
+    if (!recorded) this.state.completed.push(job.id)
     const { attempt } = this.state
     if (first && job.type === 'story' && attempt?.id === job.id) {
       this.state.runs ??= {}

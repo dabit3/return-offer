@@ -40,7 +40,10 @@ export class Campaign {
   get uploaded() { return this.queue }
 
   recover(career: Career, status = this.status) {
-    if (status?.restart) career.reopenClear(status.restart.id, status.completed, status.performance)
+    if (!status?.restart || !career.canRetryClear(status.restart.id, status.completed, status.performance)) return false
+    career.state.attempt = status.restart
+    career.state.assignment = status.restart.id
+    return true
   }
 
   async connect(career: Career) {
@@ -49,17 +52,18 @@ export class Campaign {
     try {
       const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
       if (!status.id) return
-      this.recover(career, status)
-      const count = career.jobs.filter(job => job.type === 'story' && career.done(job)).length
-      if (status.completed !== count || Object.keys(state.runs ?? {}).length !== count) return
-      const score = career.performance
-      if (score.activeMs !== status.performance.activeMs || score.errors !== status.performance.errors ||
-          score.score !== status.performance.score) return
-      if (status.restart) {
-        if (status.restart.id !== career.next?.id) return
-        state.attempt = status.restart
-        status.restart = undefined
+      if (!this.recover(career, status)) {
+        const count = career.jobs.filter(job => job.type === 'story' && career.done(job)).length
+        if (status.completed !== count || Object.keys(state.runs ?? {}).length !== count) return
+        const score = career.performance
+        if (score.activeMs !== status.performance.activeMs || score.errors !== status.performance.errors ||
+            score.score !== status.performance.score) return
+        if (status.restart) {
+          if (status.restart.id !== career.next?.id) return
+          state.attempt = status.restart
+        }
       }
+      status.restart = undefined
       this.status = status
       state.campaign = status.id
     } catch { /* Scoring and saves keep working without a verification server. */ }
