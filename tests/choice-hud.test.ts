@@ -400,42 +400,47 @@ it.each([
 
 it.each([
   [240, 135], [320, 180], [320, 350], [384, 216], [480, 176], [480, 288], [667, 300],
-])('keeps the live cue and meter clear of the tape instructions at %i×%i', (width, height) => {
-  const { hud, controls, box, fillText } = layout(width, height, true)
+])('keeps pan and tape cues clear of touch controls at %i×%i', (width, height) => {
+  const { hud, controls, box } = layout(width, height, true)
   controls.actionOnly = true
-  controls.secondary = 'TAPE'
   const scale = hud['scale']
-  hud['challenge']({
-    title: 'The Keynote', goal: 'Switch to cellular.', detail: 'TAPE · Erase miss & skip', monitor: true,
-    feedback: 'Stutter · 2 misses left', cue: { text: 'HOLD STREAM' }, prompt: 'Tap in green',
-    timing: { cursor: 0, center: 0.36, tolerance: 0.125, secondary: 'TAPE' },
-  }, (height - (width <= 550 ? 136 : 106)) / scale)
-  const tape = controls.touchLayout().get('Space')!
-  const act = controls.touchLayout().get('KeyE')!
-  const [badge, meter] = box.mock.calls
-  const panelBottom = 189 * Math.min(scale, height / 320)
-  expect(tape.y - tape.radius).toBeGreaterThan(panelBottom)
-  expect(fillText.mock.calls[0][3]! * scale).toBeGreaterThan(50)
-  expect(badge[1] * scale).toBeGreaterThan(height * 0.77)
-  expect(badge[1] + badge[3]).toBeLessThan(meter[1])
-  for (const [x, y, w, h] of [badge, meter]) {
-    expect(y * scale).toBeGreaterThan(panelBottom)
+  for (const tape of ['ready', 'playing', 'spent'] as const) {
+    controls.tape = tape
+    box.mockClear()
+    hud['challenge']({
+      title: 'The Keynote', goal: 'Follow gold.', monitor: true, tape,
+      cue: { text: tape === 'playing' ? 'YESTERDAY · DEC 19, 2026' : 'SHOT 4/4 · TWO ROBOTS · PAN LEFT', footer: true },
+    }, 0)
+    const [[x, y, w, h]] = box.mock.calls
+    expect(y * scale).toBeGreaterThan(height * .77)
     expect((y + h) * scale).toBeLessThan(height)
-    if (tape.x < width / 2) expect(x * scale).toBeGreaterThan(tape.x + tape.radius)
-    else expect((x + w) * scale).toBeLessThan(tape.x - tape.radius)
-    expect((x + w) * scale).toBeLessThan(act.x - act.radius)
+    const button = controls.touchLayout().get('Space')
+    if (button) expect((x + w) * scale).toBeLessThan(button.x - button.radius)
+    else expect(tape).not.toBe('ready')
   }
-
-  box.mockClear()
-  controls.secondary = undefined
-  hud['challenge']({
-    title: 'The Keynote', goal: 'Backup rolling. Cue covered.', monitor: true,
-    cue: { text: 'YESTERDAY · DEC 19, 2026', warning: true },
-  }, 0)
-  const [timestamp] = box.mock.calls
-  expect(timestamp[1] * scale).toBeGreaterThan(height * 0.88)
-  expect((timestamp[1] + timestamp[3]) * scale).toBeLessThan(height)
 })
+
+it.each([[240, 135, 107], [240, 135, 90], [240, 350, 70], [320, 180, 143], [390, 360, 174]])(
+  'keeps a readable pan direction clear of the stick and tape at %i×%i from x=%i', (width, height, x) => {
+    const { hud, controls, box, fillText, measureText } = layout(width, height, true)
+    controls.actionOnly = true
+    controls.tape = 'ready'
+    controls.stick = { id: 1, x, y: height - 36, dx: 1, dy: 1 }
+    const scale = hud['scale']
+    const button = controls.touchLayout().get('Space')!
+    hud['challenge']({
+      title: 'The Keynote', goal: 'Follow gold.', monitor: true, tape: 'ready',
+      cue: { text: 'SHOT 4/4 · GOLD CUT OFF · PAN RIGHT', compact: 'RIGHT', footer: true },
+    }, 0)
+    const [[label, , , max]] = fillText.mock.calls
+    const [[left, top, w]] = box.mock.calls
+    expect(label).toBe('RIGHT')
+    expect(max!).toBeGreaterThanOrEqual(measureText(label).width * .8)
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect(top * scale > button.y + button.radius || (left + w) * scale < button.x - button.radius).toBe(true)
+    expect((left + w) * scale <= x - 57 || left * scale >= x + 57).toBe(true)
+  },
+)
 
 it.each([
   [1280, 720, 'keyboard'],

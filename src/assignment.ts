@@ -38,11 +38,12 @@ export interface Objective {
   meeting?: MeetingDemo
   wires?: ClosingWires
   switchboard?: Switchboard
-  timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
+  timing?: { cursor: number, center: number, tolerance: number }
   runway?: Readonly<RunwayForecast>
   flight?: SprintFlight
   cue?: {
     text: string
+    compact?: string
     warning?: boolean
     footer?: boolean
     stickHint?: boolean
@@ -61,6 +62,7 @@ export interface Objective {
   snapshot?: HTMLCanvasElement
   receipt?: { review: ReceiptReview, lens: T.Vector3 }
   monitor?: boolean
+  tape?: Controls['tape']
   fixedView?: boolean
   dialogue?: boolean
   actionOnly?: boolean

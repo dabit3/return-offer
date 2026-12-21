@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Controls, stickInput } from '../src/controls'
+import { keynoteStrip, KeynoteShot, routeWidth } from '../src/keynote-shot'
 import { PhotoMode } from '../src/photo-mode'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -307,7 +308,7 @@ it.each([[320, 180], [390, 844], [852, 393]])('keeps cable car bell and stop con
   }
 })
 
-it.each([[320, 180], [390, 844], [852, 393]])('offers a separate one-shot tape button at %ix%i', (width, height) => {
+function touchSurface(width: number, height: number) {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   const surface = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
@@ -315,18 +316,89 @@ it.each([[320, 180], [390, 844], [852, 393]])('offers a separate one-shot tape b
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   const controls = new Controls(surface as unknown as HTMLCanvasElement)
   controls.actionOnly = true
-  controls.secondary = 'TAPE'
+  controls.tape = 'ready'
+  controls.dragArea = keynoteStrip(width, height, controls)
+  return { surface, controls }
+}
+
+it('ignores a hidden TAPE button on the first touch after using the pad', () => {
+  const { surface, controls } = touchSurface(956, 440)
+  const { x, y } = controls.touchLayout().get('Space')!
+  const pad = { connected: true, mapping: 'standard', axes: [.7], buttons: [] }
+  vi.stubGlobal('navigator', { getGamepads: () => [pad] })
+  controls.pollGamepad(1 / 60)
+  expect(controls.label('Space')).toBe('X')
+  expect(controls.touch).toBe(false)
+  for (const pointerId of [1, 2]) {
+    for (const type of ['pointerdown', 'pointerup']) {
+      surface.dispatchEvent(Object.assign(new Event(type), { pointerId, pointerType: 'touch', clientX: x, clientY: y }))
+    }
+    expect(controls.pressed('Space')).toBe(pointerId === 2)
+    expect(controls.label('Space')).toBe('TAPE')
+    controls.endFrame()
+  }
+})
+
+it('lets a finger reverse across WIDE without driving the stick or accumulating drag error', () => {
+  const { surface, controls } = touchSurface(956, 440)
+  const shot = new KeynoteShot(1)
+  const point = (type: string, x: number, y = 350) => {
+    surface.dispatchEvent(Object.assign(new Event(type), {
+      pointerType: 'touch', pointerId: 1, clientX: x, clientY: y,
+    }))
+    shot.step(.05, controls.steering, controls.lookX, controls.swipe?.x)
+    controls.endFrame()
+  }
+  point('pointerdown', 154)
+  expect(controls.stick).toBeUndefined()
+  point('pointermove', 668)
+  expect(Math.abs(shot.pan - shot.gold)).toBeLessThan(1)
+  expect(shot.live).toBe(true)
+  point('pointermove', 478)
+  expect(shot.pan).toBeCloseTo(routeWidth / 2)
+  point('pointerup', 288)
+  expect(Math.abs(shot.pan - 136)).toBeLessThan(1)
+  expect(controls.swipe).toBeUndefined()
+  point('pointerdown', 100, 220)
+  point('pointermove', 150, 220)
+  expect(controls.steering).toBe(1)
+})
+
+it.each([[240, 135], [240, 223], [240, 350], [320, 180], [320, 320], [390, 360], [480, 360], [600, 440], [956, 440]])(
+  'keeps the entire WIDE strip clear of TAPE at %ix%i', (width, height) => {
+    const { surface, controls } = touchSurface(width, height)
+    const area = controls.dragArea!
+    const shot = new KeynoteShot(1)
+    surface.dispatchEvent(Object.assign(new Event('pointerdown'), {
+      pointerType: 'touch', pointerId: 1, clientX: area.x + area.width * (shot.gold + 36) / routeWidth,
+      clientY: area.y + area.height * .6,
+    }))
+    expect(controls.pressed('Space')).toBe(false)
+    shot.step(0, controls.steering, controls.lookX, controls.swipe?.x)
+    expect(shot.live).toBe(true)
+    const tape = controls.touchLayout().get('Space')!
+    expect(tape.x - tape.radius > area.x + area.width || tape.y - tape.radius > area.y + area.height).toBe(true)
+  },
+)
+
+it.each([[240, 135], [320, 180], [390, 844], [852, 393], [956, 440]])('offers a separate one-shot tape button at %ix%i', (width, height) => {
+  const { surface, controls } = touchSurface(width, height)
   const layout = controls.touchLayout()
   const tape = layout.get('Space')!
   expect(tape.text).toBe('TAPE')
-  const live = layout.get('KeyE')!
-  expect(Math.hypot(tape.x - live.x, tape.y - live.y)).toBeGreaterThan((tape.radius + live.radius) * 1.25)
+  expect(layout.has('KeyE')).toBe(false)
+  expect(tape.x - tape.radius).toBeGreaterThan(width * .45)
   surface.dispatchEvent(Object.assign(new Event('pointerdown'), {
     pointerType: 'touch', pointerId: 1, clientX: tape.x, clientY: tape.y,
   }))
   expect(controls.pressed('Space')).toBe(true)
+  expect(controls.swipe).toBeUndefined()
   expect(controls.pressed('KeyE')).toBe(false)
-  controls.secondary = undefined
+  controls.tape = 'playing'
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  controls.tape = 'spent'
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  controls.tape = undefined
   expect([...controls.touchLayout().keys()]).toEqual(['KeyE', 'KeyM'])
 })
 

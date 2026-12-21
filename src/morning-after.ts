@@ -3,7 +3,7 @@ import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import type { Job } from './career'
 import { atPlaza, buildEvidence, carts, couriers, entrance, evidence, ownerBoard, pickup, plaza, type Evidence } from './ferry-evidence'
 import { bearing, clamp, distance } from './math'
-import { printAspect, viewfinderSize } from './viewfinder'
+import { inFrame, printAspect, viewfinderSize } from './viewfinder'
 import { spoken } from './voice'
 
 export const morningAfterJob: Job = {
@@ -125,7 +125,7 @@ export class MorningAfter extends Assignment {
     if (this.lens.focus > 4.35) return 'Step closer for a clear shot'
     for (const point of corners) {
       const { x, y, z } = point.clone().project(this.lens)
-      if (Math.abs(x) > 1 || Math.abs(y) > 1 || Math.abs(z) > 1) {
+      if (!inFrame(x, y, z)) {
         return Math.abs(this.pan) + Math.abs(this.tilt) > .08 ? 'Center the shot' : 'Step back to fit both'
       }
     }

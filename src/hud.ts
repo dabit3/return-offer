@@ -22,6 +22,7 @@ import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
+import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { drawMeeting } from './meeting-screen'
 
@@ -278,13 +279,14 @@ export class Hud {
       return
     }
     const compact = this.controls.touch && task.monitor && this.height < 320
+    const zoom = compact ? this.height / 320 : 1
     if (compact) {
-      const zoom = this.height / 320
       c.save()
       c.scale(zoom, zoom)
     }
     const repeatedFailure = !!data.failure && data.failure === task.goal
-    const short = (this.controls.touch || task.fixedView) && this.controls.compactTouchLayout && !task.runway
+    const shortMonitor = this.controls.touch && task.tape && innerHeight < 500
+    const short = !task.runway && (shortMonitor || (this.controls.touch || task.fixedView) && this.controls.compactTouchLayout)
     const inlineTimer = short && !task.locator && task.seconds !== undefined
     // Reserve a three-line picker or the timing meter even before feedback arrives.
     const raised = innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -295,7 +297,7 @@ export class Hud {
     const lineHeight = dock ? 19 : short ? 20 : 23
     let x = short ? 8 : missionLeft
     // The sound button is a separate 44px control 72px from the right edge.
-    let right = short && !dock ? (innerWidth - 72 - 44) / this.scale - 5 : this.width
+    let right = short && !dock ? (innerWidth - 72 - 44) / (this.scale * zoom) - 5 : this.width
     if (short && this.controls.touch) {
       // The turn card extends beyond both sides of the radar.
       if (this.radarRadius && (dock || (data.turn && data.remaining > 40))) {
@@ -314,7 +316,7 @@ export class Hud {
     if (dock) x = Math.max(x, Math.min(this.width / 2 + 80, right - 180 - 2 * inset))
     let maxWidth = inlineTimer ? 440 : 365
     if (task.timing || task.locator) maxWidth = 340
-    if (task.monitor) maxWidth = 250
+    if (task.monitor && !task.tape) maxWidth = 250
     const available = right - x - 2 * inset
     const caption = task.cue?.caption
     // Only put the timer beside the objective if a full line fits next to it.
@@ -336,7 +338,7 @@ export class Hud {
       const first = clamp(page * 2, 0, Math.max(0, lines.length - 2))
       for (const line of lines.slice(first, first + 2)) rows.push({ line, font, color: white })
     } else if (!short || !repeatedFailure) add(task.goal)
-    if (task.detail) add(task.detail)
+    if (task.detail) add(task.detail, undefined, task.tape === 'ready' ? yellow : white)
     if (task.feedback) add(task.feedback, '700 18px ' + sans, '#ff8469')
     const timerRow = inlineTimer && !column && (dock || w < 2 * timerWidth)
     const timerHeight = narrowLocator || timerRow ? 24 : !inlineTimer ? 43 : column ? 20 : 30
@@ -1043,8 +1045,8 @@ export class Hud {
     const x = this.width / 2
     const inset = 33
     // On short screens, fit the badge and meter between the thumb buttons.
-    const betweenButtons = this.controls.touch && task.monitor && this.height < 700
-    const act = betweenButtons && this.controls.touchLayout().get('KeyE')
+    const betweenButtons = this.controls.touch && task.monitor && (this.height < 700 || !!task.tape)
+    const act = betweenButtons && this.controls.touchLayout().get(task.tape ? 'Space' : 'KeyE')
     const w = act
       ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
       : Math.min(385, this.width - 2 * inset)
@@ -1061,12 +1063,30 @@ export class Hud {
         task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 ' + 29 * unit + 'px ' + condensed
       this.c.font = font
-      const left = footer ? Math.max(inset, stickEdge) : task.seconds === undefined ? inset : missionLeft + timerWidth + 10
-      const available = Math.min(w, this.width - left - inset)
-      const width = Math.min(available, this.c.measureText(task.cue.text).width + 44)
-      const center = Math.max(x, left + (footer ? width : available) / 2)
+      let left = footer ? Math.max(inset, stickEdge) : task.seconds === undefined ? inset : missionLeft + timerWidth + 10
+      let right = this.width - inset
+      let label = task.cue.text
+      let padding = 24
+      if (footer && this.controls.touch && task.cue.compact) {
+        if (act && act.y + act.radius > (y - 23 * unit) * this.scale) {
+          right = (act.x - act.radius) / this.scale - 3
+        }
+        // A grip near the middle can leave more room on the far side of the stick.
+        const before = stick ? (stick.x - stickTravel - thumbRadius - 3) / this.scale : 0
+        if (before - 3 > right - left) {
+          left = 3
+          right = before
+        }
+        if (this.c.measureText(label).width + padding > Math.min(w, right - left)) {
+          label = task.cue.compact
+          padding = 8
+        }
+      }
+      const available = Math.min(w, right - left)
+      const width = Math.min(available, this.c.measureText(label).width + padding + 20)
+      const center = Math.min(right - width / 2, Math.max(x, left + (footer ? width : available) / 2))
       this.box(center - width / 2, y - 23 * unit, width, 46 * unit, task.cue.warning ? '#ff815e' : mint, 2)
-      this.text(task.cue.text, center, y, font, '#101515', 'center', width - 24)
+      this.text(label, center, y, font, '#101515', 'center', width - padding)
     }
     if (task.timing) {
       const { center, cursor, tolerance } = task.timing
@@ -1607,7 +1627,8 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.controls.panel = undefined
-    this.controls.dragArea = undefined
+    this.controls.dragArea = data.objective?.tape && data.objective.tape !== 'playing'
+      ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
     let objectiveBottom: number | undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
@@ -1710,7 +1731,9 @@ export class Hud {
       for (const button of touchButtons.values()) {
         const { x, y, radius, text } = button
         this.box(x - radius, y - radius, radius * 2, radius * 2, 'rgba(10,16,19,0.54)', radius)
-        this.text(text, x, y, '700 12px ' + sans, white, 'center')
+        const tape = this.controls.tape && button === touchButtons.get('Space')
+        this.text(text, x, tape ? y - 6 : y, '700 12px ' + sans, white, 'center')
+        if (tape) this.text('SKIP ×1', x, y + 8, '700 10px ' + sans, yellow, 'center')
       }
       const stick = this.controls.stick
       if (stick) {
