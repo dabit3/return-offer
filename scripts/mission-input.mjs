@@ -533,7 +533,15 @@ export function installMissionInput() {
       } else if (action === 2 && time - approached > 0.33) {
         press('KeyE')
         action++
+      } else if (action === 3 && labels.includes('Warm-up: seat both bots')) {
+        if (!taken) approached = time
+        if (!taken || taken < 3 && time - approached > 1.2) {
+          if (taken) press(taken === 1 ? 'KeyD' : 'KeyS')
+          approached = time
+          taken++
+        }
       } else if (action === 3 && labels.includes('Seat both bots')) {
+        taken = 0
         approached = time
         action++
       } else if (action === 4 && time - approached > .92 && !cut.includes('late')) {
