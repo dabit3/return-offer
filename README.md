@@ -77,7 +77,7 @@ The Node server serves the game, the fundraising API and public receipt links at
 
 ## Verified campaign finishes
 
-Already have story progress? Open **Map → Career → Start verified run** while between missions. The game checks that verification is available, then starts Mission 1 in a separate save. Reloading keeps the selected save. Use **Career → Return to original career** to switch back, or **Resume run** there to reopen a saved run. Switching during a score run interrupts the current mission just like reloading. Previous clears and receipts stay with their original career and never count toward the new score.
+Already have story progress? Open **Map → Career → Start verified run** while between missions. The game checks that verification is available, then starts Mission 1 in a separate save. Reloading keeps the selected save. Use **Career → Return to original career** to switch back, or **Resume run** there to reopen a saved run. On a controller, press Menu, use D-pad left/right for Career, then up/down to choose a save and A to confirm. Switching during a score run interrupts the current mission just like reloading. Previous clears and receipts stay with their original career and never count toward the new score.
 
 After a verified finish, choose **Share score** or open **Career** to view or copy the public link. Anyone with the full link can see the points, performance bonus, active time, errors, mission count, finish time and random run ID. It proves the game accepted that playthrough, not who played it or whether the inputs were automated. Local scores, incomplete saves and campaigns that lost verification cannot mint links.
 

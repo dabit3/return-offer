@@ -307,6 +307,13 @@
   padding: 0;
 }
 #career .score-runs p { flex: 1 1 20em; color: var(--dim); line-height: 1.5; }
+#menu:has([data-pad-tabs]:not([hidden])) .score-runs:has(button) p::after {
+  content: 'D-pad ↑ ↓  ·  Choose a save     A  ·  Confirm';
+  display: block;
+  color: var(--mint);
+  font: var(--mono);
+}
+#career .score-runs button:focus { outline: 3px solid var(--mint); outline-offset: 2px; }
 #career .score-runs button {
   min-height: 44px;
   padding: 0.65em 1em;

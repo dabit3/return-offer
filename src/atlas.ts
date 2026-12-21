@@ -211,6 +211,8 @@ export class Atlas {
       const tabs = [...this.menu.querySelectorAll<HTMLElement>('[data-page]')].map(tab => tab.dataset.page as Page)
       const delta = action === 'nextTab' ? 1 : -1
       this.show(tabs[(tabs.indexOf(this.page) + delta + tabs.length) % tabs.length])
+    } else if (this.page === 'career' && this.saveInput(action)) {
+      return
     } else if (action === 'travel') {
       if (this.page === 'map') this.selectAction('travel')
     } else {
@@ -218,6 +220,32 @@ export class Atlas {
       if (this.page === 'map') this.cycle(delta)
       else element('#' + this.page).scrollBy(0, delta * 140)
     }
+  }
+
+  private saveInput(action: AtlasInput) {
+    const buttons = [...this.menu.querySelectorAll<HTMLButtonElement>('#career .score-runs button:enabled')]
+    if (!buttons.length) return false
+    const page = element('#career')
+    const index = buttons.findIndex(button => button === document.activeElement)
+    const current = buttons[index]
+    if (action === 'travel' && current) {
+      const bounds = page.getBoundingClientRect()
+      const rect = current.getBoundingClientRect()
+      if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) current.scrollIntoView({ block: 'nearest' })
+      else current.click()
+      return true
+    }
+    // Beyond the save actions, keep the usual D-pad scroll through history.
+    if (!current && page.scrollTop > 0 && action !== 'travel') return false
+    const delta = action === 'previous' ? -1 : 1
+    const next = current ? buttons[index + delta] : delta < 0 ? buttons.at(-1) : buttons[0]
+    if (!next) {
+      current.blur()
+      return false
+    }
+    next.focus({ preventScroll: true })
+    next.scrollIntoView({ block: 'nearest' })
+    return true
   }
 
   private cycle(delta: number) {
