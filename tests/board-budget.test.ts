@@ -24,9 +24,9 @@ vi.mock('../src/reach', () => ({ gripBar: () => vi.fn() }))
 
 afterEach(() => vi.unstubAllGlobals())
 
-function setup(input = 'keyboard', fps = 30) {
-  vi.stubGlobal('innerWidth', 667)
-  vi.stubGlobal('innerHeight', 262)
+function setup(input = 'keyboard', fps = 30, width = 667, height = 262) {
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
   vi.stubGlobal('window', new EventTarget())
   vi.stubGlobal('matchMedia', () => ({ matches: input === 'touch' }))
   vi.stubGlobal('HTMLButtonElement', class {})
@@ -112,6 +112,28 @@ it('keeps shutters out of the approach camera until Miles opens the workstation 
   act()
   expect(lanes.every(lane => lane.root.visible)).toBe(true)
   expect(mission.camera(new PerspectiveCamera())).toBe(true)
+})
+
+it('switches the staffing cue from gamepad A to arrows, touch and back to the left stick', () => {
+  const { mission, move, touch, tick, controls } = setup('controller', 30, 480, 176)
+  expect(controls.actionLabel).toBe('A')
+  expect(mission.objective?.cue?.text).toBe('LEFT STICK TO A GOLD RING')
+
+  for (const type of ['keydown', 'keyup']) window.dispatchEvent(Object.assign(new Event(type), { code: 'ArrowRight' }))
+  tick()
+  expect(controls.actionLabel).toBe('E')
+  expect(mission.objective?.cue?.text).toBe('WASD / ARROWS TO A GOLD RING')
+  touch('pointerdown', 60, 106)
+  expect(mission.objective?.cue?.text).toBe('WALK TO A GOLD RING')
+  touch('pointerup', 60, 106)
+  expect(controls.actionLabel).toBe('ACT')
+  expect(mission.objective?.cue?.text).toBe('HOLD LEFT SIDE · SLIDE TO MOVE MILES')
+
+  move(.1, 1)
+  expect(mission.objective?.cue?.text).toBe('LEFT STICK TO A GOLD RING')
+  move(.95, 1)
+  expect(controls.actionLabel).toBe('A')
+  expect(mission.objective?.prompt).toBe('Fund Support')
 })
 
 it('shows the left movement pad before touch, then guides Miles to a ring on a compact phone', () => {

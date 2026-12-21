@@ -283,7 +283,7 @@ export class Hud {
       c.scale(zoom, zoom)
     }
     const repeatedFailure = !!data.failure && data.failure === task.goal
-    const short = this.controls.touch && this.controls.compactTouchLayout && !task.runway
+    const short = (this.controls.touch || task.fixedView) && this.controls.compactTouchLayout && !task.runway
     const inlineTimer = short && !task.locator && task.seconds !== undefined
     // Reserve a three-line picker or the timing meter even before feedback arrives.
     const raised = innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -295,7 +295,7 @@ export class Hud {
     let x = short ? 8 : missionLeft
     // The sound button is a separate 44px control 72px from the right edge.
     let right = short && !dock ? (innerWidth - 72 - 44) / this.scale - 5 : this.width
-    if (short) {
+    if (short && this.controls.touch) {
       // The turn card extends beyond both sides of the radar.
       if (this.radarRadius && (dock || (data.turn && data.remaining > 40))) {
         x = radarLeft + 2 * this.radarRadius + 28
@@ -1618,7 +1618,7 @@ export class Hud {
       if (data.objective) objectiveBottom = this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
       else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor &&
-        !data.objective?.cue?.stickHint) this.radar(data)
+        !data.objective?.fixedView) this.radar(data)
     }
     if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
         (!data.objective || data.objective.dialogue)) {

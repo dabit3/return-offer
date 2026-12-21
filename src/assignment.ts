@@ -60,6 +60,7 @@ export interface Objective {
   snapshot?: HTMLCanvasElement
   receipt?: { review: ReceiptReview, lens: T.Vector3 }
   monitor?: boolean
+  fixedView?: boolean
   dialogue?: boolean
   actionOnly?: boolean
   flash?: number

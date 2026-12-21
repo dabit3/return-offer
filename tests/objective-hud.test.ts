@@ -184,8 +184,23 @@ it.each([[480, 176], [320, 180]])('pages Priya’s briefing above the posts with
   expect([...seen].join(' ').replaceAll('- ', '-')).toBe('Priya: ' + line.text)
 })
 
+it('keeps controller staffing guidance clear of the radar and rings at 480×176', () => {
+  const task = { title: 'The Board Has Notes', goal: 'Place 2 staffing tokens', fixedView: true,
+    detail: 'Stack for both waves or split for wave 1. Keep 1 in reserve.',
+    cue: { text: 'LEFT STICK TO A GOLD RING', footer: true } }
+  const { hud, controls, text, c, scale } = setup(task, 480, 176)
+  Object.assign(controls, { touch: false, gamepad: true })
+  hud['radar'] = vi.fn()
+  hud.draw({ objective: task, title: task.title, sound: 'on' } as Display)
+  expect(hud['radar']).not.toHaveBeenCalled()
+  const [, top, , height] = c.fillRect.mock.calls[0]
+  expect((top + height) * scale).toBeLessThan(60)
+  const cue = text.mock.calls.find(([label]) => label === task.cue.text)!
+  expect(cue[2] * scale).toBeGreaterThan(150)
+})
+
 it('replaces the idle MOVE pad with the held stick instead of drawing both', () => {
-  const task = { title: 'The Board Has Notes', goal: 'Place 2 staffing tokens',
+  const task = { title: 'The Board Has Notes', goal: 'Place 2 staffing tokens', fixedView: true,
     cue: { text: 'HOLD LEFT SIDE · SLIDE TO MOVE MILES', stickHint: true, footer: true } }
   const { hud, controls, text, box } = setup(task, 667, 262)
   const display = { objective: task, title: task.title, sound: 'on' } as Display

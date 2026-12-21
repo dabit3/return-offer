@@ -142,13 +142,13 @@ export class BoardBudget extends FounderStation {
   protected get work(): Omit<Objective, 'title'> {
     const { stage, wave, nearby } = this
     const { controls, runner } = this.crew
-    const base = { actionOnly: true, feedback: this.hint }
-    const footer = controls.touch && controls.compactTouchLayout
+    const base = { actionOnly: true, feedback: this.hint, fixedView: true }
+    const footer = (stage === 'fund' || controls.touch) && controls.compactTouchLayout
     const cue = (text: string, warning = false) => ({ text, warning, footer })
     if (stage === 'fund') {
       const stickHint = controls.touch && this.left === 2
-      const move = stickHint && !controls.stick ? 'HOLD LEFT SIDE · SLIDE TO MOVE MILES' :
-        controls.touch ? 'WALK TO A GOLD RING' : 'WASD / ARROWS TO A GOLD RING'
+      const input = controls.gamepad ? 'LEFT STICK' : controls.touch ? 'WALK' : 'WASD / ARROWS'
+      const move = stickHint && !controls.stick ? 'HOLD LEFT SIDE · SLIDE TO MOVE MILES' : input + ' TO A GOLD RING'
       return {
         ...base, goal: this.left === 2 ? 'Place 2 staffing tokens' : 'Place 1 more token',
         detail: nearby < 0 ? 'Stack for both waves or split for wave 1. Keep 1 in reserve.' :
@@ -162,10 +162,10 @@ export class BoardBudget extends FounderStation {
       detail: 'Budget kept. Try the same wave again.', prompt: 'Retry wave',
     }
     if (stage === 'report') return {
-      goal: '4 rush orders served · 2 waiting', detail: 'Waiting: ' + this.waiting.join(' & '),
+      ...base, goal: '4 rush orders served · 2 waiting', detail: 'Waiting: ' + this.waiting.join(' & '),
     }
     if (stage === 'dispatch') return {
-      goal: 'Miles is helping ' + teams[this.dispatches[wave]].customers[wave],
+      ...base, goal: 'Miles is helping ' + teams[this.dispatches[wave]].customers[wave],
       detail: this.waiting.length ? 'Waiting: ' + this.waiting.join(' & ') : 'All three customers served.',
       progress: Math.min(1, this.clock / .8),
     }
