@@ -1172,7 +1172,7 @@ export class Hud {
       this.box(left + cursor * w - 3, y - 6 * unit, 6, 32 * unit, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
-    if (task.prompt && !betweenButtons) {
+    if (task.prompt && (footer || !betweenButtons)) {
       const below = footer || (objectiveBottom !== undefined && bottom - 24 < objectiveBottom)
       this.prompt(this.controls.actionLabel, task.prompt, bottom, below, stickEdge)
     }
