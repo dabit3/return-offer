@@ -46,6 +46,14 @@ it('keeps every payout while storage rejects writes', () => {
   expect(wallet.cash).toBe(175)
 })
 
+it('keeps paint on when a stale buy button is pressed', () => {
+  const saved = storage(JSON.stringify({ cash: paint.price }))
+  const a = new Wallet(saved), b = new Wallet(saved)
+  a.choose(paint.id)
+  expect(b.choose(paint.id)).toBe('equipped')
+  expect([b.cash, b.paint]).toEqual([0, paint.paint])
+})
+
 it('writes only its own save, never the campaign or score records', () => {
   const saved = storage()
   const wallet = new Wallet(saved)

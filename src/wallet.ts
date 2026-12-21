@@ -98,11 +98,13 @@ export class Wallet {
   choose(id: string) {
     const item = upgrades.find(upgrade => upgrade.id === id)
     if (!item) return
+    // Another tab may have changed the paint since this tab's button was drawn.
+    const shown = this.equipped(id)
     let outcome: 'bought' | 'equipped' | 'removed' | 'short' | undefined
     this.change(state => {
       if (state.owned.includes(id)) {
         if (item.paint === undefined) return
-        outcome = state.paint === id ? 'removed' : 'equipped'
+        outcome = shown ? 'removed' : 'equipped'
         state.paint = outcome === 'equipped' ? id : undefined
       } else if (state.cash < item.price) outcome = 'short'
       else {
