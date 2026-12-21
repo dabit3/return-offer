@@ -494,8 +494,8 @@ export class Game {
   }
 
   private interruptMission(abandoned = true) {
-    if (this.active?.status === 'running') this.career.interrupt(this.active.job, abandoned)
-    if (this.inOpening && this.opening.stage !== 'ready') this.career.interrupt(this.firstJob, abandoned)
+    if (this.active?.status === 'running') this.career.interrupt(this.active.job, abandoned && this.active.playing)
+    if (this.inOpening && this.opening.stage !== 'ready') this.career.interrupt(this.firstJob, abandoned && !this.opening.locked)
   }
 
   private roam(cancelHustles = true) {

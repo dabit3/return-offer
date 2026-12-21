@@ -126,6 +126,7 @@ export abstract class Assignment {
   protected abstract play(dt: number, cityTime: number): void
   protected abstract get task(): Objective
   protected get interactive() { return false }
+  get playing() { return this.status === 'running' && this.interactive }
   retryCheckpoint?(): boolean
 
   protected character(name: Character) {
@@ -267,7 +268,7 @@ export abstract class Assignment {
     this.clock += dt
     this.elapsed += dt
     if (this.status !== 'running') return
-    if (this.interactive) this.attempt.activeMs += dt * 1000
+    if (this.playing) this.attempt.activeMs += dt * 1000
     this.play(dt, cityTime)
   }
 

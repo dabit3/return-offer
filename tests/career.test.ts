@@ -32,9 +32,25 @@ describe('Career saves', () => {
     career.checkpoint(position, 0)
     attempt.activeMs = 4200
     attempt.errors = 2
-    const game = Object.assign(Object.create(Game.prototype), { career, active: { job: lab, status: 'running' } })
+    const game = Object.assign(Object.create(Game.prototype), { career, active: { job: lab, status: 'running', playing: true } })
     game.interruptMission(false)
     expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 2 })
+  })
+
+  it('does not count restarting a retry briefing as a second failure', () => {
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    attempt.activeMs = 4200
+    attempt.errors = 1
+    career.recordFailure(lab)
+    const active = { job: lab, status: 'running', playing: false }
+    const game = Object.assign(Object.create(Game.prototype), { career, active })
+    game.interruptMission()
+    expect(resume().state.attempt?.errors).toBe(1)
+    active.playing = true
+    attempt.activeMs += 1000
+    game.interruptMission()
+    expect(resume().state.attempt?.errors).toBe(2)
   })
 
   it('includes failed attempts and abandoned play, but never replaces the first clear', () => {
