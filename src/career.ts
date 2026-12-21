@@ -4,7 +4,7 @@ import type { Place } from './locations'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
-import { campaignScore, type MissionRun } from './scoring'
+import { campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
 export { companies, offers } from './fundraising'
@@ -62,6 +62,17 @@ function strings(value: unknown) {
 function validRun(run: MissionRun | undefined) {
   return run && Number.isFinite(run.activeMs) && run.activeMs >= 0 && run.activeMs <= Number.MAX_SAFE_INTEGER &&
     Number.isSafeInteger(run.errors) && run.errors >= 0
+}
+
+function runStats({ activeMs, errors }: MissionRun) {
+  const seconds = Math.round(activeMs / 10) / 100
+  const minutes = Math.floor(seconds / 60)
+  const time = (minutes ? minutes + 'm ' : '') + (seconds % 60).toFixed(2) + 's'
+  return time + ' active   ·   ' + errors + (errors === 1 ? ' error' : ' errors')
+}
+
+function points(score: number) {
+  return score.toLocaleString('en-US') + ' pts'
 }
 
 export function readProgress(raw: string | null): Progress {
@@ -162,8 +173,32 @@ export class Career {
     return this.jobs.reduce((total, job) => this.done(job) ? total + job.payout : total, founder + this.performance.bonus)
   }
 
+  private get scored() {
+    return this.story.flatMap(job => this.state.runs?.[job.id] ?? [])
+  }
+
   get performance() {
-    return campaignScore(this.story.flatMap(job => this.state.runs?.[job.id] ?? []))
+    return campaignScore(this.scored)
+  }
+
+  scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number) {
+    if (job.type !== 'story') return
+    const run = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
+    const detail = points(missionPoints(run)) + '   ·   ' + runStats(run)
+    if (!first) return { heading: 'Practice   /   ' + detail, detail: 'Replay · Campaign score unchanged' }
+    const total = this.performance
+    if (job === this.story.at(-1)) {
+      const count = this.scored.length
+      const label = count === this.story.length ? 'Final score' : count + '/' + this.story.length + ' scored'
+      return {
+        heading: label + '   ' + points(total.score) + '   /   ' + dollars(this.earnings) + ' earned',
+        detail: runStats(total) + '   ·   Includes ' + dollars(total.bonus) + ' bonus',
+      }
+    }
+    return {
+      heading: '+' + points(missionPoints(run)) + '   /   +' + dollars(total.bonus - previousBonus) + ' bonus',
+      detail: runStats(run) + '   ·   ' + points(total.score) + ' total',
+    }
   }
 
   // Only the next uncleared story mission owns the saved attempt. Practice and gigs are detached.
@@ -311,7 +346,8 @@ export class Career {
       const mission = this.mission(job)
       const prefix = mission ? mission.number + '  /  ' : ''
       summary.textContent = prefix + job.name + '  /  ' + job.area
-      sub.textContent = job.brief
+      const run = this.state.runs?.[job.id]
+      sub.textContent = run ? points(missionPoints(run)) + '   ·   ' + runStats(run) : job.brief
       summary.appendChild(sub)
       button.appendChild(summary)
       if (button.disabled) label.textContent = complete ? 'Replay locked' : 'Locked'
@@ -332,6 +368,19 @@ export class Career {
       history.appendChild(button)
     }
     profile.append(subheading, title, details)
+    const runs = this.scored
+    const performance = campaignScore(runs)
+    const scorecard = document.createElement('div')
+    scorecard.className = 'scorecard'
+    const score = document.createElement('strong')
+    score.textContent = points(performance.score) + '   /   ' + dollars(performance.bonus) + ' bonus'
+    const stats = document.createElement('div')
+    stats.textContent = runs.length + '/' + this.story.length + ' scored   ·   ' + runStats(performance)
+    const rules = document.createElement('p')
+    rules.textContent = 'Faster clears earn more points. Each error adds ' + errorPenaltyMs / 1000 +
+      's. Each first clear adds 1¢ to the value of every point. Retries count; replays don’t.'
+    scorecard.append(score, stats, rules)
+    profile.append(scorecard)
     if (this.state.angel) {
       const investment = document.createElement('p')
       investment.className = 'company'

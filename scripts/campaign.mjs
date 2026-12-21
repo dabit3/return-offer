@@ -1,5 +1,6 @@
 import { openBrowser, useCompactAssets } from './browser.mjs'
 import { actTwo, actThree, actFour, actFive, installMissionInput } from './mission-input.mjs'
+import { campaignScore } from '../src/scoring.ts'
 import { mkdir, readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -137,15 +138,16 @@ try {
      prompt:'Aim ahead of green cart 01.', goal:'S pull back',
      detail:'0 / 3 landed', feedback:'Short. Pull farther back.'
    } : site==='boardbudget' ? {
-     prompt:'Already covered', goal:'Send Miles to one open order',
-     detail:'1 IN RESERVE', feedback:'Switch to an open order.'
+     prompt:'Already staffed', goal:'Wave 1/2 · Deliver the headset',
+     detail:'1 in reserve', feedback:'Staffed. Follow the gold rings.'
    } : undefined
    let guidanceShots=0
-   const start=performance.now()
+   let bidding, wire
    for(let i=0;i<fps*105;i++){
      const time=i/fps
-     if(site==='pitch'&&time<61){
-       const wait=start+time*1000-performance.now()
+     if(site==='pitch'&&action>=14&&action<26){
+       bidding??=performance.now()-time*1000
+       const wait=bidding+time*1000-performance.now()
        if(wait>0)await new Promise(r=>setTimeout(r,wait))
      }
      if(site==='pitch'&&cut==='ok'&&labels.includes('Skip intro')){
@@ -160,6 +162,18 @@ try {
        ;({ action, approached, verified, taken } = state)
      }
      const screen=await window.step(1)
+     if(site==='pitch' && labels.includes('INVOICE')){
+       const parked=labels.slice(0,labels.indexOf('INVOICE')).filter(label=>label==='$30').length
+       if(!labels.includes(parked+' / 2 seats') || labels.includes('SOLD')!==(parked===2))
+         throw Error('Pitch invoice out of sync with parked bots: '+screen)
+     }
+     if(site==='pitch' && !wire && screen.includes('% retained')){
+       wire=JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+       if(!wire?.receipt || wire.assignment || !wire.completed.includes('pitch') || !(wire.best>=wire.raised))
+         throw Error('Verified pitch not saved at the wire')
+       if(labels.includes('MISSION COMPLETE') || !document.getElementById('fast-travel').hidden)
+         throw Error('Pitch completion appeared before closing dialogue finished')
+     }
      if(frames.length && frames[0].labels.every(label=>labels.includes(label))){
        const frame=frames.shift()
        console.log(frame.name+': '+frame.labels.join(' / '))
@@ -171,7 +185,6 @@ try {
        if(!screen.includes(guidance.goal)||!screen.includes(guidance.detail))
          throw Error('missing guidance '+site+' '+screen)
        await window.captureFrame(site+(guidanceShots===0?'-normal':'-rejected'))
-       if(guidanceShots===0&&site==='boardbudget')press('KeyE')
        guidanceShots++
      }
      if(labels.includes('MISSION FAILED')){
@@ -186,7 +199,12 @@ try {
         done=time
         console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
         if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
-        if(site==='pitch'&&cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
+        if(site==='pitch'){
+          if(cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
+          const saved=JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+          if(!wire || wire.receipt!==saved.receipt || wire.raised!==saved.raised || wire.best!==saved.best)
+            throw Error('Pitch changed between wire and completion')
+        }
         if(site==='boardbudget'&&!labels.includes('1 credit saved · Waiting: Fog Cabs & Surf Club'))
           throw Error('Wrong budget outcome: '+labels.join(' '))
         if(site==='incidentreview'){
@@ -289,7 +307,7 @@ async function playCampaign() {
   await sampleMemory('initial')
   const evidence = {
     publicbeta: ['Aim ahead of green cart 03.', 'INVITES IN FLIGHT'],
-    boardbudget: ['SELECTED', 'Help Bay Bikes', 'Click or press E to dispatch'],
+    boardbudget: ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes'],
     morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
     renewal: ['30 DAYS AVAILABLE'],
@@ -325,10 +343,11 @@ async function playCampaign() {
       await sampleMemory('reload:pitch')
       assert.match(prompt, /Resume from mission start/)
       await press('e')
-      const declined = await run('pitch', 'miss')
-      assert.match(declined, /Retry mission/)
-      console.log('pass branch', declined)
-      await shot('declined')
+      const expired = await run('pitch', 'miss', [
+        { name: 'one-seat', labels: ['1 / 2 seats', '$30', '$40', '−$10'] },
+      ])
+      assert.match(expired, /Time’s up.*Retry mission/)
+      await shot('pitch-timeout')
       assert.equal((await get()).round, undefined)
       await press('e')
     }
@@ -367,6 +386,12 @@ async function playCampaign() {
     }
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
     const frames = evidence[site] ? [{ name: site, labels: evidence[site] }] : []
+    if (site === 'pitch') frames.push(
+      { name: 'pitch-undo', labels: ['Move undone', '0 / 2 seats', 'Walls & bots stop slides.'] },
+      { name: 'both-seats', labels: ['Two billable seats. Zero people.', '2 / 2 seats', '$60', '+$20'] },
+      { name: 'pitch-bidding', labels: ['A/D or ←/→   Switch choice', 'Take offer  ·  Speed bonus live'] },
+      { name: 'pitch-terms', labels: ['A/D or ←/→   Switch choice', 'Sign term sheet'] },
+    )
     if (site === 'showyourwork') frames.push(
       { name: 'rewind', labels: ['DAY 30', 'KEPT FOREVER', '←  Rewind to the gold ring'] },
       { name: 'stamp', labels: ['DAY 18', 'Stamp expiry'] },
@@ -377,7 +402,14 @@ async function playCampaign() {
     const next = await run(site, cut, frames)
     console.log('next', next)
     await sampleMemory('end:' + site)
-    assert.deepEqual((await get()).completed, list.slice(0, i + 1))
+    const progress = await get()
+    assert.deepEqual(progress.completed, list.slice(0, i + 1))
+    assert.deepEqual(Object.keys(progress.runs), progress.completed)
+    assert.ok(progress.runs[site].activeMs > 0, 'No active time for ' + site)
+    assert.equal(progress.attempt, undefined)
+    if (['whiteboard', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'paidpilot', 'renewal'].includes(site)) {
+      assert.ok(progress.runs[site].errors > 0, 'Missed error in ' + site)
+    }
     if (site === 'pitch') beforeActTwo = await get()
     if (site === 'incidentreview') {
       beforeActThree = await get()
@@ -387,6 +419,7 @@ async function playCampaign() {
       await tick(3)
       await run(site, 'safe')
       assert.deepEqual((await get()).completed, beforeActThree.completed)
+      assert.deepEqual((await get()).runs, beforeActThree.runs)
     }
     if (site === 'renewal') assert.deepEqual((await get()).renewal, { days: 90, first: 'dispatch' })
     if (site === 'notafeature') {
@@ -407,6 +440,8 @@ async function playCampaign() {
   const firstReceipt = saved.receipt
   assert.equal(saved.best, saved.raised)
   assert.equal(saved.alternative, 'alignment')
+  const firstRuns = saved.runs
+  const { score, bonus } = campaignScore(Object.values(firstRuns))
   await p.reload()
   await load()
   await tick(3)
@@ -414,6 +449,8 @@ async function playCampaign() {
   await sampleMemory('reload:funded')
   await p.waitForSelector('.fundraising a', { timeout: 5000 })
   const profile = await p.locator('.profile').innerText()
+  assert.ok(profile.includes(score.toLocaleString('en-US') + ' pts'))
+  assert.ok(profile.includes('$' + bonus.toLocaleString('en-US') + ' bonus'))
   console.log('profile', profile.slice(0, 240))
   assert.match(profile, /seed-funded founder/i)
   assert.match(await p.locator('.profile h2').innerText(), /Founder\s*\/\s*Series B/i)
@@ -439,6 +476,7 @@ async function playCampaign() {
   assert.ok(saved.receipt && saved.receipt !== firstReceipt)
   assert.ok(saved.raised <= 3500000 && saved.raised > 3400000)
   assert.equal(saved.best, firstRaised)
+  assert.deepEqual(saved.runs, firstRuns)
   assert.deepEqual(saved.completed, list)
   await openCareer()
   await p.waitForSelector('.fundraising a', { timeout: 5000 })

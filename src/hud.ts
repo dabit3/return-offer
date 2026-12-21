@@ -23,6 +23,7 @@ import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
 import { drawReceipt, receiptLayout } from './receipt-projection'
+import { drawMeeting } from './meeting-screen'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -46,6 +47,7 @@ export interface Display {
   missionLabel?: string
   actComplete?: string
   campaignComplete?: string
+  scorecard?: { heading: string, detail: string }
   street: string
   district: string
   mood: Mood
@@ -283,7 +285,7 @@ export class Hud {
       c.scale(zoom, zoom)
     }
     const repeatedFailure = !!data.failure && data.failure === task.goal
-    const short = this.controls.touch && this.controls.compactTouchLayout && !task.runway
+    const short = (this.controls.touch || task.fixedView) && this.controls.compactTouchLayout && !task.runway
     const inlineTimer = short && !task.locator && task.seconds !== undefined
     // Reserve a three-line picker or the timing meter even before feedback arrives.
     const raised = innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -295,7 +297,7 @@ export class Hud {
     let x = short ? 8 : missionLeft
     // The sound button is a separate 44px control 72px from the right edge.
     let right = short && !dock ? (innerWidth - 72 - 44) / this.scale - 5 : this.width
-    if (short) {
+    if (short && this.controls.touch) {
       // The turn card extends beyond both sides of the radar.
       if (this.radarRadius && (dock || (data.turn && data.remaining > 40))) {
         x = radarLeft + 2 * this.radarRadius + 28
@@ -560,97 +562,6 @@ export class Hud {
     c.shadowBlur = 26
     c.shadowColor = '#0e15157a'
     return { w, h, step, bottom }
-  }
-
-  private budget(task: Objective) {
-    if (!task.choices?.budget) return
-    const { items, selected, budget: { stage, lanes, wave } } = task.choices
-    const ledger = stage === 'fund' || stage === 'report'
-    const top = 119
-    const besideControls = this.controls.touch && innerWidth >= innerHeight && innerHeight < 440
-    const { w, h, step, bottom } = this.choicePanel(top, items.length, { step: 64, besideControls })
-    const ink = '#101c24', muted = '#b3c7ce', orange = '#ff997d'
-    const small = '500 14px ' + mono
-    this.box(0, 0, w, h, ink, 17)
-    this.c.shadowBlur = 0
-    const title = ledger ? stage === 'fund' ? 'BOARD BUDGET' : 'RUSH REPORT' : 'DEMAND SPIKE  /  ' + (wave + 1) + ' OF 2'
-    this.text(title, 21, 25, '600 16px ' + mono, yellow)
-    this.text(ledger ? '6 CREDITS  ·  1 IN RESERVE' : '1 IN RESERVE', w - 21, 25, small, muted, 'right')
-    this.box(20, 45, w - 40, 3, '#38505a')
-    if (task.seconds !== undefined) {
-      const color = task.seconds < 3 ? orange : yellow
-      this.box(20, 45, (w - 40) * (1 - task.progress!), 3, color)
-      this.text(task.seconds.toFixed(1) + 's', w - 21, 72, '600 21px ' + mono, color, 'right')
-    }
-    this.text(task.goal, 20, 72, '700 23px ' + sans, white, 'left', w - (task.seconds === undefined ? 40 : 121))
-    this.text(task.feedback || task.detail!, 21, 100, '500 17px ' + sans, task.feedback ? orange : muted, 'left', w - 42)
-    const colors = { covered: mint, open: white, miles: yellow, waiting: orange }
-    lanes.forEach(({ credits, orders }, i) => {
-      const y = top + step * i + step / 2
-      const active = selected === i && (stage === 'fund' || stage === 'rush')
-      this.box(12, y - 29, w - 24, 58, active ? '#49412d' : '#1c2d37', 8)
-      if (active) this.box(12, y - 23, 4, 46, yellow)
-      this.text(items[i], 26, y - 10, '700 18px ' + sans, active ? yellow : white)
-      for (let n = 0; n < 3; n++) this.box(27 + 16 * n, y + 8, 11, 11, n < credits ? mint : '#546166', 6)
-      this.text(credits + ' cr', 82, y + 13, small, muted)
-      if (ledger) {
-        orders.forEach(({ customer, status }, j) => {
-          const x = 218 + j * 159
-          const next = active && j === credits - 1
-          const color = next ? yellow : colors[status]
-          this.box(x - 73, y - 24, 146, 48, color + '18', 6)
-          this.text(customer, x, y - 9, '600 17px ' + sans, white, 'center')
-          this.text(next ? '+ FUND' : status.toUpperCase(), x, y + 12, small, color, 'center')
-        })
-      } else {
-        const { customer, status } = orders[wave]
-        const color = colors[status]
-        this.text(customer, 390, y - 10, '700 18px ' + sans, white, 'center')
-        this.text(status.toUpperCase(), 390, y + 13, small, color, 'center')
-        this.box(144, y - 2, 172, 4, '#536673')
-        if (status === 'covered') {
-          this.box(144, y - 2, 172, 4, mint)
-          this.text('✓', 302, y - 13, 'bold 19px sans-serif', mint, 'center')
-        } else if (status === 'miles') {
-          const x = 158 + task.progress! * 144
-          this.box(144, y - 2, x - 144, 4, yellow)
-          this.box(x - 14, y - 13, 19, 15, yellow)
-          this.box(x + 4, y - 8, 10, 10, yellow)
-          for (const wheel of [-8, 8]) this.box(x + wheel - 4, y, 8, 8, ink, 4)
-        } else if (stage === 'rush') {
-          const label = active ? 'SELECTED' : this.controls.touch ? 'TAP TO SELECT' : 'CLICK TO SELECT'
-          this.text(label, 230, y - 15, small, active ? yellow : muted, 'center')
-        }
-        if (status === 'open') this.box(174 + (1 - (task.progress ?? 1)) * 132, y - 6, 12, 12, orange, 3)
-      }
-    })
-    const disabled = stage === 'rush' && lanes[selected].orders[wave].status === 'covered'
-    const fill = disabled ? '#354a52' : stage === 'fund' ? yellow : mint
-    this.box(12, bottom + 4, w - 24, step - 5, task.prompt ? fill : '#1b3839', 8)
-    const y = bottom + 34
-    const color = disabled ? white : ink
-    if (stage === 'rush' && task.prompt) {
-      const touch = this.controls.touch
-      if (!touch) {
-        this.text('A / D   Select row', 27, y - 10, small, color)
-        this.text('Pad: X pick · A send', 27, y + 10, small, color)
-      }
-      const x = touch ? w / 2 : 328
-      const action = disabled ? (touch ? 'Tap an OPEN row' : 'Click an OPEN row')
-        : (touch ? 'Tap here to dispatch' : 'Click or press E to dispatch')
-      this.text(action, x, y - 10, '700 21px ' + sans, color, 'center', touch ? w - 44 : 250)
-      this.text(task.prompt, x, y + 13, '600 17px ' + sans, color, 'center')
-    } else if (task.prompt) {
-      if (!this.controls.touch) {
-        this.text(stage === 'retry' ? 'Enter / Pad A' : 'A / D   Switch', 27, y - 10, small, color)
-        this.text(stage === 'retry' ? 'Try again' : 'Pad: X switch · A act', 27, y + 10, small, color)
-        this.text('E', 247, y, '700 18px ' + mono, color, 'center')
-      }
-      this.text(task.prompt, this.controls.touch ? w / 2 : 362, y, '700 19px ' + sans, color, 'center', 192)
-    } else {
-      this.text(stage === 'report' ? 'BUDGET APPROVED' : 'DISPATCHED', w / 2, y, '600 17px ' + mono, mint, 'center')
-    }
-    this.c.restore()
   }
 
   private closingWires(wires: ClosingWires) {
@@ -1267,7 +1178,7 @@ export class Hud {
     c.restore()
   }
 
-  private choiceRow({ items, selected }: NonNullable<Objective['choices']>, bottom: number) {
+  private choiceRow({ items, selected, keyboardHint }: NonNullable<Objective['choices']>, bottom: number) {
     const rowBottom = bottom - 47
     const radius = this.radarRadius
     const besideRadar = radius && rowBottom > this.height - radarBottom - 2 * radius
@@ -1287,7 +1198,9 @@ export class Hud {
     const height = Math.max(52, Math.max(...labels.map(lines => lines.length)) * lineHeight + 16)
     const y = rowBottom - height
     this.box(edge - 6, y - 31, w + 12, height + 36, black)
-    this.text(this.controls.choiceLabel + '    Switch choice', edge + w / 2, y - 16, '500 13px ' + mono, white, 'center')
+    const hint = keyboardHint && !this.controls.touch && !this.controls.gamepad
+      ? keyboardHint : this.controls.choiceLabel + '    Switch choice'
+    this.text(hint, edge + w / 2, y - 16, '500 13px ' + mono, white, 'center', w)
     for (const [i, lines] of labels.entries()) {
       if (i === selected) this.box(edge + i * cell, y, cell, height, mint)
       const top = y + (height - (lines.length - 1) * lineHeight) / 2
@@ -1684,6 +1597,9 @@ export class Hud {
     if (button.hidden) button.hidden = false
     const layout = this.controls.touch ? 'touch' : 'desktop'
     if (button.dataset.layout !== layout) button.dataset.layout = layout
+    if (data.objective?.meeting) {
+      if (!button.dataset.meeting) button.dataset.meeting = 'true'
+    } else if (button.dataset.meeting) delete button.dataset.meeting
     if (button.dataset.state !== data.sound) {
       const labels = { ready: 'Enable sound', on: 'Mute', muted: 'Unmute', unavailable: 'Audio unavailable' }
       const label = labels[data.sound]
@@ -1701,6 +1617,8 @@ export class Hud {
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.viewerControls('lean'))
+    } else if (data.objective?.meeting) {
+      drawMeeting(c, this.controls, this.scale, data.objective.meeting, data.objective.goal, data.objective.seconds)
     } else if (data.objective?.receipt) {
       if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
         this.mission(data, { ...data.objective, feedback: undefined })
@@ -1708,7 +1626,8 @@ export class Hud {
     } else if (!data.objective?.dialogue && !data.objective?.flight) {
       if (data.objective) objectiveBottom = this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
-      else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor) this.radar(data)
+      else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor &&
+        !data.objective?.fixedView) this.radar(data)
     }
     if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
         (!data.objective || data.objective.dialogue)) {
@@ -1759,15 +1678,13 @@ export class Hud {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {
       this.podcast(data.objective.choices, data.objective.prompt!)
-    } else if (data.objective?.choices?.budget) {
-      this.budget(data.objective)
     } else if (data.objective?.choices?.sheet) {
       this.sheet(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.meetup) {
       this.meetup(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.runway) {
       this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
-    } else if (data.objective) {
+    } else if (data.objective && !data.objective.meeting) {
       this.challenge(data.objective, promptY, objectiveBottom)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',
@@ -1783,13 +1700,20 @@ export class Hud {
       const top = this.height * 0.24
       const act = !data.failure && data.actComplete
       const campaign = !data.failure && data.campaignComplete
-      this.box(0, top, this.width, campaign ? 166 : act ? 140 : 112, 'rgba(11,14,13,0.75)', 0)
+      const card = !data.failure && data.scorecard
+      const extra = card ? 68 : 0
+      this.box(0, top, this.width, (campaign ? 166 : act ? 140 : 112) + extra, 'rgba(11,14,13,0.81)', 0)
       this.text(data.failure ? 'MISSION FAILED' : 'MISSION COMPLETE', this.width / 2, top + 41,
         'italic 800 55px ' + condensed, data.failure ? '#ff8768' : yellow, 'center', this.width - 28)
       this.text(data.failure || data.completion!, this.width / 2, top + 85, '600 21px ' + sans,
         white, 'center', this.width - 36)
-      if (act) this.text(act.toUpperCase(), this.width / 2, top + 116, '600 15px ' + mono, mint, 'center')
-      if (campaign) this.text(campaign.toUpperCase(), this.width / 2, top + 142, '700 16px ' + mono, yellow, 'center')
+      if (card) {
+        this.text(card.heading.toUpperCase(), this.width / 2, top + 122,
+          'italic 800 34px ' + condensed, mint, 'center', this.width - 36)
+        this.text(card.detail, this.width / 2, top + 153, '600 18px ' + mono, white, 'center', this.width - 36)
+      }
+      if (act) this.text(act.toUpperCase(), this.width / 2, top + 116 + extra, '600 15px ' + mono, mint, 'center')
+      if (campaign) this.text(campaign.toUpperCase(), this.width / 2, top + 142 + extra, '700 16px ' + mono, yellow, 'center')
     }
     const touchButtons = touch ? this.controls.touchLayout() : undefined
     if (touchButtons) {
@@ -1805,6 +1729,13 @@ export class Hud {
         this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
         this.box(stick.x + stickTravel * stick.dx - thumbRadius, stick.y + stickTravel * stick.dy - thumbRadius,
           2 * thumbRadius, 2 * thumbRadius, '#fffc', thumbRadius)
+      }
+      if (!stick && data.objective?.cue?.stickHint) {
+        const x = 60, y = innerHeight - 70
+        this.box(x - 46, y - 46, 92, 92, '#0007', 46)
+        this.box(x - thumbRadius, y - thumbRadius, 2 * thumbRadius, 2 * thumbRadius, mint, thumbRadius)
+        this.arrow(x, y - 32, 0, 9, mint)
+        this.text('MOVE', x, y + 31, '700 12px ' + sans, white, 'center')
       }
       c.restore()
     }
