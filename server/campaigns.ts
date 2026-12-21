@@ -13,6 +13,8 @@ const uid = () => randomBytes(16).toString('hex')
 const validId = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
 const missionCount = 25
 const expiry = 90 * 86400_000
+// A server restart ends live missions. Don't charge players who were in one.
+const restartGrace = 10 * 60_000
 const defaultFile = join(homedir(), '.local/share/return-offer/scores.sqlite')
 
 interface Row {
@@ -35,20 +37,24 @@ function parseBatch(payload: Record<string, unknown>): Batch {
   return { action, sequence, frames, pitch: pitch as string | undefined }
 }
 
-function status(row: Row, restart = false) {
+function summary(row: Row, restart = false, forgiven = false) {
   const state: ReplayState = JSON.parse(row.state)
   const { progress, phase } = state
   const performance = campaignScore(Object.values(progress.runs ?? {}))
   return { id: row.id, sequence: row.sequence, completed: progress.completed.length, phase, link: row.link, performance,
-    restart: restart ? restartAttempt(state) : undefined }
+    failed: progress.failed, restart: restart ? restartAttempt(state, forgiven) : undefined,
+    forgiven: forgiven && !!state.playing && phase === 'running' && !!progress.attempt?.activeMs }
 }
+
+type Status = ReturnType<typeof summary> & { build: string, update?: true }
 
 export class Campaigns {
   private db: DatabaseSync
   private key: KeyObject
   private origin: string
   private replay = new Replay()
-  private busy = new Map<string, { sequence: number, result: Promise<ReturnType<typeof status>> }>()
+  private since: number
+  private busy = new Map<string, { sequence: number, result: Promise<Status> }>()
 
   static configured() {
     const { SCORE_PRIVATE_KEY: key, SCORE_VIEWER_ORIGIN: origin, SCORE_DB: file } = process.env
@@ -62,7 +68,8 @@ export class Campaigns {
     if (file !== ':memory:' && statSync(file, { throwIfNoEntry: false })) return realpathSync(file)
   }
 
-  constructor(key: string, origin: string, file = defaultFile) {
+  constructor(key: string, origin: string, file = defaultFile, since = Date.now()) {
+    this.since = since
     this.key = createPrivateKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'pkcs8' })
     const url = new URL(origin)
     if (this.key.asymmetricKeyType !== 'ed25519' || url.protocol !== 'https:' ||
@@ -109,14 +116,23 @@ export class Campaigns {
     return row as unknown as Row
   }
 
+  private status(row: Row, restart = false): Status {
+    return { ...summary(row, restart, this.interrupted(row)), build: this.replay.build }
+  }
+
+  // Judged from server times only, and just once: the next batch moves updated past the start.
+  private interrupted(row: Row) {
+    return row.updated < this.since && this.since - row.updated < restartGrace
+  }
+
   read(owner: string, id: string) {
-    return status(this.find(owner, id))
+    return this.status(this.find(owner, id))
   }
 
   async resume(owner: string, id: string) {
     this.find(owner, id)
     await this.busy.get(id)?.result
-    return status(this.find(owner, id), true)
+    return this.status(this.find(owner, id), true)
   }
 
   private finish({ progress, phase }: ReplayState, finishedAt: number) {
@@ -135,25 +151,30 @@ export class Campaigns {
     return this.origin + '/score/' + id + '?proof=' + payload + '.' + signature
   }
 
-  async play(owner: string, id: string, payload: Record<string, unknown>, now: number, ledger: Ledger) {
+  async play(owner: string, id: string, payload: Record<string, unknown>, now: number, ledger: Ledger,
+    build?: string): Promise<Status> {
     const batch = parseBatch(payload)
     const row = this.find(owner, id)
     const hash = digest(JSON.stringify(batch))
-    if (batch.sequence === row.sequence - 1 && hash === row.last) return status(row)
+    if (batch.sequence === row.sequence - 1 && hash === row.last) return this.status(row)
+    // An outdated page plays by older rules, so its inputs can't be replayed here.
+    // Commit nothing.
+    if (build && build !== this.replay.build) return { ...this.status(row, true), update: true }
     // One closing keepalive may arrive while the preceding batch is in flight.
     const previous = this.busy.get(id)
     if (row.link || batch.sequence !== row.sequence + Number(!!previous) ||
         (previous && previous.sequence !== row.sequence)) throw new Invalid(409)
     const result = previous
-      ? previous.result.then(() => this.accept(owner, this.find(owner, id), batch, hash, now, ledger))
-      : this.accept(owner, row, batch, hash, now, ledger)
+      ? previous.result.then(() => this.accept(owner, this.find(owner, id), batch, hash, now, ledger, build))
+      : this.accept(owner, row, batch, hash, now, ledger, build)
     this.busy.set(id, { sequence: batch.sequence, result })
     try { return await result } finally {
       if (this.busy.get(id)?.result === result) this.busy.delete(id)
     }
   }
 
-  private async accept(owner: string, row: Row, batch: Batch, hash: string, now: number, ledger: Ledger) {
+  private async accept(owner: string, row: Row, batch: Batch, hash: string, now: number, ledger: Ledger,
+    build?: string) {
     const { id } = row
     if (row.link || batch.sequence !== row.sequence) throw new Invalid(409)
     if (now - row.updated > expiry) throw new Invalid(410)
@@ -163,8 +184,14 @@ export class Campaigns {
     if (due > now + 750) throw new Invalid(429)
     const funding = batch.pitch ? ledger.pitch(owner, batch.pitch) : undefined
     const state: ReplayState = JSON.parse(row.state)
-    const result = await this.replay.play({ id, ...state, batch, funding })
-    if (result === 'restart') return status(row, true)
+    const result = await this.replay.play({ id, ...state, batch, funding, forgiven: this.interrupted(row) })
+    if (result === 'restart') {
+      // A page from before builds were named can't be told to reload. Restarting
+      // it would replay old rules in a loop, adding an error each time. Refuse, so it
+      // plays on locally and its next load catches up.
+      if (build === '') throw new Invalid(422)
+      return this.status(row, true)
+    }
     const link = this.finish(result, now)
     const write = this.db.prepare(`UPDATE campaigns SET sequence = sequence + 1,
       state = ?, last = ?, due = ?, updated = ?, link = ?

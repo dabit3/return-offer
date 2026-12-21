@@ -4,6 +4,10 @@ import type { Fundraiser } from './fundraiser'
 import { shareActions } from './fundraiser'
 import type { Sound } from './sound'
 import { batchSize, capture } from './story-input'
+import type { Interruption } from './update-notice'
+
+declare const __REPLAY_BUILD__: string
+const build = typeof __REPLAY_BUILD__ === 'undefined' ? '' : __REPLAY_BUILD__
 
 const api = './api/campaigns'
 
@@ -15,16 +19,30 @@ interface Status {
   restart?: Career['state']['attempt']
   performance: Career['performance']
   link: string | null
+  failed?: string[]
+  build?: string
+  update?: boolean
+  forgiven?: boolean
 }
+
+// The server read the inputs and turned them down. Sending them again won't help.
+class Refused extends Error {}
+class Diverged extends Error {}
+const refusals = [400, 403, 404, 410, 413, 415, 422]
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 async function request(path: string, body?: object): Promise<Status> {
   const response = await fetch(api + path, body ? {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...(build && { 'X-Replay-Build': build }) },
     body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(20_000),
   } : { signal: AbortSignal.timeout(5000) })
+  if (refusals.includes(response.status)) throw new Refused('Verification refused')
   if (!response.ok) throw new Error('Verification unavailable')
   return response.json()
 }
+
+export const replayPrompt = (count: number) =>
+  count === 1 ? 'Replay 1 finished mission to verify it.' : 'Replay ' + count + ' finished missions to verify them.'
 
 export class Campaign {
   private status?: Status
@@ -33,8 +51,9 @@ export class Campaign {
   private action: 'begin' | 'retry' | 'play' = 'begin'
   private ended = 0
   private pitch?: string
-  private message = 'This is a local score. Only a new, verified playthrough can be shared.'
+  message = 'This is a local score. Only a new, verified playthrough can be shared.'
   recording = false
+  notice?: Interruption | { kind: 'message' }
   get online() { return !!this.status }
   get needsRestart() { return !!this.status?.restart }
   get uploaded() { return this.queue }
@@ -72,14 +91,24 @@ export class Campaign {
     try {
       const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
       if (!status.id || (state.campaign && status.id !== state.campaign)) return
+      if (build && status.build && status.build !== build) {
+        this.notice = { kind: 'message' }
+        this.message = 'The score server is still finishing an update. Reload in a minute to keep verifying.'
+        return
+      }
       if (!this.recover(career, status)) {
         if (!career.matchesScore(status.completed, status.performance) &&
-            !career.restoreClears(status.completed, status.performance, status.sequence)) return
-        if (status.restart) {
+            !career.restoreClears(status.completed, status.performance, status.sequence)) {
+          if (!career.catchUp(status.completed, status.performance, status.restart)) return
+        } else if (status.restart) {
           if (status.restart.id !== career.next?.id) return
           state.attempt = status.restart
+        } else if (status.phase === 'ready') {
+          // The server never saw this attempt begin, so its clock starts at zero.
+          state.attempt = undefined
         }
       }
+      career.matchFailures(status.completed, status.failed ?? [])
       status.restart = undefined
       this.status = status
       state.campaign = status.id
@@ -124,7 +153,7 @@ export class Campaign {
     const sequence = cursor.sequence++
     const send = () => request('/' + id, { sequence, action, frames, pitch })
     const upload = send().catch(async () => {
-      await new Promise(resolve => setTimeout(resolve, 1000))
+      await wait(1000)
       if (this.status === cursor) return send()
     }).catch(async error => {
       // Only the most recent batch is replayable. A later commit proves the
@@ -137,6 +166,7 @@ export class Campaign {
     })
     this.queue = Promise.all([this.queue, upload]).then(([, status]) => {
       if (!status || this.status !== cursor) return
+      if (status.update) return this.interrupt(status, 'update', sound)
       if (status.restart) {
         this.status = status
         this.frames = []
@@ -144,14 +174,50 @@ export class Campaign {
         this.recording = sound.storyClock = false
         return
       }
-      if (!status.id || status.phase !== (end ?? 'running')) throw new Error('Replay diverged')
+      if (!status.id || status.phase !== (end ?? 'running')) throw new Diverged('Replay diverged')
       Object.assign(cursor, status, { sequence: cursor.sequence })
-    }).catch(() => {
+    }).catch(error => {
       if (this.status !== cursor) return
-      this.status = undefined
-      this.recording = sound.storyClock = false
-      this.message = 'Verification stopped. Your score is saved locally, but can’t be shared.'
+      this.disconnect(sound)
+      if (error instanceof Refused || error instanceof Diverged) return this.stop()
+      this.notice = { kind: 'message' }
+      this.message = 'Reconnecting to the score server. Your progress is saved here.'
+      void this.reconnect(id, sound)
     })
+  }
+
+  private disconnect(sound: Sound) {
+    this.status = undefined
+    this.frames = []
+    this.pitch = undefined
+    this.recording = sound.storyClock = false
+  }
+
+  private stop() {
+    this.notice = { kind: 'message' }
+    this.message = 'Verification stopped. Your progress is saved here. Reload to replay what wasn’t verified.'
+  }
+
+  private interrupt(status: Status, kind: Interruption['kind'], sound: Sound) {
+    this.disconnect(sound)
+    this.notice = { kind, completed: status.completed, forgiven: !!status.forgiven }
+    this.message = 'Reload to keep your verified run going. Your progress is saved here.'
+  }
+
+  // An update takes the server away for a moment. Find out what it kept before
+  // asking the player to do anything.
+  private async reconnect(id: string, sound: Sound) {
+    for (let delay = 2000; ; delay = Math.min(delay * 2, 30_000)) {
+      await wait(delay)
+      try {
+        const status = await request('/' + id)
+        if (status.id !== id) return this.stop()
+        const updated = !!build && !!status.build && status.build !== build
+        return this.interrupt(status, updated ? 'update' : 'restart', sound)
+      } catch (error) {
+        if (error instanceof Refused) return this.stop()
+      }
+    }
   }
 
   panel(career: Career) {
@@ -171,7 +237,7 @@ export class Campaign {
       const score = career.performance
       if (!status?.link || status.performance.score !== score.score ||
           status.performance.activeMs !== score.activeMs || status.performance.errors !== score.errors) {
-        notice.textContent = this.message
+        notice.textContent = career.unverified ? replayPrompt(career.unverified) : this.message
         return
       }
       notice.textContent = 'Verified finish · Your public score does not include your name or save.'

@@ -70,6 +70,15 @@ function element<T extends HTMLElement = HTMLElement>(selector: string) {
   return document.querySelector<T>(selector)!
 }
 
+export function dialogInput(dialog: HTMLDialogElement, action: AtlasInput) {
+  const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
+  if (action === 'travel') {
+    for (const button of buttons) {
+      if (button === document.activeElement) button.click()
+    }
+  } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
+}
+
 export class Atlas {
   private menu = element('#menu')
   private canvas = element<HTMLCanvasElement>('#streets')
@@ -211,12 +220,7 @@ export class Atlas {
     this.setGamepadHint(true)
     const dialog = this.confirmation
     if (dialog) {
-      const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
-      if (action === 'travel') {
-        for (const button of buttons) {
-          if (button === document.activeElement) button.click()
-        }
-      } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
+      dialogInput(dialog, action)
       return
     }
     if (action === 'previousTab' || action === 'nextTab') {

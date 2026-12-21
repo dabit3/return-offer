@@ -93,6 +93,12 @@ The game server needs `SCORE_PRIVATE_KEY` (Ed25519 PKCS#8 DER, base64) and `SCOR
 
 Run `npm run build` before starting the Node server. Keep the resulting `.replay/` worker beside `dist/` and the game’s `public/city/` data. Use a single long-running server with persistent SQLite storage for `SCORE_DB` (default `~/.local/share/return-offer/scores.sqlite`) and `FUNDRAISE_DB`. An interrupted server or evicted live simulation may require restarting the current mission. Committed counters and first clears survive restarts; unfinished campaigns expire after 90 days of inactivity.
 
+### Updating the game under open tabs
+
+`npm run build` stamps the page with a hash of the replay worker and city data. Each upload names that build. If a gameplay update replaces the worker while a tab is open, the server commits nothing from the old page and the game offers a reload. Verified missions stay, and the current mission starts again with its time kept. A server restart within ten minutes of the last upload doesn’t count as an error. Changes to art, sound or menus alone keep the same build.
+
+Players can choose **Keep playing** instead. The browser saves those clears, and after a reload the run replays them in order from the first one the server is missing. Later missions stay unlocked. Always build the page and worker together and restart the server afterwards; a page and worker from different builds can’t verify.
+
 The browser submits ordered controls, not mission results. The worker replays the shared story at 60 ticks per second, with a server-clock budget, mission obstacles, dialogue gates and the owner's actual bid history. Only the server’s 25 first clears can issue a signed record. The private campaign handle in the save is not the public ID or proof. The game stores checkpoints, not the input tape.
 
 For an isolated end-to-end check after building, run `npm run test:campaign -- verified --verify`. This starts the game and viewer on loopback with in-memory databases and a throwaway key pair. It plays at real-time pace, checks that the public link survives reload and practice, rejects edited links, and tests that rewinding a save cannot replace the record.

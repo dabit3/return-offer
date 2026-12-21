@@ -1,14 +1,26 @@
 import { Worker } from 'node:worker_threads'
-import { resolve } from 'node:path'
 import { Invalid } from '../ledger.ts'
+import { replayBuild, workerFile } from './build.ts'
 import type { ReplayState, Request } from './protocol.ts'
 
 // One city per server, off the HTTP thread. Give the worker neither signing
 // credentials nor DB handles. Serialize batches to preserve input order.
 export class Replay {
   private worker?: Worker
+  private hash?: string
+  private file: string
   private pending = 0
   private queue = Promise.resolve()
+
+  constructor(file = workerFile) { this.file = file }
+
+  get build() { return this.hash ??= replayBuild(this.file) }
+
+  // A rebuild can replace the file while this server runs. Identify what the worker loads.
+  private spawn() {
+    this.hash = replayBuild(this.file)
+    return new Worker(this.file, { env: {}, execArgv: [] })
+  }
 
   forget(ids: string[]) {
     // Evict after any accepted batches, without interrupting other players.
@@ -24,7 +36,7 @@ export class Replay {
   }
 
   private send(request: Request) {
-    const worker = this.worker ??= new Worker(resolve('.replay/worker.js'), { env: {}, execArgv: [] })
+    const worker = this.worker ??= this.spawn()
     return new Promise<ReplayState | 'restart'>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(limit)

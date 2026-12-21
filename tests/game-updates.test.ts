@@ -1,0 +1,301 @@
+import { generateKeyPairSync } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Campaigns } from '../server/campaigns'
+import { fundraises } from '../server/http'
+import { Ledger } from '../server/ledger'
+import { replayBuild } from '../server/replay/build'
+import { Replay } from '../server/replay/client'
+import { Career, type Job } from '../src/career'
+import { Game } from '../src/game'
+import type { Controls } from '../src/controls'
+import type { Sound } from '../src/sound'
+import { batchSize } from '../src/story-input'
+import { interruptionText } from '../src/update-notice'
+
+vi.mock('../src/world', () => ({ World: vi.fn() }))
+vi.mock('../src/scenery', async original => ({
+  ...await original<typeof import('../src/scenery')>(), contactTexture: () => null,
+}))
+
+const key = generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+const position = { x: 3454, z: -5421, yaw: 1.5 }
+const jobs = ['localhost', 'whiteboard', 'found', 'pitch'].map(id =>
+  ({ ...position, id, name: id, type: 'story', area: 'SoMa', payout: 0, brief: '', result: '' } as Job))
+const [first, second, third] = jobs
+const resume = () => new Career(jobs, [])
+
+// The recorded opening from campaigns.test.ts.
+const use = new Set([721, 853, 1125, 2889])
+const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 3249, 3357, 3489])
+const length = 3490
+
+let dir: string
+let store: Map<string, string>
+let cookie: string
+let now: number
+let close: (() => void) | undefined
+let online: string | undefined
+
+// One release of the game server over the same saved campaigns.
+async function release(worker?: string, downtime = 1000) {
+  close?.()
+  now += downtime
+  const scores = new Campaigns(key, 'https://scores.example', join(dir, 'scores.sqlite'), now)
+  if (worker) scores['replay'] = new Replay(worker)
+  const api = fundraises(undefined, new Ledger(':memory:'), scores)
+  const server = createServer((req, res) => { void api.handle(req, res, () => res.end()) })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Missing listener')
+  online = 'http://127.0.0.1:' + address.port + '/'
+  close = () => {
+    online = undefined
+    close = undefined
+    server.closeAllConnections()
+    server.close()
+    api.close()
+  }
+}
+
+// The update makes Miles a little slower, as a gameplay change would.
+const updated = resolve('.replay/updated-' + process.pid + '.js')
+function changePhysics() {
+  const code = readFileSync('.replay/worker.js', 'utf8')
+  const edited = code.replace('Math.min(1, Math.hypot(forward, side))', 'Math.min(.8, Math.hypot(forward, side))')
+  expect(edited).not.toBe(code)
+  writeFileSync(updated, edited)
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'return-offer-'))
+  store = new Map()
+  cookie = ''
+  now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now)
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('localStorage', { getItem: (name: string) => store.get(name) ?? null, setItem: store.set.bind(store) })
+  const send = globalThis.fetch
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
+    if (!online) throw new TypeError('Failed to fetch')
+    const response = await send(online + path, { ...init, headers: { ...init.headers, cookie } })
+    cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie
+    return response
+  })
+})
+
+afterEach(() => {
+  close?.()
+  rmSync(dir, { recursive: true })
+  rmSync(updated, { force: true })
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function tab(career: Career) {
+  const sound = { endedCues: 0 } as Sound
+  const controls = { forward: 0, side: 0, turn: 0, lookX: 0, lookY: 0, sprint: false,
+    pressed: (_key: string) => false, down: () => false }
+  const { campaign } = career
+  let frame = 0
+  function start() {
+    career.startAttempt(first)
+    campaign.begin(first, career, sound)
+    frame = 0
+  }
+  async function play(until: number) {
+    for (; frame < until && campaign.recording; frame++) {
+      const sprint = frame < 721 || (frame >= 1221 && frame < 2889)
+      controls.forward = Number(sprint)
+      controls.sprint = sprint
+      const i = frame
+      controls.pressed = name => name === 'KeyE' && use.has(i)
+      if (cues.has(i)) sound.endedCues++
+      campaign.input(controls as unknown as Controls, sound)
+      const ready = frame === length - 1
+      if (!ready && (frame + 1) % batchSize) continue
+      now += 3100
+      campaign.flush(sound, ready ? 'ready' : undefined)
+      await campaign.uploaded
+    }
+  }
+  return { sound, start, play }
+}
+
+async function finish(career: Career, activeMs: number) {
+  const { start, play } = tab(career)
+  start()
+  await play(length)
+  expect(career.campaign.online).toBe(true)
+  career.startAttempt(first).activeMs = activeMs
+  career.complete(first, position, 0)
+}
+
+const status = async (career: Career) => (await fetch('./api/campaigns/' + career.state.campaign)).json()
+
+it('asks a tab that outlives an update to reload, then verifies the same mission', async () => {
+  await release()
+  const old = resume()
+  await old.campaign.connect(old)
+  old.checkpoint(position, 0)
+  const { start, play } = tab(old)
+  start()
+  await play(batchSize * 4)
+  expect(await status(old)).toMatchObject({ completed: 0, sequence: 4 })
+
+  changePhysics()
+  await release(updated)
+  await play(batchSize * 5)
+  expect(old.campaign.recording).toBe(false)
+  expect(old.campaign.notice).toEqual({ kind: 'update', completed: 0, forgiven: true })
+  const saved = await status(old)
+  // Nothing from the old page was committed, and its time still counts.
+  expect(saved).toMatchObject({ completed: 0, sequence: 4, restart: { id: first.id, errors: 0 } })
+  expect(saved.restart.activeMs).toBeGreaterThan(1000)
+
+  // The reloaded page is the one the new server was built with.
+  await release()
+  const fresh = resume()
+  await fresh.campaign.connect(fresh)
+  expect(fresh.campaign.online).toBe(true)
+  expect(fresh.state.attempt).toEqual(saved.restart)
+  await finish(fresh, (await status(fresh)).restart.activeMs)
+  const verified = await status(fresh)
+  expect(verified).toMatchObject({ completed: 1, phase: 'ready', performance: { errors: 0 } })
+  expect(verified.performance.activeMs).toBeGreaterThan(43_000)
+}, 60_000)
+
+it('waits out the restart and keeps a finish that never reached the server', async () => {
+  await release()
+  const old = resume()
+  await old.campaign.connect(old)
+  const { start, play, sound } = tab(old)
+  start()
+  await play(batchSize * 2)
+  close!()
+  const attempt = old.startAttempt(first)
+  attempt.activeMs = 43_000
+  const opening = { stage: 'pitch', clock: 0, attempt, step() { this.stage = 'done' } }
+  const game = Object.assign(Object.create(Game.prototype), {
+    controls: { pressed: () => false, down: () => false }, sound, career: old, inOpening: true, opening,
+    firstJob: first, runner: { position, yawView: 0 }, travel: vi.fn(),
+  })
+  game.updateOpening(1 / 60)
+  await old.campaign.uploaded
+  await vi.waitFor(() => expect(old.done(first)).toBe(true))
+  expect(old.campaign.message).toContain('Reconnecting')
+  changePhysics()
+  await release(updated)
+  await vi.waitFor(() => expect(old.campaign.notice).toMatchObject({ kind: 'update' }), 8000)
+  expect(resume().done(first)).toBe(true)
+
+  await release()
+  const fresh = resume()
+  await fresh.campaign.connect(fresh)
+  expect(fresh.next).toBe(first)
+  expect(fresh.unverified).toBe(1)
+}, 60_000)
+
+it('reproduces the rejection for a page from before this check, and lets a reload recover several missions', async () => {
+  await release()
+  const old = resume()
+  await old.campaign.connect(old)
+  changePhysics()
+  await release(updated)
+  const send = globalThis.fetch
+  vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) =>
+    send(path, { ...init, headers: { 'Content-Type': 'application/json' } }))
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { start, play } = tab(old)
+  start()
+  await play(length)
+  expect(old.campaign.online).toBe(false)
+  expect(old.campaign.message).toContain('Verification stopped')
+  for (const job of [first, second, third]) {
+    old.startAttempt(job).activeMs = 43_000
+    old.complete(job, position, 0)
+  }
+
+  await release()
+  const fresh = resume()
+  await fresh.campaign.connect(fresh)
+  expect(fresh.campaign.online).toBe(true)
+  expect(fresh.unverified).toBe(3)
+  expect(fresh.next).toBe(first)
+  expect(fresh.available.map(job => job.id)).toContain('pitch')
+  await finish(fresh, (await status(fresh)).restart?.activeMs ?? 0)
+  const verified = await status(fresh)
+  expect(verified.completed).toBe(1)
+  fresh.state.runs![first.id] = { activeMs: verified.performance.activeMs, errors: verified.performance.errors }
+  expect(fresh.next).toBe(second)
+  expect(fresh.unverified).toBe(2)
+  expect(fresh.state.completed).toEqual(['localhost', 'whiteboard', 'found'])
+  fresh.checkpoint(position, 0)
+  const later = resume()
+  await later.campaign.connect(later)
+  expect(later.next).toBe(second)
+  expect(later.unverified).toBe(2)
+}, 60_000)
+
+it('commits nothing for an outdated page and gives a named build no other power', async () => {
+  await release()
+  const career = resume()
+  await career.campaign.connect(career)
+  const path = './api/campaigns/' + career.state.campaign
+  const idle = [0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0]
+  const post = (body: object, build: string) => fetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Replay-Build': build }, body: JSON.stringify(body),
+  })
+  const begin = { action: 'begin', sequence: 0, frames: [idle] }
+  expect(await (await post(begin, 'older')).json()).toMatchObject({ update: true, sequence: 0, completed: 0, link: null })
+  expect((await post({ ...begin, completed: 25 }, 'older')).status).toBe(400)
+  expect((await post({ ...begin, sequence: 3 }, replayBuild())).status).toBe(409)
+  expect((await post({ ...begin, action: 'play' }, replayBuild())).status).toBe(422)
+  expect(await status(career)).toMatchObject({ sequence: 0, completed: 0 })
+})
+
+it('forgives only a mission the restart interrupted, and only once', async () => {
+  await release()
+  const career = resume()
+  await career.campaign.connect(career)
+  const { start, play } = tab(career)
+  start()
+  await play(batchSize * 2)
+  expect((await status(career)).restart.errors).toBe(1)
+  const { activeMs } = (await status(career)).restart
+  await release(undefined, 11 * 60_000)
+  expect(await status(career)).toMatchObject({ forgiven: false, restart: { activeMs, errors: 1 } })
+  now -= 11 * 60_000
+  await release()
+  expect(await status(career)).toMatchObject({ forgiven: true, restart: { activeMs, errors: 0 } })
+  now += 5000
+  const again = resume()
+  again.state.campaign = career.state.campaign
+  await again.campaign.connect(again)
+  const next = tab(again)
+  next.start()
+  await next.play(batchSize * 2)
+  expect(await status(career)).toMatchObject({ forgiven: false, restart: { errors: 1 } })
+}, 30_000)
+
+it('only follows failures the server saw, so a skipped intro still replays', () => {
+  const career = resume()
+  career.state.failed = ['localhost', 'whiteboard', 'found']
+  career.matchFailures(1, ['whiteboard'])
+  expect(career.state.failed).toEqual(['localhost', 'whiteboard'])
+})
+
+it('says what is safe, what restarts and what to do', () => {
+  const update = interruptionText({ kind: 'update', completed: 7, forgiven: true }, false)
+  expect(update.title).toBe('The game just got an update')
+  expect(update.body).toContain('Your 7 verified missions are safe.')
+  expect(update.body).toContain('won’t count as an error')
+  expect(interruptionText({ kind: 'restart', completed: 1, forgiven: false }, true).body)
+    .toBe('Your 1 verified mission is safe. Reload to pick your verified run back up. ' +
+      'This finish is saved on this device, but it still needs one more play to be verified.')
+})
