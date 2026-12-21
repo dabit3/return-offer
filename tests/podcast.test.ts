@@ -83,6 +83,17 @@ it('rejects a drag onto the grinder half a second into the lead-in', () => {
   expect(mission.objective?.boom).toMatchObject({ number: 6, hint: expect.stringContaining('Too early') })
 })
 
+it.each([15, 30, 60])('allows a 300 ms reaction to the grinder cue at %i fps', fps => {
+  const { mission, tick } = recording(fps)
+  let delay = Math.ceil(.3 * fps)
+  for (let i = 0; i < 30 * fps; i++) {
+    const cue = mission.objective!.boom!
+    if (cue.hint || cue.number === 7) break
+    tick(cue.target === 'Grinder' && delay-- > 0 ? 0 : cue.direction)
+  }
+  expect(mission.objective?.boom).toMatchObject({ number: 7, target: 'Toni' })
+})
+
 it('keeps “is” audible until the break before the name', () => {
   const { mission, sound, tick } = recording(30)
   const loop = vi.spyOn(sound, 'loop')

@@ -142,8 +142,10 @@ export class Podcast extends Assignment {
 
   private operate(dt: number) {
     const { controls, sound } = this.crew
-    // Give digital controls room to stop on Miles, between the two end stops.
-    const speed = this.target === 'Miles' && !this.direction ? 1.6 : 3.8
+    // Brake on Miles, but make the short throw to the grinder fast enough
+    // to leave time to react without shortening the recorded lead-in.
+    const speed = this.target === 'Grinder' && controls.steering < 0 ? 13.5
+      : this.target === 'Miles' && !this.direction ? 1.6 : 3.8
     this.aim = clamp(this.aim + controls.steering * dt * speed + controls.lookX * 2.5, micX.Grinder, micX.Toni)
     if (this.phase === 'cue') {
       this.pointMic()
