@@ -68,24 +68,25 @@ export class Campaign {
   }
 
   flush(sound: Sound, end?: Status['phase']) {
-    if (!this.recording) return
+    if (!this.recording || !this.status) return
     if (end) this.recording = sound.storyClock = false
     if (!this.frames.length || (!end && this.frames.length < batchSize)) return
     const { frames, action, pitch } = this
     this.frames = []
     this.pitch = undefined
     this.action = 'play'
-    this.queue = this.queue.then(async () => {
+    // Start keepalive now: on pagehide the page may never run another callback.
+    const { id } = this.status
+    const sequence = this.status.sequence++
+    const send = () => request('/' + id, { sequence, action, frames, pitch })
+    const upload = send().catch(async () => {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      return send()
+    })
+    this.queue = Promise.all([this.queue, upload]).then(([, status]) => {
       if (!this.status) return
-      const { id, sequence } = this.status
-      const send = () => request('/' + id, { sequence, action, frames, pitch })
-      // A lost acknowledgement is safe to replay with the same sequence.
-      const status = await send().catch(async () => {
-        await new Promise(resolve => setTimeout(resolve, 1000))
-        return send()
-      })
       if (!status.id || status.phase !== (end ?? 'running')) throw new Error('Replay diverged')
-      this.status = status
+      this.status = { ...status, sequence: this.status.sequence }
     }).catch(() => {
       this.status = undefined
       this.recording = sound.storyClock = false

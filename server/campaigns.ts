@@ -45,7 +45,7 @@ export class Campaigns {
   private key: KeyObject
   private origin: string
   private replay = new Replay()
-  private busy = new Set<string>()
+  private busy = new Map<string, { sequence: number, result: Promise<ReturnType<typeof status>> }>()
 
   static configured() {
     const { SCORE_PRIVATE_KEY: key, SCORE_VIEWER_ORIGIN: origin, SCORE_DB: file } = process.env
@@ -100,6 +100,11 @@ export class Campaigns {
     return status(this.find(owner, id))
   }
 
+  async resume(owner: string, id: string) {
+    const current = this.read(owner, id)
+    return this.busy.get(id)?.result ?? current
+  }
+
   private finish({ progress, phase }: ReplayState, finishedAt: number) {
     if (progress.completed.length < missionCount) return null
     const ids = progress.completed
@@ -121,7 +126,22 @@ export class Campaigns {
     const row = this.find(owner, id)
     const hash = digest(JSON.stringify(batch))
     if (batch.sequence === row.sequence - 1 && hash === row.last) return status(row)
-    if (row.link || batch.sequence !== row.sequence || this.busy.has(id)) throw new Invalid(409)
+    // One closing keepalive may arrive while the preceding batch is in flight.
+    const previous = this.busy.get(id)
+    if (row.link || batch.sequence !== row.sequence + Number(!!previous) ||
+        (previous && previous.sequence !== row.sequence)) throw new Invalid(409)
+    const result = previous
+      ? previous.result.then(() => this.accept(owner, this.find(owner, id), batch, hash, now, ledger))
+      : this.accept(owner, row, batch, hash, now, ledger)
+    this.busy.set(id, { sequence: batch.sequence, result })
+    try { return await result } finally {
+      if (this.busy.get(id)?.result === result) this.busy.delete(id)
+    }
+  }
+
+  private async accept(owner: string, row: Row, batch: Batch, hash: string, now: number, ledger: Ledger) {
+    const { id } = row
+    if (row.link || batch.sequence !== row.sequence) throw new Invalid(409)
     if (now - row.updated > expiry) throw new Invalid(410)
     // Spend one server-clock tick per input. Bound both catch-up after a
     // pause and how far a jittery connection can run ahead of real time.
@@ -129,16 +149,13 @@ export class Campaigns {
     if (due > now + 750) throw new Invalid(429)
     const funding = batch.pitch ? ledger.pitch(owner, batch.pitch) : undefined
     const state: ReplayState = JSON.parse(row.state)
-    this.busy.add(id)
-    try {
-      const result = await this.replay.play({ id, ...state, batch, funding })
-      const link = this.finish(result, now)
-      const write = this.db.prepare(`UPDATE campaigns SET sequence = sequence + 1,
-        state = ?, last = ?, due = ?, updated = ?, link = ?
-        WHERE id = ? AND owner = ? AND sequence = ? AND link IS NULL`)
-        .run(JSON.stringify(result), hash, due, now, link, id, owner, row.sequence)
-      if (!write.changes) throw new Invalid(409)
-      return this.read(owner, id)
-    } finally { this.busy.delete(id) }
+    const result = await this.replay.play({ id, ...state, batch, funding })
+    const link = this.finish(result, now)
+    const write = this.db.prepare(`UPDATE campaigns SET sequence = sequence + 1,
+      state = ?, last = ?, due = ?, updated = ?, link = ?
+      WHERE id = ? AND owner = ? AND sequence = ? AND link IS NULL`)
+      .run(JSON.stringify(result), hash, due, now, link, id, owner, row.sequence)
+    if (!write.changes) throw new Invalid(409)
+    return this.read(owner, id)
   }
 }

@@ -60,7 +60,7 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
       const campaignId = path.match(/^\/api\/campaigns\/([a-f0-9]{32})$/)?.[1]
       if (req.method === 'GET' && campaignId) {
         if (!campaigns) return json({ enabled: false })
-        return json(campaigns.read(owner, campaignId))
+        return json(await campaigns.resume(owner, campaignId))
       }
       if (req.method !== 'POST') throw new Invalid(405)
       const payload = await body(req, campaignId ? 64 * 1024 : 1024)

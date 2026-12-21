@@ -14,6 +14,7 @@ import { parkPoint } from '../src/south-park'
 import { storyCourse } from '../src/story-course'
 import { batchSize, capture, Playback, validFrame } from '../src/story-input'
 import type { Controls } from '../src/controls'
+import type { Sound } from '../src/sound'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const key = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
@@ -37,6 +38,39 @@ afterEach(() => {
 })
 
 describe('campaign verification', () => {
+  it('dispatches the closing keepalive while the previous upload is still replaying', async () => {
+    const job = { id: 'localhost', type: 'story' } as Job
+    const career = new Career([job], [])
+    const { campaign } = career
+    const { scores, ledger } = setup()
+    const started = scores.start('owner', now)
+    const sound = { endedCues: 0 } as Sound
+    const controls = { forward: 0, side: 0, turn: 0, lookX: 0, lookY: 0, sprint: false,
+      pressed: () => false, down: () => false } as unknown as Controls
+    const uploads: Promise<ReturnType<Campaigns['read']>>[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url === './api/campaigns') return Response.json(started)
+      expect(init.keepalive).toBe(true)
+      const upload = scores.play('owner', started.id, JSON.parse(String(init.body)), now + 4000, ledger)
+      uploads.push(upload)
+      return Response.json(await upload)
+    })
+    await campaign.connect(career)
+    campaign.begin(job, career, sound)
+    for (let i = 0; i < batchSize; i++) campaign.input(controls, sound)
+    campaign.flush(sound)
+    await Promise.resolve()
+    campaign.input(controls, sound)
+    campaign.flush(sound, 'running')
+    expect(uploads).toHaveLength(2)
+    await expect(scores.resume('other', started.id)).rejects.toMatchObject({ status: 404 })
+    expect(await scores.resume('owner', started.id)).toMatchObject({ sequence: 2 })
+    await Promise.all(uploads)
+    await campaign['queue']
+    expect(scores.read('owner', started.id)).toMatchObject({ sequence: 2, phase: 'running' })
+    expect(campaign.online).toBe(true)
+  }, 30_000)
+
   it('binds bids to the owner and pitch, not the name chosen before a Startup replay', async () => {
     vi.stubGlobal('document', undefined)
     const { Fundraiser } = await import('../server/replay/headless')
