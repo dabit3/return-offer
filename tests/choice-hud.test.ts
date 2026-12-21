@@ -239,6 +239,39 @@ it.each([
 })
 
 it.each([
+  [320, 176], [360, 176], [430, 260], [451, 273], [452, 260], [480, 176],
+])('reserves space for the walkout warning without the mission header at %i×%i', (width, height) => {
+  const { hud, fillText } = touchHud(width, height)
+  hud['runway'](new RunwayForecast(), 'Start quarter')
+  expect(fillText.mock.calls.map(([text]) => text)).toContain('QUARTER FORECAST')
+  fillText.mockClear()
+  const run = new RunwayForecast({ buyer: true, deferred: 'dispatch', crews: 8 })
+  hud['runway'](run, 'Start quarter')
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
+    'BOOST EARLY · WALKOUT AT 36', 'Buyer +$120k · 8 crews waiting on dispatch', 'Start quarter',
+  ]))
+  run.plan = plans[1]
+  fillText.mockImplementation(text => {
+    if (text !== 'Walkout at 36') return
+    const [zoom] = vi.mocked(hud.c.scale).mock.lastCall!
+    const size = parseFloat(hud.c.font.match(/[\d.]+px/)![0]) * zoom * hud['scale']
+    expect(size).toBeGreaterThanOrEqual(12)
+  })
+  for (const boosting of [false, true]) {
+    fillText.mockClear()
+    run.advance(0, boosting)
+    hud['runway'](run, boosting ? 'Release to save' : 'Hold to boost')
+    const calls = fillText.mock.calls
+    const warning = calls.find(([text]) => text === 'Walkout at 36')!
+    expect(warning).toBeDefined()
+    const [left, , right] = calls.filter(([, , y]) => y === warning[2])
+    expect(warning[3]).toBeGreaterThanOrEqual(88)
+    expect(left[1] + left[3]!).toBeLessThan(warning[1] - warning[3]! / 2)
+    expect(right[1] - right[3]!).toBeGreaterThan(warning[1] + warning[3]! / 2)
+  }
+})
+
+it.each([
   [480, 176], [480, 320], [667, 300], [844, 390], [390, 844], [1280, 720],
 ])('keeps the live queue and reserve readable above the boost button at %i×%i', (width, height) => {
   const { hud, controls, fillText } = touchHud(width, height)

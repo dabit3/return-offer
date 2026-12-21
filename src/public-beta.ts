@@ -15,7 +15,7 @@ export class PublicBeta extends FounderStation {
     super(crew, {
       id: 'publicbeta', name: 'Controlled Launch', area: 'South Park', type: 'story',
       ...parkPoint(-11, 0), yaw: 0.96, payout: 0, result: 'Public beta live',
-      brief: 'Meet Toni in South Park and release the waitlist in three batches.',
+      brief: 'Use Toni’s Beta Queue terminal. Release three batches.',
     }, 'toni', 'launch', '#8fc9ff', 'BETA QUEUE')
   }
 
