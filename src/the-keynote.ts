@@ -78,6 +78,7 @@ export class TheKeynote extends FounderStation {
         ? key + ': skip shot' + (this.missedHere ? ', erase 1 miss' : '') + '. Air both robots & old date.' : 'Tape spent.',
       feedback: this.hint,
       monitor: true, tape, actionOnly: true,
+      keynote: { shot, misses: this.misses, retry: this.missedHere },
       cue: {
         text: 'SHOT ' + (shot.index + 1) + '/' + shots.length + ' · ' + shot.guide,
         compact: shot.direction, warning: !!shot.issue, footer: true,

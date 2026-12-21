@@ -1,10 +1,14 @@
-import { airTarget, cropHalf, previewHeight, robotHalf, routeWidth, shotLimit, shots, type KeynoteShot } from './keynote-shot'
+import type { Objective } from './assignment'
+import {
+  airTarget, cropHalf, previewHeight, robotHalf, routeWidth, shotLimit, shots, type KeynoteShot, type keynoteStrip,
+} from './keynote-shot'
 import { smoothstep } from './math'
 
 const ink = '#101828'
 const white = '#fffdf4'
 const mint = '#79f7c4'
 const gold = '#ffca54'
+const lavender = '#c8b5ff'
 const coral = '#ff7559'
 const sky = '#94b5d1'
 
@@ -60,7 +64,7 @@ function courier(ctx: Screen, center: number, assigned: boolean, time: number) {
   const x = center - robotHalf
   const lift = Math.round(Math.sin(time * 12))
   rect(ctx, ink, x + 18, 18 + lift, 52, 32)
-  rect(ctx, assigned ? gold : '#c8b5ff', x + 21, 21 + lift, 46, 27)
+  rect(ctx, assigned ? gold : lavender, x + 21, 21 + lift, 46, 27)
   rect(ctx, assigned ? '#bd7025' : '#7853ac', x + 39, 21 + lift, 10, 13)
   rect(ctx, white, x + 25, 36 + lift, 10, 7)
   rect(ctx, ink, x, 46, robotHalf * 2, 34)
@@ -74,6 +78,12 @@ function courier(ctx: Screen, center: number, assigned: boolean, time: number) {
   }
 }
 
+function scene(ctx: Screen, shot: KeynoteShot) {
+  street(ctx)
+  courier(ctx, shot.gold, true, shot.seconds)
+  courier(ctx, shot.copy, false, shot.seconds)
+}
+
 export function liveFeed(ctx: Screen, shot: KeynoteShot, info: {
   misses: number, tape: boolean, retry: boolean, control: string
 }) {
@@ -84,9 +94,7 @@ export function liveFeed(ctx: Screen, shot: KeynoteShot, info: {
   const previewY = 384 - previewHeight
   ctx.save()
   ctx.translate(0, previewY)
-  street(ctx)
-  courier(ctx, shot.gold, true, shot.seconds)
-  courier(ctx, shot.copy, false, shot.seconds)
+  scene(ctx, shot)
   ctx.restore()
 
   // Copy the clean preview before drawing the operator's matte and brackets.
@@ -119,6 +127,103 @@ export function liveFeed(ctx: Screen, shot: KeynoteShot, info: {
   label(ctx, shot.live ? 'WIDE  /  KEEP ONLY GOLD IN THE BOX' : 'WIDE  /  MOVE THE BOX ONTO GOLD', 12, 274, 19)
   if (!shot.live) label(ctx, 'GOLD ONLY · ' + airTarget + 's', 543, 274, 21, gold)
   else if (shot.travel) label(ctx, shot.travel < 0 ? 'GOLD MOVES LEFT' : 'GOLD MOVES RIGHT', 543, 274, 21, gold)
+}
+
+export function compactFeed(ctx: Screen, scale: number, strip: ReturnType<typeof keynoteStrip>,
+  { shot, misses, retry }: NonNullable<Objective['keynote']>) {
+  const { x, y, width: w, height: h, top } = strip
+  if (top === undefined) return
+  const unit = w / routeWidth
+  const left = (shot.pan - cropHalf) * unit
+  const width = 2 * cropHalf * unit
+  const color = !shot.live ? white : shot.issue ? coral : mint
+  const head = y - top
+  const zoom = Math.max(0, Math.min((head - 6) / previewHeight, w * .42 / (2 * cropHalf)))
+  const text = (value: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center') => {
+    ctx.textAlign = align
+    ctx.textBaseline = 'middle'
+    ctx.fillStyle = color
+    ctx.font = '700 ' + size + 'px "Barlow Condensed", sans-serif'
+    ctx.fillText(value, x, y)
+  }
+  ctx.save()
+  ctx.scale(1 / scale, 1 / scale)
+  ctx.translate(x, y)
+  rect(ctx, ink, -3, -head - 1, w + 6, head + h + 4)
+
+  // The clean feed uses the scored crop, never the operator's tags or grips.
+  ctx.save()
+  ctx.translate(2, -(head + previewHeight * zoom) / 2)
+  ctx.scale(zoom, zoom)
+  ctx.beginPath()
+  ctx.rect(0, 0, 2 * cropHalf, previewHeight)
+  ctx.clip()
+  ctx.translate(cropHalf - shot.pan, 0)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  scene(ctx, shot)
+  ctx.restore()
+
+  const start = Math.round(2 * cropHalf * zoom) + 8
+  const size = Math.min(18, Math.max(11, Math.floor((w - start) / 12)))
+  const status = shot.live ? 'LIVE  ' + shot.air.toFixed(1) + ' / ' + airTarget + 's' : retry ? 'TO RETRY' : 'TO START'
+  const time = shot.live ? (shotLimit - shot.seconds).toFixed(1) + 's LEFT' : airTarget + 's CLEAN'
+  text(status, start, -head + size * .65, size, color, 'left')
+  text(time, w - 4, -head + size * .65, size, white, 'right')
+  if (head >= 3 * size) {
+    const bar = w - start - 5 * size
+    rect(ctx, '#465573', start, -head / 2 - 2, bar, 4)
+    rect(ctx, mint, start, -head / 2 - 2, bar * shot.air / airTarget, 4)
+    text(misses + '/3 MISSES', w - 4, -head / 2, size - 1, misses ? coral : sky, 'right')
+  }
+  if (head >= size * 2) {
+    text('WIDE ↓', start, -size * .7, size, white, 'left')
+    const travel = shot.live && shot.travel
+    text(travel ? travel < 0 ? '← GOLD' : 'GOLD →' : 'GOLD IN', start + (w - start) * .45, -size * .7, size, gold)
+    text('COPY OUT', w - 4, -size * .7, size, lavender, 'right')
+  }
+
+  ctx.save()
+  ctx.scale(unit, h / previewHeight)
+  street(ctx)
+  ctx.restore()
+  rect(ctx, '#081830a8', 0, 0, w, h)
+  rect(ctx, '#c8edff44', left, 0, width, h)
+  for (const [thickness, tint] of [[5, ink], [3, color]] as const) {
+    ctx.lineWidth = thickness
+    ctx.strokeStyle = tint
+    ctx.strokeRect(left, 1, width, h - 2)
+  }
+  for (const edge of [left, left + width]) {
+    rect(ctx, ink, edge - 4, h / 2 - 10, 8, 20)
+    rect(ctx, color, edge - 3, h / 2 - 9, 6, 18)
+    rect(ctx, ink, edge - 1, h / 2 - 5, 2, 10)
+  }
+  if (!shot.live) {
+    rect(ctx, ink, left + 6, h / 2 - 10, width - 12, 20)
+    text(shot.direction === 'LEFT' ? '← DRAG' : 'DRAG →', shot.pan * unit, h / 2, size, gold)
+  }
+
+  // Keep the same footprint as the scored robot. The copy starts offscreen.
+  const half = robotHalf * unit
+  const tag = Math.min(18, Math.floor((h - 12) / 2), Math.round(half * .86))
+  for (const [center, name, tint] of [[shot.gold, 'GOLD', gold], [shot.copy, 'COPY', lavender]] as const) {
+    const cx = center * unit
+    if (cx < half || cx > w - half) {
+      const side = cx < half ? 0 : w - 3 * size
+      rect(ctx, lavender, side, (h - size) / 2 - 2, 3 * size, size + 4)
+      text(cx < half ? '← COPY' : 'COPY →', side + 1.5 * size, h / 2, size, ink)
+      continue
+    }
+    const cy = Math.round(h * .52)
+    rect(ctx, ink, cx - half, cy - tag - 5, half * 2, tag * 2 + 5)
+    rect(ctx, tint, cx - half + 1, cy - tag - 4, half * 2 - 2, tag + 3)
+    text(name, cx, cy - tag / 2 - 2, tag, ink)
+    rect(ctx, white, cx - half + 1, cy, half * 2 - 2, tag - 1)
+    text('H-204', cx, cy + tag / 2, tag - 2, ink)
+    for (const dx of [-.6, .6]) rect(ctx, ink, cx + dx * half - 3, cy + tag, 6, 4)
+  }
+  ctx.restore()
 }
 
 export function tapedDemo(ctx: Screen, date: string, progress: number) {
