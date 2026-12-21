@@ -16,7 +16,7 @@ export type Wall = Obstacle & ({ height: number } | { bottom?: number, top: numb
 
 interface Interior extends Obstacle {
   ceiling: number
-  // Covered steps limit the camera like a room does, but stand in the open air.
+  // Patios and covered steps limit the camera like a room does, but stand in the open air.
   outdoors?: boolean
   walls: Wall[]
 }
