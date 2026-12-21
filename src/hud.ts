@@ -22,6 +22,7 @@ import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
+import { compactFeed } from './keynote-feed'
 import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
@@ -340,7 +341,7 @@ export class Hud {
     const strip = this.controls.dragArea
     const margin = strip ? strip.x / this.scale - x * 2 : 0
     const w = Math.min(available, margin > 210 ? margin : 460)
-    const limit = (strip?.y ?? innerHeight) / this.scale - y * 2
+    const limit = (strip?.top ?? strip?.y ?? innerHeight) / this.scale - y * 2
     const rows = [
       [task.goal, white], [task.detail, task.tape === 'ready' ? yellow : muted], [task.feedback, coral],
     ] as const
@@ -398,7 +399,9 @@ export class Hud {
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
     if (this.controls.footerCue === 'pager') return this.pagerHeader(task, available)
-    if (task.tape && tiny && touch) return this.cameraHeader(task, this.width - edge - 118 / this.scale)
+    if (task.tape && touch && (tiny || (this.controls.dragArea?.top ?? Infinity) < 160)) {
+      return this.cameraHeader(task, this.width - edge - 118 / this.scale)
+    }
     if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
     if (thumb && task.choices && innerHeight < 160) return
     const compactStats = tiny && task.cue && task.prompt && task.seconds !== undefined
@@ -2110,7 +2113,9 @@ export class Hud {
     const task = data.objective
     this.controls.compactFlight = !!task?.flight && this.controls.compactTouchLayout
     if (this.controls.compactFlight !== (button.dataset.flight === 'true')) button.dataset.flight = String(this.controls.compactFlight)
-    this.controls.dragArea = task?.tape && task.tape !== 'playing' ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
+    const strip = task?.tape && task.tape !== 'playing' ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
+    this.controls.dragArea = strip
+    if (strip && task?.keynote) compactFeed(c, this.scale, strip, task.keynote)
     // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
     const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
     this.controls.result = result && (this.controls.onFootMission || !!data.scorecard) && !retryWithAct

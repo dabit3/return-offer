@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Objective } from '../src/assignment'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
+import { KeynoteShot } from '../src/keynote-shot'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -595,14 +596,17 @@ it.each([
   }
 })
 
-it.each([[240, 135], [240, 350], [320, 180], [390, 844], [480, 176], [956, 440]])(
+it.each([[240, 135], [240, 350], [320, 176], [320, 180], [390, 844], [480, 176], [956, 440]])(
   'shows the full one-use warning above WIDE and labels the TAPE button at %i×%i', (width, height) => {
     const task: Objective = {
       title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.',
       detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
       feedback: 'Gold cut off · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
+      keynote: { shot: new KeynoteShot(0), misses: 1, retry: true },
     }
-    const { hud, controls, text, box, scale } = setup(task, width, height)
+    const { hud, controls, text, box, scale, c } = setup(task, width, height)
+    const feed = { translate: vi.fn(), fillText: vi.fn(), strokeRect: vi.fn(), rect: vi.fn(), clip: vi.fn() }
+    Object.assign(c, feed)
     hud['touchButton'] = Hud.prototype['touchButton']
     hud.draw({ objective: task, title: task.title, sound: 'on' } as Display)
     const labels = text.mock.calls.map(([label]) => label)
@@ -613,7 +617,12 @@ it.each([[240, 135], [240, 350], [320, 180], [390, 844], [480, 176], [956, 440]]
     expect(labels).not.toContain('ACT')
     const [x, y, w, h] = box.mock.calls[0]
     expect((x + w) * scale).toBeLessThan(width - 116)
-    expect((y + h) * scale).toBeLessThan(controls.dragArea!.y)
+    const strip = controls.dragArea!
+    expect((y + h) * scale).toBeLessThan(strip.top ?? strip.y)
+    if (strip.top !== undefined) {
+      expect(feed.translate).toHaveBeenCalledWith(strip.x, strip.y)
+      expect(feed.fillText.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['GOLD', 'WIDE ↓']))
+    }
   },
 )
 

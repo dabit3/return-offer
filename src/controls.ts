@@ -51,7 +51,7 @@ export class Controls {
     horizontal?: boolean, direct?: boolean, hold?: boolean, embeddedActions?: boolean
     stackedActions?: boolean, confirm?: { y: number, h: number }
   }
-  dragArea?: { x: number, y: number, width: number, height: number }
+  dragArea?: { x: number, y: number, width: number, height: number, top?: number }
   swipe?: { id: number, startX: number, startY: number, x: number, y: number, ended?: boolean }
   dialogue = false
   stick?: Finger

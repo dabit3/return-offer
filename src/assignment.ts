@@ -10,6 +10,7 @@ import type { Controls } from './controls'
 import type { DealTerms } from './deal'
 import type { DevinSession } from './devin'
 import type { Driving } from './driving'
+import type { KeynoteShot } from './keynote-shot'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
 import type { MeetingDemo } from './meeting-demo'
@@ -63,6 +64,7 @@ export interface Objective {
   snapshot?: HTMLCanvasElement
   receipt?: { review: ReceiptReview, lens: T.Vector3 }
   monitor?: boolean
+  keynote?: { shot: KeynoteShot, misses: number, retry: boolean }
   tape?: Controls['tape']
   fixedView?: boolean
   dialogue?: boolean
