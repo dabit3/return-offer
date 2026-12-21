@@ -197,12 +197,13 @@ export class Game {
     }
     this.route = new Guidance(directions)
     this.traffic = new Traffic(scene, assets, city, directions, this.collision, sound)
-    this.railway = new Railway(assets, city, this.collision, sound, this.runner)
+    this.railway = new Railway(assets, city, this.collision, sound, this.runner, view.lamps)
     scene.add(this.railway.root)
     this.pedestrians = new Pedestrians(scene, assets, city, directions, this.collision, this.traffic)
     this.streetRiders = new StreetRiders(scene, assets, city, this.collision)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
     this.drivingEffects = new DrivingEffects(scene)
+    view.lamps.headlights = this.drivingEffects.beams
     const groundContacts = this.world.terrain.lawn.contacts
     for (const toe of this.runner.toes) groundContacts.set(toe, 0.155)
     const crew = {
@@ -1084,6 +1085,7 @@ export class Game {
     }
     if (controls.pressed('KeyR')) return void this.restart()
     if (controls.pressed('KeyB') && !this.viewer) {
+      if (!this.locked && (driving.active || this.active?.ride)) this.view.switchCamera()
       runner.firstPerson = !runner.firstPerson
       runner.zoom = 0
       if (driving.active || this.active?.ride || this.railway.aboard) {
