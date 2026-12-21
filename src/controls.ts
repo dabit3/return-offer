@@ -274,20 +274,16 @@ export class Controls {
   }
 
   get side() {
-    const keys = Number(this.down('KeyD')) - Number(this.down('KeyA'))
-    return keys || this.analogSide
-  }
-
-  private get analogSide() {
-    return this.stick ? stickInput(this.stick.dx, this.stick.dy, 0.13)[0] : this.padSide
+    const keys = Number(this.down('KeyD', 'ArrowRight')) - Number(this.down('KeyA', 'ArrowLeft'))
+    return keys || (this.stick ? stickInput(this.stick.dx, this.stick.dy, 0.13)[0] : this.padSide)
   }
 
   get steering() {
-    return Number(this.down('KeyD', 'ArrowRight')) - Number(this.down('KeyA', 'ArrowLeft')) || this.analogSide
+    return this.side
   }
 
   get turn() {
-    return this.driving ? 0 : Number(this.down('ArrowRight')) - Number(this.down('ArrowLeft'))
+    return this.driving ? 0 : Number(this.down('Period')) - Number(this.down('Comma'))
   }
 
   get sprint() {

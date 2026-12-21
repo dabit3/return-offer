@@ -53,7 +53,9 @@ npm run build
 npm start
 ```
 
-Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for the Campaign & SF Discovery Tracker, F to drive and B to change the camera. Career remains available from the pause menu.
+Open http://localhost:3000 in a browser with WebGL 2. Use WASD or the arrow keys to move, Shift to sprint, X to walk and E to interact. Drag to look around, or use comma and period to turn the camera and C to recenter. Press M for the map, J for the Campaign & SF Discovery Tracker, F to drive and B to change the camera. Career remains available from the pause menu.
+
+In Photo Mode (P), use WASD or the arrow keys to pan and hold Shift with either to orbit. Drag to orbit, Shift-drag to pan, and scroll to zoom.
 
 After failing a story mission, retry it and press E or Enter (A on a gamepad, ACT on touchscreens) when **Skip intro** appears. Ignore the prompt to watch the briefing again.
 

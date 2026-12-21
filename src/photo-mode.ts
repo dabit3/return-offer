@@ -246,12 +246,11 @@ export class PhotoMode {
     if (controls.pressed('BracketRight')) this.changePreset(1)
     if (controls.pressed('KeyC')) this.changeCaption()
     if (controls.pressed('Enter')) this.pendingSave = true
-    const x = Number(controls.down('ArrowRight')) - Number(controls.down('ArrowLeft'))
-    const y = Number(controls.down('ArrowDown')) - Number(controls.down('ArrowUp'))
-    if (x || y) this.camera.orbit(x * dt * 240, y * dt * 240)
-    const dx = Number(controls.down('KeyD')) - Number(controls.down('KeyA'))
-    const dy = Number(controls.down('KeyS')) - Number(controls.down('KeyW'))
-    if (dx || dy) this.camera.pan(dx * dt * 330, dy * dt * -330)
+    const { side, forward } = controls
+    if (side || forward) {
+      if (controls.down('ShiftLeft', 'ShiftRight')) this.camera.orbit(side * dt * 240, -forward * dt * 240)
+      else this.camera.pan(side * dt * 330, forward * dt * 330)
+    }
     if (controls.pressed('Equal')) this.camera.zoom(-1)
     if (controls.pressed('Minus')) this.camera.zoom(1)
     const world = this.view.gl.domElement
