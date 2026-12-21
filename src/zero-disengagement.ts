@@ -181,7 +181,7 @@ export class ZeroDisengagement {
     return { kind: 'finish', elapsed, score, clean, record } as const
   }
 
-  objective(point: Point, driving: boolean, touch: boolean): Objective | undefined {
+  objective(point: Point, driving: boolean, touch: boolean, driveLabel = 'F'): Objective | undefined {
     if (this.seconds !== undefined) return {
       title: zeroDisengagementTitle,
       goal: 'LiDAR gate ' + (this.checkpoint + 1) + '/' + demoGates.length + '  ·  ' +
@@ -195,7 +195,7 @@ export class ZeroDisengagement {
     if (distance(point, demoStart) < startRadius) return {
       title: zeroDisengagementTitle,
       goal: '30s · 6 gates · −2s clean bonus · ' + this.standing +
-        (!driving ? (touch ? ' · Tap Car to drive' : ' · F to drive') : touch ? ' · Tap Horn to start' : ''),
+        (!driving ? (touch ? ' · Tap Car to drive' : ' · ' + driveLabel + ' to drive') : touch ? ' · Tap Horn to start' : ''),
       prompt: driving && !touch ? (this.best === undefined ? 'Start Demo Run' : 'Run Demo again') : undefined,
     }
   }

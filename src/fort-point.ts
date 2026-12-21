@@ -5,6 +5,7 @@ import type { Collision, Wall } from './collision'
 import { clamp, offset, type Point } from './math'
 import { LandmarkFounder } from './landmark-founder'
 import { Scenery } from './scenery'
+import { angle, fortOrigin } from './vault'
 
 type Ring = [number, number][]
 
@@ -15,10 +16,8 @@ export interface FortPlan {
 }
 
 // Local X follows the south wall. The parade is below the parking apron.
-const angle = Math.atan2(2, 3)
 const c = Math.cos(angle), s = Math.sin(angle)
-const base = 2.76, tier = 4.03
-const fortOrigin = { x: -2382.75, z: -5590.5 }
+const base = fortOrigin.y, tier = 4.03
 export const fortPointAt = (x: number, z: number) => offset(fortOrigin, -angle, -z, x)
 
 export function defenseTechFounder() {
