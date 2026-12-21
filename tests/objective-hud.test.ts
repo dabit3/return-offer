@@ -177,7 +177,7 @@ it.each(['Badges', 'Wi-Fi devices'])('keeps the %s car count and clock through V
   expect(updated).not.toContain(verified.cue.text)
 })
 
-it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844], [1280, 720]])(
+it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844], [568, 320], [667, 340], [667, 375], [740, 360], [844, 390], [932, 430], [1024, 500], [1024, 600], [1280, 720]])(
   'reserves room for Fast travel and Share fundraise below a scored act at %i×%i', (width, height) => {
     const { hud, controls, box, text, scale } = setup({ title: 'Pitch', goal: '' }, width, height)
     const completion = '$3,500,000 raised   ·   New personal best'
