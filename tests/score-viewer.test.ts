@@ -28,7 +28,7 @@ describe('public score receipts', () => {
   beforeAll(async () => {
     execFileSync(process.execPath, ['build.mjs'], { cwd: new URL('../score-viewer/', import.meta.url) })
     const assets = sirv('score-viewer/dist')
-    server.on('request', (req, res) => assets(req, res, () => score(req, res)))
+    server.on('request', (req, res) => assets(req, res, () => { score(req, res) }))
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const address = server.address()
