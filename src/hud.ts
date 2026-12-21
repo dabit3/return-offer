@@ -1155,7 +1155,9 @@ export class Hud {
       let label = task.cue.text
       let padding = 24
       if (footer && this.controls.touch && task.cue.compact) {
-        if (act) right = (act.x - act.radius) / this.scale - 3
+        if (act && act.y + act.radius > (y - 23 * unit) * this.scale) {
+          right = (act.x - act.radius) / this.scale - 3
+        }
         // A grip near the middle can leave more room on the far side of the stick.
         const before = stick ? (stick.x - stickTravel - thumbRadius - 3) / this.scale : 0
         if (before - 3 > right - left) {
