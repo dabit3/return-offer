@@ -243,6 +243,7 @@ canvas {
   #fast-travel:not(.next) span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
   :is(#fast-travel, #fundraise):not([hidden]) { font-size: 10px; gap: 2px; }
 }
+#sound[data-meeting]:not([hidden]) { top: 0; right: 72px; }
 #transit:not([hidden]) {
   position: absolute;
   inset: 0;

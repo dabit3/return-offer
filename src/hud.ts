@@ -25,6 +25,7 @@ import { viewfinderSize } from './viewfinder'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
 import { decisionSheet, type DecisionSheet, waveTitle } from './decision-sheet'
+import { drawMeeting } from './meeting-screen'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -1509,7 +1510,7 @@ export class Hud {
     c.restore()
   }
 
-  private choiceRow({ items, selected }: NonNullable<Objective['choices']>, action: string, bottom: number) {
+  private choiceRow({ items, selected, keyboardHint }: NonNullable<Objective['choices']>, action: string, bottom: number) {
     const { scale, controls } = this
     const { edge, unit, short } = this.layout
     const { touch } = controls
@@ -1524,12 +1525,16 @@ export class Hud {
     const rows = Math.max(...labels.map(lines => lines.length))
     const minHeight = touch ? 44 / scale : 50 * unit
     const step = Math.max(minHeight + pad / 2, rows * row + 2 * pad)
-    const showHint = !touch && span > 510 * unit
-    const hint = showHint ? 175 * unit : 0
+    const hint = touch ? '' : keyboardHint
+      ? controls.gamepad ? controls.choiceLabel + '    Switch choice' : keyboardHint
+      : span > 510 * unit ? controls.choiceLabel + '   Select' : ''
+    const hintFont = '500 ' + 16 * unit + 'px ' + mono
+    const hints = this.lines(hint, hintFont, span * .45)
+    const hintWidth = hints.length ? Math.max(...hints.map(line => this.c.measureText(line).width)) + 2 * pad : 0
     const shortcut = touch ? 0 : 45 * unit
-    const caption = this.lines(action, font, span - hint - shortcut - 2 * pad)
+    const caption = this.lines(action, font, span - hintWidth - shortcut - 2 * pad)
     const textWidth = Math.max(...caption.map(line => this.c.measureText(line).width))
-    const confirm = Math.max(minHeight, 48 * unit, caption.length * row + pad)
+    const confirm = Math.max(minHeight, 48 * unit, Math.max(caption.length, hints.length) * row + pad)
     const h = 2 * pad + step * (horizontal ? 1 : items.length) + confirm
     const x = (this.width - w) / 2
     const y = Math.min(this.height - edge, bottom + 27 * unit) - h
@@ -1560,8 +1565,8 @@ export class Hud {
     }
     const center = base + confirm / 2
     this.box(left, base, span, confirm, yellow, 8)
-    if (showHint) this.text(controls.choiceLabel + '   Select', left + 15 * unit, center, '500 ' + 16 * unit + 'px ' + mono, ink)
-    const start = showHint ? left + span - textWidth - pad : (this.width - textWidth + shortcut) / 2
+    hints.forEach((line, j) => this.text(line, left + pad, center + (j - (hints.length - 1) / 2) * row, hintFont, ink))
+    const start = hint ? left + span - textWidth - pad : (this.width - textWidth + shortcut) / 2
     if (!touch) {
       this.box(start - shortcut, center - 15 * unit, 34 * unit, 30 * unit, ink, 4)
       this.text(controls.actionLabel, start - 28 * unit, center, '700 ' + 17 * unit + 'px ' + sans, white, 'center')
@@ -2109,6 +2114,9 @@ export class Hud {
     if (button.hidden) button.hidden = false
     const layout = this.controls.touch ? 'touch' : 'desktop'
     if (button.dataset.layout !== layout) button.dataset.layout = layout
+    if (data.objective?.meeting) {
+      if (!button.dataset.meeting) button.dataset.meeting = 'true'
+    } else if (button.dataset.meeting) delete button.dataset.meeting
     if (button.dataset.state !== data.sound) {
       const labels = { ready: 'Enable sound', on: 'Mute', muted: 'Unmute', unavailable: 'Audio unavailable' }
       const label = labels[data.sound]
@@ -2147,6 +2155,8 @@ export class Hud {
     else if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.viewerControls('lean'))
+    } else if (data.objective?.meeting) {
+      drawMeeting(c, this.controls, this.scale, data.objective.meeting, data.objective.goal, data.objective.seconds)
     } else if (data.objective?.receipt) {
       if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
         this.mission(data, { ...data.objective, feedback: undefined })
@@ -2219,7 +2229,7 @@ export class Hud {
       this.meetup(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.runway) {
       this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
-    } else if (data.objective) {
+    } else if (data.objective && !data.objective.meeting) {
       this.challenge(data.objective, promptY, bannerBottom)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',

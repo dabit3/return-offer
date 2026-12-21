@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Career, companies, offers, readProgress } from '../src/career'
 import type { Job } from '../src/career'
+import { Game } from '../src/game'
+import { Pitch } from '../src/pitch'
+
+vi.mock('../src/world', () => ({ World: vi.fn() }))
+vi.mock('../src/scenery', async original => ({
+  ...await original<typeof import('../src/scenery')>(), contactTexture: () => null,
+}))
 
 const position = { x: 3454, z: -5421, yaw: 1.5 }
 const lab: Job = {
@@ -112,6 +119,64 @@ describe('Career saves', () => {
     expect(restored.earnings).toBe(lab.payout + gig.payout)
     expect(restored.state.completed).toHaveLength(4)
     expect(restored.state.round).toBe(0)
+  })
+
+  it.each([
+    { run: 'first raise', replay: false, receipt: 'a'.repeat(32) },
+    { run: 'lower replay', replay: true, receipt: 'b'.repeat(32) },
+    { run: 'practice without a receipt', replay: false, receipt: undefined },
+  ])('checkpoints $run exactly once, at the wire only if verified', ({ replay, receipt }) => {
+    const firstHire = { ...found, id: 'firsthire' }
+    const reload = () => new Career([lab, found, pitch, firstHire], [])
+    const career = reload()
+    career.complete(lab, position, 0)
+    career.complete(found, position, 0, false, { company: companies[1] })
+    if (replay) career.complete(pitch, position, 0, false, { round: 1, raised: 8_000_000, receipt: 'a'.repeat(32) })
+    career.state.assignment = pitch.id
+    career.checkpoint(position, 0)
+    const before = reload().state
+    const complete = vi.spyOn(career, 'complete')
+    const runner = { position, yawView: 0, pose: vi.fn() }
+    const sound = { speaking: false, play: vi.fn(), score: vi.fn() }
+    const raise = { pending: true, receipt: undefined as string | undefined }
+    const round = replay ? 0 : 1, raised = replay ? 3_500_000 : 8_000_000
+    const mission = Object.assign(Object.create(Pitch.prototype), {
+      job: pitch, crew: { runner, sound }, phase: 'seat', status: 'running', clock: 0, raise,
+      venture: { round, raised }, present: vi.fn(), say: vi.fn(), event: { show: vi.fn() },
+    })
+    const game = Object.assign(Object.create(Game.prototype), {
+      career, runner, active: mission, fundraise: { querySelector: () => ({}) },
+    })
+    const tick = () => game.updateAssignment(.1, mission)
+    for (let i = 0; i < 30; i++) tick()
+    expect(mission.event.show).not.toHaveBeenCalled()
+    expect(reload().state).toEqual(before)
+    expect(complete).not.toHaveBeenCalled()
+    raise.pending = false
+    raise.receipt = receipt
+    tick()
+    const saved = reload().state
+    expect(reload().next).toBe(receipt ? firstHire : pitch)
+    if (receipt) {
+      expect(saved).toMatchObject({ completed: ['alignment', 'found', 'pitch'], round, raised, best: 8_000_000, receipt })
+      expect(saved.assignment).toBeUndefined()
+    } else expect(saved).toEqual(before)
+    expect(mission.phase).toBe('wire')
+    expect(mission.status).toBe('running')
+    expect(mission.say).toHaveBeenLastCalledWith(25)
+    expect(game.fastTravelTarget).toBeUndefined()
+    tick()
+    expect(mission.say).toHaveBeenLastCalledWith(26, 27)
+    expect(reload().state).toEqual(saved)
+    expect(game.fastTravelTarget).toBeUndefined()
+    tick()
+    expect(mission.status).toBe('done')
+    expect(complete).toHaveBeenCalledOnce()
+    expect(game.fastTravelTarget).toBe(firstHire)
+    expect(reload().state.raised).toBe(raised)
+    expect(reload().state.receipt).toBe(receipt)
+    expect(reload().earnings).toBe(lab.payout)
+    if (receipt) expect(reload().state).toEqual(saved)
   })
 
   it('keeps the shipped sprint through reload and abandoned replays without awarding founder cash', () => {

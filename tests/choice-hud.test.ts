@@ -6,6 +6,7 @@ import { SprintFlight } from '../src/sprint-flight'
 import { ClosingWires, wireCols, wireRows } from '../src/closing-wires'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
+import { MeetingDemo } from '../src/meeting-demo'
 import { plans, RunwayForecast } from '../src/runway-forecast'
 import { decisionSheet } from '../src/decision-sheet'
 import { wrap } from '../src/hud-layout'
@@ -121,6 +122,43 @@ function touchHud(width: number, height: number) {
   hud['resize']()
   return { controls, canvas, fillText, hud }
 }
+
+it.each([
+  ['keyboard', 'WASD / Arrows   ·   Slide both bots', 'E   Undo', 'A/D or ←/→   Switch choice'],
+  ['gamepad', 'Left stick   ·   Slide both bots', 'A   Undo', 'X    Switch choice'],
+  ['touch', 'Swipe to slide both bots', 'Undo', ''],
+])('keeps the pitch board and bidding hints on the active %s controls', (device, slide, undo, hint) => {
+  const { controls, hud, fillText } = touchHud(390, 600)
+  Object.assign(controls, { gamepad: device === 'gamepad', touch: device === 'touch', actionOnly: true })
+  Object.assign(hud.c, {
+    clearRect: vi.fn(), beginPath: vi.fn(), roundRect: vi.fn(), fill: vi.fn(), rotate: vi.fn(), moveTo: vi.fn(),
+    lineTo: vi.fn(), measureText: (text: string) => ({ width: text.length * 10 }),
+  })
+  const dataset = { state: 'on' }
+  Object.assign(hud, { soundButton: { dataset } })
+  const meeting = new MeetingDemo()
+  hud.draw({ sound: 'on', objective: { title: '', goal: 'Seat both bots', meeting, seconds: 60 } } as Display)
+  expect(dataset).toMatchObject({ meeting: 'true', layout: controls.touch ? 'touch' : 'desktop' })
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
+    slide, undo, '1:00', '0 / 2 seats', 'Walls & bots stop slides.',
+  ]))
+  expect(controls.dragArea).toBeDefined()
+  hud.draw({ sound: 'on', objective: { title: '', goal: '', dialogue: true } } as Display)
+  expect(dataset).not.toHaveProperty('meeting')
+  expect(controls.dragArea).toBeUndefined()
+  fillText.mockClear()
+  controls.choosing = true
+  hud['choiceRow']({ items: ['10%', '20%'], selected: 0, keyboardHint: 'A/D or ←/→   Switch choice' }, 'Sign term sheet', 500)
+  const labels = fillText.mock.calls.map(([text]) => text)
+  expect(labels).toContain('Sign term sheet')
+  if (controls.touch) {
+    expect(labels).toEqual(['10%', '20%', 'Sign term sheet'])
+    expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  } else {
+    expect(labels).toContain(hint)
+    expect(labels).toContain(controls.actionLabel)
+  }
+})
 
 it.each([[240, 135], [320, 176], [480, 176], [568, 320]])('keeps driving directions inside the card without radar at %i×%i', (w, h) => {
   const { hud, controls, fillText } = touchHud(w, h)
