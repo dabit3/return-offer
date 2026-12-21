@@ -20,7 +20,7 @@ export class Replay {
 
   private send(request: Request) {
     const worker = this.worker ??= new Worker(resolve('.replay/worker.js'), { env: {}, execArgv: [] })
-    return new Promise<ReplayState>((resolve, reject) => {
+    return new Promise<ReplayState | 'restart'>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(limit)
         worker.off('exit', failed).off('error', failed).off('message', receive)
@@ -30,7 +30,7 @@ export class Replay {
         this.close()
         reject(new Invalid(503))
       }
-      const receive = (value: ReplayState | null) => {
+      const receive = (value: ReplayState | 'restart' | null) => {
         cleanup()
         if (value) resolve(value)
         else reject(new Invalid(422))

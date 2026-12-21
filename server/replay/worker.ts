@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { parentPort } from 'node:worker_threads'
 import { Scene } from 'three'
 import { assets, Dialogue, Fundraiser } from './headless'
-import type { ReplayState, Request } from './protocol'
+import { restartAttempt, type ReplayState, type Request } from './protocol'
 import type { Crew } from '../../src/assignment'
 import type { Progress } from '../../src/career'
 import { City } from '../../src/city'
@@ -53,13 +53,14 @@ function start(progress: Progress) {
 // so evicting an idle attempt never resets its time or its failures.
 const live = new Map<string, ReturnType<typeof start>>()
 
-export function replay({ id, batch, progress, phase, playing, funding }: Request): ReplayState {
+export function replay({ id, batch, progress, phase, playing, funding }: Request): ReplayState | 'restart' {
   let run = live.get(id)
   live.delete(id)
   if (batch.action === 'begin') {
-    if (phase === 'running' && playing && progress.attempt?.activeMs) progress.attempt.errors++
+    progress.attempt = restartAttempt({ progress, phase, playing })
     run = start(progress)
   } else {
+    if (!run && phase !== 'ready' && progress.attempt) return 'restart'
     if (!run || run.sequence !== batch.sequence || phase === 'ready') throw new Error('No active mission')
     if (batch.action === 'retry') {
       if (phase !== 'failed' || !run.assignment?.retryCheckpoint?.()) throw new Error('No checkpoint')

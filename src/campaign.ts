@@ -12,6 +12,7 @@ interface Status {
   sequence: number
   completed: number
   phase: 'ready' | 'running' | 'failed'
+  restart?: Career['state']['attempt']
   performance: Career['performance']
   link: string | null
 }
@@ -35,6 +36,7 @@ export class Campaign {
   private message = 'This is a local score. Only a new, verified playthrough can be shared.'
   recording = false
   get online() { return !!this.status }
+  get needsRestart() { return !!this.status?.restart }
 
   async connect(career: Career) {
     const { state } = career
@@ -46,6 +48,11 @@ export class Campaign {
       const score = career.performance
       if (score.activeMs !== status.performance.activeMs || score.errors !== status.performance.errors ||
           score.score !== status.performance.score) return
+      if (status.restart) {
+        if (status.restart.id !== career.next?.id) return
+        state.attempt = status.restart
+        status.restart = undefined
+      }
       this.status = status
       state.campaign = status.id
     } catch { /* Scoring and saves keep working without a verification server. */ }
@@ -53,6 +60,11 @@ export class Campaign {
 
   begin(job: Job, career: Career, sound: Sound, checkpoint = false) {
     if (!this.status || job !== career.next) return
+    if (this.status.restart) {
+      if (this.status.restart.id !== job.id || checkpoint) return
+      career.state.attempt = this.status.restart
+      this.status.restart = undefined
+    }
     this.action = checkpoint ? 'retry' : 'begin'
     this.ended = sound.endedCues
     this.recording = sound.storyClock = true
@@ -84,10 +96,18 @@ export class Campaign {
       return send()
     })
     this.queue = Promise.all([this.queue, upload]).then(([, status]) => {
-      if (!this.status) return
+      if (!this.status || this.needsRestart) return
+      if (status.restart) {
+        this.status = status
+        this.frames = []
+        this.pitch = undefined
+        this.recording = sound.storyClock = false
+        return
+      }
       if (!status.id || status.phase !== (end ?? 'running')) throw new Error('Replay diverged')
       this.status = { ...status, sequence: this.status.sequence }
     }).catch(() => {
+      if (this.needsRestart) return
       this.status = undefined
       this.recording = sound.storyClock = false
       this.message = 'Verification stopped. Your score is saved locally, but can’t be shared.'
@@ -95,13 +115,17 @@ export class Campaign {
   }
 
   panel(career: Career) {
-    if (!career.state.completed.includes('returnoffer')) return
+    if (!this.needsRestart && !career.state.completed.includes('returnoffer')) return
     const section = document.createElement('section')
     section.className = 'campaign'
     const notice = document.createElement('p')
     notice.setAttribute('aria-live', 'polite')
     notice.textContent = 'Checking your campaign…'
     section.append(notice)
+    if (this.needsRestart) {
+      notice.textContent = 'The verification server lost this mission. Restart it to keep your verified score.'
+      return section
+    }
     void this.queue.then(() => {
       const status = this.status
       const score = career.performance

@@ -527,7 +527,7 @@ export class Game {
   }
 
   private restart() {
-    if (this.active?.retryCheckpoint?.()) {
+    if (!this.campaign.needsRestart && this.active?.retryCheckpoint?.()) {
       this.campaign.begin(this.active.job, this.career, this.sound, true)
       return
     }

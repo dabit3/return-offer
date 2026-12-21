@@ -38,6 +38,40 @@ afterEach(() => {
 })
 
 describe('campaign verification', () => {
+  it('can restart an evicted mission from the committed counters and sequence', async () => {
+    const { scores, ledger } = setup()
+    const { id } = scores.start('owner', now)
+    const first = await scores.play('owner', id, { ...begin, frames: Array(60).fill(idle) }, now + 1000, ledger)
+    scores['replay'].close()
+    const job = { id: 'localhost', type: 'story' } as Job
+    const career = new Career([job], [])
+    const { campaign } = career
+    const sound = { endedCues: 0 } as Sound
+    career.state.campaign = id
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (!init.body) return Response.json(first)
+      const payload = JSON.parse(String(init.body))
+      return Response.json(await scores.play('owner', id, payload, now + 4000, ledger))
+    })
+    await campaign.connect(career)
+    campaign.begin(job, career, sound)
+    campaign['action'] = 'play'
+    campaign['frames'] = [idle]
+    campaign.flush(sound, 'running')
+    await campaign['queue']
+    expect(campaign.online).toBe(true)
+    expect(campaign.needsRestart).toBe(true)
+    career.state.attempt = { id: job.id, activeMs: 1500, errors: 0 }
+    campaign.begin(job, career, sound)
+    expect(career.state.attempt.activeMs).toBeCloseTo(1000)
+    expect(career.state.attempt.errors).toBe(1)
+    expect(campaign.needsRestart).toBe(false)
+    campaign['frames'] = [idle]
+    campaign.flush(sound, 'running')
+    await campaign['queue']
+    expect(scores.read('owner', id)).toMatchObject({ sequence: 2, phase: 'running' })
+  }, 30_000)
+
   it('dispatches the closing keepalive while the previous upload is still replaying', async () => {
     const job = { id: 'localhost', type: 'story' } as Job
     const career = new Career([job], [])
@@ -64,7 +98,9 @@ describe('campaign verification', () => {
     campaign.flush(sound, 'running')
     expect(uploads).toHaveLength(2)
     await expect(scores.resume('other', started.id)).rejects.toMatchObject({ status: 404 })
-    expect(await scores.resume('owner', started.id)).toMatchObject({ sequence: 2 })
+    const resumed = await scores.resume('owner', started.id)
+    expect(resumed).toMatchObject({ sequence: 2, restart: { id: job.id, errors: 1 } })
+    expect(resumed.restart?.activeMs).toBeCloseTo((batchSize + 1) * 1000 / 60)
     await Promise.all(uploads)
     await campaign['queue']
     expect(scores.read('owner', started.id)).toMatchObject({ sequence: 2, phase: 'running' })

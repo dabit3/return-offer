@@ -7,7 +7,7 @@ import { campaignScore } from '../src/scoring.ts'
 import { batchSize, tick, validFrame } from '../src/story-input.ts'
 import { digest, Invalid, type Ledger } from './ledger.ts'
 import { Replay } from './replay/client.ts'
-import type { Batch, ReplayState } from './replay/protocol.ts'
+import { restartAttempt, type Batch, type ReplayState } from './replay/protocol.ts'
 
 const uid = () => randomBytes(16).toString('hex')
 const validId = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
@@ -34,10 +34,12 @@ function parseBatch(payload: Record<string, unknown>): Batch {
   return { action, sequence, frames, pitch: pitch as string | undefined }
 }
 
-function status(row: Row) {
-  const { progress, phase }: ReplayState = JSON.parse(row.state)
+function status(row: Row, restart = false) {
+  const state: ReplayState = JSON.parse(row.state)
+  const { progress, phase } = state
   const performance = campaignScore(Object.values(progress.runs ?? {}))
-  return { id: row.id, sequence: row.sequence, completed: progress.completed.length, phase, link: row.link, performance }
+  return { id: row.id, sequence: row.sequence, completed: progress.completed.length, phase, link: row.link, performance,
+    restart: restart ? restartAttempt(state) : undefined }
 }
 
 export class Campaigns {
@@ -101,8 +103,9 @@ export class Campaigns {
   }
 
   async resume(owner: string, id: string) {
-    const current = this.read(owner, id)
-    return this.busy.get(id)?.result ?? current
+    this.find(owner, id)
+    await this.busy.get(id)?.result
+    return status(this.find(owner, id), true)
   }
 
   private finish({ progress, phase }: ReplayState, finishedAt: number) {
@@ -150,6 +153,7 @@ export class Campaigns {
     const funding = batch.pitch ? ledger.pitch(owner, batch.pitch) : undefined
     const state: ReplayState = JSON.parse(row.state)
     const result = await this.replay.play({ id, ...state, batch, funding })
+    if (result === 'restart') return status(row, true)
     const link = this.finish(result, now)
     const write = this.db.prepare(`UPDATE campaigns SET sequence = sequence + 1,
       state = ?, last = ?, due = ?, updated = ?, link = ?
