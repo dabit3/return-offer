@@ -6,6 +6,8 @@ import type { Site } from './landmarks'
 import { lobbyPlan } from './tower-bases'
 import { museumFootprint } from './museum-sites'
 import { cathedralFootprint } from './nob-hill-sites'
+import { lombardFrontage } from './lombard-block'
+import { atEighteenth, castroPromenade, castroTrees, theatreBlock, theatreFrontage } from './castro-block'
 
 export const HALF = 8192
 export const STRIDE = 4097
@@ -149,6 +151,7 @@ export interface StreetSection {
 // for the mesh, shoes, roadside furniture and vehicles climbing the curb.
 export class Curb {
   road: Street
+  origin: Point
   first: number
   last: number
   width: number
@@ -157,18 +160,24 @@ export class Curb {
 
   constructor(road: Street) {
     this.road = road
-    this.first = road.crosswalk(0) + 1.4
+    // The Castro sidewalk starts after the bend out of Market. Keep s
+    // measured from the intersection, like the stop lines and poles.
+    const leg = road.points.length - 2
+    const start = road.lengths[leg]
+    const a = road.points[leg], b = road.points[leg + 1]
+    this.first = Math.max(start, road.crosswalk(0) + 1.4)
     this.last = road.crosswalk(1) - 1.4
     this.width = Math.min(3.15, road.sidewalk - 0.4)
-    this.dx = (road.points[1].x - road.points[0].x) / road.length
-    this.dz = (road.points[1].z - road.points[0].z) / road.length
+    this.dx = (b.x - a.x) / (road.length - start)
+    this.dz = (b.z - a.z) / (road.length - start)
+    this.origin = start ? { x: a.x - start * this.dx, z: a.z - start * this.dz } : a
   }
 
   // Intersections with a diagonal street or a divided boulevard can reach
   // well beyond the stop line. Clip against its full width in road space.
   trim(other: Street) {
     if (other === this.road || other.grade === 7 || other.name.endsWith(' Tunl')) return
-    const origin = this.road.points[0]
+    const origin = this.origin
     const radius = other.halfWidth + 0.32
     const edge = this.road.halfWidth + this.width + radius
     let along = 0, side = 0
@@ -194,8 +203,8 @@ export class Curb {
   }
 
   height(x: number, z: number) {
-    const a = x - this.road.points[0].x
-    const b = z - this.road.points[0].z
+    const a = x - this.origin.x
+    const b = z - this.origin.z
     const across = Math.abs(b * this.dx - a * this.dz) - this.road.halfWidth
     if (across < -0.11 || across >= this.width) return 0
     // Spread the step over the footprint so slow walkers can mount the lip.
@@ -341,6 +350,7 @@ export class City {
     city.indexCurbs()
     city.readBuildings(buildings)
     city.readTrees(trees)
+    castroTrees(city)
     city.readTransit(JSON.parse(new TextDecoder().decode(transit)))
     city.readLakes(JSON.parse(new TextDecoder().decode(lakes)))
     city.sites = JSON.parse(new TextDecoder().decode(sites))
@@ -391,10 +401,10 @@ export class City {
 
   private indexCurbs() {
     for (const road of this.streets.values()) {
-      if (road.points.length !== 2 || road.length < 40 || road.halfWidth < 3.1 || road.sidewalk < 1.8
+      if ((road.points.length !== 2 && road.id !== theatreBlock) || road.length < 40 || road.halfWidth < 3.1 || road.sidewalk < 1.8
         || road.grade < 2 || road.grade > 5 || road.name.endsWith(' Tunl')) continue
       const curb = new Curb(road)
-      const [a, b] = road.points
+      const a = curb.origin, b = road.points.at(-1)!
       const edge = road.halfWidth + curb.width
       // Roads are indexed at intervals of at most BLOCK/3. Include one
       // sample beyond each end and the half-width of the widest street.
@@ -496,6 +506,12 @@ export class City {
   private readRoads(rows: StreetRow[]) {
     for (const row of rows) {
       const road = new Street(row)
+      // The Market–19th redesign narrowed the roadway to 40 feet. Keep
+      // the surveyed property lines; some east-side lots sit closer.
+      if (castroPromenade(road.id)) {
+        road.halfWidth = 6.1
+        road.sidewalk = 3.9
+      }
       if (road.length < 0.25) continue
       this.streets.set(road.id, road)
       const count = Math.ceil(road.length / (BLOCK / 3))
@@ -524,13 +540,15 @@ export class City {
       road.controls = [start, end]
       for (const [i, control] of road.controls.entries()) {
         if (!control) continue
+        if (road.name === '18th St' && atEighteenth(road.id, i)) control.setback = 7.2
         const s = i ? road.length - control.setback : control.setback
         const p = roadPose(road, s, (i ? 1 : -1) * (road.halfWidth + 0.62))
         if (!i) p.yaw += Math.PI
         this.ensureBlock(p.x, p.z).corners.push({ ...p, control, width: road.halfWidth })
       }
       for (const [model, s, side] of items) {
-        const p = roadPose(road, s, side)
+        const curb = castroPromenade(road.id) ? Math.sign(side) * (road.halfWidth + .54) : side
+        const p = roadPose(road, s, curb)
         this.addFixture(model, p, p.yaw + (side > 0 ? Math.PI : 0))
       }
     }
@@ -595,6 +613,10 @@ export class City {
       const height = data.getUint16(p + 2, true) / 10
       const polygon = new Int16Array(raw, p + 4, length)
       p += 4 + length * 2
+      if (code === 0) {
+        lombardFrontage(polygon)
+        theatreFrontage(polygon)
+      }
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
       for (let i = 0; i < length; i += 2) {
         x0 = Math.min(x0, polygon[i])

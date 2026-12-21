@@ -70,7 +70,6 @@ export function address(city: City, street: string, meters: number, right: numbe
 const stops: [string, string, string, number, number, number?, number?][] = [
   ['field', 'Crissy Field', '15113000', 427, -7, -2120, -5910],
   ['baker', 'Baker Beach', '19028000', 176, 5, -2820, -4770],
-  ['lombard', 'Lombard Street', '8448000', 14, -3.8, 2910, -4710],
   ['square', 'Washington Square', '12848000', 51, -6.2, 3894, -4716],
   ['pier', 'Pier 39', '12562201', 76, -10, 3480, -5500],
   ['pyramid', 'Transamerica Pyramid', '9305000', 24, 6.4, 4158, -3913],
@@ -79,14 +78,15 @@ const stops: [string, string, string, number, number, number?, number?][] = [
   ['park', 'Ballpark', '7832101', 143, 8.3, 5280, -1948],
   ['station', '4th & King', '267001', 57, 7.7, 4881, -1800],
   ['mission', 'Mission Street', '9121000', 73, 9.72],
-  ['castro', 'The Castro', '3790000', 46, -6.5, 1340, -190],
-  ['haight', 'Haight-Ashbury', '6618000', 116, 6.5],
+  ['castro', 'The Castro', '3790000', 46, -7.8, 1323, -222],
+  ['haight', 'Haight-Ashbury', '6618000', 116, 8.5],
   ['ggp', 'Golden Gate Park', '4324002', 107, 5, -1515, -1210],
 ]
 
 // Place the player on the public approach facing the landmark. The closest
 // centerline is often behind it, particularly in the parks and at the Palace.
 const overlooks: [string, string, string, number, number, number, number, number][] = [
+  ['lombard', 'Lombard Street', 'Russian Hill', 2689.1, -4676.14, 2716, -4668.4, -.36],
   ['fort', 'Fort Point', 'Presidio', -2367.75, -5581.25, -2376.59, -5594.6, .176],
   ['hut', 'Warming Hut', 'Crissy Field', -1801.75, -5371, -1813, -5370, .126],
   ['wharf', 'Torpedo Wharf', 'Crissy Field', -1819.3, -5385.6, -1763.3, -5492.9, -.035],

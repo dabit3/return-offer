@@ -3,6 +3,7 @@ import type { Assets } from './assets'
 import type { City, Curb, StreetSection } from './city'
 import { mix } from './math'
 import { pavement } from './patina'
+import { atEighteenth } from './castro-block'
 
 export function curbMaterial(assets: Assets) {
   const material = new T.MeshStandardMaterial({
@@ -55,8 +56,7 @@ export function curbs(city: City, sections: StreetSection[], material: T.Materia
   }
 
   function build(curb: Curb, section: StreetSection, sign: number) {
-    const { road, dx, dz, first, last, width } = curb
-    const origin = road.points[0]
+    const { road, origin, dx, dz, first, last, width } = curb
     const left = Math.max(section.start, first)
     const right = Math.min(section.end, last)
     if (left >= right) return
@@ -128,6 +128,16 @@ export function curbs(city: City, sections: StreetSection[], material: T.Materia
       const marked = control || road.length >= 42 && (road.grade <= 4 || road.halfWidth >= 6.4)
       const aligned = i ? last >= at - 1.4 : first <= at + 1.4
       if (marked && aligned && at >= section.start && at < section.end) {
+        // Continue the new sidewalk over the old asphalt to each landing.
+        if (atEighteenth(road.id, i)) {
+          const base = positions.length / 3
+          const stride = across + 1
+          for (let k = 0; k <= 5; k++) {
+            const s = at + (k / 5 - .5) * 2.8
+            for (let j = 0; j <= across; j++) vertex(s, j * width / across, .012, 0, -1, 1)
+            if (k) connect(base + (k - 1) * stride, stride, sign)
+          }
+        }
         insert(at, 1.31, 0.035, 0.65, true)
       }
       const drain = i ? last - 2.4 : first + 2.4

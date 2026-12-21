@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import { crossingSeconds, signalColor } from './city'
 import type { City, Corner } from './city'
+import { clockCorner } from './haight-ashbury'
 import type { Point } from './math'
 import { clamp, offset } from './math'
 import { ModelBatch, paintedSurface, Scenery } from './scenery'
@@ -115,6 +116,7 @@ function walkPanels(corners: Corner[], city: City, hardware: Scenery) {
 // One texture per neighborhood for the street blades and stop signs.
 function signs(city: City, corners: Corner[]) {
   const names = [...new Set(corners.map(p => p.control.cross))]
+  if (corners.some(clockCorner) && !names.includes('Ashbury St')) names.push('Ashbury St')
   const rows = Math.ceil((names.length + 1) / 4)
   const material = paintedSurface(1024, 64 * rows, ctx => {
     ctx.textAlign = 'center'
@@ -147,7 +149,7 @@ function signs(city: City, corners: Corner[]) {
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
-  function face(p: Corner, y: number, tile: number) {
+  function face(p: Point & { yaw: number }, y: number, tile: number, inset = .132) {
     const i = positions.length / 3
     const w = tile ? 0.93 : 0.4
     const h = tile ? 0.205 : 0.4
@@ -155,7 +157,7 @@ function signs(city: City, corners: Corner[]) {
     const u = (tile % 4 + 0.5) / 4
     const v = 1 - (Math.floor(tile / 4) + 0.5) / rows
     for (const side of [-1, 1]) {
-      const a = offset(p, p.yaw, -0.132, side * w)
+      const a = offset(p, p.yaw, -inset, side * w)
       positions.push(a.x, y - h, a.z, a.x, y + h, a.z)
       uvs.push(u + side * du, v - 0.5 / rows, u + side * du, v + 0.5 / rows)
     }
@@ -165,6 +167,16 @@ function signs(city: City, corners: Corner[]) {
     const y = city.ground(p)
     const stop = p.control.phase < 0
     if (stop) face(p, y + 2.47, 0)
+    if (clockCorner(p)) {
+      for (const [i, name] of ['Haight St', 'Ashbury St'].entries()) {
+        const yaw = p.yaw - i * Math.PI / 2
+        const center = offset(p, yaw, 0, 1.02)
+        for (const turn of [0, Math.PI]) {
+          face({ ...center, yaw: yaw + turn }, y + 4.4, names.indexOf(name) + 1, .012)
+        }
+      }
+      continue
+    }
     face(p, y + (stop ? 3.13 : 3.82), names.indexOf(p.control.cross) + 1)
   }
   const geometry = new T.BufferGeometry()
