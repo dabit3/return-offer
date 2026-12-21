@@ -2846,7 +2846,9 @@ await p.addInitScript(
         }
         const stuntFlightFrame = stunt && !stuntAir && driving.stuntTelemetry?.seconds >= .38
         const stuntLandingFrame = stunt && !stuntDone && window.captureGame.stuntProgress.total > 0
-        if (!draft || i % fps === 0 || shots.includes(i) || stuntFlightFrame || stuntLandingFrame) {
+        const launching = site === 'publicbeta' && !reelScreens.has(site) &&
+          labels.includes('Aim ahead of green cart 02.') && labels.includes('INVITES IN FLIGHT')
+        if (!draft || i % fps === 0 || shots.includes(i) || stuntFlightFrame || stuntLandingFrame || launching) {
           c.drawImage(scene, 0, 0, width, height)
           if (!cut.includes('cinema')) c.drawImage(hud, 0, 0, width, height)
           const state =
@@ -2870,7 +2872,6 @@ await p.addInitScript(
         }
         const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
         const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
-        const launching = site === 'publicbeta' && labels.includes('Aim ahead of green cart 02.') && labels.includes('INVITES IN FLIGHT')
         const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
         const captureChoice = site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
