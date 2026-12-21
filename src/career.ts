@@ -185,6 +185,20 @@ export class Career {
     return campaignScore(this.scored)
   }
 
+  reopenClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
+    // pagehide may have checkpointed one clear while its replay was in flight.
+    // Reopen only that last job, and only if all preceding scores agree.
+    const scored = this.scored
+    if (this.state.completed.at(-1) !== id || this.story[completed]?.id !== id ||
+        scored.length !== completed + 1 || !this.state.runs?.[id] ||
+        this.story.some((job, index) => this.done(job) !== (index <= completed))) return
+    const prior = campaignScore(scored.slice(0, -1))
+    if (prior.score !== verified.score || prior.activeMs !== verified.activeMs || prior.errors !== verified.errors) return
+    this.state.completed.pop()
+    delete this.state.runs[id]
+    this.state.assignment = id
+  }
+
   scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number) {
     if (job.type !== 'story') return
     const run = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }

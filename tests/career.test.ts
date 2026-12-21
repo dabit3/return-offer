@@ -51,15 +51,17 @@ describe('Career saves', () => {
     expect(career.next).toBe(found)
   })
 
-  it('keeps the mission eligible for verification if the final upload reports eviction', async () => {
+  it.each([false, true])('keeps a clear eligible if the last upload reports eviction (cached: %s)', async cached => {
     vi.stubGlobal('window', new EventTarget())
     const career = resume()
     const attempt = career.startAttempt(lab)
     attempt.activeMs = 3000
     const status = { id: 'c'.repeat(32), sequence: 0, completed: 0, phase: 'running', performance: career.performance }
+    const restart = { ...status, restart: { id: lab.id, activeMs: 2000, errors: 1 } }
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(Response.json(status))
-      .mockResolvedValueOnce(Response.json({ ...status, restart: { id: lab.id, activeMs: 2000, errors: 1 } })))
+      .mockResolvedValueOnce(Response.json(restart))
+      .mockResolvedValueOnce(Response.json(restart)))
     await career.campaign.connect(career)
     const sound = { endedCues: 0 }
     const controls = { pressed: () => false, down: () => false }
@@ -72,10 +74,17 @@ describe('Career saves', () => {
     })
     career.campaign.begin(lab, career, game.sound)
     game.updateAssignment(.016, mission)
+    if (cached) window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+    const reloaded = resume()
     await career.campaign.uploaded
     expect(career.next).toBe(lab)
-    expect(resume().next).toBe(lab)
     expect(game.travel).toHaveBeenCalledWith(lab)
+    if (cached) {
+      await reloaded.campaign.connect(reloaded)
+      expect(reloaded.campaign.online).toBe(true)
+      expect(reloaded.state.attempt).toEqual(restart.restart)
+    }
+    expect(reloaded.next).toBe(lab)
   })
 
   it('saves a cached page’s live attempt without treating suspension as a restart', () => {
@@ -87,6 +96,20 @@ describe('Career saves', () => {
     const game = Object.assign(Object.create(Game.prototype), { career, active: { job: lab, status: 'running', playing: true } })
     game.interruptMission(false)
     expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 2 })
+  })
+
+  it('does not reopen an earlier clear or a clear from a different run', () => {
+    const career = resume()
+    const empty = career.performance
+    career.startAttempt(lab).activeMs = 1000
+    career.complete(lab, position, 0)
+    career.startAttempt(found).activeMs = 2000
+    career.complete(found, position, 0)
+    const before = career.performance
+    career.reopenClear(lab.id, 0, empty)
+    career.reopenClear(found.id, 1, empty)
+    expect(career.next).toBe(pitch)
+    expect(career.performance).toEqual(before)
   })
 
   it('does not count restarting a retry briefing as a second failure', () => {

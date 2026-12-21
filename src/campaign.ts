@@ -39,13 +39,19 @@ export class Campaign {
   get needsRestart() { return !!this.status?.restart }
   get uploaded() { return this.queue }
 
+  recover(career: Career, status = this.status) {
+    if (status?.restart) career.reopenClear(status.restart.id, status.completed, status.performance)
+  }
+
   async connect(career: Career) {
     const { state } = career
-    const count = career.jobs.filter(job => job.type === 'story' && career.done(job)).length
-    if (count && !state.campaign) return
+    if (!state.campaign && career.jobs.some(job => job.type === 'story' && career.done(job))) return
     try {
       const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
-      if (!status.id || status.completed !== count || Object.keys(state.runs ?? {}).length !== count) return
+      if (!status.id) return
+      this.recover(career, status)
+      const count = career.jobs.filter(job => job.type === 'story' && career.done(job)).length
+      if (status.completed !== count || Object.keys(state.runs ?? {}).length !== count) return
       const score = career.performance
       if (score.activeMs !== status.performance.activeMs || score.errors !== status.performance.errors ||
           score.score !== status.performance.score) return
