@@ -107,6 +107,18 @@ it.each([-1, 1])('swings the car round on Space with the wheel turned %i', side 
   expect(straight).toBeLessThan(10)
 })
 
+it('brakes at full strength again as soon as the wheel straightens out of a slide', () => {
+  const { car, controls, step } = driver()
+  controls.keys.add('Space')
+  controls.side = 1
+  car.speed = 24
+  for (let i = 0; i < 20; i++) step()
+  controls.side = 0
+  const before = car.speed
+  for (let i = 0; i < 12; i++) step()
+  expect(before - car.speed).toBeCloseTo(18 * 12 / 60, 1)
+})
+
 it('shoves traffic, but stops dead against a mission vehicle, and reports one impact per hit', () => {
   for (const loose of [true, false]) {
     const { driving, car, controls, collision, step } = driver()

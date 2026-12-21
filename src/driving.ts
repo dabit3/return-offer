@@ -333,7 +333,7 @@ export class Driving {
     for (let i = 0; i < steps; i++) {
       const step = dt / steps
       const speed = car.speed
-      if (!this.stuntFlight?.airborne) car.speed = throttle(speed, forward, brake, paved, car.root.rotation.x, stats, step, this.slide)
+      if (!this.stuntFlight?.airborne) car.speed = throttle(speed, forward, brake, paved, car.root.rotation.x, stats, step, Math.min(this.slide, lock))
       if (step > 0) this.acceleration = damp(this.acceleration, (car.speed - speed) / step, 9, step)
       const from = nearby && !this.stuntFlight && !this.bumped && car.speed >= 13
         ? { x: car.x, y: car.root.position.y, z: car.z, yaw: car.yaw } : undefined
