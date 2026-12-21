@@ -324,12 +324,13 @@ export class Hud {
       for (const line of lines) rows.push({ line, font, color })
     }
     if (caption) {
-      // Walking starts before Priya finishes. Keep her full line in the two-row header.
-      const text = caption.speaker + ': ' + caption.text
-      const split = text.lastIndexOf(' ', Math.ceil(text.length / 2))
-      for (const line of [text.slice(0, split), text.slice(split + 1)]) {
-        rows.push({ line, font: '700 18px ' + condensed, color: white })
-      }
+      // Walking starts before Priya finishes. Page the two-row header with her voice.
+      const font = '700 18px ' + condensed
+      c.font = font
+      const lines = this.choiceLines(caption.speaker + ': ' + caption.text, w)
+      const page = Math.floor((task.cue?.captionProgress ?? 0) * lines.length / 2)
+      const first = clamp(page * 2, 0, Math.max(0, lines.length - 2))
+      for (const line of lines.slice(first, first + 2)) rows.push({ line, font, color: white })
     } else if (!short || !repeatedFailure) add(task.goal)
     if (task.detail) add(task.detail)
     if (task.feedback) add(task.feedback, '700 18px ' + sans, '#ff8469')
@@ -366,7 +367,7 @@ export class Hud {
     }
     const firstLine = y + (short ? header + 9 : 82)
     rows.forEach(({ line, font, color }, i) =>
-      this.text(line, x + inset + column, firstLine + i * lineHeight, font, color, 'left', task.runway || caption ? w : undefined))
+      this.text(line, x + inset + column, firstLine + i * lineHeight, font, color, 'left', task.runway ? w : undefined))
     if (task.progress !== undefined) this.box(x, y + height, (w + column) * task.progress, 4, mint)
     if (compact) c.restore()
     const footerY = y + height + (short ? 0 : 12)

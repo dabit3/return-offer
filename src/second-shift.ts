@@ -83,7 +83,7 @@ export class SecondShift extends Assignment {
     const target = circuits[near]
     const source = circuits[this.lost]
     let goal = 'Unplug an amber post.'
-    const { controls } = this.crew
+    const { controls, sound } = this.crew
     let cue = controls.touch ? 'DRAG UP ON THE LEFT' : 'MOVE UP  /  WASD, ARROWS OR STICK'
     let prompt: string | undefined
     if (this.phase === 'test') {
@@ -117,6 +117,7 @@ export class SecondShift extends Assignment {
         text: this.warning || cue,
         warning: !!this.warning || this.phase === 'trace' || (near >= 0 && near === this.lost),
         footer: controls.touch && controls.compactTouchLayout,
+        captionProgress: sound.line ? sound.lineTime / sound.line.duration : undefined,
       },
     }
   }

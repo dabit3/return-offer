@@ -151,20 +151,34 @@ const backpack = { title: 'Local Changes', goal: 'Follow the signal to your back
 const patchLead = { title: 'The Second Shift', goal: 'Run Outage to another post.', seconds: 24, actionOnly: true,
   progress: 1 / 3, prompt: 'Patch Outage to Toni', cue: { text: 'ONE SPARE SOCKET PER POST' } }
 
-it('keeps the end of Priya’s briefing above the posts once the deck is playable at 480×176', () => {
+it.each([[480, 176], [320, 180]])('pages Priya’s briefing above the posts without squeezing text at %i×%i', (width, height) => {
   const task = { ...patchLead, goal: 'Unplug an amber post.', prompt: undefined, seconds: 45,
-    cue: { text: 'DRAG UP ON THE LEFT', footer: true } }
+    cue: { text: 'DRAG UP ON THE LEFT', footer: true, captionProgress: 0 } }
   const line = { speaker: 'Priya', text: 'Nobody sleeps through another outage. Pull a plug, trace the red pulse, and patch in a different post. Forty-five seconds for all three.' }
-  const { hud, text, box, c, scale } = setup(task, 480, 176)
+  const { hud, text, box, c, scale } = setup(task, width, height)
   hud['radar'] = vi.fn()
-  hud.draw({ objective: task, line, title: task.title, sound: 'on' } as Display)
-  const labels = text.mock.calls.map(([label]) => label)
-  expect(labels).toEqual(expect.arrayContaining([task.goal, '0:45.0', task.cue.text]))
-  expect(labels.join(' ')).toContain('Priya: ' + line.text)
-  // MAP and ACT render last, in unscaled screen coordinates.
-  for (const [, y, , h] of [...c.fillRect.mock.calls, ...box.mock.calls.slice(0, -2)]) {
-    expect((y + h) * scale < 32 || y * scale > 150).toBe(true)
+  const seen = new Set<string>()
+  for (let step = 0; step <= 10; step++) {
+    task.cue.captionProgress = step / 10
+    text.mockClear()
+    box.mockClear()
+    hud.draw({ objective: task, line, title: task.title, sound: 'on' } as Display)
+    const labels = text.mock.calls.map(([label]) => label)
+    expect(labels).toEqual(expect.arrayContaining([task.goal, '0:45.0', task.cue.text]))
+    const caption = text.mock.calls.filter(([, , , font]) => font.startsWith('700 18px'))
+    expect(caption).toHaveLength(2)
+    const [left, , span] = c.fillRect.mock.calls[0]
+    for (const [label, x, , , , , max] of caption) {
+      expect(max).toBeUndefined()
+      expect(x + label.length * 11).toBeLessThanOrEqual(left + span)
+      seen.add(label)
+    }
+    // MAP and ACT render last, in unscaled screen coordinates.
+    for (const [, y, , h] of [...c.fillRect.mock.calls, ...box.mock.calls.slice(0, -2)]) {
+      expect((y + h) * scale < 32 || y * scale > 150).toBe(true)
+    }
   }
+  expect([...seen].join(' ').replaceAll('- ', '-')).toBe('Priya: ' + line.text)
 })
 
 it.each([[480, 176], [667, 262], [320, 180]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {

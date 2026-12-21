@@ -36,7 +36,7 @@ export interface Objective {
   switchboard?: Switchboard
   timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
   runway?: Readonly<RunwayForecast>
-  cue?: { text: string, warning?: boolean, footer?: boolean }
+  cue?: { text: string, warning?: boolean, footer?: boolean, captionProgress?: number }
   choices?: {
     items: string[]
     selected: number
