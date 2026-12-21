@@ -146,9 +146,9 @@ export class IncidentReview extends Assignment {
     const intro = this.briefing ? 1 - smoothstep(1.1, 3.8, this.clock) : 0
     const close = r.recovered ? smoothstep(0, 1.45, this.clock) : 0
     const narrow = clamp(1.6 - cam.aspect, 0, 1)
-    const follow = mix(0.44, r.x - 0.18, narrow)
+    const follow = mix(0.44, r.x * 0.32, narrow)
     const x = mix(mix(follow, 2.55, intro), 0, close)
-    const range = 6.95 - intro * 4.05 - close * 2.85 * clamp((cam.aspect - 0.5) * 2, 0, 1)
+    const range = 6.95 + 1.5 * narrow * (1 - close) - intro * 4.05 - close * 2.85 * clamp((cam.aspect - 0.5) * 2, 0, 1)
     const eye = offset(rig, hut.yaw, -range, x + 0.84)
     const focus = offset(rig, hut.yaw, -0.2, x)
     const y = this.set.position.y
