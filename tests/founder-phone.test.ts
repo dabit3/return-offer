@@ -37,7 +37,7 @@ it('leaves Tab alone on other HUD controls but opens from the game and closes fr
   const addEventListener = vi.fn()
   vi.stubGlobal('document', document)
   vi.stubGlobal('window', { addEventListener })
-  const phone = new FounderPhone(canvas as unknown as HTMLCanvasElement, () => roam, vi.fn(), vi.fn())
+  const phone = new FounderPhone(canvas as unknown as HTMLCanvasElement, () => roam, vi.fn(), vi.fn(), vi.fn())
   const onKeydown = addEventListener.mock.calls[0][1]
   const pressTab = () => {
     const event = { code: 'Tab', target: document.activeElement, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() }

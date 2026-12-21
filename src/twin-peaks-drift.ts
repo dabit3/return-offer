@@ -5,6 +5,7 @@ import { localStreet } from './directions'
 import type { Site } from './landmarks'
 import { angleDelta, distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
+import { hustlePay } from './wallet'
 
 export const twinPeaksDriftId = 'twin-peaks-drift'
 export const twinPeaksDriftTitle = 'Twin Peaks Sunset Drift'
@@ -70,7 +71,7 @@ export class TwinPeaksDrift {
   seconds?: number
   best = loadBest()
   checkpoint = 0
-  result?: { text: string, failed: boolean, remaining: number }
+  result?: { text: string, failed: boolean, remaining: number, pay?: number }
   commentary?: { speaker: string, text: string, remaining: number }
   private clean = true
   private styled = false
@@ -160,7 +161,7 @@ export class TwinPeaksDrift {
     this.result = {
       text: 'Descent cleared  ·  ' + elapsed.toFixed(2) + ' s' + (bonus ? '  ·  Style Bonus −2 s' : '') +
         (record ? '  ·  New best ' + this.rankLabel : ''),
-      failed: false,
+      pay: hustlePay(elapsed, limit), failed: false,
       remaining: 8,
     }
     return { kind: 'finish' as const, index, elapsed, record, bonus }

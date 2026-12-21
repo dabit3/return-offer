@@ -37,6 +37,13 @@ export type WireProgress = {
   hustles: readonly { name: string, best?: number }[]
 }
 
+export type Garage = {
+  cash: number
+  rides: number
+  onDuty: boolean
+  items: readonly { id: string, name: string, detail: string, price: number, paint?: number, owned: boolean, equipped: boolean }[]
+}
+
 type WirePost = {
   source: string
   headline: string
@@ -67,7 +74,8 @@ export function wirePosts({ rank, completed, total, district, heat, jump, hustle
   ]
 }
 
-export type PhoneAction = 'valet' | 'weather' | 'radio' | 'photo' | 'tracker'
+export type PhoneAction = 'rides' | 'valet' | 'weather' | 'radio' | 'photo' | 'tracker'
+const dollars = (value: number) => '$' + value.toLocaleString('en-US')
 const time = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', minute: '2-digit', hour12: false })
 
 export class FounderPhone {
@@ -78,19 +86,28 @@ export class FounderPhone {
   private readonly clock = this.panel.querySelector('time')!
   private readonly valet = this.panel.querySelector<HTMLButtonElement>('[data-app=valet]')!
   private readonly radio = this.panel.querySelector<HTMLButtonElement>('[data-app=radio]')!
-  private readonly weather = this.panel.querySelector('small')!
+  private readonly weather = this.panel.querySelector('[data-app=weather] small')!
   private readonly toast = document.querySelector<HTMLElement>('#phone-toast')!
+  private readonly rides = this.panel.querySelector<HTMLButtonElement>('[data-app=rides]')!
+  private readonly garageButton = this.panel.querySelector<HTMLButtonElement>('[data-app=garage]')!
+  private readonly heading = this.panel.querySelector('h3')!
+  private readonly tag = this.panel.querySelector('.phone-tag')!
+  private shopping = false
   private feedKey = ''
   private toastTimer?: number
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly context: () => PhoneContext,
-    private readonly onOpen: (open: boolean) => void, onAction: (action: PhoneAction) => void) {
+    private readonly onOpen: (open: boolean) => void, onAction: (action: PhoneAction) => void,
+    private readonly onBuy: (id: string) => void) {
     this.button.onclick = () => this.render(this.state.toggle(this.context()), true)
     this.panel.querySelector<HTMLButtonElement>('.phone-close')!.onclick = () => this.close()
     for (const button of this.panel.querySelectorAll<HTMLButtonElement>('[data-app]')) {
       button.onclick = () => {
         if (!this.state.sync(this.context()) || !this.open) return this.sync()
-        onAction(button.dataset.app as PhoneAction)
+        if (button.dataset.app === 'garage') {
+          this.shopping = !this.shopping
+          this.feed.scrollTop = 0
+        } else onAction(button.dataset.app as PhoneAction)
       }
     }
     window.addEventListener('keydown', e => {
@@ -149,7 +166,7 @@ export class FounderPhone {
     this.toastTimer = window.setTimeout(() => { this.toast.textContent = '' }, 4200)
   }
 
-  update(progress: WireProgress, mood: string, radio: boolean, canValet: boolean) {
+  update(progress: WireProgress, mood: string, radio: boolean, canValet: boolean, garage: Garage) {
     if (!this.open) return
     const current = time.format(Date.now())
     if (this.clock.textContent !== current) this.clock.textContent = current
@@ -157,6 +174,18 @@ export class FounderPhone {
     const checked = String(radio)
     if (this.radio.getAttribute('aria-pressed') !== checked) this.radio.setAttribute('aria-pressed', checked)
     if (this.valet.disabled === canValet) this.valet.disabled = !canValet
+    const label = (button: HTMLElement, pressed: boolean, text: string) => {
+      if (button.getAttribute('aria-pressed') !== String(pressed)) button.setAttribute('aria-pressed', String(pressed))
+      const small = button.querySelector('small')!
+      if (small.textContent !== text) small.textContent = text
+    }
+    label(this.rides, garage.onDuty, garage.onDuty ? 'On duty' : 'Off duty')
+    label(this.garageButton, this.shopping, dollars(garage.cash))
+    if (this.shopping) return this.showGarage(garage)
+    if (this.heading.textContent !== 'SF Wire') {
+      this.heading.textContent = 'SF Wire'
+      this.tag.textContent = 'LIVE FEED'
+    }
     const posts = wirePosts(progress)
     const key = JSON.stringify(posts)
     if (key === this.feedKey) return
@@ -188,6 +217,44 @@ export class FounderPhone {
       }
       return entry
     }))
+  }
+
+  private showGarage(garage: Garage) {
+    const key = JSON.stringify(garage)
+    if (key === this.feedKey) return
+    this.feedKey = key
+    this.heading.textContent = 'Garage'
+    this.tag.textContent = dollars(garage.cash) + ' · ' + garage.rides + (garage.rides === 1 ? ' RIDE' : ' RIDES')
+    const focused = (document.activeElement as HTMLElement | null)?.dataset?.item
+    this.feed.replaceChildren(...garage.items.map(({ id, name, detail, price, paint, owned, equipped }) => {
+      const entry = document.createElement('li')
+      entry.className = 'phone-item'
+      if (paint !== undefined) {
+        const swatch = document.createElement('i')
+        swatch.style.background = '#' + paint.toString(16).padStart(6, '0')
+        entry.append(swatch)
+      }
+      const about = document.createElement('div')
+      const title = document.createElement('strong')
+      title.textContent = name
+      const note = document.createElement('p')
+      note.textContent = detail
+      about.append(title, note)
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.item = id
+      button.textContent = !owned ? dollars(price) : paint === undefined ? 'Owned' : equipped ? 'Remove' : 'Use'
+      button.setAttribute('aria-label', (owned ? button.textContent : 'Buy for ' + dollars(price)) + ' · ' + name)
+      button.disabled = owned ? paint === undefined : garage.cash < price
+      button.onclick = () => this.onBuy(id)
+      entry.append(about, button)
+      return entry
+    }))
+    if (focused) {
+      const button = this.feed.querySelector<HTMLButtonElement>('[data-item="' + focused + '"]')
+      const target = button?.disabled ? this.garageButton : button
+      target?.focus({ preventScroll: true })
+    }
   }
 
   private render(open: boolean, restoreFocus: boolean) {

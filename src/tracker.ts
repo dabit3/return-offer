@@ -132,7 +132,7 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
   }
 
   const runs = tab('Side Hustles', String(hustles.length), 'tracker-hustles')
-  runs.append(node('p', 'tracker-note', 'Timed routes · Travel to the starting line to begin a run.'))
+  runs.append(node('p', 'tracker-note', 'Timed routes pay cash, and faster finishes pay more. Travel to the starting line to begin a run.'))
   if (locked) runs.append(node('p', 'tracker-note', 'Fast travel unlocks after this story sequence.'))
   const hustleList = node('ul', 'tracker-list tracker-board')
   for (const hustle of hustles) {

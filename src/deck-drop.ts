@@ -1,5 +1,6 @@
 import type { Objective } from './assignment'
 import { bearing, distance, type Point } from './math'
+import { hustlePay } from './wallet'
 
 export const deckDropId = 'deck-drop'
 export const deckDropTitle = 'Stealth Deck Drop'
@@ -34,7 +35,7 @@ function loadBest() {
 export class DeckDrop {
   seconds?: number
   best = loadBest()
-  result?: { text: string, failed: boolean, remaining: number }
+  result?: { text: string, failed: boolean, remaining: number, pay?: number }
 
   get rank() {
     if (this.best === undefined) return
@@ -99,7 +100,7 @@ export class DeckDrop {
     this.cancel()
     this.result = {
       text: 'Deck dropped  ·  ' + elapsed.toFixed(1) + ' s  ·  ' + this.standing,
-      failed: false, remaining: 8,
+      pay: hustlePay(elapsed, limit), failed: false, remaining: 8,
     }
     return { elapsed, record }
   }

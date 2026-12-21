@@ -2,6 +2,7 @@ import type { Objective } from './assignment'
 import { roadPose, type City } from './city'
 import type { Place } from './locations'
 import { distance, type Point } from './math'
+import { hustlePay } from './wallet'
 
 export const slalomLimit = 20
 export const slalomKey = 'return-offer.scooter-slalom.v1'
@@ -40,7 +41,7 @@ export class ScooterSlalom {
   private scores: number[] = []
   private unsaved: number[] = []
   private run?: { elapsed: number, gate: number, cue: string }
-  result?: { text: string, failed: boolean, remaining: number }
+  result?: { text: string, failed: boolean, remaining: number, pay?: number }
 
   constructor(start: Point & { yaw: number }, private gates: Gates, private storage?: StorageAccess) {
     this.place = {
@@ -108,7 +109,7 @@ export class ScooterSlalom {
     this.cancel()
     this.result = {
       text: 'Valencia cleared · ' + formatTime(elapsed) + (record ? ' · New best!' : ''),
-      failed: false, remaining: 8,
+      pay: hustlePay(elapsed, slalomLimit), failed: false, remaining: 8,
     }
     return 'finished'
   }

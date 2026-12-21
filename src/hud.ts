@@ -59,6 +59,7 @@ export interface Display {
   tip?: string
   sound: Sound['state']
   completion?: string
+  headline?: string
   failure?: string
   heat?: HeatDisplay
   founderMode?: { seconds: number, toast: boolean }
@@ -2044,7 +2045,7 @@ export class Hud {
     const top = short ? edge : Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
     this.box(left, top, w, height, black, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
-    this.text(fail ? 'MISSION FAILED' : 'MISSION COMPLETE', x, top + header * .56,
+    this.text(data.headline ?? (fail ? 'MISSION FAILED' : 'MISSION COMPLETE'), x, top + header * .56,
       'italic 800 ' + (dense ? 28 : short ? 39 : 58) * unit + 'px ' + condensed, accent, 'center', w - 26 * unit)
     let y = top + header + row / 2
     for (const line of lines) {

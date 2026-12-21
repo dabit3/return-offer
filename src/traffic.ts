@@ -259,10 +259,11 @@ export class Traffic {
     const car = driver.car
     if (street.halfWidth < (car.kind === 'bus' ? 6.5 : 3.25)) return
     const near = street.closest(center)
-    let sign = street.oneWay || this.seed() < 0.5 ? 1 : -1
-    if (opening && street.id === '19507000') sign = -1
-    const s = betweenCrosswalks(street, car, near.s + (this.seed() - 0.5) * 290)
+    const s = betweenCrosswalks(street, car, near.s + (this.seed() - 0.5) * (initial ? 170 : 290))
     if (s === undefined) return
+    // Most new cars drive toward the player rather than straight out of view.
+    const toward = s < near.s ? 1 : -1
+    const sign = opening && street.id === '19507000' ? -1 : street.oneWay ? 1 : this.seed() < 0.72 ? toward : -toward
     const pose = driveLane({ street, sign }, s)
     if (this.overlapsRails(car, pose, pose.yaw, true)) return
     const span = distance(center, pose)
