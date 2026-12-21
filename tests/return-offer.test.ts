@@ -104,6 +104,10 @@ it('requires an overtake, fails a missed interception and cleans up on retry', (
   expect(mission.objective!.destination!.z).toBeLessThan(first.z)
   frame(12)
   expect(mission.status).toBe('failed')
+  const failed = { ...mission.attempt }
+  expect(failed.errors).toBe(1)
+  frame(30)
+  expect(mission.attempt).toEqual(failed)
   mission.leave()
   expect(objects.size).toBe(0)
   mission.start(progress)
@@ -145,6 +149,7 @@ it.each([
   frame(.26)
   act()
   expect(mission.objective?.feedback).toContain('Off beat')
+  expect(mission.attempt.errors).toBe(1)
   expect(mission.objective?.progress).toBe(0)
   for (let beat = 0; beat < 3; beat++) {
     for (let i = 0; i < 100 && mission.objective?.prompt !== 'Dance now'; i++) frame()
@@ -173,6 +178,7 @@ it.each([
   act()
   expect(mission.objective).toMatchObject({ goal, detail })
   expect(runner.rightGrip).toBeDefined()
+  const atBell = { ...mission.attempt }
   sound.speaking = true
   frame(.65)
   expect(sound.play).toHaveBeenCalledWith('ipoBell', .85)
@@ -182,6 +188,7 @@ it.each([
   sound.speaking = false
   frame()
   expect(mission.status).toBe('done')
+  expect(mission.attempt).toEqual(atBell)
   expect(mission.result).toBe('Return offer delivered')
   expect(mission.venture).toEqual({})
   mission.leave()

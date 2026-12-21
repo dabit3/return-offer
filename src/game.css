@@ -82,10 +82,21 @@ canvas {
 @media (max-width: 560px) {
   #tech-radio:not([hidden]) { top: max(112px, env(safe-area-inset-top)); width: min(300px, 77vw); }
 }
-:is(#fast-travel, #fundraise):not([hidden]) {
+.mission-actions {
   position: absolute;
   left: calc(38px * var(--hud-scale));
   top: calc(148px * var(--hud-scale));
+  display: flex;
+  gap: 8px;
+  width: max-content;
+  max-width: 94vw;
+}
+.mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
+  left: 50%;
+  top: var(--mission-actions-top);
+  transform: translateX(-50%);
+}
+:is(#fast-travel, #fundraise):not([hidden]) {
   display: flex;
   align-items: center;
   gap: 0.7em;
@@ -100,12 +111,6 @@ canvas {
   font: 700 max(13px, 17px * var(--hud-scale)) Inter, sans-serif;
   cursor: pointer;
   touch-action: manipulation;
-}
-#fast-travel.next:not([hidden]), #fundraise:not([hidden]) {
-  left: 50%;
-  top: calc(24% + 126px * var(--hud-scale));
-  transform: translateX(-50%);
-  width: max-content;
 }
 :is(#fast-travel, #fundraise):hover { background: #ffd57c; }
 :is(#fast-travel, #fundraise):focus-visible { outline: 3px solid #fffdf3; }

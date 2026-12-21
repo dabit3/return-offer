@@ -26,6 +26,98 @@ describe('Career saves', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('saves a cached page’s live attempt without treating suspension as a restart', () => {
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    career.checkpoint(position, 0)
+    attempt.activeMs = 4200
+    attempt.errors = 2
+    const game = Object.assign(Object.create(Game.prototype), { career, active: { job: lab, status: 'running', playing: true } })
+    game.interruptMission(false)
+    expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 2 })
+  })
+
+  it('does not count restarting a retry briefing as a second failure', () => {
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    attempt.activeMs = 4200
+    attempt.errors = 1
+    career.recordFailure(lab)
+    const active = { job: lab, status: 'running', playing: false }
+    const game = Object.assign(Object.create(Game.prototype), { career, active })
+    game.interruptMission()
+    expect(resume().state.attempt?.errors).toBe(1)
+    active.playing = true
+    attempt.activeMs += 1000
+    game.interruptMission()
+    expect(resume().state.attempt?.errors).toBe(2)
+  })
+
+  it('includes failed attempts and abandoned play, but never replaces the first clear', () => {
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    attempt.activeMs = 7500.2
+    attempt.errors++
+    career.recordFailure(lab)
+    attempt.activeMs += 2499.9
+    attempt.errors++
+    career.recordFailure(lab)
+    const retry = resume()
+    expect(retry.earnings).toBe(0)
+    retry.startAttempt(lab).activeMs += 5000
+    retry.interrupt(lab)
+    const last = resume()
+    last.startAttempt(lab).activeMs += 15_000
+    last.complete(lab, position, 0)
+    const saved = resume()
+    expect(saved.state.attempt).toBeUndefined()
+    expect(saved.state.runs).toEqual({ alignment: { activeMs: 30_000, errors: 3 } })
+    expect(saved.performance).toEqual({ score: 33_333, bonus: 333, errors: 3, activeMs: 30_000 })
+    expect(saved.earnings).toBe(lab.payout + 333)
+    const practice = saved.startAttempt(lab)
+    practice.activeMs = 1000
+    expect(saved.complete(lab, position, 0)).toBe(false)
+    expect(saved.scorecard(lab, practice, false, 333)?.heading).toContain('Practice')
+    expect(resume().performance).toEqual(last.performance)
+    expect(resume().earnings).toBe(last.earnings)
+  })
+
+  it('keeps gigs and fundraising separate and preserves a pending story run during detours', () => {
+    const career = resume()
+    career.startAttempt(lab).activeMs = 30_000
+    career.startAttempt(gig).activeMs = 10_000
+    career.complete(gig, position, 0)
+    const next = resume()
+    expect(next.earnings).toBe(100)
+    next.complete(lab, position, 0)
+    expect(next.earnings).toBe(5100)
+    const run = next.startAttempt(found)
+    run.activeMs = 30_000
+    next.complete(found, position, 0, false, { company: companies[1] })
+    expect(next.scorecard(found, run, true, 500)?.heading).toContain('+$1,500 bonus')
+    const final = next.startAttempt(pitch)
+    final.activeMs = 30_000
+    next.complete(pitch, position, 0, false, { round: 1 })
+    expect(next.scorecard(pitch, final, true, 2000)?.heading).toContain('$9,100 earned')
+    expect(resume().performance.score).toBe(150_000)
+    expect(resume().state.best).toBe(offers[1].cash)
+    expect(resume().earnings).toBe(lab.payout + gig.payout + 4500)
+  })
+
+  it('does not invent clears for old saves or credit malformed or unearned times', () => {
+    const old = resume()
+    old.complete(lab, position, 0)
+    expect(resume().performance.score).toBe(0)
+    const valid = { activeMs: 30_000, errors: 0 }
+    for (const invalid of [null, {}, { ...valid, activeMs: 0 }, { ...valid, activeMs: -10 },
+      { ...valid, errors: 1.5 }, { ...valid, errors: -1 }, { ...valid, activeMs: '1000' }]) {
+      const state = readProgress(JSON.stringify({
+        completed: [lab.id], runs: { alignment: invalid, pitch: valid }, attempt: { id: lab.id, ...valid },
+      }))
+      expect(state).toEqual({ completed: [lab.id], discovered: [] })
+    }
+  })
+
   it('remembers a failed story job without moving its checkpoint or unlocking the next job', () => {
     const career = resume()
     career.state.assignment = lab.id
@@ -140,8 +232,10 @@ describe('Career saves', () => {
     const sound = { speaking: false, play: vi.fn(), score: vi.fn() }
     const raise = { pending: true, receipt: undefined as string | undefined }
     const round = replay ? 0 : 1, raised = replay ? 3_500_000 : 8_000_000
+    const attempt = career.startAttempt(pitch)
+    attempt.activeMs = 30_000
     const mission = Object.assign(Object.create(Pitch.prototype), {
-      job: pitch, crew: { runner, sound }, phase: 'seat', status: 'running', clock: 0, raise,
+      job: pitch, crew: { runner, sound }, phase: 'seat', status: 'running', clock: 0, raise, attempt,
       venture: { round, raised }, present: vi.fn(), say: vi.fn(), event: { show: vi.fn() },
     })
     const game = Object.assign(Object.create(Game.prototype), {
@@ -175,7 +269,8 @@ describe('Career saves', () => {
     expect(game.fastTravelTarget).toBe(firstHire)
     expect(reload().state.raised).toBe(raised)
     expect(reload().state.receipt).toBe(receipt)
-    expect(reload().earnings).toBe(lab.payout)
+    expect(attempt.activeMs).toBe(30_000)
+    expect(reload().earnings).toBe(lab.payout + (replay ? 0 : 500))
     if (receipt) expect(reload().state).toEqual(saved)
   })
 

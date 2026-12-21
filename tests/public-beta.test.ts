@@ -194,16 +194,23 @@ it.each(['keyboard', 'pad', 'touch'])('cannot clear by waiting and tapping; retr
   move(1, 0, -1)
   for (let i = 0; i < 2; i++) {
     fire()
-    move(1.5)
+    move(.8)
+    expect(mission.status).toBe('running')
+    expect(mission.attempt.errors).toBe(i + 2)
+    move(.7)
   }
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry cart 02')
   expect(mission.objective?.cue?.footer).toBe(true)
   expect(mission.failure).toBe('Three misses. The queue fell over.')
+  const failed = { ...mission.attempt }
+  expect(failed.errors).toBe(3)
+  expect(failed.activeMs).toBeGreaterThan(10_000)
   pressAction()
   if (input === 'pad') crew.controls.pollGamepad(1 / 30)
   expect(crew.controls.pressed('KeyE')).toBe(true)
   expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.attempt).toEqual(failed)
   pad.buttons[0].pressed = false
   if (input === 'pad') crew.controls.pollGamepad(1 / 30)
   crew.controls.endFrame()

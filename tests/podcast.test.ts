@@ -14,7 +14,7 @@ vi.mock('../src/actors', () => ({
   },
 }))
 
-function recording(fps: number) {
+function recording(fps: number, skipBriefing = true) {
   const position = { x: 0, z: 0, yaw: 0 }
   const house = {
     point: () => position, seat: () => position, yaw: 0,
@@ -27,7 +27,7 @@ function recording(fps: number) {
   const crew = { controls, runner, sound, scene: new Scene(), collision: { objects: new Set() } }
   const mission = new Podcast(crew as unknown as Crew, house as unknown as Residence)
   mission.start({ completed: [], discovered: [] })
-  sound.clear()
+  if (skipBriefing) sound.clear()
   function tick(steering = 0, drag = 0) {
     controls.steering = steering
     controls.lookX = drag
@@ -36,8 +36,41 @@ function recording(fps: number) {
     return mission.objective?.boom
   }
   tick()
-  return { mission, sound, tick }
+  return { mission, sound, tick, runner }
 }
+
+it('times the walk and boom controls, but not waiting at the mic for Toni', () => {
+  const { mission, sound, tick, runner } = recording(20, false)
+  const mic = runner.position
+  runner.position = { ...mic, x: 5 }
+  tick()
+  expect(mission.attempt.activeMs).toBe(50)
+  runner.position = mic
+  for (let i = 0; i < 10; i++) tick()
+  expect(sound.speaking).toBe(true)
+  expect(mission.attempt.activeMs).toBe(50)
+  sound.clear()
+  tick()
+  tick()
+  expect(mission.attempt.activeMs).toBe(100)
+})
+
+it('freezes the boom and the clock while a queued take is loading', () => {
+  const { mission, sound, tick } = recording(20)
+  const pending = vi.spyOn(sound, 'update').mockImplementation(() => {})
+  for (let i = 0; i < 40 && !sound.speaking; i++) tick(mission.objective?.boom?.direction)
+  expect(sound.speaking).toBe(true)
+  expect(sound.line).toBeUndefined()
+  const { activeMs } = mission.attempt
+  for (let i = 0; i < 20; i++) tick(-1)
+  expect(mission.attempt.activeMs).toBe(activeMs)
+  expect(mission.objective?.boom?.direction).toBe(0)
+  pending.mockRestore()
+  tick()
+  expect(sound.line).toBeDefined()
+  tick()
+  expect(mission.attempt.activeMs).toBe(activeMs + 50)
+})
 
 it.each([15, 60])('can record the censored take from visual cues alone at %i fps', fps => {
   const { mission, sound, tick } = recording(fps)
@@ -70,6 +103,7 @@ it('cannot advance by confirming, and leaving the mic on Miles retakes only the 
     number: 6, live: false, target: 'Miles', progress: 0,
     caption: 'Our first customer is Parallax Research.', hint: expect.stringContaining('Name leaked'),
   })
+  expect(mission.attempt.errors).toBe(1)
 })
 
 it.each(['still on Toni', 'late to Miles'])('asks for Miles first when the mic is %s on line six', mistake => {

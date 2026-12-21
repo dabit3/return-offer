@@ -1,5 +1,6 @@
 import { openBrowser, useCompactAssets } from './browser.mjs'
 import { actTwo, actThree, actFour, actFive, installMissionInput } from './mission-input.mjs'
+import { campaignScore } from '../src/scoring.ts'
 import { mkdir, readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -319,7 +320,7 @@ async function playCampaign() {
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
     returnoffer: ['25/25 CAMPAIGN COMPLETE'],
   }
-  let beforeActTwo, beforeActThree, beforeActFour, beforeActFive
+  let beforeActTwo, beforeActThree, beforeActFour, beforeActFive, beforeFinale
   for (const [i, site] of list.entries()) {
     if (i) await press('Enter')
     const start = await tick(1)
@@ -412,7 +413,14 @@ async function playCampaign() {
     const next = await run(site, cut, frames)
     console.log('next', next)
     await sampleMemory('end:' + site)
-    assert.deepEqual((await get()).completed, list.slice(0, i + 1))
+    const progress = await get()
+    assert.deepEqual(progress.completed, list.slice(0, i + 1))
+    assert.deepEqual(Object.keys(progress.runs), progress.completed)
+    assert.ok(progress.runs[site].activeMs > 0, 'No active time for ' + site)
+    assert.equal(progress.attempt, undefined)
+    if (['whiteboard', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'paidpilot', 'renewal', 'thekeynote'].includes(site)) {
+      assert.ok(progress.runs[site].errors > 0, 'Missed error in ' + site)
+    }
     if (site === 'pitch') beforeActTwo = await get()
     if (site === 'incidentreview') {
       beforeActThree = await get()
@@ -422,6 +430,7 @@ async function playCampaign() {
       await tick(3)
       await run(site, 'safe')
       assert.deepEqual((await get()).completed, beforeActThree.completed)
+      assert.deepEqual((await get()).runs, beforeActThree.runs)
     }
     if (site === 'renewal') assert.deepEqual((await get()).renewal, { days: 90, first: 'dispatch' })
     if (site === 'notafeature') {
@@ -429,6 +438,7 @@ async function playCampaign() {
       assert.deepEqual(beforeActFour.sprint, { buyer: false })
     }
     if (site === 'seriesaroom') beforeActFive = await get()
+    if (site === 'termsheetwar') beforeFinale = progress
   }
   let saved = await get()
   console.log('funded', saved)
@@ -442,6 +452,8 @@ async function playCampaign() {
   const firstReceipt = saved.receipt
   assert.equal(saved.best, saved.raised)
   assert.equal(saved.alternative, 'alignment')
+  const firstRuns = saved.runs
+  const { score, bonus } = campaignScore(Object.values(firstRuns))
   await p.reload()
   await load()
   await tick(3)
@@ -449,6 +461,8 @@ async function playCampaign() {
   await sampleMemory('reload:funded')
   await p.waitForSelector('.fundraising a', { timeout: 5000 })
   const profile = await p.locator('.profile').innerText()
+  assert.ok(profile.includes(score.toLocaleString('en-US') + ' pts'))
+  assert.ok(profile.includes('$' + bonus.toLocaleString('en-US') + ' bonus'))
   console.log('profile', profile.slice(0, 240))
   assert.match(profile, /seed-funded founder/i)
   assert.match(await p.locator('.profile h2').innerText(), /Founder\s*\/\s*Series B/i)
@@ -474,6 +488,7 @@ async function playCampaign() {
   assert.ok(saved.receipt && saved.receipt !== firstReceipt)
   assert.ok(saved.raised <= 3500000 && saved.raised > 3400000)
   assert.equal(saved.best, firstRaised)
+  assert.deepEqual(saved.runs, firstRuns)
   assert.deepEqual(saved.completed, list)
   await openCareer()
   await p.waitForSelector('.fundraising a', { timeout: 5000 })
@@ -519,7 +534,24 @@ async function playCampaign() {
     console.log('Repeat rejected')
   } finally {
     await guest.close()
+    await page.close()
   }
+  await p.bringToFront()
+  // Same deal and first 24 clears, but let the robotaxi escape once.
+  await p.evaluate(save => localStorage.setItem('return-offer.progress.v1', JSON.stringify(save)), beforeFinale)
+  await p.reload()
+  await load()
+  assert.match(await tick(3), /ACT V · 25\/25/)
+  await press('Enter')
+  assert.match(await run('returnoffer', 'miss'), /Retry mission/)
+  await press('e')
+  await run('returnoffer', 'ok', [{ name: 'returnoffer-retry', labels: ['25/25 CAMPAIGN COMPLETE'] }])
+  const retried = await get()
+  const retryScore = campaignScore(Object.values(retried.runs))
+  assert.equal(retried.runs.returnoffer.errors, firstRuns.returnoffer.errors + 1)
+  assert.ok(retried.runs.returnoffer.activeMs > firstRuns.returnoffer.activeMs)
+  assert.ok(retryScore.score < score && retryScore.bonus < bonus)
+  console.log('Same deal, clean vs retry:', { score, bonus }, retryScore)
   await p.evaluate((saved) => {
     saved.completed.push('routine', 'dinner', 'exit', 'theft')
     saved.outfit = 'saltlake'

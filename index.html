@@ -12,8 +12,10 @@
   <main>
     <canvas id="world" aria-label="San Francisco"></canvas>
     <canvas id="hud" tabindex="0" aria-label="Return Offer. Move with WASD or arrow keys, sprint with Shift, interact with E, drag to look."></canvas>
-    <button id="fast-travel" hidden><kbd>Enter</kbd><span>Fast travel</span></button>
-    <button id="fundraise" hidden><kbd>J</kbd><span>Share fundraise</span></button>
+    <div class="mission-actions">
+      <button id="fast-travel" hidden><kbd>Enter</kbd><span>Fast travel</span></button>
+      <button id="fundraise" hidden><kbd>J</kbd><span>Share fundraise</span></button>
+    </div>
     <button id="sound" hidden aria-keyshortcuts="U">
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke-width="1.5"/>

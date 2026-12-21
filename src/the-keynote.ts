@@ -59,6 +59,10 @@ export class TheKeynote extends FounderStation {
     })
   }
 
+  protected override get working() {
+    return this.tape !== 'playing'
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     const { shot, tape } = this
     if (tape === 'playing') return {

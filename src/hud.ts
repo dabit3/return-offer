@@ -48,6 +48,7 @@ export interface Display {
   missionLabel?: string
   actComplete?: string
   campaignComplete?: string
+  scorecard?: { heading: string, detail: string }
   street: string
   district: string
   mood: Mood
@@ -1745,16 +1746,26 @@ export class Hud {
       this.text(data.tip, right - width / 2, 61, '600 16px ' + sans, white, 'center', width - 18)
     }
     if (data.completion || data.failure) {
-      const top = this.height * 0.24
       const act = !data.failure && data.actComplete
       const campaign = !data.failure && data.campaignComplete
-      this.box(0, top, this.width, campaign ? 166 : act ? 140 : 112, 'rgba(11,14,13,0.75)', 0)
+      const card = !data.failure && data.scorecard
+      const extra = card ? 68 : 0
+      const height = (campaign ? 166 : act ? 140 : 112) + extra
+      const space = card && !campaign ? 56 / this.scale : 0
+      const top = Math.max(0, Math.min(this.height * .24, this.height - height - space))
+      if (card) this.canvas.parentElement!.style.setProperty('--mission-actions-top', (top + height) * this.scale + 8 + 'px')
+      this.box(0, top, this.width, height, 'rgba(11,14,13,0.81)', 0)
       this.text(data.failure ? 'MISSION FAILED' : 'MISSION COMPLETE', this.width / 2, top + 41,
         'italic 800 55px ' + condensed, data.failure ? '#ff8768' : yellow, 'center', this.width - 28)
       this.text(data.failure || data.completion!, this.width / 2, top + 85, '600 21px ' + sans,
         white, 'center', this.width - 36)
-      if (act) this.text(act.toUpperCase(), this.width / 2, top + 116, '600 15px ' + mono, mint, 'center')
-      if (campaign) this.text(campaign.toUpperCase(), this.width / 2, top + 142, '700 16px ' + mono, yellow, 'center')
+      if (card) {
+        this.text(card.heading.toUpperCase(), this.width / 2, top + 122,
+          'italic 800 34px ' + condensed, mint, 'center', this.width - 36)
+        this.text(card.detail, this.width / 2, top + 153, '600 18px ' + mono, white, 'center', this.width - 36)
+      }
+      if (act) this.text(act.toUpperCase(), this.width / 2, top + 116 + extra, '600 15px ' + mono, mint, 'center')
+      if (campaign) this.text(campaign.toUpperCase(), this.width / 2, top + 142 + extra, '700 16px ' + mono, yellow, 'center')
     }
     const touchButtons = touch ? this.controls.touchLayout() : undefined
     if (touchButtons) {

@@ -48,6 +48,10 @@ export class ShowYourWork extends FounderStation {
     this.updateScreen('H-204  /  PRIVATE PREVIEW')
   }
 
+  protected override get working() {
+    return this.review?.stage !== 'verify'
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     const review = this.review!
     const { stage, day } = review
@@ -65,10 +69,14 @@ export class ShowYourWork extends FounderStation {
     const review = this.review!
     const { controls, sound } = this.crew
     if (review.stage === 'mask') {
+      const repeating = review.repeating
       const feedback = review.slide(dt, controls)
       if (feedback !== undefined) {
-        if (feedback && this.hint !== feedback) this.reject(feedback)
-        if (!feedback) {
+        if (feedback) {
+          // A drag previews the blocked square every frame; judge it on release.
+          if (controls.swipe && !controls.swipe.ended) this.hint = feedback
+          else this.rejectMove(feedback, repeating)
+        } else {
           this.hint = ''
           sound.play('turn', 0.45)
         }

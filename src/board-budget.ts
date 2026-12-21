@@ -133,6 +133,10 @@ export class BoardBudget extends FounderStation {
     return this.stage === 'report' ? '1 credit saved · Waiting: ' + this.waiting.join(' & ') : this.job.result
   }
 
+  protected override get working() {
+    return this.stage === 'fund' || this.stage === 'pickup' || this.stage === 'rush'
+  }
+
   private get nearby() {
     return pads.findIndex(p => distance(this.crew.runner.position, p) <= 1.18)
   }
@@ -249,6 +253,7 @@ export class BoardBudget extends FounderStation {
       return
     }
     if (this.stage === 'rush' && this.clock >= waveSeconds) {
+      this.mistake()
       this.face(dt, desk, 'idle')
       this.setStage('retry')
       sound.play('decline')
