@@ -2,9 +2,56 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import type { City, Tree } from './city'
 import { clamp, offset, randomSource } from './math'
-import { ModelBatch } from './scenery'
+import { alphaFringe, ModelBatch } from './scenery'
 
 const trees = ['cypress', 'hillcedar', 'eucalyptus', 'palmtree', 'sycamore', 'laurel'] as const
+
+// Heavy limbs start on the trunk's axis but are nearly as wide as the trunk, so
+// their open lower ends break through its far side. Tuck those ends inside.
+function seatLimbs(geometry: T.BufferGeometry) {
+  const position = geometry.attributes.position
+  const index = geometry.index!
+  const parent = Array.from({ length: position.count }, (_, i) => i)
+  const root = (i: number) => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]]
+    return i
+  }
+  for (let i = 0; i < index.count; i += 3) {
+    const a = root(index.getX(i))
+    parent[root(index.getX(i + 1))] = a
+    parent[root(index.getX(i + 2))] = a
+  }
+  const parts = new Map<number, T.Vector3[]>()
+  const points: T.Vector3[] = []
+  for (let i = 0; i < position.count; i++) {
+    const point = new T.Vector3().fromBufferAttribute(position, i)
+    points.push(point)
+    const part = parts.get(root(i))
+    if (part) part.push(point)
+    else parts.set(root(i), [point])
+  }
+  const [trunk, ...limbs] = [...parts.values()].sort((a, b) => b.length - a.length)
+  const heights = 64
+  const sections = Array.from({ length: heights + 1 }, (_, i) => {
+    const y = i / heights * 2 - 1
+    const ring = trunk.toSorted((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y)).slice(0, 16)
+    const x = ring.reduce((sum, p) => sum + p.x, 0) / ring.length
+    const z = ring.reduce((sum, p) => sum + p.z, 0) / ring.length
+    return { x, z, radius: ring.reduce((sum, p) => sum + Math.hypot(p.x - x, p.z - z), 0) / ring.length }
+  })
+  for (const limb of limbs) {
+    for (const point of limb) {
+      if (point.y < -.75) continue
+      const { x, z, radius } = sections[clamp(Math.round((point.y + 1) / 2 * heights), 0, heights)]
+      const distance = Math.hypot(point.x - x, point.z - z)
+      if (distance > radius * 1.4 || distance < radius * .6) continue
+      point.x = x + (point.x - x) * radius * .6 / distance
+      point.z = z + (point.z - z) * radius * .6 / distance
+    }
+  }
+  points.forEach((point, i) => position.setXYZ(i, point.x, point.y, point.z))
+  position.needsUpdate = true
+}
 
 export function prepareTrees(assets: Assets, time: { value: number }) {
   const leaves = new T.MeshLambertMaterial({
@@ -55,12 +102,15 @@ export function prepareTrees(assets: Assets, time: { value: number }) {
         #endif
       `)
   }
+  alphaFringe(leaves, 24)
   for (const name of [...trees, 'ficus'] as const) {
     if (name === 'palmtree') continue
     const root = assets.models[name].scene
     root.userData.trunkOrigin = true
     root.traverse(node => {
-      if (node instanceof T.Mesh && node.material.name === 'Canopy') node.material = leaves
+      if (!(node instanceof T.Mesh)) return
+      if (node.material.name === 'Canopy') node.material = leaves
+      else if (node.material.name === 'Bark') seatLimbs(node.geometry)
     })
   }
   return new T.MeshLambertMaterial({ map: assets.textures.mulch, vertexColors: true })
@@ -146,6 +196,7 @@ export function foliageMaterial(map: T.Texture, time: { value: number }) {
         normal = normalize(normal*0.16+mat3(viewMatrix)*vec3(0.,0.87,0.));
       `)
   }
+  alphaFringe(material, 24)
   return material
 }
 
@@ -234,6 +285,12 @@ export class Grove {
     mesh.castShadow = close
     mesh.receiveShadow = true
     group.add(mesh)
+    if (close && material.userData.fringe) {
+      const edge = new T.Mesh(geometry, material.userData.fringe)
+      edge.renderOrder = 1
+      edge.receiveShadow = true
+      group.add(edge)
+    }
     return group
   }
 }
