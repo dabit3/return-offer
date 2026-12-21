@@ -66,13 +66,13 @@ em { color: var(--gold); }
   color: var(--mint);
   font: 500 clamp(12px, 2.8cqi, 16px)/1.5 var(--mono);
 }
-h1 {
+h1, h2 {
   margin: 0;
   font: 500 0.85em/1.4 var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.13em;
 }
-h1:not(.error)::before {
+h1:not(.error, .intro)::before, h2::before {
   content: '';
   display: inline-block;
   width: 0.32em;
@@ -82,7 +82,7 @@ h1:not(.error)::before {
   background: var(--gold);
   box-shadow: 0.53em 0 var(--gold), 1.06em 0 var(--gold);
 }
-strong, .error {
+strong, .error, .intro {
   font: italic 800 22cqi/1.02 var(--display);
   display: block;
   margin-left: -0.025em;
@@ -92,7 +92,14 @@ strong, .error {
 }
 .medium { font-size: 14cqi; }
 .small { font-size: 10cqi; }
-.error { font-size: 15cqi; text-wrap: balance; }
+.error, .intro { font-size: 15cqi; text-wrap: balance; }
+.sharing {
+  border-block: var(--rule);
+  margin-top: 1.8em;
+  padding-block: 1.4em;
+}
+.sharing p { margin: 0.8em 0 0; }
+.sharing b { color: var(--mint); font-weight: inherit; white-space: nowrap; }
 dl, dd { margin: 0; }
 .stats {
   border-block: var(--rule);
