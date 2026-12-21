@@ -48,6 +48,10 @@ export class ShowYourWork extends FounderStation {
     this.updateScreen('H-204  /  PRIVATE PREVIEW')
   }
 
+  protected override get working() {
+    return this.review?.stage !== 'verify'
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     const review = this.review!
     const { stage, day } = review

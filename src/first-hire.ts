@@ -68,6 +68,10 @@ export class FirstHire extends Assignment {
     this.say(1)
   }
 
+  protected override get interactive() {
+    return this.phase === 'herd'
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     if (this.phase === 'intro') return { title, goal: this.job.brief, dialogue: true, prompt: this.introPrompt }

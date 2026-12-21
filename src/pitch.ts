@@ -79,6 +79,10 @@ export class Pitch extends Assignment {
       this.phase === 'traction' || this.phase === 'margins' || this.phase === 'scale'
   }
 
+  protected override get interactive() {
+    return ['approach', 'demo', 'traction', 'scale', 'invitation', 'bids', 'terms'].includes(this.phase)
+  }
+
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Pitch ' + this.company + ' to Mei.' }
     if (this.timed) task.seconds = this.remaining
@@ -203,6 +207,7 @@ export class Pitch extends Assignment {
     } else if (phase === 'demo' && this.use) {
       const { cursor, center, tolerance } = this.sync
       if (Math.abs(cursor - center) > tolerance) {
+        this.mistake()
         sound.play('decline')
         this.retry = true
         this.remaining -= 3
@@ -246,7 +251,9 @@ export class Pitch extends Assignment {
     } else if (phase === 'waiting' && !this.raise.pending) {
       this.nextBid()
     } else if (phase === 'bids' && this.select(2)) {
-      this.raise.play(this.raise.book.bid!.index, this.selected)
+      const { index, quotes } = this.raise.book.bid!
+      if (quotes[this.selected].cash < quotes[1 - this.selected].cash) this.mistake()
+      this.raise.play(index, this.selected)
       this.change('waiting')
       sound.play('click')
     } else if (phase === 'quote' && !sound.speaking) {

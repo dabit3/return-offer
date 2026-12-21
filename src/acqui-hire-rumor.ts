@@ -135,6 +135,10 @@ export class AcquiHireRumor extends Assignment {
     return this.team.filter(p => !p.saved).sort((a, b) => a.remaining - b.remaining)[0]
   }
 
+  protected override get interactive() {
+    return this.phase === 'chase'
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     if (this.phase !== 'chase') {

@@ -71,6 +71,10 @@ export class MorningAfter extends Assignment {
     return { near, range }
   }
 
+  protected override get interactive() {
+    return this.phase === 'walk' || this.phase === 'aim'
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     if (this.phase === 'review') return { title, goal: '', dialogue: true }
@@ -166,8 +170,10 @@ export class MorningAfter extends Assignment {
       this.phase = 'snap'
       this.clock = 0
       sound.play('flash', .85)
-      if (this.hint) sound.play('decline', .5)
-      else this.shots.set(this.subject, document.createElement('canvas'))
+      if (this.hint) {
+        this.mistake()
+        sound.play('decline', .5)
+      } else this.shots.set(this.subject, document.createElement('canvas'))
       return
     }
     this.face(dt, target, 'idle')

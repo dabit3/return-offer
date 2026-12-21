@@ -115,6 +115,10 @@ export class Release extends Assignment {
     return { center, cursor: 0.5 - 0.5 * Math.cos(this.clock * (2.39 + 0.34 * this.online)), tolerance: 0.14 }
   }
 
+  protected override get interactive() {
+    return this.phase === 'find' || this.phase === 'sync' || this.phase === 'choose'
+  }
+
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Brief the release team.' }
     if (this.phase === 'brief') task.prompt = this.introPrompt
@@ -170,6 +174,7 @@ export class Release extends Assignment {
     if (!this.use) return
     const { cursor, center, tolerance } = this.timing
     if (Math.abs(cursor - center) > tolerance) {
+      this.mistake()
       this.missed = true
       sound.play('decline')
       this.remaining -= 1

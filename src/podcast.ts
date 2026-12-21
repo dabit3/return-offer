@@ -57,6 +57,10 @@ export class Podcast extends Assignment {
     return clamp(((this.clock % 3.6) - 0.54) / answerDuration, 0, 1)
   }
 
+  protected override get interactive() {
+    return ['approach', 'product', 'story', 'edit', 'publish'].includes(this.phase)
+  }
+
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Take the guest mic.', dialogue: true }
     switch (this.phase) {
@@ -163,6 +167,7 @@ export class Podcast extends Assignment {
           if (this.cursor >= start && this.cursor <= end) {
             this.playEdit()
           } else {
+            this.mistake()
             this.editHint = this.cursor < start ? 'Too early. Keep “customer is”.' : 'Too late. The name is still in.'
             sound.play('decline', 0.62)
             this.clock = 0

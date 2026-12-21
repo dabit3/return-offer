@@ -261,6 +261,9 @@ export class Game {
       void this.travel(target)
     })
     controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active) this.pause('map') }
+    window.addEventListener('pagehide', event => {
+      if (!event.persisted) this.interruptMission()
+    })
   }
 
   async prepare() {
@@ -491,7 +494,13 @@ export class Game {
     this.drivingEffects.lights(this.driving.active, dusk.value, fog.value)
   }
 
+  private interruptMission() {
+    if (this.active?.status === 'running') this.career.interrupt(this.active.job)
+    if (this.inOpening && this.opening.stage !== 'ready') this.career.interrupt(this.firstJob)
+  }
+
   private roam(cancelHustles = true) {
+    this.interruptMission()
     if (this.viewer) this.leaveViewer()
     if (cancelHustles) {
       this.coffee.cancel()
@@ -608,7 +617,7 @@ export class Game {
         this.active = mission
         this.career.state.assignment = mission.job.id
         this.traffic.closedStreet = mission.closedStreet
-        mission.start(this.career.state)
+        mission.start(this.career.state, this.career.startAttempt(mission.job))
       }
       this.populate(0)
       const eyes = runner.camera(this.view.camera, 1)
@@ -629,7 +638,7 @@ export class Game {
     const { controls, opening, runner } = this
     if (opening.stage === 'ready' && (controls.forward || controls.side || controls.pressed('Space', 'KeyE', 'Enter'))) {
       this.sound.start()
-      opening.start()
+      opening.start(this.career.startAttempt(this.firstJob))
       this.started = true
     }
     const before = opening.stage

@@ -58,6 +58,10 @@ export class PublicBeta extends FounderStation {
     return true
   }
 
+  protected override get working() {
+    return this.run.flight === undefined && !this.run.complete && !this.run.failed
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     if (this.phase === 'brief') return { goal: '', dialogue: true }
     const { landed, misses, feedback, flight, complete } = this.run
@@ -81,7 +85,10 @@ export class PublicBeta extends FounderStation {
       -controls.forward * dt * 4 + controls.lookY * 7, this.use)
     this.stage!.update(run)
     if (event === 'fire') sound.play('click')
-    if (event === 'miss' || event === 'overload') sound.play('decline', .68)
+    if (event === 'miss' || event === 'overload') {
+      if (!run.failed) this.mistake()
+      sound.play('decline', .68)
+    }
     if (event === 'hit' && !run.complete) {
       sound.play('ding')
       this.updateScreen('BATCH 0' + (run.landed + 1) + '  /  03')

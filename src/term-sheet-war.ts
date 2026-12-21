@@ -37,6 +37,10 @@ export class TermSheetWar extends FounderStation {
     return this.selected === 0 ? 'founder' : 'team'
   }
 
+  protected override get working() {
+    return !this.wires || !!this.wires.active
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     if (this.wires) {
       const { active, routes } = this.wires

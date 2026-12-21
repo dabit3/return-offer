@@ -179,6 +179,11 @@ export class ReturnOffer extends Assignment {
     return Math.abs(cursor - center) <= tolerance
   }
 
+  protected override get interactive() {
+    return this.phase === 'chase' || this.phase === 'dance' || this.phase === 'return' ||
+      this.phase === 'bell' || (this.phase === 'trunk' && this.clock >= 1.1)
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     const reach = this.crew.runner.position
@@ -254,6 +259,7 @@ export class ReturnOffer extends Assignment {
         this.missed = this.onBeat(time) ? 0 : Math.max(0, this.missed - dt)
         if (this.use && !this.missed) {
           if (!this.onBeat(time - dt) && !this.onBeat(time)) {
+            this.mistake()
             this.missed = .42
             sound.play('bump', .32)
           } else if (++this.hits === 3) {

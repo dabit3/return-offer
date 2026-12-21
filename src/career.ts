@@ -4,6 +4,7 @@ import type { Place } from './locations'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
+import { campaignScore, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
 export { companies, offers } from './fundraising'
@@ -31,6 +32,8 @@ export interface Venture {
 
 export interface Progress extends Venture {
   best?: number
+  runs?: Record<string, MissionRun>
+  attempt?: MissionRun & { id: string }
   angel?: 500 | 2000
   completed: string[]
   discovered: string[]
@@ -56,6 +59,11 @@ function strings(value: unknown) {
   return Array.isArray(value) ? Array.from(new Set(value.filter(v => typeof v === 'string'))) : []
 }
 
+function validRun(run: MissionRun | undefined) {
+  return run && Number.isFinite(run.activeMs) && run.activeMs >= 0 && run.activeMs <= Number.MAX_SAFE_INTEGER &&
+    Number.isSafeInteger(run.errors) && run.errors >= 0
+}
+
 export function readProgress(raw: string | null): Progress {
   try {
     const data = JSON.parse(raw || '{}')
@@ -65,6 +73,16 @@ export function readProgress(raw: string | null): Progress {
     }
     const failed = strings(data.failed)
     if (failed.length) result.failed = failed
+    const attempt = data.attempt
+    if (typeof attempt?.id === 'string' && !result.completed.includes(attempt.id) && validRun(attempt)) {
+      result.attempt = { id: attempt.id, activeMs: attempt.activeMs, errors: attempt.errors }
+    }
+    for (const id of result.completed) {
+      const run = data.runs?.[id]
+      if (!validRun(run) || !Number.isInteger(run.activeMs) || !run.activeMs) continue
+      result.runs ??= {}
+      result.runs[id] = { activeMs: run.activeMs, errors: run.errors }
+    }
     if (typeof data.assignment === 'string') result.assignment = data.assignment
     if (result.completed.includes('notafeature')) {
       const sprint = readSprint(data.sprint)
@@ -141,7 +159,26 @@ export class Career {
   get earnings() {
     const { outcome, terms } = this.state
     const founder = outcome && terms ? dealSplit(outcome, terms).founder : 0
-    return this.jobs.reduce((total, job) => this.done(job) ? total + job.payout : total, founder)
+    return this.jobs.reduce((total, job) => this.done(job) ? total + job.payout : total, founder + this.performance.bonus)
+  }
+
+  get performance() {
+    return campaignScore(this.story.flatMap(job => this.state.runs?.[job.id] ?? []))
+  }
+
+  // Only the next uncleared story mission owns the saved attempt. Practice and gigs are detached.
+  startAttempt(job: Job): MissionRun {
+    if (job !== this.next) return { activeMs: 0, errors: 0 }
+    if (this.state.attempt?.id !== job.id) this.state.attempt = { id: job.id, activeMs: 0, errors: 0 }
+    return this.state.attempt
+  }
+
+  interrupt(job: Job) {
+    const { attempt } = this.state
+    if (attempt?.id === job.id && attempt.activeMs > 0) {
+      attempt.errors++
+      this.save(true)
+    }
   }
 
   done(job: Job) {
@@ -179,18 +216,25 @@ export class Career {
   }
 
   recordFailure(job: Job) {
-    if (job.type !== 'story' || this.state.failed?.includes(job.id)) return
+    if (job.type !== 'story') return
     this.state.failed ??= []
-    this.state.failed.push(job.id)
-    this.save(this.state.failed)
+    if (!this.state.failed.includes(job.id)) this.state.failed.push(job.id)
+    this.save(true)
   }
 
-  private save(failures?: string[]) {
+  private save(keepCheckpoint = false) {
     try {
       // A failure unlocks a skip, but isn't a new checkpoint. Another tab may have progressed.
-      const checkpoint = failures && localStorage.getItem(saveName)
+      const checkpoint = keepCheckpoint && localStorage.getItem(saveName)
       const progress = checkpoint ? readProgress(checkpoint) : this.state
-      if (failures) progress.failed = Array.from(new Set([...(progress.failed ?? []), ...failures]))
+      if (keepCheckpoint) {
+        const { failed, attempt } = this.state
+        if (failed) progress.failed = Array.from(new Set([...(progress.failed ?? []), ...failed]))
+        if (attempt && !progress.completed.includes(attempt.id) &&
+          (!progress.attempt || (progress.attempt.id === attempt.id && progress.attempt.activeMs <= attempt.activeMs))) {
+          progress.attempt = attempt
+        }
+      }
       localStorage.setItem(saveName, JSON.stringify(progress))
       this.stored = true
     } catch {
@@ -201,6 +245,12 @@ export class Career {
   complete(job: Job, p: Point, yaw: number, alternate = false, venture: Venture = {}) {
     const first = !this.done(job)
     if (first) this.state.completed.push(job.id)
+    const { attempt } = this.state
+    if (first && job.type === 'story' && attempt?.id === job.id) {
+      this.state.runs ??= {}
+      this.state.runs[job.id] = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
+      this.state.attempt = undefined
+    }
     if (job.alternative) this.state.alternative = alternate ? job.id : undefined
     if (job.id === 'routine') this.state.outfit = alternate ? 'saltlake' : 'chicago'
     if (job.id === 'exit') this.state.angel = alternate ? 2000 : 500

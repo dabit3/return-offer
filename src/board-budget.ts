@@ -59,6 +59,10 @@ export class BoardBudget extends FounderStation {
     return this.stage === 'report' ? '1 credit saved · Waiting: ' + this.waiting.join(' & ') : this.job.result
   }
 
+  protected override get working() {
+    return this.stage === 'fund' || this.stage === 'rush'
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     const { stage, wave, selected } = this
     const lanes: BudgetBoard['lanes'] = teams.map(({ customers }, i) => ({
@@ -120,6 +124,7 @@ export class BoardBudget extends FounderStation {
       return
     }
     if (this.stage === 'rush' && this.clock >= waveSeconds) {
+      this.mistake()
       this.stage = 'retry'
       this.crew.sound.play('decline')
       return

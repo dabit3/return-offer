@@ -3,6 +3,7 @@ import { Actor, Vehicle } from './actors'
 import { frameShot } from './assignment'
 import type { Objective } from './assignment'
 import type { Runner } from './runner'
+import type { MissionRun } from './scoring'
 import type { Assets } from './assets'
 import type { Street, City } from './city'
 import type { Collision } from './collision'
@@ -21,6 +22,7 @@ export class Opening {
   priya: Actor
   gabe: Actor
   stage: Stage = 'ready'
+  attempt: MissionRun = { activeMs: 0, errors: 0 }
   clock = 0
   road: Street
   private taxiAt = 47
@@ -111,8 +113,9 @@ export class Opening {
     this.enter('ready')
   }
 
-  start() {
+  start(attempt: MissionRun = { activeMs: 0, errors: 0 }) {
     if (this.stage !== 'ready') return
+    this.attempt = attempt
     this.sound.say(...openingLines.slice(0, 3))
     this.sound.play('whoosh', 0.37)
     this.enter('chase')
@@ -215,6 +218,7 @@ export class Opening {
 
   update(dt: number, use: boolean) {
     const runner = this.runner
+    if (this.stage !== 'ready' && this.stage !== 'done' && !this.locked) this.attempt.activeMs += dt * 1000
     this.clock += dt
     if (use) this.interact()
     this.scanner.visible = this.stage === 'dance'
