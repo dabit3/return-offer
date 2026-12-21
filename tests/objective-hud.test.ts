@@ -288,6 +288,7 @@ it.each([undefined, 'Retry cart 02'])('keeps ACT on a monitor without a tape (pr
 it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch controls and the radar at %i×%i', (width, height) => {
   const tasks: Objective[] = [
     timedChoices,
+    { title: 'Whiteboard Interview', goal: 'Flip when the pointer hits green.', prompt: 'Invert tree', timing },
     { title: 'Paid Pilot', goal: 'Walk forward alongside Kim.', detail: 'Signature  ·  20%', progress: 0.2,
       prompt: 'Keep holding', cue: { text: 'PAUSED  /  MOVE FORWARD', warning: true } },
     { title: 'Series A Room', goal: 'Drag or use the stick. Release on a table.', seconds: 25, actionOnly: true,
