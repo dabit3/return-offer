@@ -173,8 +173,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1pioc11': ['Rollback complete. June took the four-day offer. Her first commit deletes the daily stand-up.', 'We’re back online. June signed. First engineer, four days a week, zero recurring meetings.'],
 
   // publicbeta
-  'vo-6gepq4': ['Three batches of invites. Wait for green each time. The server’s already written its resignation.', 'Let them in three groups. Green means go. Red means I cancel dinner.'],
-  'vo-1frqsc': ['Three batches in. Someone asked if we can cancel the meeting about it.', 'We’re live. Our first five-star review just says, “Got an hour back.”'],
+  'vo-1h8y76': ['Three carts, three batches. Pull back for range, then aim where the green cart’s going.', 'Aim just ahead of the green cart. Pull back farther for a longer shot. One batch per cart.'],
+  'vo-v0wgjs': ['Three batches in. Someone asked if we can cancel the meeting about it.', 'We’re live. Our first five-star review just says, “Got an hour back.”'],
 
   // boardbudget
   'vo-yx2ti7': ['You get six credits. I get a board seat. Let’s see who spends theirs first.', 'Six budget credits. Everything else I brought to this meeting is advice.'],

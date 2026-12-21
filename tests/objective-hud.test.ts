@@ -53,9 +53,9 @@ it.each([[1016, 645], [667, 262], [480, 176]])('wraps the full briefing above th
 })
 
 it('keeps details, bold feedback, progress and countdown below wrapped lines', () => {
-  const goal = 'Release 3 batches. Wait for green.'
-  const detail = '0 / 3 batches released'
-  const feedback = 'Last release missed green · 2 misses left until shutdown'
+  const goal = 'Aim ahead of green cart 02.'
+  const detail = '1 / 3 landed · 1 / 3 misses'
+  const feedback = 'Overload! Pull back farther and aim for the next green cart.'
   const { lines, bottom, boxes } = draw({ title: 'Controlled Launch', goal, detail, feedback, progress: 0.5, seconds: 20 })
   const [, progress, timer] = boxes
   expect(lines[0][0]).toBe(goal)
@@ -330,9 +330,9 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       monitor: true, tape: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026', footer: true }, progress: 0.1 },
     { title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.', detail: 'Tape spent.',
       monitor: true, tape: 'spent', actionOnly: true, progress: .25, cue: { text: 'SHOT 2/4 · TWO ROBOTS · PAN RIGHT', footer: true } },
-    { title: 'Controlled Launch', goal: 'Release 3 batches. Wait for green.', detail: '0 / 3 batches released',
-      feedback: 'Last release missed green · 2 misses left until shutdown', timing, progress: 0.5,
-      cue: { text: 'HOLD' }, prompt: 'Release batch' },
+    { title: 'Controlled Launch', goal: 'Aim ahead of green cart 02.', detail: '1 / 3 landed · 1 / 3 misses',
+      feedback: 'Overload! Aim for the next cart.', actionOnly: true, monitor: true, progress: 1 / 3,
+      cue: { text: 'Stick: aim & pull back   ·   ACT launch', footer: true } },
   ]
   for (const task of tasks) {
     const { hud, panel, boxes, text, scale, controls, box } = draw(task, width, height)
