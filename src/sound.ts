@@ -5,6 +5,7 @@ import { seaLionRaft } from './pier-sea-lions'
 import type { Point } from './math'
 import { mouthTracks, spoken, type Take, VoiceDirector } from './voice'
 
+const voiceGain = 1.05
 const tracks = ['chase', 'cruise', 'mission', 'incident', 'valley', 'launch', 'supper', 'equity', 'steiner'] as const
 export type Music = typeof tracks[number]
 const effects = ['rubber0', 'rubber1', 'rubber2', 'gravel0', 'gravel1', 'gravel2', 'surf', 'city', 'park',
@@ -551,9 +552,13 @@ export class Sound {
   }
 
   say(...lines: Line[]) {
-    if (!lines.length) return
+    this.sayTakes(...this.director.cast(lines))
+  }
+
+  // A live recording previews the chosen words and can retake a single line.
+  sayTakes(...takes: Take[]) {
+    if (!takes.length) return
     this.stopAside()
-    const takes = this.director.cast(lines)
     this.queue.push(...takes)
     // Only fetch the chosen exchange. A free-roam clip only stays resident
     // until its source starts; travelling cancels even an in-flight decode.
@@ -634,6 +639,16 @@ export class Sound {
       ? this.context.currentTime - this.voiceStart : this.clock - this.lineStart
   }
 
+  setVoicePickup(level: number, muteAt?: number) {
+    if (!this.voice || !this.context) return
+    const gain = this.voice.gain.gain
+    const now = this.context.currentTime
+    // Cut on the audio clock even if the word starts between frames.
+    gain.cancelScheduledValues(now)
+    gain.setTargetAtTime(voiceGain * level, now, .035)
+    if (muteAt !== undefined) gain.setValueAtTime(0, Math.max(now, this.voiceStart + muteAt))
+  }
+
   get mouthShape() {
     if (!this.line) return 'X'
     return mouthTracks[this.sample]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
@@ -653,7 +668,7 @@ export class Sound {
     this.sample = take.sample
     this.lineStart = this.clock
     this.voiceStart = this.context?.currentTime ?? 0
-    this.voice = this.play(take.sample, 1.05)
+    this.voice = this.play(take.sample, voiceGain)
     this.lineDuration = Math.max(take.line.duration, this.buffers.get(take.sample)?.duration ?? 0) + 0.14
     this.discard(take.sample)
   }

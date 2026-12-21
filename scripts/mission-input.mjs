@@ -498,30 +498,12 @@ export function installMissionInput() {
           verified = 0
           action++
         }
-      } else if ((action === 1 || action === 2) && (labels.includes('ON AIR') || instruction('Answer') || instruction('E   Answer'))) {
-        if (!verified) verified = time
-        if (time - verified > 0.74 && cut.includes('alt') && taken !== action) {
-          press('KeyD')
-          taken = action
-        }
-        if (time - verified > 2.1) {
-          press('KeyE')
-          verified = 0
-          action++
-        }
-      } else if (action === 3 && (labels.includes('EDIT') || instruction('Bleep name') || instruction('E   Bleep name'))) {
-        if (!verified) verified = time
-        if (time - verified > 2.29) {
-          press('KeyE')
-          verified = 0
-          action++
-        }
-      } else if (action === 4 && instruction('Publish and send to Mei')) {
-        if (!verified) verified = time
-        if (time - verified > 1.73) {
-          press('KeyE')
-          verified = 0
-          action++
+      } else if (action) {
+        const turn = labels.includes('← SWING LEFT') ? 'ArrowLeft' : labels.includes('SWING RIGHT →') ? 'ArrowRight' : 0
+        if (taken !== turn) {
+          if (taken) up(taken)
+          if (turn) down(turn)
+          taken = turn
         }
       }
     } else if (site === 'pitch') {

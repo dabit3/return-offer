@@ -8,7 +8,6 @@ import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
 import { MeetingDemo } from '../src/meeting-demo'
 import { plans, RunwayForecast } from '../src/runway-forecast'
-import { decisionSheet } from '../src/decision-sheet'
 import { wrap } from '../src/hud-layout'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -123,6 +122,33 @@ function touchHud(width: number, height: number) {
   return { controls, canvas, fillText, hud }
 }
 
+it.each([320, 1280])('switches the boom prompt by input without hiding the line-six retake at %ipx', width => {
+  const { controls, hud, fillText } = touchHud(width, 720)
+  const cue = {
+    target: 'Miles', direction: -1, caption: '', next: '', live: false, progress: 0, number: 6, total: 7,
+    waveform: { peaks: new Float32Array(2), start: .4, end: .8 },
+  } as const
+  const draw = (hint = '') => {
+    fillText.mockClear()
+    hud['podcast']({ ...cue, hint })
+    return fillText.mock.calls.map(([text]) => text)
+  }
+  expect(draw()).toContain('Stick or drag on the right to aim')
+  vi.stubGlobal('HTMLButtonElement', class {})
+  window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowLeft' }))
+  expect(draw()).toContain(width === 320 ? 'Hold ←/→ or A/D · Drag to aim' : 'Hold ←/→ or A/D to swing · Drag to aim')
+  window.dispatchEvent(Object.assign(new Event('keyup'), { code: 'ArrowLeft' }))
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [-1, 0], buttons: [] }] })
+  controls.pollGamepad(.016)
+  expect(draw()).toContain('Left stick to swing the mic')
+  const retry = draw('Missed Miles. Aim at him first.')
+  expect(retry).toContain('Missed Miles. Aim at him first.')
+  expect(retry).not.toContain('Left stick to swing the mic')
+  expect(retry).toContain('← SWING LEFT')
+  expect(retry).toContain('Parallax Research')
+  expect(controls.panel).toBeUndefined()
+})
+
 it.each([
   ['keyboard', 'WASD / Arrows   ·   Slide both bots', 'E   Undo', 'A/D or ←/→   Switch choice'],
   ['gamepad', 'Left stick   ·   Slide both bots', 'A   Undo', 'X    Switch choice'],
@@ -182,31 +208,20 @@ it.each([[240, 135], [320, 176], [480, 176], [568, 320]])('keeps driving directi
   expect(fillText.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['67 m', '162 m', '0:13.0']))
 })
 
-it.each([[240, 135], [480, 176], [320, 640]])('keeps the podcast edit window above its own tap target at %i×%i', (w, h) => {
-  const { controls, canvas, fillText, hud } = touchHud(w, h)
-  controls.choosing = true
-  const waveform = { peaks: Float32Array.of(.2, .8, .3), start: .4, end: .8, cursor: .6 }
-  const question = 'Bleep the name when the line hits green.'
-  const sheet = decisionSheet({
-    title: 'In Residence', goal: '', prompt: 'Bleep name',
-    choices: { items: [], selected: 0, recording: { question, waveform } },
-  })!
-  hud['decision'](sheet, 0)
+it.each([[240, 135], [480, 176], [320, 640]])('keeps the live grinder waveform separate from its labels at %i×%i', (w, h) => {
+  const { controls, fillText, hud } = touchHud(w, h)
+  hud['podcast']({
+    target: 'Grinder', direction: 0, caption: '', next: '', live: true, hint: '', progress: .6, number: 6, total: 7,
+    waveform: { peaks: Float32Array.of(.2, .8, .3), start: .4, end: .8 },
+  })
   const draws = fillText.mock.calls
-  expect(draws.map(([label]) => label).join(' ')).toContain(question)
-  expect(draws.at(-1)![0]).toBe('Bleep name')
-  const [, top, , height] = vi.mocked(hud['box']).mock.calls.find(([, , , , color]) => color === '#17624c')!
-  const label = draws.find(([text]) => text === 'Parallax Research')!
-  expect(height).toBeGreaterThanOrEqual(22)
-  expect(top + height).toBeLessThan(label[2])
-  expect(label[2]).toBeLessThan(draws.at(-1)![2] - 22)
-  const { x, width, confirm } = controls.panel!
-  expect(confirm!.h).toBeGreaterThanOrEqual(44)
-  expect(confirm!.y + confirm!.h).toBeLessThan(h)
-  canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
-    pointerType: 'touch', pointerId: 1, clientX: x + width / 2, clientY: confirm!.y + confirm!.h / 2,
-  }))
-  expect(controls.pressed('KeyE')).toBe(true)
+  expect(draws.map(([label]) => label)).toEqual(expect.arrayContaining([
+    'ON AIR', 'MASKING NAME', 'Parallax Research', 'Grinder → Toni',
+  ]))
+  const [, top, , height] = vi.mocked(hud['box']).mock.calls.find(([, , , , color]) => color === '#75432e')!
+  expect(draws.find(([text]) => text === 'MASKING NAME')![2]).toBeLessThan(top)
+  expect(draws.find(([text]) => text === 'Parallax Research')![2]).toBeGreaterThan(top + height)
+  expect(controls.panel).toBeUndefined()
 })
 
 it.each([[240, 135], [320, 176], [390, 640], [480, 176], [568, 320]])('traces both wires on touch and rejects jumps through blocks at %i×%i', (width, height) => {

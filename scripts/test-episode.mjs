@@ -31,6 +31,10 @@ try {
     await route.fulfill({ response: res, body })
   })
   await p.addInitScript(() => {
+    window.simSeconds = 0
+    Object.defineProperty(AudioContext.prototype, 'currentTime', { get: () => simSeconds })
+    window.stick = 0
+    navigator.getGamepads = () => [{ connected: true, mapping: 'standard', axes: [stick, 0], buttons: [] }]
     localStorage.setItem(
       'return-offer.progress.v1',
       JSON.stringify({
@@ -72,10 +76,11 @@ try {
       const state = () => {
         const m = game.active
         if (until === 'near') return m?.near
-        if (until === 'too late' || until === 'time') {
-          const { start, end } = m.objective.choices.recording.waveform
-          return m.cursor > (until === 'too late' ? end : (start + end) / 2)
-        }
+        const cue = m?.objective?.boom
+        if (until === 'turn') return !!cue?.direction
+        if (until === 'aimed') return cue?.direction === 0
+        if (until === 'miss') return !!cue?.hint
+        if (until === 'mask') return cue?.target === 'Grinder' && cue.progress > .61
         return (
           [m?.phase, m?.status, m?.objective?.cue?.text, m?.objective?.prompt].includes(until) ||
           (until === 'roam' && !m)
@@ -84,6 +89,8 @@ try {
       view.render = () => {}
       try {
         while (ticks < limit * rate && !game.busy) {
+          window.simSeconds += 1 / rate
+          controls.pollGamepad(1 / rate)
           game.simulate(1 / rate)
           controls.endFrame()
           check()
@@ -102,9 +109,7 @@ try {
       return {
         phase: m?.phase,
         status: m?.status,
-        selected: m?.objective?.choices?.selected,
-        hint: m?.editHint,
-        clip: m?.clip,
+        cue: m?.objective?.boom,
         next: game.career.next?.id,
         save: game.career.state.completed,
         clock: m?.clock,
@@ -120,14 +125,22 @@ try {
     await p.keyboard.press(k)
     return run(until)
   }
-  const tap = async (row) => {
-    const pos = await p.evaluate((row) => {
-      const b = game.controls.panel
-      return [b.x + b.width * 0.5, b.y + (row + 0.43) * b.step]
-    }, row)
-    assert(pos[1] > 0 && pos[1] < p.viewportSize().height)
-    await p.touchscreen.tap(...pos)
-    return run()
+  const screen = await ctx.newCDPSession(p)
+  const steer = async (direction, input = 'touch') => {
+    assert.ok(direction)
+    const code = direction < 0 ? 'a' : 'ArrowRight'
+    if (input === 'keyboard') await p.keyboard.down(code)
+    else if (input === 'pad') await p.evaluate(x => window.stick = x, direction)
+    else {
+      const y = Math.floor(p.viewportSize().height * .68)
+      await screen.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 74, y }] })
+      await screen.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 74 + 60 * direction, y }] })
+    }
+    const state = await run('aimed')
+    if (input === 'keyboard') await p.keyboard.up(code)
+    else if (input === 'pad') await p.evaluate(() => window.stick = 0)
+    else await screen.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    return state.cue
   }
   const act = async () => {
     const { x, y } = await p.evaluate(() => game.controls.touchLayout().get('KeyE'))
@@ -153,9 +166,13 @@ try {
     await run('near')
     await p.keyboard.up('w')
     await run('Sit down and record')
+    // The first touch after keyboard movement reveals ACT without pressing it.
+    assert.equal((await act()).phase, 'approach')
+    assert.equal(await p.evaluate(() => game.controls.touch), true)
     await act()
-    const state = await run('product')
-    assert.equal(state.selected, 0)
+    const state = await run('cue')
+    assert.equal(state.cue.number, 1)
+    assert.equal(state.cue.target, 'Toni')
     assert.equal(state.next, state.save.includes('podcast') ? 'pitch' : 'podcast')
   }
   assert.deepEqual(
@@ -169,29 +186,58 @@ try {
   await p.locator('[data-action=travel]').tap()
   await enter()
   await shot('landscape')
-  assert.equal((await tap(1)).selected, 1)
-  await tap(2)
-  await run('story')
+  assert.equal((await key('Enter')).cue.number, 1)
+  await shot('keyboard')
+  await steer(1)
+  const missed = (await run('turn')).cue
+  assert.equal(missed.target, 'Miles')
+  const retry = (await run('miss')).cue
+  assert.match(retry.hint, /Missed Miles/)
+  assert.equal(retry.caption, missed.caption)
+  assert.equal(retry.number, 2)
   await size(390, 844)
   await shot('portrait')
-  assert.equal((await tap(1)).selected, 1)
-  await tap(2)
-  await run('edit')
-  await shot('early')
-  assert.match((await tap(0)).hint, /early/)
-  await run('too late')
-  assert.match((await tap(0)).hint, /late/)
-  await run('time')
-  await shot('edit')
-  assert.equal((await tap(0)).phase, 'playback')
-  const pub = await run('publish')
-  assert.match(pub.clip, /disrupt/)
+  await steer(retry.direction)
+  for (const number of [3, 4, 5]) {
+    const cue = (await run('turn')).cue
+    assert.equal(cue.number, number)
+    await steer(cue.direction)
+  }
+  const missedLead = (await run('miss')).cue
+  assert.equal(missedLead.number, 6)
+  assert.equal(missedLead.target, 'Miles')
+  assert.match(missedLead.hint, /Missed Miles/)
+  await shot('missed-lead')
+  await steer(missedLead.direction)
+  await run('live')
+  const leak = (await run('miss')).cue
+  assert.match(leak.hint, /Name leaked/)
+  assert.equal(leak.number, 6)
+  await shot('leak')
+  await key('u')
+  assert.equal(await p.evaluate(() => game.sound.state), 'muted')
+  await run('live')
+  await p.keyboard.down('ArrowLeft')
+  const early = (await run('miss')).cue
+  await p.keyboard.up('ArrowLeft')
+  assert.equal(early.number, 6)
+  assert.match(early.hint, /Too early/)
+  await shot('early-grinder')
+  await steer(early.direction, 'pad')
+  const cut = (await run('turn')).cue
+  assert.equal(cut.target, 'Grinder')
+  await steer(cut.direction, 'pad')
+  assert.equal((await run('mask')).cue.direction, 0)
+  await shot('grinder')
   await size(740, 360)
-  await shot('confirm')
-  assert.equal((await tap(1)).selected, 1)
-  assert.equal((await tap(2)).phase, 'playback')
-  await run('publish')
-  assert.equal((await tap(2)).phase, 'reply')
+  await shot('grinder-horizontal')
+  const late = (await run('miss')).cue
+  assert.equal(late.number, 7)
+  assert.match(late.hint, /Missed Toni/)
+  await steer(late.direction, 'pad')
+  await run('playback')
+  assert.equal(await p.evaluate(() => game.sound.line.audio), 'podcast-cut')
+  await shot('playback')
   const win = await run('done')
   assert.equal(win.next, 'pitch')
   assert(win.save.includes('podcast'))
@@ -208,9 +254,8 @@ try {
   }))
   console.log('post', JSON.stringify(result))
   assert(
-    result.speech.includes('podcast09') &&
-      result.speech.includes('podcast18') &&
-      result.speech.includes('podcast-cut'),
+    result.speech.includes('podcast09') && result.speech.includes('podcast20') &&
+      result.speech.includes('podcast21') && result.speech.includes('podcast-cut'),
   )
   assert(result.saved.includes('podcast'))
   assert.equal(result.err, 0)
@@ -222,19 +267,10 @@ try {
   await p.locator('[data-action=travel]').tap()
   await p.evaluate(() => (window.rate = 60))
   await enter()
-  assert.equal((await key('ArrowDown')).selected, 1)
-  assert.equal((await key('a')).selected, 0)
-  assert.equal((await key('Enter')).phase, 'followup')
-  const story = await run('story')
-  assert.match(story.clip, /stealth/)
-  assert.equal((await key('Space')).selected, 1)
-  await key('e')
-  await run('edit')
-  await size(852, 393)
-  await run('time')
-  await shot('edit-horizontal')
-  assert.equal((await key('Enter')).phase, 'playback')
-  await run('publish')
+  await steer(1, 'keyboard')
+  const second = await steer((await run('turn')).cue.direction, 'keyboard')
+  assert.notEqual(second.caption, missed.caption)
+  await run('live')
   await p.evaluate(() => game.pause('map'))
   await p.locator('[data-action=roam]').tap()
   await run()

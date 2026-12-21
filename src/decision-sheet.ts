@@ -5,7 +5,6 @@ import { dollars } from './fundraising'
 export interface DecisionSheet {
   heading: string
   detail?: string
-  waveform?: NonNullable<NonNullable<Objective['choices']>['recording']>['waveform']
   rows: { label: string, note?: string }[]
   action: string
 }
@@ -14,7 +13,7 @@ export interface DecisionSheet {
 // whole desktop dashboard (including its touch targets) to fit.
 export function decisionSheet(task: Objective): DecisionSheet | undefined {
   if (!task.choices) return
-  const { items, deal, devin, sheet, meetup, recording } = task.choices
+  const { items, deal, devin, sheet, meetup } = task.choices
   const action = task.prompt ?? ''
   const rows = items.map(label => ({ label }))
   if (deal) {
@@ -38,5 +37,4 @@ export function decisionSheet(task: Objective): DecisionSheet | undefined {
       ? 'Humbled to announce that following my first exit, I’m now writing small checks. Thrilled to be backing @Isaac. My DMs are open.'
       : meetup.screen === 'books' ? 'Find the signed agreement in Zero to One.' : 'Extension sale   +$2,000.00',
   }
-  if (recording) return { heading: recording.question, waveform: recording.waveform, rows, action }
 }
