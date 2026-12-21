@@ -20,7 +20,7 @@ interface FixedView {
 export class Runner extends Actor {
   private velocity = new T.Vector2()
   private ascending = 0
-  private cameraDistance = 10
+  cameraDistance = 10
   private head: T.Object3D
   private eye = new T.Vector3()
   private sight = new T.Vector3()
@@ -246,11 +246,11 @@ export class Runner extends Actor {
     }
     const format = clamp(1.12 / cam.aspect, 1, 1.5)
     const radius = (3.08 + this.zoom + 0.46 * running) * format
+    const behind = radius * Math.cos(this.pitch)
     const anchor = offset(offset(this.position, this.yaw, this.focusAhead), this.yawView, 0, .58 + this.sway * .43)
     const y = this.position.y + 1.114 + this.bob * .53 - this.lift * .65 + settle
     // Cast from inside the player capsule. Near a parked car the shoulder
     // offset alone can put the start of a parallel camera ray inside the car.
-    const behind = radius * Math.cos(this.pitch)
     const eye = offset(anchor, this.yawView, -behind)
     const height = Math.max(y - radius * Math.sin(this.pitch), this.city.ground(eye, this.position.y - this.lift) + 0.36)
     const head = this.position.y + 1.655 + settle

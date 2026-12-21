@@ -105,7 +105,7 @@ export class BoardBudget extends FounderStation {
   }
 
   override camera(cam: PerspectiveCamera) {
-    if (this.phase === 'walk' || this.phase === 'brief') return false
+    if (this.phase === 'walk' || this.phase === 'brief') return super.camera(cam)
     const ground = this.crew.city.ground(rack)
     if (this.stage === 'report') {
       const fov = Math.max(50, Math.atan(.78 / cam.aspect) * 360 / Math.PI)

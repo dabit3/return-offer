@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { fetchAsset } from './city'
 import type { Sound } from './sound'
+import { fadeNear } from './near-fade'
 import { materialScan, relief } from './patina'
 
 const formats = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser => {
@@ -25,6 +26,7 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
     ['miles', 'priya', 'gabe', 'toni', 'isaac', 'carmen'].includes(name) ? 2 : 0,
     shorts ? -.313 : -.875, cuff)
   material.onBeforeCompile = function (shader) {
+    fadeNear(shader, name === 'miles')
     const tone = this.userData.clothingTone as T.Vector4 | undefined
     shader.uniforms.textiles = { value: sheet }
     shader.uniforms.cut = { value: cut }
@@ -82,10 +84,11 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
 
 // Each lock has a scalp normal and a pigment baked into its vertices. The
 // front and back of a curl share the same light direction and soft rim.
-function strands(material: T.MeshStandardMaterial, atlas: T.Texture) {
+function strands(material: T.MeshStandardMaterial, name: Character, atlas: T.Texture) {
   material.map = atlas
   material.alphaTest = 0.53
   material.onBeforeCompile = shader => {
+    fadeNear(shader, name === 'miles')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <normal_fragment_begin>', `
         #include <normal_fragment_begin>
@@ -236,6 +239,9 @@ export class Assets {
         if (Array.isArray(node.material)) {
           for (const mat of node.material) if ('map' in mat && mat.map) mat.map.anisotropy = 4
         } else if (node.material.map) node.material.map.anisotropy = 4
+        if (name === 'olivetree' || name === 'lagoonwillow') {
+          node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => fadeNear(shader)
+        }
       })
       this.models[name] = { scene: model.scene, animations: model.animations }
     }).finally(() => this.loading.delete(name))
@@ -278,7 +284,7 @@ export class Assets {
     for (const name of playerModels) {
       this.models[name].scene.traverse(node => {
         if (!(node instanceof T.SkinnedMesh)) return
-        if (node.material.name === 'Strands') strands(node.material, atlas)
+        if (node.material.name === 'Strands') strands(node.material, name, atlas)
         else if (node.material.name !== 'Face') fabric(node.material, name, this.textures.textiles)
       })
     }

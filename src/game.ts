@@ -40,6 +40,7 @@ import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
 import { FounderMode } from './matcha-carts'
+import { nearFade } from './near-fade'
 import { splashKayak } from './mccovey-cove'
 import { Opening } from './opening'
 import { Pedestrians } from './pedestrians'
@@ -1286,6 +1287,7 @@ export class Game {
     if (bubble && bubble !== previousBubble && !this.radio.enabled && !this.sound.commenting) {
       this.sound.comment(bubble.kind, bubble.text, bubble.reaction ? .67 : .48)
     }
+    this.pedestrians.clearShot(cutaway ? this.view.camera : undefined)
     this.view.uniforms.focus.value = cutaway ? this.view.camera.focus : 0
     let eyes = runner.firstPerson && !cutaway && !this.locked && !this.viewer
     if (this.viewer) this.viewer.aim(this.view.camera, controls, dt)
@@ -1294,6 +1296,8 @@ export class Game {
       else if (this.railway.aboard) this.railway.camera(this.view.camera, dt)
       else eyes = runner.camera(this.view.camera, dt, eyes)
     }
+    const following = !cutaway && !eyes && !car && !this.viewer && !this.railway.aboard
+    nearFade.value = following ? runner.cameraDistance * .85 : 0
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)

@@ -37,7 +37,7 @@ export class TheKeynote extends FounderStation {
   protected open() { this.showFeed() }
 
   override camera(camera: PerspectiveCamera) {
-    if (this.status !== 'running' || this.phase !== 'work') return false
+    if (this.status !== 'running' || this.phase !== 'work') return super.camera(camera)
     const point = this.consolePoint
     const { rise, halfHeight } = keynoteFrame(camera.aspect, this.crew.controls)
     const y = this.crew.city.ground(point) + this.panel.position.y + rise

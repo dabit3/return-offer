@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import type { City, Tree } from './city'
 import { clamp, offset, randomSource } from './math'
+import { fadeNear } from './near-fade'
 import { ModelBatch } from './scenery'
 
 const trees = ['cypress', 'hillcedar', 'eucalyptus', 'palmtree', 'sycamore', 'laurel'] as const
@@ -38,6 +39,7 @@ export function prepareTrees(assets: Assets, time: { value: number }) {
   leaves.userData.depthMaterial = depth
   leaves.onBeforeCompile = (shader, renderer) => {
     wind(shader, renderer)
+    fadeNear(shader)
     // Both sides of a spray share the crown's outward normal. Low sunlight
     // through the back of the leaves picks up their yellow-green tint.
     shader.fragmentShader = shader.fragmentShader
@@ -56,11 +58,12 @@ export function prepareTrees(assets: Assets, time: { value: number }) {
       `)
   }
   for (const name of [...trees, 'ficus'] as const) {
-    if (name === 'palmtree') continue
     const root = assets.models[name].scene
-    root.userData.trunkOrigin = true
+    if (name !== 'palmtree') root.userData.trunkOrigin = true
     root.traverse(node => {
-      if (node instanceof T.Mesh && node.material.name === 'Canopy') node.material = leaves
+      if (!(node instanceof T.Mesh)) return
+      if (node.material.name === 'Canopy') node.material = leaves
+      else node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => fadeNear(shader)
     })
   }
   return new T.MeshLambertMaterial({ map: assets.textures.mulch, vertexColors: true })

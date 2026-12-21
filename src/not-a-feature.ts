@@ -43,7 +43,7 @@ export class NotAFeature extends FounderStation {
   }
 
   override camera(cam: PerspectiveCamera) {
-    return this.phase === 'work' && !!this.fleet && this.fleet.camera(cam, this.flight, this.crew.controls)
+    return this.phase === 'work' && this.fleet ? this.fleet.camera(cam, this.flight, this.crew.controls) : super.camera(cam)
   }
 
   protected get work(): Omit<Objective, 'title'> {

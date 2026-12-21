@@ -162,3 +162,33 @@ it('continues in the retreat direction when that obstruction clears first', () =
     collision.objects.delete(behind)
   }
 })
+
+it('keeps passers-by out from between a cutscene camera and its subject', () => {
+  const street = city.streets.get('19507000')!
+  const side = 6.3
+  const pedestrians = new Pedestrians(new Scene(), {} as Assets, city, new Directions(city),
+    collision, { crossingBusy: () => false })
+  const [walker, bystander] = pedestrians['walkers']
+  pedestrians['wait'] = Infinity
+  pedestrians['start'](walker, street, 60, side, 1.4)
+  pedestrians['start'](bystander, street, 52, side, 1.4)
+
+  const subject = roadPose(street, 60, side + 2), eye = roadPose(street, 60, side - 2)
+  const player = { x: subject.x, z: subject.z }
+  const camera = new PerspectiveCamera(40, 16 / 9, 0.1, 250)
+  camera.position.set(eye.x, 4, eye.z)
+  camera.lookAt(subject.x, 4, subject.z)
+  camera.focus = distance(eye, subject)
+  pedestrians.clearShot(camera)
+  expect(walker.actor.root.visible).toBe(false)
+  expect(bystander.actor.root.visible).toBe(true)
+  for (let n = 0; n < 12 * 30; n++) {
+    pedestrians.update(player, 1 / 30, n / 30, false)
+    pedestrians.clearShot(camera)
+    expect(bystander.actor.root.visible).toBe(true)
+    expect(pedestrians['inShot'](bystander.actor.position, .8)).toBe(false)
+  }
+
+  pedestrians.clearShot()
+  expect(pedestrians['inShot'](eye, .8)).toBe(false)
+})
