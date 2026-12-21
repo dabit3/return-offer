@@ -142,6 +142,10 @@ export class RoadTest extends Assignment {
     return stops[this.stop] - this.at < speed * speed / 36 + 0.24 * speed + 1
   }
 
+  protected override get interactive() {
+    return this.phase === 'ready' || this.phase === 'drive' || this.phase === 'sign'
+  }
+
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Meet the safety team.' }
     switch (this.phase) {

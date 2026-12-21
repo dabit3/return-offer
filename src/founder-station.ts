@@ -43,6 +43,10 @@ export abstract class FounderStation extends Assignment {
   protected get consolePoint() { return offset(this.job, this.job.yaw ?? 0, 0, -1.3) }
   protected get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
   protected get stationPose() { return 'idle' }
+  protected get working() { return true }
+  protected override get interactive() {
+    return this.phase === 'walk' || (this.phase === 'work' && this.working)
+  }
 
   override get spawn() {
     const from = offset(this.approach, this.job.yaw ?? 0, -3.6)
@@ -133,6 +137,7 @@ export abstract class FounderStation extends Assignment {
   }
 
   protected reject(hint: string) {
+    this.mistake()
     this.hint = hint
     this.crew.sound.play('decline', 0.68)
   }

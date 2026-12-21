@@ -166,6 +166,10 @@ export class Interview extends Assignment {
     return distance(this.crew.runner.position, this.board.frame.position) < 3.4
   }
 
+  protected override get interactive() {
+    return this.phase === 'rolling' || this.phase === 'catch'
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     switch (this.phase) {
@@ -255,6 +259,7 @@ export class Interview extends Assignment {
       if (this.use && this.stumble <= 0) {
         const { center, tolerance, cursor } = this.window
         if (Math.abs(cursor - center) > tolerance) {
+          this.mistake()
           this.stumble = 0.47
           sound.play('bump', 0.34)
         } else {

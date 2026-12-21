@@ -105,6 +105,10 @@ export class PaidPilot extends Assignment {
     return { title: this.job.name, goal: 'Return the signed slip to Carmen.', prompt: 'Retry return leg' }
   }
 
+  protected override get interactive() {
+    return this.phase === 'pickup' || this.phase === 'intercept' || this.phase === 'return'
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     const carmen = this.contact.position
@@ -250,6 +254,7 @@ export class PaidPilot extends Assignment {
     } else if (this.phase === 'return') {
       if (this.route.cross(this.clock, runner.position)) {
         this.deadline -= 2
+        if (this.clock < this.deadline) this.mistake()
         sound.play('decline')
       }
       this.route.drive(mix(20, this.carmenX, Math.min(1, this.clock / this.deadline)))

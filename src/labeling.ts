@@ -47,6 +47,10 @@ export class Labeling extends Assignment {
     return distance(this.crew.runner.position, viewpoints[this.shot]) < 2.7
   }
 
+  protected override get interactive() {
+    return this.phase === 'walk' || (this.phase === 'focus' && this.retry <= 0)
+  }
+
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Meet Casey at the pier.', dialogue: this.phase === 'brief' }
     if (this.phase === 'brief') return { ...task, prompt: this.introPrompt }
@@ -85,6 +89,7 @@ export class Labeling extends Assignment {
     if (this.selected !== Number(this.shot === 1)) {
       this.errors++
       if (this.errors >= 2) return this.fail('The board voted to keep the sea lion.', 11)
+      this.mistake()
       this.retry = 1.7
       sound.play('decline')
       this.say(11)

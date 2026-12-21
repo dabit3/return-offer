@@ -215,7 +215,10 @@ export class Renewal extends FounderStation {
         sound.play('ding')
         break
       case 'held': sound.play('click'); break
-      case 'dropped': sound.play('decline'); break
+      case 'dropped':
+        this.mistake()
+        sound.play('decline')
+        break
       case 'lost':
         this.updateScreen('AVG HANDLE TIME  /  DOWN')
         this.fail('Customer lost. Average handle time improved.')

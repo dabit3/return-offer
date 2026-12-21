@@ -84,6 +84,7 @@ export class SeriesARoom extends FounderStation {
       // A full table keeps its paddle up briefly while the beam swings away.
       const raised = table.raised ? table.interest >= 0.78 : table.interest === 1
       if (raised === table.raised) continue
+      if (!raised) this.mistake()
       table.raised = raised
       if (!this.tables.every(bid => bid.raised)) {
         this.updateScreen(table.name + (raised ? ' BID  /  $4M' : ' BID DROPPED'))

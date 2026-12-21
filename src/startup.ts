@@ -118,6 +118,10 @@ export class Startup extends Assignment {
     return 7 - this.clock
   }
 
+  protected override get interactive() {
+    return ['quit', 'name', 'collect', 'attach', 'code', 'ready', 'pilot', 'unmute'].includes(this.phase)
+  }
+
   protected get task(): Objective {
     const dialogue = this.phase === 'brief' || this.phase === 'call' || this.phase === 'response'
     const task: Objective = { title, goal: 'Meet Casey on Mission Street.', dialogue }
@@ -223,6 +227,7 @@ export class Startup extends Assignment {
           sound.loop('motor', 0)
           return this.fail('The agent spent the entire meeting rebooting.', 17)
         }
+        this.mistake()
       } else sound.play('gate', 0.54, 1 + this.nextHurdle * 0.09)
     }
     const pose = this.point(this.at, this.side)

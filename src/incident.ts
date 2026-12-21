@@ -253,6 +253,10 @@ export class Incident extends Assignment {
     return this.cable
   }
 
+  protected override get interactive() {
+    return this.phase === 'run' && this.cooldown <= 0
+  }
+
   protected get task(): Objective {
     if (this.phase === 'call') return { title: name, goal: 'Take the incident call.', prompt: this.introPrompt }
     if (this.phase === 'answer') return { title: name, goal: 'Check in with the team.' }

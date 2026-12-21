@@ -85,6 +85,10 @@ export class TheKeynote extends FounderStation {
     return Math.abs(cursor - center) <= tolerance
   }
 
+  protected override get working() {
+    return this.tape !== 'playing'
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     if (this.tape === 'playing') return {
       goal: this.stutter ? 'Stutter covered. One miss erased.' : 'Backup rolling. Cue covered.',
