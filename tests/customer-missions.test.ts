@@ -193,6 +193,20 @@ it('counts each shipped duplicate once, but not one that was stopped', () => {
   expect(mission.attempt.errors).toBe(1)
 })
 
+it.each(['buyer', 'shift'] as const)('counts a loose duplicate when %s fills the last slot', last => {
+  const { mission, run, fly, tap } = station(30)
+  run.slots.add(last === 'buyer' ? 'shift' : 'buyer')
+  Object.assign(run.drone, receipt)
+  tap()
+  expect(run.chase).toBeGreaterThan(0)
+  Object.assign(run.drone, last === 'buyer' ? buyer : run.shift)
+  fly(0, last === 'shift' ? -1 : 0, last === 'shift' ? 2.6 : 1.6, true)
+  expect(run.full).toBe(true)
+  expect(mission.attempt.errors).toBe(1)
+  fly(0, 0, 6)
+  expect(mission.attempt.errors).toBe(1)
+})
+
 it('settles over the boat in range and lets go when the stick moves', () => {
   const { run, fly } = station(30)
   Object.assign(run.drone, { x: receipt.x + 2, z: receipt.z + 1 })

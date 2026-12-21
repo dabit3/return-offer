@@ -140,7 +140,12 @@ export class SprintFlight {
       if (this.feed < 1) return
     }
     slots.add(target)
+    const abandoned = this.full && target !== 'dispatch' && this.chase > 0
     if (target === 'dispatch' || this.full) this.chase = 0
+    if (abandoned) {
+      this.notify((target === 'buyer' ? 'Dashboard live' : 'Shift covered') + '  ·  Duplicate shipped: +1 error')
+      return 'missed'
+    }
     this.notify(target === 'buyer' ? 'Dashboard live  ·  +$120k' :
       (target === 'shift' ? 'Shift covered' : 'Duplicate stopped') + '  ·  ' + this.demand.crews[target] + ' crews')
     return 'tested'
