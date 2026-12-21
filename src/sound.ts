@@ -12,6 +12,7 @@ const tracks = ['chase', 'cruise', 'mission', 'incident', 'valley', 'launch', 's
   'cruise2', 'cruise3'] as const
 export type Music = Exclude<typeof tracks[number], 'cruise2' | 'cruise3'>
 const cruising = ['cruise', 'cruise2', 'cruise3'] as const
+const missionSongs = new Set<string>(tracks.filter(track => !(cruising as readonly string[]).includes(track)))
 const points: Partial<Record<string, number[]>> = loopPoints
 const effects = ['rubber0', 'rubber1', 'rubber2', 'gravel0', 'gravel1', 'gravel2', 'surf',
   'sand0', 'sand1', 'sand2', 'splash0', 'splash1', 'splash2',
@@ -539,18 +540,15 @@ export class Sound {
     }
   }
 
-  // Stop long loops once they have faded out, and free the decoded audio,
-  // including free-roam songs that were replaced before they played.
-  // Missions preload songs for later cues, so theirs stay for the whole attempt.
+  // Stop long loops once they have faded out, and free the decoded audio even if it never played.
+  // Missions preload songs for later cues and retries, so those stay loaded until the player leaves.
   private rest(name: string, on: boolean, dt: number, after: number) {
-    const missionSong = (tracks as readonly string[]).includes(name) && !(cruising as readonly string[]).includes(name)
-    const cue = missionSong && (!this.loops.has(name) || this.missionDialogue.size > 0)
-    const quiet = on || cue || !this.buffers.has(name) ? 0 : (this.silence.get(name) ?? 0) + dt
+    const quiet = on || !this.buffers.has(name) ? 0 : (this.silence.get(name) ?? 0) + dt
     this.silence.set(name, quiet)
     if (quiet < after) return
     this.loops.get(name)?.source.stop()
     this.loops.delete(name)
-    this.buffers.delete(name)
+    if (!missionSongs.has(name) || !this.missionDialogue.size) this.buffers.delete(name)
   }
 
   private duck(dt: number) {

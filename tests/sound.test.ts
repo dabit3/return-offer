@@ -278,17 +278,51 @@ it('frees free-roam songs that loaded during mission restarts but never played',
   }
 })
 
-it('keeps a preloaded mission song ready for its cue', async () => {
+it('keeps a mission song for its cue, restarts the intro on a retry and frees both after leaving', async () => {
   mockAudio(3)
   vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
   try {
     const sound = new Sound()
+    const starts = vi.spyOn(sound, 'play')
+    const played = (song: string) => starts.mock.calls.filter(([name]) => name === song).length
     const point = { x: 0, z: 0 }
-    await sound.load(['chase', 'valley'])
+    const wait = () => { for (let i = 0; i < 80; i++) sound.update(.1, point) }
+    const lines = [{ speaker: 'Priya', text: 'Go.', audio: 'briefing', duration: 3 }]
+    await Promise.all([sound.load(['chase', 'valley']), sound.loadMissionDialogue(lines)])
     sound.score('chase')
     sound.start()
-    for (let i = 0; i < 200; i++) sound.update(.1, point)
+    wait()
     expect(sound.waveform('valley', 1)[0]).toBe(.5)
+    sound.score('valley')
+    wait()
+    expect(played('valley')).toBe(1)
+    sound.score('chase')
+    wait()
+    expect(played('chase')).toBe(2)
+    sound.releaseMissionDialogue()
+    sound.score('cruise')
+    wait()
+    expect(sound.waveform('chase', 1)[0]).toBe(0)
+    expect(sound.waveform('valley', 1)[0]).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('frees a mission song when the player leaves before its cue', async () => {
+  mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    await Promise.all([sound.load(['chase', 'valley']),
+      sound.loadMissionDialogue([{ speaker: 'Priya', text: 'Go.', audio: 'briefing', duration: 3 }])])
+    sound.score('chase')
+    sound.start()
+    sound.update(.1, { x: 0, z: 0 })
+    sound.releaseMissionDialogue()
+    sound.score('cruise')
+    for (let i = 0; i < 80; i++) sound.update(.1, { x: 0, z: 0 })
+    expect(sound.waveform('valley', 1)[0]).toBe(0)
   } finally {
     vi.unstubAllGlobals()
   }
