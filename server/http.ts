@@ -75,8 +75,8 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
         if (url.search || Object.keys(payload).length !== 1 || payload.confirm !== 'erase') throw new Invalid(400)
         // No account IDs from the client. A local-only player may have no cookie.
         if (owner) {
-          campaigns?.erase(owner)
-          ledger.erase(owner)
+          if (campaigns) campaigns.erase(owner, ledger)
+          else ledger.erase(owner)
         }
         return json({ erased: true, scope: owner ? 'player' : 'local' })
       }

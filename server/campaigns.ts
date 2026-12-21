@@ -80,9 +80,8 @@ export class Campaigns {
     this.db.close()
   }
 
-  erase(owner: string) {
-    const removed = this.db.prepare('DELETE FROM campaigns WHERE owner = ? RETURNING id').all(owner)
-    this.replay.forget(removed.map(row => String(row.id)))
+  erase(owner: string, ledger: Ledger) {
+    this.replay.forget(ledger.erase(owner, this.db))
   }
 
   start(owner: string, now: number) {

@@ -324,6 +324,21 @@ describe('campaign verification', () => {
     expect(scores.start(owner, now).id).not.toBe(run.id)
   })
 
+  it('rolls back campaign removal if deleting the player’s raises fails', () => {
+    const { scores, ledger } = setup()
+    const run = scores.start('owner', now)
+    const pitch = ledger.start('owner', 'SyncHole', now)
+    ledger['db'].exec("CREATE TRIGGER stop BEFORE DELETE ON raises BEGIN SELECT RAISE(ABORT, 'blocked'); END")
+    const forget = vi.spyOn(Replay.prototype, 'forget')
+    expect(() => scores.erase('owner', ledger)).toThrow('blocked')
+    expect(scores.read('owner', run.id)).toEqual(run)
+    expect(ledger.pitch('owner', pitch.id).id).toBe(pitch.id)
+    expect(forget).not.toHaveBeenCalled()
+    ledger['db'].exec('DROP TRIGGER stop')
+    scores.erase('owner', ledger)
+    expect(forget).toHaveBeenCalledWith([run.id])
+  })
+
   it('cannot restore a deleted campaign from an in-flight replay', async () => {
     const { scores, ledger } = setup()
     const { id } = scores.start('owner', now)
@@ -331,7 +346,7 @@ describe('campaign verification', () => {
       phase: 'running', progress: { completed: [], discovered: [] },
     })
     const upload = scores.play('owner', id, begin, now, ledger)
-    scores.erase('owner')
+    scores.erase('owner', ledger)
     await expect(upload).rejects.toMatchObject({ status: 409 })
     await expect(scores.resume('owner', id)).rejects.toMatchObject({ status: 404 })
   })
@@ -453,7 +468,7 @@ describe('campaign verification', () => {
     expect(() => scores.read('someone else', id)).toThrow(Invalid)
     const another = scores.start('owner', now)
     expect((await scores.play('owner', another.id, begin, now, ledger)).link).not.toBe(issued.link)
-    scores.erase('owner')
+    scores.erase('owner', ledger)
     expect(() => scores.read('owner', id)).toThrow(Invalid)
     expect(authentic(payload)).toBe(true)
   })

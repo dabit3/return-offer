@@ -73,8 +73,31 @@ export class Ledger {
 
   close() { this.db.close() }
 
-  erase(owner: string) {
-    this.db.prepare('DELETE FROM raises WHERE owner = ?').run(owner)
+  erase(owner: string, scores?: DatabaseSync) {
+    if (!scores) {
+      this.db.prepare('DELETE FROM raises WHERE owner = ?').run(owner)
+      return []
+    }
+    // Keep both deletes in the ledger's transaction, even for separate files.
+    // A private in-memory database can't be attached; hold its changes until commit.
+    const file = scores.location()
+    const attach = file && file !== this.db.location()
+    const memory = file ? undefined : scores
+    if (attach) this.db.prepare('ATTACH DATABASE ? AS history').run(file)
+    try {
+      this.db.exec('BEGIN IMMEDIATE')
+      memory?.exec('BEGIN')
+      const table = attach ? 'history.campaigns' : 'main.campaigns'
+      const removed = (memory ?? this.db).prepare(`DELETE FROM ${table} WHERE owner = ? RETURNING id`).all(owner)
+      this.db.prepare('DELETE FROM raises WHERE owner = ?').run(owner)
+      this.db.exec('COMMIT')
+      memory?.exec('COMMIT')
+      return removed.map(row => String(row.id))
+    } finally {
+      if (memory?.isTransaction) memory.exec('ROLLBACK')
+      if (this.db.isTransaction) this.db.exec('ROLLBACK')
+      if (attach) this.db.exec('DETACH DATABASE history')
+    }
   }
 
   start(owner: string, company: unknown, now: number) {
