@@ -208,10 +208,10 @@ export class Career {
     return this.state.attempt
   }
 
-  interrupt(job: Job) {
+  interrupt(job: Job, abandoned = true) {
     const { attempt } = this.state
     if (attempt?.id === job.id && attempt.activeMs > 0) {
-      attempt.errors++
+      if (abandoned) attempt.errors++
       this.save(true)
     }
   }

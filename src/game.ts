@@ -262,9 +262,7 @@ export class Game {
       void this.travel(target)
     })
     controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active) this.pause('map') }
-    window.addEventListener('pagehide', event => {
-      if (!event.persisted) this.interruptMission()
-    })
+    window.addEventListener('pagehide', event => this.interruptMission(!event.persisted))
   }
 
   async prepare() {
@@ -495,9 +493,9 @@ export class Game {
     this.drivingEffects.lights(this.driving.active, dusk.value, fog.value)
   }
 
-  private interruptMission() {
-    if (this.active?.status === 'running') this.career.interrupt(this.active.job)
-    if (this.inOpening && this.opening.stage !== 'ready') this.career.interrupt(this.firstJob)
+  private interruptMission(abandoned = true) {
+    if (this.active?.status === 'running') this.career.interrupt(this.active.job, abandoned)
+    if (this.inOpening && this.opening.stage !== 'ready') this.career.interrupt(this.firstJob, abandoned)
   }
 
   private roam(cancelHustles = true) {

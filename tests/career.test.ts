@@ -26,6 +26,17 @@ describe('Career saves', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('saves a cached page’s live attempt without treating suspension as a restart', () => {
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    career.checkpoint(position, 0)
+    attempt.activeMs = 4200
+    attempt.errors = 2
+    const game = Object.assign(Object.create(Game.prototype), { career, active: { job: lab, status: 'running' } })
+    game.interruptMission(false)
+    expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 2 })
+  })
+
   it('includes failed attempts and abandoned play, but never replaces the first clear', () => {
     const career = resume()
     const attempt = career.startAttempt(lab)
