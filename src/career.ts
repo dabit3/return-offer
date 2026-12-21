@@ -189,8 +189,7 @@ export class Career {
     // pagehide may have checkpointed one clear while its replay was in flight.
     // Keep local awards and receipts until the retry actually settles.
     const scored = this.scored
-    if (this.state.completed.at(-1) !== id || this.story[completed]?.id !== id ||
-        scored.length !== completed + 1 || !this.state.runs?.[id] ||
+    if (this.story[completed]?.id !== id || scored.length !== completed + 1 || !this.state.runs?.[id] ||
         this.story.some((job, index) => this.done(job) !== (index <= completed))) return false
     const prior = campaignScore(scored.slice(0, -1))
     return prior.score === verified.score && prior.activeMs === verified.activeMs && prior.errors === verified.errors

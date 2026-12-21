@@ -116,7 +116,7 @@ describe('Career saves', () => {
     const restored = resume()
     await restored.campaign.connect(restored)
     expect(restored.next).toBe(pitch)
-    restored.checkpoint(position, 0)
+    restored.complete(gig, position, 0)
     const loaded = resume()
     expect(loaded.state.receipt).toBe(receipt)
     expect(loaded.performance).toEqual(career.performance)
@@ -125,7 +125,7 @@ describe('Career saves', () => {
     loaded.startAttempt(pitch).activeMs += 2000
     loaded.complete(pitch, position, 0, false, { round: 1, receipt })
     expect(loaded.next).toBeUndefined()
-    expect(loaded.state.completed).toEqual([lab.id, found.id, pitch.id])
+    expect(loaded.state.completed).toEqual([lab.id, found.id, pitch.id, gig.id])
     expect(loaded.state.runs?.pitch).toEqual({ activeMs: 4000, errors: 1 })
   })
 
