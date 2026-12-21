@@ -1699,7 +1699,8 @@ export class Hud {
         this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
         this.box(stick.x + stickTravel * stick.dx - thumbRadius, stick.y + stickTravel * stick.dy - thumbRadius,
           2 * thumbRadius, 2 * thumbRadius, '#fffc', thumbRadius)
-      } else if (data.objective?.cue?.stickHint) {
+      }
+      if (!stick && data.objective?.cue?.stickHint) {
         const x = 60, y = innerHeight - 70
         this.box(x - 46, y - 46, 92, 92, '#0007', 46)
         this.box(x - thumbRadius, y - thumbRadius, 2 * thumbRadius, 2 * thumbRadius, mint, thumbRadius)

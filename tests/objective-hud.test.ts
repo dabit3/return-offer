@@ -184,6 +184,23 @@ it.each([[480, 176], [320, 180]])('pages Priya’s briefing above the posts with
   expect([...seen].join(' ').replaceAll('- ', '-')).toBe('Priya: ' + line.text)
 })
 
+it('replaces the idle MOVE pad with the held stick instead of drawing both', () => {
+  const task = { title: 'The Board Has Notes', goal: 'Place 2 staffing tokens',
+    cue: { text: 'HOLD LEFT SIDE · SLIDE TO MOVE MILES', stickHint: true, footer: true } }
+  const { hud, controls, text, box } = setup(task, 667, 262)
+  const display = { objective: task, title: task.title, sound: 'on' } as Display
+  hud.draw(display)
+  expect(text.mock.calls.map(([label]) => label)).toContain('MOVE')
+  expect(box.mock.calls.some(([, , , , color]) => color === '#fffc')).toBe(false)
+
+  controls.stick = { id: 1, x: 81, y: 190, dx: 0, dy: -1 }
+  text.mockClear()
+  box.mockClear()
+  hud.draw(display)
+  expect(text.mock.calls.map(([label]) => label)).not.toContain('MOVE')
+  expect(box.mock.calls.some(([, , , , color]) => color === '#fffc')).toBe(true)
+})
+
 it.each([[320, 180, 66], [320, 180, 143], [480, 176, 165]])(
   'keeps pager cues and prompts clear of the held stick at %i×%i from x=%i', (width, height, x) => {
     const { hud, controls, box, scale } = setup(patchLead, width, height)
