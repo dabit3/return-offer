@@ -164,6 +164,26 @@ function runSlots() {
   })
 }
 
+// A receipt belongs to one set of terms. Never combine fields from conflicting replays.
+const resultGroups = [
+  ['round', 'raised', 'best', 'receipt'], ['outcome', 'terms'],
+  ['company'], ['alternative'], ['outfit'], ['angel'], ['renewal'], ['sprint'],
+] as const
+
+function same(a: unknown, b: unknown) {
+  return a === b || JSON.stringify(a) === JSON.stringify(b)
+}
+
+function resultChanges(base: Progress, source: Progress, newer?: Progress) {
+  const changes: Partial<Progress> = {}
+  for (const group of resultGroups) {
+    const changed = (state: Progress) => group.some(key => !same(base[key], state[key]))
+    if (!changed(source) || (newer && changed(newer))) continue
+    for (const key of group) Object.assign(changes, { [key]: source[key] })
+  }
+  return changes
+}
+
 export class Career {
   readonly campaign = new Campaign()
   // Bind writes once. pagehide can still checkpoint this game after a switch.
@@ -301,66 +321,71 @@ export class Career {
     if (job.type !== 'story') return
     this.state.failed ??= []
     if (!this.state.failed.includes(job.id)) this.state.failed.push(job.id)
-    this.save(true, job.id)
+    this.save(true)
   }
 
-  // Gigs pay once and never advance the story or contribute a scored run.
-  private gigRewards(target: Progress, source: Progress) {
-    const earned = source.completed.filter(id => !target.completed.includes(id) &&
-      this.jobs.some(job => job.id === id && job.type === 'gig'))
-    if (!earned.length) return
+  private isGig(id: string) {
+    return this.jobs.some(job => job.id === id && job.type === 'gig')
+  }
+
+  private sameStory(a: Progress, b: Progress) {
+    const clears = (state: Progress) => state.completed.filter(id => !this.isGig(id))
+    return same(clears(a), clears(b)) && same(a.runs, b.runs)
+  }
+
+  // A stale tab can still earn a gig or replay a result, but not write its story or position.
+  private independentChanges(base: Progress, current: Progress) {
+    const changes = this.sameStory(base, this.state) ? resultChanges(base, this.state, current) : {}
+    const additions = (key: 'completed' | 'discovered' | 'failed') =>
+      (this.state[key] ?? []).filter(id => !base[key]?.includes(id) && !current[key]?.includes(id))
+    const gigs = additions('completed').filter(id => this.isGig(id))
+    const failed = additions('failed')
+    const discovered = additions('discovered')
+    const finished = base.assignment && base.assignment === current.assignment && !this.state.assignment &&
+      same(base.position, current.position) && (gigs.includes(base.assignment) || base.completed.includes(base.assignment))
     return {
-      completed: [...target.completed, ...earned],
-      ...(target.assignment && earned.includes(target.assignment) && { assignment: undefined }),
-      ...(earned.includes('routine') && { outfit: source.outfit }),
-      ...(earned.includes('exit') && { angel: source.angel }),
+      ...changes,
+      ...(gigs.length && { completed: [...current.completed, ...gigs] }),
+      ...(failed.length && { failed: [...(current.failed ?? []), ...failed] }),
+      ...(discovered.length && { discovered: [...current.discovered, ...discovered] }),
+      ...(finished && { assignment: undefined }),
     }
   }
 
-  private mergeCheckpoint(previous: Progress, current: Progress, keepCheckpoint: boolean) {
+  private mergeCheckpoint(base: Progress, current: Progress, keepCheckpoint: boolean) {
+    if (!this.sameStory(base, current) || !same(base.attempt, current.attempt)) return
     const clear = !keepCheckpoint && this.campaign.online && this.story.find(job =>
-      this.state.runs?.[job.id] && !previous.completed.includes(job.id))
-    const earned = this.gigRewards(previous, current)
-    const baseline = earned ? readProgress(JSON.stringify({ ...previous, ...earned })) : previous
-    const checkpoint = (state: Progress) => JSON.stringify({
-      ...state, failed: undefined,
-      ...(clear && { position: undefined, assignment: undefined, discovered: undefined, outfit: undefined, angel: undefined }),
-    })
-    if (checkpoint(current) !== checkpoint(baseline)) return
+      this.state.runs?.[job.id] && !base.completed.includes(job.id))
+    const finished = base.assignment && !current.assignment && current.completed.includes(base.assignment)
+    if (!clear && ((!finished && base.assignment !== current.assignment) || !same(base.position, current.position))) return
+    Object.assign(this.state, resultChanges(base, current))
     if (current.failed) this.state.failed = [...new Set([...current.failed, ...(this.state.failed ?? [])])]
-    if (keepCheckpoint) return current
-    if (!clear) return this.state
-
     this.state.discovered = [...new Set([...current.discovered, ...this.state.discovered])]
-    if (current.outfit) this.state.outfit = current.outfit
-    if (current.angel) this.state.angel = current.angel
+    if (keepCheckpoint) return current
     // Save the verified clear without moving a different mission's resume point.
-    if (current.assignment && current.assignment !== clear.id) {
+    if (clear && current.assignment && current.assignment !== clear.id) {
       return { ...this.state, assignment: current.assignment, position: current.position }
     }
     return this.state
   }
 
-  private save(keepCheckpoint = false, failedId?: string) {
+  private save(keepCheckpoint = false) {
     if (!this.saveKey) return
     try {
       const raw = localStorage.getItem(this.saveKey)
       const current = raw ? readProgress(raw) : undefined
       let progress = keepCheckpoint && current ? current : this.state
       if (raw !== this.lastSave) {
-        const previous = this.lastSave ? readProgress(this.lastSave) : undefined
-        const merged = previous && current && this.mergeCheckpoint(previous, current, keepCheckpoint)
+        const base = this.lastSave ? readProgress(this.lastSave) : undefined
+        const compatible = base && current && base.campaign === current.campaign
+        const merged = compatible && this.mergeCheckpoint(base, current, keepCheckpoint)
         if (!merged) {
           this.stale = true
           this.stored = false
-          if (raw && current && current.campaign === this.state.campaign) {
-            const failed = current.failed ?? []
-            const rewards = this.gigRewards(current, this.state)
-            const unlock = failedId && !failed.includes(failedId)
-            if (rewards || unlock) {
-              localStorage.setItem(this.saveKey, JSON.stringify({
-                ...JSON.parse(raw), ...rewards, ...(unlock && { failed: [...failed, failedId] }),
-              }))
+          if (compatible && raw && current.campaign === this.state.campaign) {
+            const changes = this.independentChanges(base, current)
+            if (Object.keys(changes).length) {
+              localStorage.setItem(this.saveKey, JSON.stringify({ ...JSON.parse(raw), ...changes }))
             }
           }
           return
@@ -376,8 +401,8 @@ export class Career {
           progress.attempt = attempt
         }
       } else if (current) {
-        const rewards = this.gigRewards(progress, current)
-        if (rewards) progress = { ...progress, ...rewards }
+        const gigs = current.completed.filter(id => !progress.completed.includes(id) && this.isGig(id))
+        if (gigs.length) progress = { ...progress, completed: [...progress.completed, ...gigs] }
       }
       const saved = JSON.stringify(progress)
       localStorage.setItem(this.saveKey, saved)

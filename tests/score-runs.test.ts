@@ -267,3 +267,65 @@ it('keeps a changed side-job choice when the other tab verifies the next mission
   expect(resume().state).toMatchObject({ completed: ['exit', 'localhost'], angel: 2000 })
   expect(resume().performance).toEqual(playing.performance)
 })
+
+it.each(['routine', 'exit'])('keeps a replayed %s choice across an unrelated checkpoint and verified clear', async id => {
+  await controls().action.onclick!()
+  const gig = { ...jobs[4], id }
+  const resume = () => new Career([...jobs, gig], [])
+  const playing = resume()
+  await playing.campaign.connect(playing)
+  playing.complete(gig, { x: 10, z: 2 }, 1)
+  const roaming = resume()
+  roaming.checkpoint({ x: 5, z: 2 }, 2)
+  playing.complete(gig, { x: 20, z: 4 }, 3, true)
+  const choice = id === 'routine' ? { outfit: 'saltlake' } : { angel: 2000 }
+  expect(resume().state).toMatchObject({ ...choice, position: { x: 5, z: 2, yaw: 2 } })
+  roaming.checkpoint({ x: 6, z: 2 }, 2)
+  expect(resume().state).toMatchObject({ ...choice, position: { x: 6, z: 2, yaw: 2 } })
+  playing.startAttempt(jobs[0]).activeMs = 15000
+  playing.complete(jobs[0], { x: 12, z: 1 }, 2)
+  expect(resume().state).toMatchObject({ ...choice, completed: [id, 'localhost'] })
+})
+
+it.each(['replay', 'story'])('merges a renewed receipt and the next verified story clear when %s finishes first', async first => {
+  await controls().action.onclick!()
+  const playing = load()
+  await playing.campaign.connect(playing)
+  for (const job of jobs.slice(0, 3)) {
+    playing.startAttempt(job).activeMs = 10000
+    playing.complete(job, { x: 4, z: 5 }, 0, false, job.id === 'pitch'
+      ? { round: 1, raised: 5_000_000, receipt: 'c'.repeat(32) } : {})
+  }
+  playing.state.assignment = 'firsthire'
+  const attempt = playing.startAttempt(jobs[3])
+  playing.checkpoint({ x: 6, z: 5 }, 0)
+  const replay = load()
+  replay.state.assignment = 'pitch'
+  replay.checkpoint({ x: 21, z: 4 }, 1)
+  const renewed = { round: 0, raised: 2_000_000, receipt: 'd'.repeat(32) }
+  const earn = () => replay.complete(jobs[2], { x: 21, z: 4 }, 1, false, renewed)
+  if (first === 'replay') earn()
+  attempt.activeMs = 23000
+  playing.complete(jobs[3], { x: 8, z: 6 }, 2)
+  if (first === 'story') earn()
+  expect(load().state).toMatchObject({ ...renewed, best: 5_000_000, completed: playing.state.completed })
+  playing.checkpoint({ x: 9, z: 7 }, 2)
+  const saved = load()
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...fresh, completed: 4, performance: playing.performance }))
+  await saved.campaign.connect(saved)
+  expect(saved.campaign.online).toBe(true)
+  expect(saved.state).toMatchObject({ ...renewed, position: { x: 9, z: 7 } })
+  expect(localStorage.getItem(original)).toBe(legacy)
+})
+
+it('does not mix the newer receipt with a conflicting replay’s round, cash or personal best', () => {
+  const stale = load()
+  const current = load()
+  const renewed = { round: 0, raised: 2_200_000, receipt: 'c'.repeat(32) }
+  current.complete(jobs[2], { x: 3, z: 2 }, 1, false, renewed)
+  const latest = localStorage.getItem(original)
+  stale.complete(jobs[2], { x: 1, z: 2 }, 2, false, { round: 1, raised: 7_000_000, receipt: 'd'.repeat(32) })
+  stale.checkpoint({ x: 3, z: 4 }, 3)
+  expect(localStorage.getItem(original)).toBe(latest)
+  expect(load().state).toMatchObject({ ...renewed, best: 4_800_000 })
+})
