@@ -15,6 +15,7 @@ export const firstHire: Job = {
 const limit = 45
 const starts = [3.5, 1.3, 4.8]
 const post = { forward: 1.9, side: 0 }
+const reach = 1.4
 const aimTime = 0.9
 const lockTime = 0.65
 const interview = plaza(-6, 1.6)
@@ -40,6 +41,7 @@ export class FirstHire extends Assignment {
   private carts
   private bots: Bot[] = []
   private muted = 0
+  private next?: Bot
   // With two muted, the last bot stops running away and charges at Miles.
   private last: 'wait' | 'aim' | 'lock' | 'charge' | 'caught' = 'wait'
   private timer = 0
@@ -75,6 +77,8 @@ export class FirstHire extends Assignment {
     this.timer = 0
     this.heading = Math.PI
     this.bumped = false
+    this.next = undefined
+    this.room.guide()
     this.room.lure()
     this.room.update('intro')
     this.say(1)
@@ -93,10 +97,18 @@ export class FirstHire extends Assignment {
       title, goal: this.phase === 'quiet' ? 'All quiet. Kim is rolling back.'
         : finale ? 'Last bot charges at you. Dodge so it rolls into the room.' : 'Walk behind the bots to herd them in.',
       feedback: finale && this.bumped ? 'It caught you. Move left or right when the lane turns red.' : undefined,
-      cue: finale ? this.warning : undefined,
+      cue: finale ? this.warning : this.phase === 'herd' ? this.lead : undefined,
       detail: this.muted + ' / 3 muted' + (this.phase === 'quiet' ? '' : '  ·  Rollback paused'),
       seconds: this.phase === 'herd' ? limit - this.clock : undefined, progress: this.muted / this.bots.length,
     }
+  }
+
+  private get lead() {
+    const bot = this.next
+    if (!bot) return
+    const player = local(this.crew.runner.position)
+    const behind = bot.forward - player.forward > 0.6 && Math.abs(bot.side - player.side) < reach
+    return { text: bot.pushed ? 'KEEP WALKING' : behind ? 'WALK FORWARD' : 'GET BEHIND THE BOT' }
   }
 
   private get warning() {
@@ -139,8 +151,8 @@ export class FirstHire extends Assignment {
       }
     } else if (this.last === 'aim') {
       // Follow Miles until the lane locks, but always finish inside the doorway.
-      const reach = (doorway - bot.forward) / Math.max(1, ahead)
-      this.target = { forward: doorway, side: clamp(bot.side + across * reach, -2.5, 2.5) }
+      const slope = across / Math.max(1, ahead)
+      this.target = { forward: doorway, side: clamp(bot.side + (doorway - bot.forward) * slope, -2.5, 2.5) }
       if (!standing) enter('wait')
       else if (this.timer >= aimTime) {
         enter('lock')
@@ -181,7 +193,7 @@ export class FirstHire extends Assignment {
       const across = bot.side - player.side
       const inside = bot.forward >= doorway
       const last = !inside && this.muted === 2
-      const push = !inside && !last && gap > 0 && gap < 2.1 && Math.abs(across) < 1.3
+      const push = !inside && !last && gap > 0 && gap < 2.1 && Math.abs(across) < reach
       if (inside) {
         bot.forward = approach(bot.forward, doorway + 1.25, dt * 2.8)
         bot.side = approach(bot.side, lane * 1.92, dt * 3)
@@ -203,9 +215,15 @@ export class FirstHire extends Assignment {
       this.carts[i].update(city, bot.body, this.elapsed + i, push, bot.forward >= doorway,
         last && bot.forward < doorway ? this.heading : undefined)
     }
+    const loose = this.muted < 2 ? this.bots.filter(bot => bot.forward < doorway) : []
+    const away = (bot: Bot) => Math.hypot(bot.forward - player.forward, bot.side - player.side)
+    // Keep pointing at one bot unless Miles starts pushing another.
+    if (!this.next || !loose.includes(this.next) || loose.some(bot => bot.pushed) && !this.next.pushed) {
+      this.next = loose.find(bot => bot.pushed) ?? loose.sort((a, b) => away(a) - away(b))[0]
+    }
+    this.room.guide(this.next && !this.next.pushed ? { forward: this.next.forward - 1.7, side: this.next.side } : undefined)
     const last = this.muted === 2 ? this.bots.find(bot => bot.forward < doorway) : undefined
-    const { forward, side } = local(runner.position)
-    this.room.lure(last, forward > decoy.forward && Math.abs(side) < decoy.side,
+    this.room.lure(last, player.forward > decoy.forward && Math.abs(player.side) < decoy.side,
       this.last === 'wait' || this.last === 'caught' ? undefined : this.target, this.last !== 'aim')
   }
 

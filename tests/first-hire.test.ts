@@ -101,6 +101,18 @@ it('catches Miles if he stands still, counts one mistake and lets him try again'
   expect(mission.objective?.progress).toBe(1)
 })
 
+it('points Miles behind the next bot, including after he runs past it', () => {
+  const { mission, move, runner } = setup()
+  move(0.1)
+  expect(mission.objective?.cue?.text).toBe('WALK FORWARD')
+  move(1.2, 1)
+  expect(mission.objective?.cue?.text).toBe('KEEP WALKING')
+  const p = plaza(7)
+  runner.position.set(p.x, 2.44, p.z)
+  move(0.1)
+  expect(mission.objective?.cue?.text).toBe('GET BEHIND THE BOT')
+})
+
 it('keeps the last bot waiting until Miles is in the doorway', () => {
   const { mission, move } = finale()
   move(1.5, -1)

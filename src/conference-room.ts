@@ -94,12 +94,18 @@ export function conferenceRoom(city: City) {
   }
   const pad = glow(2 * decoy.side, doorway - decoy.forward, mint, 0.45)
   pad.position.set(0, 0.04, -(doorway + decoy.forward) / 2)
+  const mark = glow(1.7, 1.1, mint, 0.6)
   const lane = glow(1.5, 1, amber, 0.6)
   const invite = sign(1.5, 0.5, 'GOT A MINUTE?', '', red)
   invite.visible = false
   root.add(invite)
   return {
     root,
+    // Where to stand to push the next bot in.
+    guide(spot?: Spot) {
+      mark.visible = !!spot
+      if (spot) mark.position.set(spot.side, 0.04, -spot.forward)
+    },
     // The last bot's sign, where to stand, and the path it's about to take.
     lure(bot?: Spot, standing = false, target?: Spot, locked = false) {
       invite.visible = !!bot
