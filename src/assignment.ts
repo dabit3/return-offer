@@ -2,7 +2,6 @@ import * as T from 'three'
 import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import type { Assets, Character } from './assets'
-import type { BudgetBoard } from './board-budget'
 import type { Job, Progress, Venture } from './career'
 import type { City } from './city'
 import type { ClosingWires } from './closing-wires'
@@ -44,13 +43,13 @@ export interface Objective {
     text: string
     warning?: boolean
     footer?: boolean
+    stickHint?: boolean
     caption?: { heading: string, text: string, progress: number }
   }
   choices?: {
     items: string[]
     selected: number
     keyboardHint?: string
-    budget?: BudgetBoard
     deal?: { terms: DealTerms, locked: boolean }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
@@ -64,6 +63,7 @@ export interface Objective {
   snapshot?: HTMLCanvasElement
   receipt?: { review: ReceiptReview, lens: T.Vector3 }
   monitor?: boolean
+  fixedView?: boolean
   dialogue?: boolean
   actionOnly?: boolean
   flash?: number
