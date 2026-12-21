@@ -150,6 +150,7 @@ for (const device of ['keyboard', 'gamepad', 'touch'] as const) {
     if (outcome === 'lost') {
       expect(mission.status).toBe('failed')
       expect(mission.failure).toMatch(/Customer lost.*handle time/)
+      expect(mission.objective?.detail).toBe('The red bar filled. No 30-day fallback.')
       expect(mission.venture.renewal).toBeUndefined()
       mission.leave()
       const retry = start(true)
@@ -202,6 +203,18 @@ it.each([[390, 844], [384, 216], [568, 320], [844, 390]])('keeps the tuner live 
   expect(committed).toContain('90 DAYS OR NOTHING')
   expect(committed).not.toContain('30 DAYS AVAILABLE')
   expect(mission.objective?.detail).toBe('The 30-day offer is gone.')
+})
+
+it('does not offer a month if both crews hang up after a courtesy hold', () => {
+  const { mission, start, tick } = play('keyboard')
+  const board = start()
+  for (let i = 0; i < 10; i++) tick(true)
+  tick(true, true)
+  expect(board.holdUsed).toBe(true)
+  tick(true, false, 15)
+  expect(mission.status).toBe('failed')
+  expect(mission.objective?.goal).toBe('Both crews hung up.')
+  expect(mission.objective?.detail).not.toContain('30 days')
 })
 
 it('can drop from shift through dispatch to bank 30 days without committing to a second call', () => {

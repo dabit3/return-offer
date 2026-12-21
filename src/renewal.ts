@@ -106,9 +106,11 @@ export class Renewal extends FounderStation {
   override get objective() {
     const task = super.objective
     if (this.status !== 'failed' || !task) return task
-    const goal = this.board.first ? 'The second crew hung up.' : 'Both crews hung up.'
-    const detail = this.board.holdUsed ? 'Drop to zero to take 30 days.' : 'Use the courtesy hold to buy time.'
-    return { ...task, goal, detail }
+    if (this.board.first) return {
+      ...task, goal: 'The second crew hung up.', detail: 'The red bar filled. No 30-day fallback.',
+    }
+    const detail = this.board.holdUsed ? 'Next try, stay on one crew until it’s fixed.' : 'Use the courtesy hold to buy time.'
+    return { ...task, goal: 'Both crews hung up.', detail }
   }
 
   constructor(crew: Crew) {
