@@ -7,12 +7,13 @@ function mockAudio(duration = 1) {
   const resume = vi.fn(async () => { state = 'running' })
   const suspend = vi.fn(async () => { state = 'suspended' })
   const decode = vi.fn(async () => ({ duration, getChannelData: () => new Float32Array([0.5]) }))
+  const automation = { cancelScheduledValues: vi.fn(), setTargetAtTime: vi.fn(), setValueAtTime: vi.fn() }
   vi.stubGlobal('AudioContext', class {
     get state() { return state }
     get currentTime() { return clock.time }
     resume = resume
     suspend = suspend
-    createGain() { return { gain: { value: 0 }, connect: (node: unknown) => node } }
+    createGain() { return { gain: { value: 0, ...automation }, connect: (node: unknown) => node } }
     createBufferSource() { return { playbackRate: {}, connect: (node: unknown) => node, start() {}, stop() {} } }
     createStereoPanner() { return { pan: {}, connect: (node: unknown) => node } }
     createDynamicsCompressor() {
@@ -21,8 +22,31 @@ function mockAudio(duration = 1) {
     createBuffer(_: number, length: number) { return { getChannelData: () => new Float32Array(length) } }
     decodeAudioData = decode
   })
-  return { resume, suspend, decode, clock }
+  return { resume, suspend, decode, clock, automation }
 }
+
+it('schedules a word cut relative to voice onset and cancels it when the boom moves away', async () => {
+  const { clock, automation } = mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const line = { audio: 'podcast20', speaker: 'Miles', text: '', duration: 3 }
+    await sound.loadMissionDialogue([line])
+    sound.start()
+    clock.time = 10
+    sound.say(line)
+    sound.update(0, { x: 0, z: 0 })
+    clock.time = 11
+    sound.setVoicePickup(.5, 1.3)
+    expect(automation.setValueAtTime).toHaveBeenCalledWith(0, 11.3)
+    clock.time = 11.1
+    sound.setVoicePickup(1)
+    expect(automation.cancelScheduledValues).toHaveBeenLastCalledWith(11.1)
+    expect(automation.setValueAtTime).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('keeps the caption and queued voice on the audio clock when frame time drifts', async () => {
   const { clock } = mockAudio(8.88)
