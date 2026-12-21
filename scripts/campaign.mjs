@@ -248,9 +248,18 @@ async function checkBranches() {
     assert.deepEqual((await get()).sprint, sprint)
     await run('runwayweather', 'buyer', [
       { name: 'opening-' + days, labels: ['QUARTER FORECAST', '$840k', result] },
-      { name: 'closing-' + days, labels: ['Flex cloud · ' + (210 + crews) + ' crews served · $' + (days === 90 ? 607 : 595) + 'k left'] },
+      { name: 'outage-' + days, labels: ['Shift gap · covered', 'Keep holding'] },
+      { name: 'closing-' + days, labels: ['Flex cloud · ' + (210 + crews) + ' crews served · $' + (days === 90 ? 591 : 579) + 'k left'] },
     ])
   }
+  await resume('notafeature', true)
+  await run('notafeature', 'relay-notafeature')
+  assert.deepEqual((await get()).sprint, { buyer: true, deferred: 'dispatch', crews: 8 })
+  await press('Enter')
+  await run('runwayweather', 'buyer', [
+    { name: 'relay-opening', labels: ['QUARTER FORECAST', 'Buyer +$120k · 8 crews waiting on dispatch'] },
+    { name: 'relay-outage', labels: ['Dispatch jam · covered', 'Keep holding'] },
+  ])
   for (const [outcome, terms, ending, payout] of [
     ['independent', 'team', 'Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],
     ['acquired', 'founder', 'Apex acquisition  ·  You $3,000,000', 'Team: $7,000,000 in 90 days'],
@@ -275,7 +284,8 @@ async function playCampaign() {
   const evidence = {
     morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
-    renewal: ['CLOCK PAUSED'],
+    renewal: ['30 DAYS SECURED'],
+    notafeature: ['SHIFT BACKUP', 'Hold Test and fly forward with the shift boat'],
     secondshift: ['Patch Jobs to Toni'],
     showyourwork: ['H-204', 'Project proof'],
     seriesaroom: ['RIGHT BID  /  SWING LEFT'],
@@ -351,7 +361,10 @@ async function playCampaign() {
       assert.deepEqual((await get()).completed, beforeActThree.completed)
     }
     if (site === 'renewal') assert.deepEqual((await get()).renewal, { days: 90, first: 'dispatch' })
-    if (site === 'notafeature') beforeActFour = await get()
+    if (site === 'notafeature') {
+      beforeActFour = await get()
+      assert.deepEqual(beforeActFour.sprint, { buyer: false })
+    }
     if (site === 'seriesaroom') beforeActFive = await get()
   }
   let saved = await get()

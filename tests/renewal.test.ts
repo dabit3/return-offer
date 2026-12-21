@@ -133,11 +133,13 @@ for (const device of ['keyboard', 'gamepad', 'touch'] as const) {
     for (let i = 0; i < 150 && board.phase === 'live'; i++) tick(board.signal < dispatch.band)
     expect(board.phase).toBe('offer')
     expect(board.first).toBe('dispatch')
-    const frozen = structuredClone(board.calls)
-    tick(false, false, 30)
-    expect(board.calls).toEqual(frozen)
-    if (outcome !== 'bridge') tick(false, true)
-    tick(true)
+    const left = shift.seconds
+    tick()
+    expect(shift.seconds).toBeLessThan(left)
+    expect(mission.objective?.choices).toBeUndefined()
+    for (let i = 0; i < 80 && !sound.speaking && board.phase === 'offer'; i++) {
+      tick(outcome !== 'bridge' && board.signal < shift.band)
+    }
     if (outcome !== 'bridge') {
       expect(board.phase).toBe('risk')
       expect(mission.objective?.choices).toBeUndefined()
@@ -160,8 +162,8 @@ for (const device of ['keyboard', 'gamepad', 'touch'] as const) {
   })
 }
 
-it.each([[390, 844], [384, 216], [568, 320], [844, 390]])('keeps timers legible and requires a contract tap at %i×%i', (width, height) => {
-  const { mission, start, tick, controls, pointer } = play('touch')
+it.each([[390, 844], [384, 216], [568, 320], [844, 390]])('keeps the tuner live instead of opening a deal menu at %i×%i', (width, height) => {
+  const { mission, start, tick, controls } = play('touch')
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   vi.stubGlobal('devicePixelRatio', 1)
@@ -182,29 +184,24 @@ it.each([[390, 844], [384, 216], [568, 320], [844, 390]])('keeps timers legible 
     expect(Number(font.match(/([\d.]+)px/)![1]) * zoom).toBeGreaterThanOrEqual(11)
   }
   for (let i = 0; i < 120 && board.phase !== 'offer'; i++) tick(board.signal < .5)
-  tick(false, false, 1)
   expect(board.first).toBe('shift')
   hud['switchboard'](mission.objective!, 0)
-  const panel = controls.panel!
-  const confirm = panel.confirm!
-  expect(panel.y).toBeGreaterThan(0)
-  if (controls.compactTouchLayout) {
-    expect(panel.x).toBeGreaterThan(80)
-    expect(panel.x + panel.width).toBeLessThan(width - 116)
-  }
-  expect(confirm.y + confirm.h).toBeLessThan(height)
-  const x = panel.x + panel.width / 2
-  function tap(y: number) {
-    pointer(true, x, y)
-    pointer(false, x, y)
-    tick()
-  }
-  tap(panel.y + 1.5 * panel.step)
-  expect(mission.objective?.choices?.selected).toBe(1)
-  tap(confirm.y - 10)
-  expect(board.phase).toBe('offer')
-  tap(confirm.y + confirm.h - 1)
+  expect(text.mock.calls.map(([label]) => label)).toContain('30 DAYS SECURED')
+  expect(controls.panel).toBeUndefined()
+  expect(controls.touchLayout().get('KeyE')?.text).toBe('RAISE')
+  for (let i = 0; i < 60 && board.phase === 'offer'; i++) tick(board.signal < board.pending.band)
   expect(board.phase).toBe('risk')
+})
+
+it('can drop from shift through dispatch to bank 30 days without committing to a second call', () => {
+  const { start, tick, mission, sound } = play('keyboard')
+  const board = start()
+  for (let i = 0; i < 120 && board.phase !== 'offer'; i++) tick(board.signal < .5)
+  for (let i = 0; i < 60 && !sound.speaking; i++) {
+    tick()
+    expect(board.phase).not.toBe('risk')
+  }
+  expect(mission.venture.renewal).toEqual({ days: 30, first: 'shift' })
 })
 
 it('can rescue the shift first without billing, and never grants a second hold', () => {
@@ -217,6 +214,17 @@ it('can rescue the shift first without billing, and never grants a second hold',
   expect(board.pending).toBe(dispatch)
   expect(shift.hold).toBe(0)
   expect(billing.progress).toBe(0)
+})
+
+it('cancels a partial lock and keeps the month if the second caller hangs up', () => {
+  const board = new Switchboard()
+  for (let i = 0; i < 100 && !board.first; i++) board.tune(.05, board.signal < .18, false)
+  for (let i = 0; i < 20; i++) board.tune(.05, board.signal < .5, false)
+  expect(board.lock).toBeGreaterThan(0)
+  for (let i = 0; i < 10; i++) board.tune(.05, false, false)
+  expect(board.lock).toBe(0)
+  expect(board.phase).toBe('offer')
+  expect(board.tune(board.pending.seconds, true, false)).toBe('bridge')
 })
 
 it('loses the customer if neither crew is saved, even with a cleared invoice', () => {

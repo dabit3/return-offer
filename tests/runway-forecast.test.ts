@@ -8,6 +8,7 @@ it.each([undefined, { buyer: false }, { buyer: true, deferred: 'dispatch', crews
     const progress = readProgress(JSON.stringify({ completed: ['notafeature'], sprint }))
     const run = new RunwayForecast(progress.sprint)
     expect(run).toMatchObject({ openingCash: 720, waiting: 0, deferred: 0 })
+    expect(run.outage).toBeUndefined()
     expect(plans.map(plan => run.boostBudget(plan))).toEqual([4, 8])
   },
 )
@@ -19,6 +20,40 @@ it.each(['dispatch', 'shift'] as const)('honors the shipped %s count, including 
     const run = new RunwayForecast({ buyer: true, deferred, crews })
     expect(run).toMatchObject({ openingCash: 840, waiting: crews, deferred: crews })
     expect(plans.map(plan => run.boostBudget(plan))).toEqual([12, 16])
+  }
+})
+
+it.each([
+  ['dispatch', 20, 6, 'Dispatch jam'],
+  ['shift', 28, 14, 'Shift gap'],
+] as const)('stalls base service for a deferred %s, even after clearing the opening queue', (deferred, crews, start, name) => {
+  const run = new RunwayForecast({ buyer: true, deferred, crews })
+  run.plan = plans[1]
+  expect(run.warning).toBe(name + ' in ' + start.toFixed(1) + 's')
+  expect(run.advance(start - .5, true)).toBeUndefined()
+  expect(run.deferred).toBe(0)
+  expect(run.advance(1, false)).toBeUndefined()
+  expect(run.stalled).toBe(true)
+  expect(run.capacity(run.plan)).toBe(0)
+  expect(run.waiting).toBe(deferred === 'dispatch' ? 12 : 7)
+  expect(run.warning).toBe(name + ' · boost now')
+  expect(run.advance(1.5, true)).toBeUndefined()
+  expect(run.stalled).toBe(false)
+  expect(run.warning).toBeUndefined()
+  expect(run.advance(.1, false)).toBeUndefined()
+  expect(run.capacity(run.plan)).toBe(run.plan.capacity)
+})
+
+it.each(plans)('can cover either interrupted quarter on $name without double counting a crew', plan => {
+  for (const deferred of ['dispatch', 'shift'] as const) {
+    const crews = deferred === 'dispatch' ? 20 : 28
+    const run = new RunwayForecast({ buyer: true, deferred, crews })
+    run.plan = plan
+    for (const boost of [true, true, false, true, false, true, false, true, false]) {
+      expect(run.advance(2, boost)).toBeUndefined()
+    }
+    expect(run).toMatchObject({ servedCrews: crews + 210, remaining: 0, waiting: 0 })
+    expect(run.cash).toBeGreaterThanOrEqual(reserve)
   }
 })
 

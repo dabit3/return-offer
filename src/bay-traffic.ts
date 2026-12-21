@@ -28,7 +28,7 @@ function sail(geometry: T.BufferGeometry, points: XYZ[]) {
   return new T.Mesh(geometry, canvas)
 }
 
-function hull(width: number, length: number, height: number, color: number) {
+export function hull(width: number, length: number, height: number, color: number) {
   const shape = new T.Shape()
   shape.moveTo(0, length * .54)
   shape.quadraticCurveTo(width * .52, length * .29, width * .5, -.18 * length)
@@ -115,7 +115,7 @@ const foam = new T.ShaderMaterial({
     }`,
 })
 
-function wake(width: number, length: number, stern: number) {
+export function wake(width: number, length: number, stern: number) {
   const mesh = new T.Mesh(new T.PlaneGeometry(width, length), foam)
   mesh.rotation.x = Math.PI * -0.5
   mesh.rotation.z = Math.PI
