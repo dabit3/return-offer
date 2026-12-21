@@ -174,13 +174,13 @@ try {
        if(labels.includes('MISSION COMPLETE') || !document.getElementById('fast-travel').hidden)
          throw Error('Pitch completion appeared before closing dialogue finished')
      }
-     if(frames.length && frames[0].labels.every(label=>labels.includes(label))){
+     if(frames.length && frames[0].labels.every(label=>window.hasHudLabel(labels,label))){
        const frame=frames.shift()
        console.log(frame.name+': '+frame.labels.join(' / '))
        await window.captureFrame(frame.name)
      }
      if(cut==='miss'&&labels.includes('Skip intro'))throw Error('Unexpected first-attempt skip: '+site)
-     if(guidance&&guidanceShots<2&&labels.includes(guidance.prompt)&&
+     if(guidance&&guidanceShots<2&&window.hasHudLabel(labels,guidance.prompt)&&
          (guidanceShots===0||screen.includes(guidance.feedback))){
        if(!screen.includes(guidance.goal)||!screen.includes(guidance.detail))
          throw Error('missing guidance '+site+' '+screen)
@@ -205,7 +205,7 @@ try {
           if(!wire || wire.receipt!==saved.receipt || wire.raised!==saved.raised || wire.best!==saved.best)
             throw Error('Pitch changed between wire and completion')
         }
-        if(site==='boardbudget'&&!labels.includes('1 credit saved · Waiting: Fog Cabs & Surf Club'))
+        if(site==='boardbudget'&&!window.hasHudLabel(labels,'1 credit saved · Waiting: Fog Cabs & Surf Club'))
           throw Error('Wrong budget outcome: '+labels.join(' '))
         if(site==='incidentreview'){
           if(cut==='jam'&&!taken)throw Error('Missed the live rollback jam')

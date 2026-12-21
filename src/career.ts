@@ -327,11 +327,21 @@ export class Career {
     const title = document.createElement('h2')
     title.textContent = outcome
       ? 'Founder  /  ' + (outcome === 'acquired' ? 'Apex acquisition' : 'Series B') : this.rank
-    const details = document.createElement('p')
+    const details = document.createElement('div')
+    details.className = 'stats'
     const count = this.places.filter(place => this.state.discovered.includes(place.id)).length
-    const saved = this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
-    details.textContent = '$' + this.earnings.toLocaleString('en-US') + ' earned    ·    ' +
-      count + ' / ' + this.places.length + ' places visited    ·    ' + saved
+    for (const [label, value] of [['Earned', dollars(this.earnings)], ['Places visited', count + ' / ' + this.places.length]]) {
+      const stat = document.createElement('dl')
+      const name = document.createElement('dt')
+      const total = document.createElement('dd')
+      name.textContent = label
+      total.textContent = value
+      stat.append(name, total)
+      details.append(stat)
+    }
+    const saved = document.createElement('small')
+    saved.textContent = this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
+    details.append(saved)
     const history = document.createElement('div')
     history.className = 'history'
     const next = this.next

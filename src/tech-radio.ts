@@ -28,6 +28,19 @@ export class TechRadio {
     return bulletins[this.index]
   }
 
+  caption(limit: number) {
+    const { text } = this.bulletin
+    const position = text.length * this.elapsed / (this.duration ?? 10)
+    let start = 0
+    while (start + limit < text.length) {
+      const end = text.lastIndexOf(' ', start + limit)
+      if (end <= start) break
+      if (position <= end) return text.slice(start, end)
+      start = end + 1
+    }
+    return text.slice(start)
+  }
+
   toggle(available: boolean) {
     if (!available) return
     if (this.enabled) this.clear()

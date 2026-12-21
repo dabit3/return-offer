@@ -1242,8 +1242,11 @@ export class Game {
     const enabled = String(this.radio.enabled)
     if (this.radioButton.getAttribute('aria-pressed') !== enabled) this.radioButton.setAttribute('aria-pressed', enabled)
     const { kind, text } = this.radio.bulletin
-    const label = !this.radio.enabled ? '' : interrupted ? 'Standby' : kind
-    const bulletin = !this.radio.enabled ? '' : interrupted ? 'Story audio has priority.' : text
+    const short = innerHeight <= 320
+    const show = this.radio.enabled && !(short && (interrupted || this.passengerLine))
+    const label = !show ? '' : interrupted ? 'Standby' : kind
+    const bulletin = !show ? '' : interrupted ? 'Story audio has priority.' :
+      short ? this.radio.caption(Math.max(30, Math.floor((innerWidth - 248) / 4))) : text
     if (this.radioKind.textContent !== label) this.radioKind.textContent = label
     if (this.radioText.textContent !== bulletin) this.radioText.textContent = bulletin
   }
