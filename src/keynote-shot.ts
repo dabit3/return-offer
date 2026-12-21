@@ -28,6 +28,17 @@ export function keynoteStrip(width: number, height: number, controls: Layout) {
   const span = 2.2 * scale
   const strip = span * previewHeight / routeWidth
   const bottom = height / 2 + (rise + .55) * scale
+  // When the projected parcel would be under 26px, draw a native HUD strip
+  // over the monitor. Its visible extent is also the drag coordinate system.
+  if (controls.touch && span * 46 / routeWidth < 26) {
+    const right = width - (height - bottom >= 54 ? 4 : 56)
+    const w = Math.min(right - 4, height * 2)
+    const x = Math.min(Math.round((width - w) / 2), right - w)
+    const top = Math.floor(bottom - span / 2)
+    const end = Math.min(Math.ceil(bottom), height - 19)
+    const h = Math.max(44, Math.round(Math.min(w * .19, (end - top) * .52)))
+    return { x, y: end - h, width: w, height: h, top }
+  }
   const hit = Math.max(44, strip)
   return { x: (width - span) / 2, y: bottom - hit, width: span, height: hit }
 }

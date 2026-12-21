@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { liveFeed, tapedDemo } from '../src/keynote-feed'
-import { cropHalf, KeynoteShot, robotHalf, routeWidth, shotLimit, shots } from '../src/keynote-shot'
+import { compactFeed, liveFeed, tapedDemo } from '../src/keynote-feed'
+import { cropHalf, KeynoteShot, keynoteStrip, robotHalf, routeWidth, shotLimit, shots } from '../src/keynote-shot'
 
 it('scores the entire gold robot, not empty pavement, a clipped job number or the other H-204', () => {
   const shot = new KeynoteShot(1)
@@ -84,10 +84,47 @@ it.each(shots.map((_, i) => i))('keeps shot %i possible without ever showing a s
 
 function screen() {
   return {
-    canvas: {}, save() {}, restore() {}, translate() {}, scale() {}, fillRect() {},
+    canvas: {}, save() {}, restore() {}, translate: vi.fn(), scale() {}, fillRect() {},
+    beginPath() {}, rect() {}, clip() {}, strokeRect: vi.fn(),
     fillText: vi.fn(), drawImage: vi.fn(),
   }
 }
+
+it.each([0, 1])('labels the touch targets at 320×176 and tracks the exact scored box on shot %i', index => {
+  const shot = new KeynoteShot(index)
+  const strip = keynoteStrip(320, 176, { touch: true, compactTouchLayout: true })
+  const unit = strip.width / routeWidth
+  const draw = () => {
+    const c = screen()
+    compactFeed(c as unknown as CanvasRenderingContext2D, .58, strip, { shot, misses: 0, retry: false })
+    expect(c.translate).toHaveBeenCalledWith(strip.x, strip.y)
+    const [left, , width] = c.strokeRect.mock.calls.at(-1)!
+    expect(left).toBeCloseTo((shot.pan - cropHalf) * unit)
+    expect(width).toBeCloseTo(2 * cropHalf * unit)
+    expect(c).toMatchObject({ lineWidth: 3 })
+    const labelX = (name: string) => c.fillText.mock.calls.find(([text]) => text === name)?.[1]
+    expect(labelX('GOLD')).toBeCloseTo(shot.gold * unit)
+    expect(labelX('WIDE ↓')).toBeDefined()
+    return labelX
+  }
+  expect(2 * robotHalf * unit).toBeGreaterThanOrEqual(28)
+  expect(strip.height).toBeGreaterThanOrEqual(44)
+  const cue = draw()
+  expect(cue(index ? 'DRAG →' : '← DRAG')).toBeCloseTo(shot.pan * unit)
+  expect(cue(index ? '← COPY' : 'COPY →')).toBeDefined()
+  shot.step(0, 0, 0, cue('GOLD') / strip.width)
+  expect(shot.live).toBe(true)
+  shot.seconds = 2
+  shot.step(0, 0, 0, shot.gold / routeWidth)
+  expect(draw()('COPY')).toBeCloseTo(shot.copy * unit)
+})
+
+it('leaves the original monitor alone on desktop and larger touch screens', () => {
+  for (const touch of [false, true]) {
+    const strip = keynoteStrip(956, 440, { touch, compactTouchLayout: false })
+    expect(strip.top).toBeUndefined()
+  }
+})
 
 it.each([
   [0, 'PAN LEFT', 'GOLD MOVES RIGHT'],
