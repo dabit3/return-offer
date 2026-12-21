@@ -11,6 +11,61 @@ const walnut = '#71422a'
 export const seatX = 1.13
 export const seatZ = -7.68
 export const toeIn = 0.21
+export const micX = { Grinder: -1.92, Miles: -1.04, Toni: 1.04 }
+export const pickupRadius = .36
+
+function coffeeGrinder() {
+  const parts = new Scenery()
+  const enamel = '#e65f38'
+  parts.cylinder([0, .91, 0], .36, .055, walnut)
+  parts.cylinder([0, .46, 0], .058, .88, graphite)
+  parts.cylinder([0, .033, 0], .29, .038, black)
+  parts.box([0, .967, 0], [.34, .06, .39], black)
+  parts.box([0, 1.17, -.073], [.27, .37, .2], enamel)
+  parts.cylinder([0, 1.31, .033], .145, .15, enamel)
+  parts.cylinder([0, 1.39, .033], .126, .04, graphite)
+  parts.cylinder([0, 1.48, .033], .11, .15, '#552e1f')
+  for (let i = 0; i < 25; i++) {
+    parts.sphere([.112 * Math.cos(i * 2.4), 1.423 + i * .005, .033 + .112 * Math.sin(i * 2.4)],
+      [.022, .015, .021], i % 2 ? walnut : '#3b2014')
+  }
+  parts.cylinder([0, 1.566, .033], .14, .032, black)
+  parts.tube([0, 1.25, .086], [0, 1.19, .132], .039, metal)
+  parts.cylinder([0, 1.064, .12], .07, .13, '#fff1d3')
+  parts.cylinder([0, 1.13, .12], .062, .006, walnut)
+  const cart = parts.buildMerged()
+  cart.position.x = micX.Grinder
+  return cart
+}
+
+function liveBoom(root: T.Group) {
+  const grinder = coffeeGrinder()
+  const parts = new Scenery()
+  parts.cylinder([0, 1.98, 0], .023, 2, graphite)
+  parts.cylinder([0, 1.08, 0], .047, .16, metal)
+  parts.cylinder([0, .93, 0], .068, .24, black)
+  parts.cylinder([0, .98, 0], .071, .04, '#f4a843')
+  parts.cylinder([0, .76, 0], .103, .25, graphite)
+  parts.sphere([0, .635, 0], [.103, .075, .103], graphite)
+  const pole = parts.buildMerged()
+  const cone = new T.Mesh(new T.CylinderGeometry(.055, pickupRadius, .57, 40, 1, true),
+    new T.MeshBasicMaterial({ transparent: true, opacity: .22, depthWrite: false, side: T.DoubleSide, toneMapped: false }))
+  cone.position.y = .285
+  pole.add(cone)
+  const target = new T.Mesh(new T.RingGeometry(pickupRadius - .017, pickupRadius, 64),
+    new T.MeshBasicMaterial({ toneMapped: false }))
+  root.add(grinder, pole, target)
+  return (aim: number, x: number, locked: boolean, time: number) => {
+    // Pivot above the desk, with the wide end of the cone at mouth height.
+    pole.position.set(aim, 1.27, .25)
+    pole.rotation.z = Math.atan2(aim + .55, 2.04)
+    target.position.set(x, 1.27, .25)
+    target.scale.setScalar(locked ? 1 : 1 + .055 * Math.sin(time * 8))
+    target.material.color.set(locked ? 0x77ffc6 : 0xffbc47)
+    cone.material.color.copy(target.material.color)
+    grinder.rotation.z = x === micX.Grinder && locked ? .006 * Math.sin(time * 47) : 0
+  }
+}
 
 function boom(detail: Scenery, side: number) {
   // Clamp the two spring-loaded arms to the far edge. Leave the near side open to the cameras.
@@ -85,6 +140,11 @@ export function studio(assets: Assets) {
   const root = new T.Group()
   root.position.z = seatZ
   const detail = new Scenery()
+  const deskMics = new T.Group()
+  const deskArms = new Scenery()
+  const rig = new T.Group()
+  const pointMic = liveBoom(rig)
+  root.add(deskMics, rig)
   const oak = new T.MeshStandardMaterial({ map: assets.textures.oak, color: '#cd9671', roughness: 0.5 })
   const top = new T.Mesh(new T.BoxGeometry(1.23, 0.067, 0.91), oak)
   top.position.y = 0.708
@@ -108,7 +168,8 @@ export function studio(assets: Assets) {
     chair.position.set(side * (seatX - 0.078), 0.005, 0.015)
     const shade = contact(1.36, 1.36, 0.89)
     shade.position.x = chair.position.x
-    root.add(chair, shade, boom(detail, side))
+    root.add(chair, shade)
+    deskMics.add(boom(deskArms, side))
     shadeOnDesk(side * 0.43, -0.402, 0.27, 0.167)
     shadeOnDesk(side * 0.4, 0.26, 0.255, 0.195)
     for (const z of [0.357, -0.357]) {
@@ -144,11 +205,14 @@ export function studio(assets: Assets) {
   const led = new T.Mesh(new T.BoxGeometry(0.065, 0.028, 0.028), new T.MeshBasicMaterial())
   led.position.set(0, 0.763, 0.299)
   detail.box([0, 0.755, 0.297], [0.147, 0.027, 0.077], graphite)
+  deskMics.add(deskArms.build())
   root.add(led, detail.build(), studioSign())
   function live(on: boolean) {
+    rig.visible = on
+    deskMics.visible = !on
     if (on) led.material.color.setRGB(5, 0.039, 0.012)
     else led.material.color.setRGB(0.08, 0.06, 0.052)
   }
   live(false)
-  return { root, live }
+  return { root, live, pointMic }
 }

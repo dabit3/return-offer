@@ -79,7 +79,7 @@ The Node server serves the game, the fundraising API and public receipt links at
 
 The game ships its ElevenLabs performances in `public/audio`. No speech service or API key is needed to play. Rhubarb mouth tracks in `src/visemes.json` use one character per 20 ms and supply subtitle timing even when audio is unavailable.
 
-Group a setup and its replies in one `sound.say(...lines)` call. Each column of `src/retakes.ts` is one alternate exchange, with matching `-2.mp3` and `-3.mp3` takes. The game exhausts the choices before reshuffling and keeps the previous choice across retries. Mission cameras still see the original cue ID. Walk-up pitches introduce the product first, then shuffle the follow-ups. The podcast's quoted choices and editable recording stay literal.
+Group a setup and its replies in one `sound.say(...lines)` call. Each column of `src/retakes.ts` is one alternate exchange, with matching `-2.mp3` and `-3.mp3` takes. The game exhausts the choices before reshuffling and keeps the previous choice across retries. Mission cameras still see the original cue ID. Walk-up pitches introduce the product first, then shuffle the follow-ups. In Residence casts its exchange up front so the upcoming captions and single-line retries match the recording.
 
 Keep the base cue when re-recording scripted lines. For scene-local dialogue, `spoken(speaker, text)` derives the cue from both fields, so edits need a new recording and track. Run `npm test -- tests/voice.test.ts` to check the local bank and retry behavior.
 
@@ -104,7 +104,9 @@ python3 scripts/voice.py Priya "Meet Mei at the lab." --source /path/to/dry.mp3 
 
 Planning needs Python 3.10+. Import also needs NumPy, FFmpeg with libmp3lame and [Rhubarb Lip Sync 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) on PATH. It applies the voice mix, encodes mono MP3 and samples Rhubarb’s phonetic cues at 50 Hz. Individual mouth shapes can differ slightly from the original batched alignment. Update the subtitle and its paired takes in the game too, then run the voice tests. Never pass an already-mastered clip through the mix a second time.
 
-`podcast20` and `podcast-cut` are protected from single-line installation. For a new answer, edit the **same** mastered performance, measure the new name boundaries, replace the name with a tone, and update both tracks and the edit window in `src/podcast.ts` together. The current 960 Hz bleep runs from 1.23 to 2.52 seconds.
+In **In Residence** (mission 8), steer the boom with A/D, left/right arrows, a stick or a drag. Hold on Miles for “Our first customer is”, swing left to the coffee grinder for the name, then back to Toni. Missing a line retakes just that line.
+
+`podcast20` and `podcast-cut` are protected from single-line installation. For a new answer, edit the **same** mastered performance, measure the new name boundaries, replace the name with a tone, and update both tracks and the pickup window in `src/podcast.ts` together. The current 960 Hz bleep runs from 1.23 to 2.52 seconds.
 
 ## Record gameplay
 

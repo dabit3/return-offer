@@ -112,6 +112,33 @@ function touchHud(width: number, height: number) {
   return { controls, canvas, fillText, hud }
 }
 
+it.each([320, 1280])('switches the boom prompt by input without hiding the line-six retake at %ipx', width => {
+  const { controls, hud, fillText } = touchHud(width, 720)
+  const cue = {
+    target: 'Miles', direction: -1, caption: '', next: '', live: false, progress: 0, number: 6, total: 7,
+    waveform: { peaks: new Float32Array(2), start: .4, end: .8 },
+  } as const
+  const draw = (hint = '') => {
+    fillText.mockClear()
+    hud['podcast']({ ...cue, hint })
+    return fillText.mock.calls.map(([text]) => text)
+  }
+  expect(draw()).toContain('Stick or drag on the right to aim')
+  vi.stubGlobal('HTMLButtonElement', class {})
+  window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowLeft' }))
+  expect(draw()).toContain(width === 320 ? 'Hold ←/→ or A/D · Drag to aim' : 'Hold ←/→ or A/D to swing · Drag to aim')
+  window.dispatchEvent(Object.assign(new Event('keyup'), { code: 'ArrowLeft' }))
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [-1, 0], buttons: [] }] })
+  controls.pollGamepad(.016)
+  expect(draw()).toContain('Left stick to swing the mic')
+  const retry = draw('Missed Miles. Aim at him first.')
+  expect(retry).toContain('Missed Miles. Aim at him first.')
+  expect(retry).not.toContain('Left stick to swing the mic')
+  expect(retry).toContain('← SWING LEFT')
+  expect(retry).toContain('Parallax Research')
+  expect(controls.panel).toBeUndefined()
+})
+
 it.each([
   ['keyboard', 'WASD / Arrows   ·   Slide both bots', 'E   Undo', 'A/D or ←/→   Switch choice'],
   ['gamepad', 'Left stick   ·   Slide both bots', 'A   Undo', 'X    Switch choice'],

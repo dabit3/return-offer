@@ -385,6 +385,10 @@ async function playCampaign() {
     }
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
     const frames = evidence[site] ? [{ name: site, labels: evidence[site] }] : []
+    if (site === 'podcast') frames.push(
+      { name: 'grinder', labels: ['ON AIR', 'MASKING NAME', 'Parallax Research'] },
+      { name: 'playback', labels: ['PLAYBACK', 'Our first customer is [bleep].'] },
+    )
     if (site === 'pitch') frames.push(
       { name: 'pitch-undo', labels: ['Move undone', '0 / 2 seats', 'Walls & bots stop slides.'] },
       { name: 'both-seats', labels: ['Two billable seats. Zero people.', '2 / 2 seats', '$60', '+$20'] },
