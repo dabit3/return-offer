@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Controls, stickInput } from '../src/controls'
+import { PhotoMode } from '../src/photo-mode'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -76,14 +77,56 @@ it('pans from a hidden EXIT button after gamepad use and can tap EXIT once touch
   expect(controls.down('KeyF')).toBe(true)
 })
 
-it('steers with the arrows when driving without changing on-foot look', () => {
+it.each([
+  ['ArrowLeft', 'KeyA', -1], ['ArrowRight', 'KeyD', 1],
+] as const)('moves and steers with %s just like %s without turning the camera', (arrow, letter, direction) => {
   const controls = input()
-  controls.held.add('ArrowRight')
-  expect(controls.side).toBe(0)
-  expect(controls.turn).toBe(1)
-  controls.driving = true
-  expect(controls.steering).toBe(1)
+  controls.held.add(arrow)
+  expect(controls.side).toBe(direction)
   expect(controls.turn).toBe(0)
+  controls.driving = true
+  expect(controls.steering).toBe(direction)
+  controls.held.add(letter)
+  expect(controls.steering).toBe(direction)
+  controls.held.delete(arrow)
+  expect(controls.steering).toBe(direction)
+})
+
+it('cancels opposite keys across layouts without affecting forward movement', () => {
+  const controls = input()
+  controls.held = new Set(['ArrowUp', 'ArrowLeft', 'KeyD'])
+  expect(controls.forward).toBe(1)
+  expect(controls.side).toBe(0)
+  expect(controls.turn).toBe(0)
+  controls.held.delete('KeyD')
+  expect(controls.side).toBe(-1)
+})
+
+it.each([['KeyI', -1], ['KeyO', 1]] as const)('turns in place with %s on foot only', (key, direction) => {
+  const controls = input()
+  controls.held.add(key)
+  expect(controls.turn).toBe(direction)
+  expect(controls.side).toBe(0)
+  controls.driving = true
+  expect(controls.steering).toBe(0)
+  expect(controls.turn).toBe(0)
+})
+
+it.each([['ArrowLeft', 'ArrowUp'], ['KeyA', 'KeyW']])('pans with %s + %s in Photo Mode and orbits with Shift', (left, up) => {
+  const controls = input()
+  controls.held = new Set([left, up])
+  const camera = { orbit: vi.fn(), pan: vi.fn(), aim: vi.fn() }
+  const uniforms = { speed: { value: 0 }, focus: { value: 0 }, flash: { value: 0 } }
+  const photo = Object.assign(Object.create(PhotoMode.prototype), {
+    camera, captionCanvas: {}, view: { gl: { domElement: {} }, uniforms, render: vi.fn() },
+  })
+  photo.frame(controls, 1 / 30)
+  expect(camera.pan).toHaveBeenCalledExactlyOnceWith(-11, 11)
+  expect(camera.orbit).not.toHaveBeenCalled()
+  controls.held.add('ShiftLeft')
+  photo.frame(controls, 1 / 30)
+  expect(camera.orbit).toHaveBeenCalledExactlyOnceWith(-8, -8)
+  expect(camera.pan).toHaveBeenCalledOnce()
 })
 
 it('ignores stick jitter, rescales analog motion and caps diagonal magnitude', () => {

@@ -3,11 +3,13 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { companies, offers, openBook, pitchPrompts, takeBid, termSheet } from '../src/fundraising.ts'
+import { companies, offers, openBook, takeBid, termSheet } from '../src/fundraising.ts'
 import type { Book, Result } from '../src/fundraising.ts'
+import { replaySeats } from '../src/meeting-seats.ts'
 
 const expiry = 30 * 60_000
 const proofLifetime = 10 * 60_000
+const legacyDelay = { demo: 6800, traction: 8900, model: 9400, open: 5100 }
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 
 export class Invalid extends Error {
@@ -68,33 +70,45 @@ export class Ledger {
     if (Number(attempts.n) >= 12) throw new Invalid(429)
     const id = randomBytes(16).toString('hex')
     const book: Book = { extra: 0, bonus: 0 }
-    this.db.prepare("INSERT INTO raises (id, owner, company, step, book, updated) VALUES (?, ?, ?, 'demo', ?, ?)")
+    // Keep new pitches distinct even before the first move, including on a rolling restart.
+    this.db.prepare("INSERT INTO raises (id, owner, company, step, book, updated) VALUES (?, ?, ?, 'seats:demo', ?, ?)")
       .run(id, owner, company, JSON.stringify(book), now)
     return { id }
   }
 
   play(owner: string, id: string, input: unknown, choice: unknown, now: number) {
-    if (choice !== 0 && choice !== 1) throw new Invalid(400)
-    if (typeof input !== 'number' && (typeof input !== 'string' || !(pitchPrompts.has(input) || input === 'sign'))) {
-      throw new Invalid(400)
-    }
-    const step = String(input)
+    const milestone = input === 'demo' || input === 'traction' || input === 'model'
+    if (!milestone && typeof input !== 'number' && input !== 'open' && input !== 'sign') throw new Invalid(400)
+    const puzzle = typeof choice === 'string'
+    if (puzzle) {
+      if (!milestone || !choice.length || choice.length > 512) throw new Invalid(400)
+    } else if (choice !== 0 && choice !== 1) throw new Invalid(400)
+    const step = puzzle ? 'seats:' + input : String(input)
     const row = this.db.prepare('SELECT * FROM raises WHERE id = ? AND owner = ?').get(id, owner) as unknown as Attempt
     if (!row) throw new Invalid(404)
     const elapsed = now - row.updated
     if (elapsed > expiry && row.cash === null) throw new Invalid(410)
-    let book: Book = JSON.parse(row.book)
+    let { moves, ...book }: Book & { moves?: string } = JSON.parse(row.book)
     // A lost acknowledgement can be retried, but an offer can never be changed or paid twice.
-    if (row.previous === step && row.choice === choice) return { book, receipt: row.cash ? id : undefined }
+    if (row.previous === step && (puzzle ? moves : row.choice) === choice) return { book, receipt: row.cash ? id : undefined }
     if (row.step !== step || elapsed < 0) throw new Invalid(409)
-    const prompt = pitchPrompts.get(step)
     let next: string
     let cash: number | null = null
-    if (prompt) {
-      if (elapsed < prompt.delay) throw new Invalid(409)
-      next = prompt.next
-      if (step === 'model' && choice === 0) next = 'declined'
-      if (step === 'open') book = openBook(randomInt)
+    if (puzzle) {
+      // Verify the same run across milestones, including any undos. No dialogue timers.
+      if (!choice.startsWith(moves ?? '') || replaySeats(choice) !== input) throw new Invalid(409)
+      moves = choice
+      next = input === 'demo' ? 'seats:traction' : input === 'traction' ? 'seats:model' : 'open'
+    } else if (milestone) {
+      // Only pre-upgrade rows have unprefixed prompts. Keep their original timing and pass/fail rules.
+      if (moves !== undefined || elapsed < legacyDelay[input]) throw new Invalid(409)
+      next = input === 'demo' ? 'traction' : input === 'traction' ? 'model' : 'open'
+      if (input === 'model' && choice === 0) next = 'declined'
+    } else if (step === 'open') {
+      if (moves === undefined && elapsed < legacyDelay.open) throw new Invalid(409)
+      moves = undefined
+      book = openBook(randomInt)
+      next = '0'
     } else if (step === 'sign') {
       cash = termSheet(choice, book.extra).cash
       next = 'closed'
@@ -106,7 +120,7 @@ export class Ledger {
     const result = this.db.prepare(`UPDATE raises
       SET previous = step, step = ?, choice = ?, book = ?, updated = ?, cash = ?
       WHERE id = ? AND owner = ? AND step = ? AND cash IS NULL`)
-      .run(next, choice, JSON.stringify(book), now, cash, id, owner, step)
+      .run(next, puzzle ? null : choice, JSON.stringify({ ...book, moves }), now, cash, id, owner, step)
     if (!result.changes) throw new Invalid(409)
     return { book, receipt: cash ? id : undefined }
   }

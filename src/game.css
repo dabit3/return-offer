@@ -160,6 +160,7 @@ canvas {
 @media (max-height: 320px) and (orientation: landscape) {
   #sound:not([hidden]) { top: 17px; right: 72px; }
 }
+#sound[data-meeting]:not([hidden]) { top: 0; right: 72px; }
 #transit:not([hidden]) {
   position: absolute;
   inset: 0;

@@ -661,10 +661,10 @@ export class Game {
     const { controls, career, runner } = this
     if (assignment.status === 'failed' && controls.pressed('KeyE', 'Enter')) return void this.restart()
     const before = assignment.status
+    const wasSettled = assignment.settled
     assignment.step(dt, this.time)
     if (before === 'running' && assignment.status === 'failed') career.recordFailure(assignment.job)
-    if (assignment.status !== 'done') return
-    if (before !== 'done') {
+    if (!wasSettled && assignment.settled) {
       const { job } = assignment
       const best = career.state.best ?? 0
       const bonus = career.performance.bonus
@@ -678,7 +678,7 @@ export class Game {
         this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
       }
     }
-    if (assignment.clock > 4.4) this.nextMission()
+    if (assignment.status === 'done' && assignment.clock > 4.4) this.nextMission()
   }
 
   private nearJob() {
@@ -1439,7 +1439,8 @@ export class Game {
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
         : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',
       completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal
-        : this.award ?? (sideHustle && !sideHustle.failed ? sideHustle.text : undefined),
+        : this.active?.status === 'done' ? this.award
+        : sideHustle && !sideHustle.failed ? sideHustle.text : undefined,
       failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
       heat: this.virality?.display(this.heatSuppressed || !!objective?.dialogue),
       founderMode: !this.heatSuppressed && !car && !this.railway.aboard && this.founderMode.seconds > 0
