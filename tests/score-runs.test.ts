@@ -387,10 +387,11 @@ it('merges independent progress from two initially empty local careers, but not 
 })
 
 async function confirm(career: Career, activeMs: number, errors = 0) {
-  const status = { ...fresh, sequence: 1, completed: 1, performance: campaignScore([{ activeMs, errors }]) }
+  const runs = [...Object.values(career.state.runs ?? {}), { activeMs, errors }]
+  const status = { ...fresh, sequence: runs.length, completed: runs.length, performance: campaignScore(runs) }
   vi.mocked(fetch).mockResolvedValueOnce(Response.json(status))
   const sound = { endedCues: 0 } as Sound
-  career.campaign.begin(jobs[0], career, sound)
+  career.campaign.begin(career.next!, career, sound)
   career.campaign['frames'] = [[0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0]]
   career.campaign.flush(sound, 'ready')
   await career.campaign.uploaded
@@ -456,5 +457,43 @@ it.each(['accepted', 'pending', 'wrong score', 'older response', 'another campai
     expect(reloaded.campaign.online).toBe(false)
     expect(load().state).toEqual(late)
   }
+  expect(localStorage.getItem(original)).toBe(legacy)
+})
+
+it.each(['accepted', 'restart'])('recovers consecutive clears after a late checkpoint: second mission %s', async mode => {
+  await controls().action.onclick!()
+  const playing = load()
+  await playing.campaign.connect(playing)
+  const key = original + '.run.' + localStorage.getItem('return-offer.active-run.v1')
+  const late = { completed: ['gig'], discovered: ['pier'], campaign: fresh.id,
+    attempt: { id: 'localhost', activeMs: 38500, errors: 1 } }
+  playing.startAttempt(jobs[0]).activeMs = 42100
+  const first = await confirm(playing, 42100)
+  playing.complete(jobs[0], { x: 32, z: 4 }, 2)
+  localStorage.setItem(key, JSON.stringify(late))
+
+  playing.startAttempt(jobs[1]).activeMs = 17000
+  const pending = confirm(playing, 17000)
+  if (mode === 'accepted') await pending
+  playing.complete(jobs[1], { x: 14, z: 5 }, 1, false, { company: 'SyncHole' })
+  const accepted = await pending
+  const restart = { id: jobs[1].id, activeMs: 16000, errors: 1 }
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(mode === 'accepted' ? accepted : { ...first, restart, phase: 'running' }))
+  const reloaded = load()
+  await reloaded.campaign.connect(reloaded)
+  expect(reloaded.campaign.online).toBe(true)
+  const saved = load()
+  if (mode === 'accepted') {
+    expect(reloaded.next).toBe(jobs[2])
+    expect(saved.state).toMatchObject({ completed: ['gig', 'localhost', 'found'], discovered: ['pier'],
+      company: 'SyncHole', runs: playing.state.runs })
+    expect(saved.performance).toEqual(accepted.performance)
+  } else {
+    expect(reloaded.next).toBe(jobs[1])
+    expect(reloaded.state.attempt).toEqual(restart)
+    expect(saved.state.completed).toEqual(['gig', 'localhost'])
+    expect(saved.performance).toEqual(first.performance)
+  }
+  expect(saved.state.attempt).toBeUndefined()
   expect(localStorage.getItem(original)).toBe(legacy)
 })

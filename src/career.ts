@@ -248,20 +248,27 @@ export class Career {
   }
 
   // localStorage has no compare-and-swap. A checkpoint already in flight can land after a clear.
-  restoreClear(completed: number, verified: ReturnType<typeof campaignScore>, sequence: number) {
-    const { state, next } = this
-    if (!this.isScoreRun || !next || next !== this.story[completed - 1] || this.done(next)) return false
+  restoreClears(completed: number, verified: ReturnType<typeof campaignScore>, sequence: number) {
+    if (!this.isScoreRun) return false
+    const { state } = this
+    const missing = this.story.slice(0, completed).filter(job => !this.done(job)).map(job => job.id)
+    if (!missing.length) return false
     const saved = JSON.parse(localStorage.getItem(this.saveKey + '.clear') ?? 'null')
-    if (saved?.campaign !== state.campaign || saved.id !== next.id ||
-        !Number.isSafeInteger(saved.sequence) || saved.sequence > sequence) return false
-    const candidate = readProgress(JSON.stringify({
-      ...state, ...saved.result, completed: [...state.completed, next.id], runs: { ...state.runs, [next.id]: saved.run },
-    }))
+    if (saved?.campaign !== state.campaign || !saved.clears) return false
+    const runs = { ...state.runs }
+    const result: Partial<Progress> = {}
+    for (const id of missing) {
+      const clear = saved.clears[id]
+      if (!Number.isSafeInteger(clear?.sequence) || clear.sequence > sequence) return false
+      runs[id] = clear.run
+      Object.assign(result, clear.result)
+    }
+    const candidate = readProgress(JSON.stringify({ ...state, ...result, completed: [...state.completed, ...missing], runs }))
     if (!this.matchesScore(completed, verified, candidate)) return false
     Object.assign(state, resultChanges(state, candidate), {
-      completed: candidate.completed, runs: candidate.runs, attempt: undefined,
+      completed: candidate.completed, runs: candidate.runs, attempt: candidate.attempt,
     })
-    if (state.assignment === next.id) state.assignment = undefined
+    if (state.assignment && missing.includes(state.assignment)) state.assignment = undefined
     this.save()
     return true
   }
@@ -492,9 +499,13 @@ export class Career {
       const { campaign, runs } = this.state
       const key = this.saveKey + '.clear'
       try {
-        const previous = JSON.parse(localStorage.getItem(key) ?? 'null')
-        if (!previous || previous.sequence < sequence || (previous.sequence === sequence && this.campaign.confirms(this))) {
-          localStorage.setItem(key, JSON.stringify({ campaign, sequence, id: job.id, run: runs?.[job.id], result }))
+        const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+        const clears = saved?.campaign === campaign ? saved.clears ?? {} : {}
+        const previous = clears[job.id]
+        if (!previous || previous.sequence < sequence ||
+            (previous.sequence === sequence && this.campaign.confirms(this))) {
+          clears[job.id] = { sequence, run: runs?.[job.id], result }
+          localStorage.setItem(key, JSON.stringify({ campaign, clears }))
         }
       } catch { /* The main save can still succeed without the recovery copy. */ }
     }
