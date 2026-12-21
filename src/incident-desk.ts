@@ -159,12 +159,12 @@ export class IncidentDesk {
     c.textAlign = 'center'
     if (meter) {
       c.font = '800 142px "Barlow Condensed"'
-      c.fillText(message, 285, 150, 500)
-      c.fillText(meter.value, 690, 180, 260)
+      c.fillText(message, 325, 150, 450)
+      c.fillText(meter.value, 695, 180, 240)
       c.fillStyle = '#f7f7ea'
       c.font = '600 39px "IBM Plex Mono"'
-      c.fillText(detail, 285, 218, 500)
-      c.fillText(meter.label, 690, 58, 260)
+      c.fillText(detail, 325, 218, 450)
+      c.fillText(meter.label, 695, 58, 240)
       c.fillStyle = '#34515e'
       c.fillRect(30, 246, 780, 40)
       c.fillStyle = color
