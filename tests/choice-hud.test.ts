@@ -514,6 +514,24 @@ it('keeps the Second Shift feedback card left of ACT and above the patch prompt 
   expect(y + h).toBeLessThan(fillText.mock.calls.find(([text]) => text === task.prompt)![2])
 })
 
+it.each([0, 1])('keeps the budget wave, timer and dispatch guidance visible for compact recordings (wave index %i)', wave => {
+  const { hud, fillText } = touchHud(800, 450)
+  const sheet = decisionSheet({
+    title: 'The Board Has Notes', goal: 'Send Miles to one open order', seconds: 7.5,
+    feedback: 'Switch to an open order.', prompt: 'Already covered',
+    choices: { selected: 0, items: ['Reliability'], budget: {
+      stage: 'rush', wave, lanes: [{ credits: 3, orders: [
+        { customer: 'Bay Bikes', status: 'covered' }, { customer: 'Fog Cabs', status: 'covered' },
+      ] }],
+    } },
+  })!
+  hud['decision'](sheet, 0)
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
+    'DEMAND SPIKE  /  ' + (wave + 1) + ' OF 2', '7.5s', 'Send Miles to one open order',
+    '1 IN RESERVE', 'Switch to an open order.', 'Already covered',
+  ]))
+})
+
 it.each([[320, 350], [480, 176], [844, 390]])('preserves tap-to-add and tap-to-ship on the compact sprint board at %i×%i', (w, h) => {
   const { hud, controls, canvas, fillText } = touchHud(w, h)
   controls.choosing = true
@@ -528,6 +546,7 @@ it.each([[320, 350], [480, 176], [844, 390]])('preserves tap-to-add and tap-to-s
   expect(y).toBeGreaterThan(0)
   expect(y + step * 4).toBeLessThan(h)
   expect(x + width).toBeLessThan(w - 54)
+  expect(fillText.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['SPRINT BOARD', '1 / 2 SLOTS']))
   expect(fillText.mock.calls.map(([s]) => s).join(' ')).toContain('✓   Shift backup')
   for (let i = 0; i < items.length; i++) {
     canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {

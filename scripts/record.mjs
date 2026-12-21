@@ -2849,7 +2849,8 @@ await p.addInitScript(
         const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
         const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
         const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
-        const captureChoice = site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
+        const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Place 2 extra credits') :
+          site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
           site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
           site === 'notafeature' ? labels.includes('2 / 2 SLOTS') :

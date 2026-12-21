@@ -232,7 +232,7 @@ export function installMissionInput() {
         const choices = cut === 'miss' && site === 'publicbeta'
           ? [['HOLD'], ['HOLD'], ['HOLD']] : founderChoices[site]
         const choice = choices[action - 1]
-        if (choice && labels.includes(choice[0])) {
+        if (choice && (instruction(choice[0]) || instruction('E   ' + choice[0]))) {
           if (!verified) verified = time
           const delay = site === 'termsheetwar' ? 1.8 : site === 'publicbeta' || site === 'thekeynote' ? 0 : 0.75
           if (time - verified >= delay) {

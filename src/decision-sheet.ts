@@ -4,12 +4,17 @@ import { dollars } from './fundraising'
 
 export interface DecisionSheet {
   heading: string
+  badge?: string
   detail?: string
   waveform?: NonNullable<NonNullable<Objective['choices']>['recording']>['waveform']
   rows: { label: string, note?: string, checked?: boolean }[]
   action: string
   direct?: boolean
   inactive?: boolean
+}
+
+export function waveTitle(wave: number) {
+  return 'DEMAND SPIKE  /  ' + (wave + 1) + ' OF 2'
 }
 
 // Short screens get the same decisions and consequences without shrinking a
@@ -22,10 +27,11 @@ export function decisionSheet(task: Objective): DecisionSheet | undefined {
   if (budget) {
     const { stage, lanes, wave } = budget
     const ledger = stage === 'fund' || stage === 'report'
-    const clock = task.seconds === undefined ? '' : '   ·   ' + task.seconds.toFixed(1) + 's'
+    const detail = task.feedback || task.detail
     return {
-      heading: task.goal + clock,
-      detail: task.feedback || task.detail,
+      heading: stage === 'rush' ? waveTitle(wave) : task.goal,
+      badge: task.seconds === undefined ? undefined : task.seconds.toFixed(1) + 's',
+      detail: stage === 'rush' ? [task.goal, '1 IN RESERVE', detail].filter(Boolean).join('\n') : detail,
       rows: lanes.map(({ credits, orders }, i) => {
         const note = (ledger ? orders : [orders[wave]]).map(({ customer, status }, j) =>
           customer + ' ' + (stage === 'fund' && j === credits - 1 && i === selected ? '+ FUND' : status)
@@ -39,7 +45,7 @@ export function decisionSheet(task: Objective): DecisionSheet | undefined {
   if (sprint) {
     const { slots, crews } = sprint
     return {
-      heading: 'Sprint board   /   ' + slots.length + ' of 2 slots',
+      heading: 'SPRINT BOARD', badge: slots.length + ' / 2 SLOTS',
       detail: task.feedback || task.detail || sprint.note,
       rows: items.slice(0, -1).map((label, i) => ({
         label, note: i < crews.length ? crews[i] + ' crews' : '+$120k', checked: slots.includes(i),

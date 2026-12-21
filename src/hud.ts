@@ -22,7 +22,7 @@ import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
-import { decisionSheet, type DecisionSheet } from './decision-sheet'
+import { decisionSheet, type DecisionSheet, waveTitle } from './decision-sheet'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -547,7 +547,7 @@ export class Hud {
 
   private decision(sheet: DecisionSheet, selected: number) {
     const { c, controls, scale } = this
-    const { heading, rows, detail, action, direct, inactive, waveform } = sheet
+    const { heading, badge, rows, detail, action, direct, inactive, waveform } = sheet
     const { touch } = controls
     const edge = innerHeight < 160 ? 3 : 6
     const portrait = innerHeight >= 480 && innerWidth < innerHeight
@@ -560,6 +560,8 @@ export class Hud {
     const caption = '500 ' + (tiny ? 10 : small ? 11 : 12) + 'px ' + sans
     const line = tiny ? 11 : small ? 14 : 17
     const header = this.lines(heading, font, span)
+    const inlineBadge = badge && c.measureText(header[0]).width + c.measureText(badge).width + 12 <= span
+    if (badge && !inlineBadge) header.push(badge)
     const notes = detail?.split('\n').flatMap(value => this.lines(value, caption, span)) ?? []
     const inset = tiny ? 3 : 5
     const intro = 2 * inset + (header.length + notes.length) * line
@@ -603,6 +605,7 @@ export class Hud {
     c.scale(zoom / scale, zoom / scale)
     this.box(0, 0, w, h, '#0a151df7', 11)
     header.forEach((text, i) => this.text(text, gap, inset + (i + .5) * line, font, white))
+    if (badge && inlineBadge) this.text(badge, w - gap, inset + line / 2, font, mint, 'right')
     notes.forEach((text, i) => this.text(text, gap, inset + (header.length + i + .5) * line, caption, muted))
     if (waveform) this.waveform(waveform, gap, intro, span, chart)
     labels.forEach(({ lines, below, right, checked, dense }, i) => {
@@ -661,7 +664,7 @@ export class Hud {
     const small = '500 14px ' + mono
     this.box(0, 0, w, h, ink, 17)
     this.c.shadowBlur = 0
-    const title = ledger ? stage === 'fund' ? 'BOARD BUDGET' : 'RUSH REPORT' : 'DEMAND SPIKE  /  ' + (wave + 1) + ' OF 2'
+    const title = ledger ? stage === 'fund' ? 'BOARD BUDGET' : 'RUSH REPORT' : waveTitle(wave)
     this.text(title, 21, 25, '600 16px ' + mono, yellow)
     this.text(ledger ? '6 CREDITS  ·  1 IN RESERVE' : '1 IN RESERVE', w - 21, 25, small, muted, 'right')
     this.box(20, 45, w - 40, 3, '#38505a')
