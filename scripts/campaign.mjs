@@ -97,6 +97,9 @@ try {
  const queue=new Map()
  let k=0, elapsed=0, labels=[]
  const fps=${+fpsArg}
+ // Dialogue waits on Web Audio. Advance its clock with the replay frames,
+ // not wall time, while still loading and decoding the real voice clips.
+ Object.defineProperty(AudioContext.prototype,'currentTime',{get:()=>elapsed/fps})
  window.requestAnimationFrame=fn=>{queue.set(++k,fn);return k}
  window.cancelAnimationFrame=id=>queue.delete(id)
  const draw=CanvasRenderingContext2D.prototype.fillText
