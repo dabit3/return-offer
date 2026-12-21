@@ -37,6 +37,23 @@ afterEach(() => {
 })
 
 describe('campaign verification', () => {
+  it('binds bids to the owner and pitch, not the name chosen before a Startup replay', async () => {
+    vi.stubGlobal('document', undefined)
+    const { Fundraiser } = await import('../server/replay/headless')
+    const { ledger } = setup()
+    const { id } = ledger.start('owner', 'SyncHole', now)
+    ledger.play('owner', id, 'demo', 'U', now)
+    const replay = new Fundraiser()
+    replay.play('demo', 'U')
+    replay.acknowledge(ledger.pitch('owner', id))
+    expect(replay.pending).toBe(false)
+    expect(() => ledger.pitch('other', id)).toThrow(Invalid)
+    const other = ledger.start('owner', 'SyncHole', now)
+    replay.play('traction', 'URD')
+    expect(() => replay.acknowledge(ledger.pitch('owner', other.id))).toThrow('Pitch mismatch')
+    expect(() => replay.acknowledge(ledger.pitch('owner', id))).toThrow('Pitch moves mismatch')
+  })
+
   it('blocks the South Park tree on the walk to Kim without loading the rendered landmarks', async () => {
     const city = await City.load(async path => new Response(await readFile('public/' + path)))
     const course = storyCourse(city)

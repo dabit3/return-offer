@@ -77,11 +77,8 @@ export class Fundraiser {
   book: Book = { extra: 0, bonus: 0 }
   pending = false
   receipt?: string
-  private company: string
   private id?: string
   private moves: [string, number | string][] = []
-
-  constructor(company: string) { this.company = company }
 
   play(step: number | string, choice: number | string = 0) {
     this.moves.push([typeof choice === 'string' ? 'seats:' + step : String(step), choice])
@@ -89,7 +86,8 @@ export class Fundraiser {
   }
 
   acknowledge(pitch?: ReturnType<Ledger['pitch']>) {
-    if (!this.pending || !pitch || this.company !== pitch.company || (this.id && this.id !== pitch.id)) {
+    // Replaying Startup can change the brand, never the owner or pitch history.
+    if (!this.pending || !pitch || (this.id && this.id !== pitch.id)) {
       throw new Error('Pitch mismatch')
     }
     this.id = pitch.id

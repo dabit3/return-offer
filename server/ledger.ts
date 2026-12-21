@@ -138,11 +138,11 @@ export class Ledger {
   }
 
   pitch(owner: string, id: string) {
-    const row = this.db.prepare('SELECT company, book FROM raises WHERE id = ? AND owner = ?')
+    const row = this.db.prepare('SELECT book FROM raises WHERE id = ? AND owner = ?')
       .get(id, owner) as unknown as Attempt
     if (!row) throw new Invalid(404)
     const { turns = [] }: StoredBook = JSON.parse(row.book)
-    return { id, company: row.company, turns }
+    return { id, turns }
   }
 
   private result(row: Attempt): Result {
