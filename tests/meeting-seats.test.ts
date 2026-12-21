@@ -83,6 +83,17 @@ it('plays quick directional taps in order while both bots are sliding', () => {
   expect(demo.game.seated).toBe(2)
 })
 
+it('undo cancels a queued winning slide before it can finish the pitch', () => {
+  const demo = new MeetingDemo()
+  for (const key of ['KeyW', 'KeyD', 'KeyS', 'KeyA', 'KeyS']) demo.update(.2, controls(key))
+  demo.update(.04, controls('KeyA'))
+  demo.update(.04, controls('KeyE'))
+  demo.update(.2, controls())
+  expect(demo.game.moves).toBe('URDLD')
+  expect(demo.game.seated).toBe(1)
+  expect(demo.update(.2, controls('KeyA'))).toBe('model')
+})
+
 it('previews a swipe before release, undoes by action and debounces a held stick', () => {
   const demo = new MeetingDemo()
   const touch = controls()

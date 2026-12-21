@@ -38,7 +38,10 @@ export class MeetingDemo {
     this.motion = Math.min(1, this.motion + dt / .18)
     if (this.game.seated === 2) return
     const input = this.input(controls)
-    if (input) this.queued.push(input)
+    if (input === 'Z' && this.queued.length && this.queued.at(-1) !== 'Z') {
+      this.queued.pop()
+      this.hint = 'Slide cancelled'
+    } else if (input) this.queued.push(input)
     if (this.motion < 1) return
     const action = this.queued.shift()
     if (!action) return
