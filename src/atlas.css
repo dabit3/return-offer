@@ -237,7 +237,7 @@
   border-radius: 3px;
   max-width: 100%;
 }
-#menu :is(#destination,.settings) button {
+#menu #destination button, #menu .settings button {
   min-height: max(44px,3.06em);
   border: var(--rule);
   border-radius: 8px;
@@ -408,6 +408,10 @@
   #destination:has(#boarding:not([hidden])) :is(#place,#county) { display: none; }
   #boarding { margin: 0; min-height: 36px; }
   #menu .settings { grid-template-columns: repeat(4,1fr); }
+  #menu .settings button { padding-inline: 3px; }
+}
+@media (max-width: 409px) {
+  #menu .settings { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 365px) {
   #menu header { padding-inline: 3px; }
@@ -428,7 +432,6 @@
   #menu header [data-action] { min-width: 30px; }
   #menu header svg { width: 17px; height: 17px; }
   #menu nav button { font-size: 12px; }
-  #menu .settings { grid-template-columns: 1fr 1fr; }
   #stops button { display: block; padding: 4px; font-size: 11px; }
   #stops :is(b,sup) { display: none; }
   #menu #destination button { font-size: 10px; }
@@ -442,6 +445,8 @@
   #magnify button { width: 32px; height: 32px; }
   #map .section button { padding: 0 0.4em; }
   #menu .settings button { min-height: 36px; }
+  #menu #help { padding: 6px 8px; }
+  #menu #help h2 { margin-bottom: 4px; }
   #menu article > h2, #career .profile > h2 { font-size: 27px; }
   #destination h3 { font-size: 1.2em; }
   #county { font-size: 10px; }
@@ -449,6 +454,7 @@
 }
 @media (height < 155px) {
   #menu { --nav: 32px; }
+  #menu #help h2 { display: none; }
   #map .section, #destination { padding: 2px; }
   #search { margin-block: 2px; padding-block: 2px; }
   #map .section button, #menu #destination button { min-height: 26px; }

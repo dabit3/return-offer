@@ -941,6 +941,7 @@ await p.addInitScript(
       let lastButtonState, controls
       const travel = document.getElementById('fast-travel'),
         sound = document.getElementById('sound'),
+        launcher = document.getElementById('phone-launch'),
         radio = document.getElementById('tech-radio'),
         fund = document.getElementById('fundraise')
       const startWall = performance.now()
@@ -2831,17 +2832,12 @@ await p.addInitScript(
         if (!draft || i % fps === 0 || shots.includes(i) || stuntFlightFrame || stuntLandingFrame) {
           c.drawImage(scene, 0, 0, width, height)
           if (!cut.includes('cinema')) c.drawImage(hud, 0, 0, width, height)
-          const state =
-            sound?.dataset.state +
-            ' ' +
-            travel?.hidden +
-            ' ' +
-            travel?.className +
-            ' ' +
-            travel?.textContent +
-            ' ' +
-            fund?.hidden +
-            (radio?.hidden ? '' : ' ' + radio.querySelector('.radio-bulletin').textContent)
+          // The canvas also moves the HTML controls when a panel changes shape.
+          const state = [
+            hud.parentElement.style.cssText, sound?.dataset.state, sound?.dataset.stacked,
+            launcher?.hidden, launcher?.className, travel?.hidden, travel?.className, travel?.textContent,
+            fund?.hidden, radio?.hidden, radio?.hidden ? '' : radio.querySelector('.radio-bulletin').textContent,
+          ].join(' ')
           if (!parkTour && state !== lastButtonState) {
             controls = new Image()
             controls.src = 'data:image/png;base64,' + (await window.buttons())
