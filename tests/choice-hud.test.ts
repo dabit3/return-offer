@@ -185,14 +185,38 @@ it.each([[390, 844], [844, 390], [568, 320], [480, 176], [320, 176]])('keeps the
   expect(controls.down('KeyE')).toBe(true)
   const touchHints = controls.compactTouchLayout ? ['STICK Fly', 'ACT Test'] : ['LEFT STICK   Fly     ·     ACT   Test']
   expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining(touchHints))
-  for (const [gamepad, hint] of [
-    [true, 'LEFT STICK   Fly     ·     A   Test'],
-    [false, 'WASD / Arrows   Fly     ·     E   Test'],
+  for (const [gamepad, fly, key] of [
+    [true, 'LEFT STICK', 'A'],
+    [false, 'WASD / Arrows', 'E'],
   ] as const) {
+    controls.reset()
     Object.assign(controls, { touch: false, gamepad })
     fillText.mockClear()
+    vi.mocked(hud['box']).mockClear()
+    fleet.camera(cam, run, controls)
+    cam.updateMatrixWorld()
     hud['sprintFlight'](run, cam, '17/25')
-    expect(fillText.mock.calls.map(([text]) => text)).toContain(hint)
+    const labels = fillText.mock.calls.map(([text]) => text)
+    if (!controls.compactTouchLayout) {
+      expect(labels).toContain(fly + '   Fly     ·     ' + key + '   Test')
+      continue
+    }
+    expect(labels).toEqual(expect.arrayContaining(['BUYER DEMO', fly, key + ' Test']))
+    expect(labels).not.toContain('ACT Test')
+    const boxes = vi.mocked(hud['box']).mock.calls
+    const [header, footer] = boxes.slice(-2)
+    const [dispatch, shift, buyer] = boxes
+    expect(header[1] + header[3]).toBeLessThan(buyer[1])
+    expect(dispatch[0] + dispatch[2]).toBeLessThan(buyer[0])
+    expect(buyer[0] + buyer[2]).toBeLessThan(shift[0])
+    expect((shift[0] + shift[2]) * hud['scale']).toBeLessThan(width - 116)
+    expect(buyer[1] + buyer[3]).toBeLessThan(footer[1])
+    run.slots.add('shift').add('buyer')
+    controls.held.add(gamepad ? 'KeyE' : 'Enter')
+    fillText.mockClear()
+    hud['sprintFlight'](run, cam, '17/25')
+    expect(fillText.mock.calls.map(([text]) => text)).toContain('Release, then tap ' + key + ' to ship')
+    run.slots.clear()
   }
 })
 

@@ -775,11 +775,10 @@ export class Hud {
 
   private sprintFlight(run: SprintFlight, cam: T.PerspectiveCamera, label: string) {
     const { width, height, scale, c } = this
-    const { touch } = this.controls
+    const { touch, gamepad, actionLabel, compactTouchLayout: compact } = this.controls
     const ink = '#0a2129ed', muted = '#c5d7d8'
     const small = innerHeight < 480, portrait = height > width
     const short = small || portrait
-    const compact = touch && this.controls.compactTouchLayout
     // Keep the three callouts in boat order, left of sound and MAP, even as the camera pans.
     const right = width - 120 / scale
     const column = Math.min(164, right / 3)
@@ -814,7 +813,7 @@ export class Hud {
         c.lineTo(x, y - ry)
         c.lineWidth = 2
         c.stroke()
-        if (w < 140) name = id === 'dispatch' && run.chase ? 'COPY #204' : id.toUpperCase()
+        if (w < 140 && id !== 'buyer') name = id === 'dispatch' && run.chase ? 'COPY #204' : id.toUpperCase()
       } else this.box(x - 1, top + 52, 2, y - ry - top - 52, color)
       this.box(left, top, w, 52, ink, 6)
       this.text(name, left + w / 2, top + 15, '800 21px ' + condensed, color, 'center', w - 8)
@@ -834,6 +833,7 @@ export class Hud {
 
     const action = run.full && run.near(launch) ? 'Ship' : run.target && run.slots.has(run.target) ? 'Undo' : 'Test'
     const slots = run.slots.size + ' / 2 SLOTS'
+    const fly = touch || gamepad ? 'LEFT STICK' : 'WASD / Arrows'
     if (compact) {
       // Use the strips above MAP and below ACT rather than covering the H pad.
       const narrow = innerWidth < 380
@@ -843,11 +843,14 @@ export class Hud {
       this.text('BAY TRIAL', 9, 13, font, mint)
       this.text(narrow ? run.slots.size + '/2' : slots, 96, 13, font, mint)
       this.text(run.impact, detail, 13, font, run.slots.has('buyer') ? yellow : white, 'left', width - detail - 8)
-      const hint = action === 'Ship' && this.controls.down('KeyE') ? 'Release, then tap ACT to ship' : run.hint
+      const hint = action === 'Ship' && this.controls.down('KeyE', 'Enter')
+        ? 'Release, then tap ' + actionLabel + ' to ship' : run.hint
+      const actionX = touch ? 92 : 132, hintX = touch ? 177 : 191
+      const verb = run.full && action === 'Test' ? 'at H' : action
       this.box(0, height - 32, width, 32, ink, 0)
-      this.text('STICK Fly', 9, height - 16, font, muted)
-      this.text(run.full && action === 'Test' ? 'ACT at H' : 'ACT ' + action, 92, height - 16, font, mint)
-      this.text(hint, 177, height - 16, '700 22px ' + condensed, white, 'left', width - 185)
+      this.text(touch ? 'STICK Fly' : fly, 9, height - 16, font, muted, 'left', actionX - 14)
+      this.text(actionLabel + ' ' + verb, actionX, height - 16, font, mint, 'left', hintX - actionX - 5)
+      this.text(hint, hintX, height - 16, '700 22px ' + condensed, white, 'left', width - hintX - 8)
       return
     }
     const left = short ? 14 : 38, top = short ? 12 : 36
@@ -861,8 +864,7 @@ export class Hud {
     const span = Math.min(560, width - (small && touch ? 222 / scale : 30))
     const y = height - (portrait && touch ? 136 / scale : small ? 11 : 22) - 77
     this.box((width - span) / 2, y, span, 77, ink, 8)
-    const fly = touch || this.controls.gamepad ? 'LEFT STICK' : 'WASD / Arrows'
-    this.text(fly + '   Fly     ·     ' + this.controls.actionLabel + '   ' + action,
+    this.text(fly + '   Fly     ·     ' + actionLabel + '   ' + action,
       width / 2, y + 20, '600 16px ' + mono, muted, 'center', span - 22)
     this.text(run.hint, width / 2, y + 50, '700 23px ' + sans, white, 'center', span - 22)
   }
