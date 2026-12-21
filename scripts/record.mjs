@@ -2846,7 +2846,9 @@ await p.addInitScript(
         }
         const stuntFlightFrame = stunt && !stuntAir && driving.stuntTelemetry?.seconds >= .38
         const stuntLandingFrame = stunt && !stuntDone && window.captureGame.stuntProgress.total > 0
-        if (!draft || i % fps === 0 || shots.includes(i) || stuntFlightFrame || stuntLandingFrame) {
+        const launching = site === 'publicbeta' && !reelScreens.has(site) &&
+          labels.includes('Aim ahead of green cart 02.') && labels.includes('INVITES IN FLIGHT')
+        if (!draft || i % fps === 0 || shots.includes(i) || stuntFlightFrame || stuntLandingFrame || launching) {
           c.drawImage(scene, 0, 0, width, height)
           if (!cut.includes('cinema')) c.drawImage(hud, 0, 0, width, height)
           const state =
@@ -2879,7 +2881,7 @@ await p.addInitScript(
           site === 'showyourwork' ? labels.includes('Project proof') :
           site === 'termsheetwar' ? labels.includes('WIRE 2 / 2') :
           action === 1 && labels.includes('E')
-        if ((herding || projecting || (reel && (captureChoice || shuttleChase))) && !reelScreens.has(site)) {
+        if ((herding || launching || projecting || (reel && (captureChoice || shuttleChase))) && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
           reelScreens.add(site)
         }
@@ -2954,6 +2956,8 @@ await p.addInitScript(
       }
       if (cut === 'mission-firsthire' && duration >= 30 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('firsthire'))
         throw Error('Meeting bots did not reach the conference room')
+      if (cut === 'mission-publicbeta' && duration >= 24 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('publicbeta'))
+        throw Error('Invites did not land in all three carts')
       if (cut.endsWith('-termsheetwar') && duration >= 36) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         const apex = cut.includes('acquired')
