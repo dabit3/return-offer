@@ -42,8 +42,10 @@ export class PublicBeta extends FounderStation {
   override get objective() {
     const task = super.objective
     if (this.status !== 'failed' || !task) return task
+    const cart = 'cart 0' + (this.run.landed + 1)
     return {
-      ...task, goal: this.run.feedback, prompt: 'Retry cart 0' + (this.run.landed + 1), actionOnly: true, monitor: true,
+      ...task, goal: this.crew.controls.touch ? 'Three misses. Tap ACT to retry ' + cart + '.' : this.failure,
+      prompt: 'Retry ' + cart, actionOnly: true, monitor: true,
       cue: { text: this.run.feedback, footer: true },
     }
   }

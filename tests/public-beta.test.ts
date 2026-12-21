@@ -203,6 +203,7 @@ it.each(['keyboard', 'pad', 'touch'])('cannot clear by waiting and tapping; retr
   expect(mission.objective?.prompt).toBe('Retry cart 02')
   expect(mission.objective?.cue?.footer).toBe(true)
   expect(mission.failure).toBe('Three misses. The queue fell over.')
+  expect(mission.objective?.goal).toBe(input === 'touch' ? 'Three misses. Tap ACT to retry cart 02.' : mission.failure)
   const failed = { ...mission.attempt }
   expect(failed.errors).toBe(3)
   expect(failed.activeMs).toBeGreaterThan(10_000)

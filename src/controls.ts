@@ -1,4 +1,5 @@
 import { clamp } from './math'
+import { thumbSize } from './hud-layout'
 
 type Finger = { id: number, x: number, y: number, dx: number, dy: number }
 
@@ -39,14 +40,18 @@ export class Controls {
   choosing = false
   switchboard = false
   actionOnly = false
+  result = false
+  footerCue?: 'pager' | 'standard'
+  compactFlight = false
   tape?: 'ready' | 'playing' | 'spent'
   passenger = false
   choice?: number
   panel?: {
     x: number, y: number, width: number, step: number, count: number
-    direct?: boolean, hold?: boolean, embeddedActions?: boolean
+    horizontal?: boolean, direct?: boolean, hold?: boolean, embeddedActions?: boolean
+    stackedActions?: boolean, confirm?: { y: number, h: number }
   }
-  dragArea?: { x: number, y: number, width: number, height: number }
+  dragArea?: { x: number, y: number, width: number, height: number, top?: number }
   swipe?: { id: number, startX: number, startY: number, x: number, y: number, ended?: boolean }
   dialogue = false
   stick?: Finger
@@ -108,10 +113,14 @@ export class Controls {
       const { clientX: x, clientY: y, pointerId: id } = e
       const panel = this.panel
       if (panel && x >= panel.x && x <= panel.x + panel.width) {
-        const row = Math.floor((y - panel.y) / panel.step)
-        const confirm = row === panel.count
-        if ((row >= 0 && row < panel.count) || confirm) {
-          if (!confirm || panel.direct) this.choice = row
+        const band = Math.floor((y - panel.y) / panel.step)
+        const confirm = panel.confirm ? y >= panel.confirm.y && y < panel.confirm.y + panel.confirm.h : band === panel.count
+        const index = panel.horizontal
+          ? band === 0 ? Math.floor((x - panel.x) * panel.count / panel.width) : -1
+          : band
+        if ((index >= 0 && index < panel.count) || confirm) {
+          if (confirm && panel.direct) this.choice = panel.count
+          else if (!confirm) this.choice = index
           if (confirm || panel.direct) this.presses.add('KeyE')
           if (confirm && panel.hold) {
             this.buttons.set(id, 'KeyE')
@@ -288,20 +297,42 @@ export class Controls {
 
   get choiceLabel() { return this.gamepad || this.touch ? this.label('Space', 'NEXT') : 'A / D' }
 
-  get compactTouchLayout() {
-    return innerHeight <= 320 && innerWidth > innerHeight
+  get shortScreen() { return innerHeight <= 320 }
+
+  get compactTouchLayout() { return this.shortScreen && innerWidth > innerHeight }
+
+  get pagerDock() {
+    if (this.footerCue !== 'pager' || !this.shortScreen) return
+    if (this.compactTouchLayout) {
+      // Use the gap between rows, at least one button pitch below MAP.
+      const thumb = thumbSize(innerWidth, innerHeight)
+      const pitch = thumb + 10
+      if (!thumb || innerHeight < 3 * pitch) return
+      return { y: Math.max(1.5 * pitch, innerHeight * .45), radius: Math.min(thumb, 39) / 2 }
+    }
+    // Fit both controls between the bottom row of boxes and the footer.
+    const radius = clamp((innerHeight / 3 - 28) / 2, 12, Math.min(innerWidth / 8, 37))
+    return { x: innerWidth - radius - 8, y: innerHeight - radius - 22, radius }
   }
 
   touchLayout() {
     const x = innerWidth, y = innerHeight
-    const short = this.compactTouchLayout
-    const stackedView = !short && x <= 492
+    if (this.compactFlight) {
+      const radius = clamp((y - 88) / 2, 16, 32)
+      return new Map([
+        ['KeyE', { x: x - radius - 16, y: y - radius - 20, radius, text: 'ACT' }],
+        ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
+      ])
+    }
+    const thumb = thumbSize(x, y)
+    const short = this.compactTouchLayout || (x <= 492 && y < 430 && !this.actionOnly && !this.choosing)
+    const stackedView = !this.compactTouchLayout && x <= 492
     const buttons = new Map([
-      [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? 52 : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
+      [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? Math.min(52, y * .28) : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
       ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP' }],
       ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
-      ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
-      ['KeyB', { x: x - (stackedView ? 103 : 149), y: stackedView ? 89 : 39, radius: 22, text: 'VIEW' }],
+      ['KeyM', { x: x - 32, y: 32, radius: 22, text: 'MAP' }],
+      ['KeyB', { x: x - (stackedView ? 32 : 132), y: stackedView ? 132 : 32, radius: 22, text: 'VIEW' }],
     ])
     if (this.riding) buttons.set('KeyH', {
       x: x - (short ? 274 : 138), y: y - (short ? 52 : 188), radius: 26, text: 'BELL',
@@ -324,17 +355,39 @@ export class Controls {
       const action = buttons.get('KeyE')!
       action.text = 'RAISE'
       buttons.set('Space', { ...action, x: x - action.x, text: 'FREEZE' })
-    } else if (this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
+    } else if (this.result || this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
       if (!this.choosing) buttons.delete('Space')
-      else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
+      else if (this.panel?.stackedActions) {
+        const radius = clamp((y - 56) / 5.4, 22, 31)
+        buttons.set('KeyE', { x: x - 54, y: y - radius - 8, radius, text: 'ACT' })
+        buttons.set('Space', { x: x - 54, y: y - radius * 3.6 - 8, radius, text: 'NEXT' })
+      } else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
     } else if (this.passenger) {
       buttons.delete('KeyF')
       buttons.delete('Space')
     } else if (this.onFootMission || (this.riding && !this.seat)) buttons.delete('KeyF')
+    if (thumb) {
+      const pitch = thumb + 10
+      let column = 0
+      for (const [key, button] of buttons) {
+        if (this.tape && key === 'Space') continue
+        const utility = key === 'KeyM' || key === 'KeyB'
+        const slot = utility ? key === 'KeyM' ? 0 : 2 : column++
+        button.x = x - (slot + .5) * pitch
+        button.y = utility ? pitch / 2 : y - pitch / 2
+        button.radius = Math.min(thumb, 39) / 2
+      }
+    }
+    const act = buttons.get('KeyE')
+    if (this.footerCue && act) {
+      const dock = this.pagerDock
+      if (dock) Object.assign(act, dock)
+      else act.y = Math.min(act.y, y - act.radius - 20)
+    }
     return buttons
   }
 

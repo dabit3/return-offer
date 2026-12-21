@@ -186,6 +186,39 @@ it('keeps a Ferry Dash caption for the selected recording, including a late star
   expect(game.passengerLine).toBeUndefined()
 })
 
+it('gives the short-screen radio caption lane to Ferry Dash until the passenger subtitle clears', async () => {
+  const { Game } = await import('../src/game')
+  const ferryDash = new FerryDash()
+  const game = Object.assign(Object.create(Game.prototype), {
+    world: { ferryDash, twinPeaksDrift: {}, zeroDisengagement: {} }, sound: { comment: spoken },
+    radio: { enabled: true, bulletin: { kind: 'Tech flash', text: 'Full bulletin' }, caption: () => 'Short caption' },
+    radioPanel: {}, radioButton: { getAttribute: () => 'true' }, radioKind: {}, radioText: {},
+  })
+  vi.stubGlobal('innerWidth', 480)
+  vi.stubGlobal('innerHeight', 176)
+  try {
+    game.displayRadio(true, false)
+    expect(game.radioText.textContent).toBe('Short caption')
+    ferryDash.start(ferryDashStart)
+    game.updatePassenger()
+    expect(game.passengerLine.text).toContain('north waterfront')
+    for (const commenting of [true, false]) {
+      game.displayRadio(true, commenting)
+      expect(game.radioKind.textContent).toBe('')
+      expect(game.radioText.textContent).toBe('')
+    }
+    ferryDash.cancel()
+    game.updatePassenger()
+    game.displayRadio(true, false)
+    expect(game.radioText.textContent).toBe('Short caption')
+    vi.stubGlobal('innerHeight', 720)
+    game.displayRadio(true, true)
+    expect(game.radioKind.textContent).toBe('Standby')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('keeps the Deck Drop waypoint until the player picks up the deck', async () => {
   const { Game } = await import('../src/game')
   const target: Place = { ...deckPickup, id: deckDropId, name: deckDropTitle, area: 'Russian Hill', type: 'gig' }

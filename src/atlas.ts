@@ -62,6 +62,10 @@ const labels = { story: 'Mission', gig: 'Side job', place: '', pin: 'GPS pin' }
 const dark = '#0d1316'
 const focus = { x: 100, z: -1360 }
 
+function directDistance(from: Point, to: Point) {
+  return metric(distance(from, to)) + ' direct'
+}
+
 function element<T extends HTMLElement = HTMLElement>(selector: string) {
   return document.querySelector<T>(selector)!
 }
@@ -83,6 +87,7 @@ export class Atlas {
   private route?: Route
   private center = { ...focus }
   private scale = 0
+  private overview = true
   private pan?: { id: number, start: Point, origin: Point }
   private isMoving = false
   private page: Page = 'map'
@@ -136,7 +141,7 @@ export class Atlas {
       const factor = Math.exp(clamp(-e.deltaY * 0.0026, -0.5, 0.5))
       this.zoom(factor, this.unproject(e.offsetX, e.offsetY))
     }, { passive: false })
-    window.addEventListener('resize', () => this.resize())
+    new ResizeObserver(() => this.resize()).observe(this.canvas)
     window.addEventListener('keydown', e => {
       if (!this.visible) return
       e.stopImmediatePropagation()
@@ -238,6 +243,7 @@ export class Atlas {
       element<HTMLButtonElement>('[data-action="' + name + '"]').disabled = options.locked
     }
     this.scale = 0
+    this.overview = true
     this.center = { ...focus }
     this.show(page)
     const target = this.list.find(item => item.id === options.target?.id)
@@ -312,7 +318,7 @@ export class Atlas {
       }
       name.append(place.name)
       const label = document.createElement('small')
-      label.textContent = metric(distance(place, this.options.player))
+      label.textContent = directDistance(this.options.player, place)
       button.append(icon, name, label)
       stops.appendChild(button)
     }
@@ -353,7 +359,7 @@ export class Atlas {
     if (index >= 0) {
       this.list[index] = place
       const label = element('#stops').children[index]?.querySelector('small')
-      if (label) label.textContent = metric(distance(place, this.options.player))
+      if (label) label.textContent = directDistance(this.options.player, place)
     }
   }
 
@@ -362,12 +368,17 @@ export class Atlas {
     this.showStops(place)
     const me = this.options.player
     this.route = new Route(this.roads.find(me, place, this.options.driving), place)
-    const span = Math.max(this.route.length, distance(me, place))
+    const { points, length } = this.route
     element('#place').textContent = place.name
-    element('#county').textContent = (place.platform ? 'Muni' : place.area) + '   /   ' + metric(span)
+    element('#area').textContent = place.platform ? 'Muni' : place.area
+    element('#trip-distance').textContent = points.length > 1
+      ? 'Route ' + metric(distance(me, points[0]) + length)
+      : directDistance(me, place)
     for (const button of element('#stops').querySelectorAll('button')) {
       const current = button.dataset.id === place.id
       button.classList.toggle('selected', current)
+      if (current) button.setAttribute('aria-current', 'location')
+      else button.removeAttribute('aria-current')
       if (current) button.scrollIntoView({ block: 'nearest' })
     }
     if (center && place.platform) this.frameService(place.platform.line)
@@ -382,12 +393,14 @@ export class Atlas {
     const zs = line.track.points.map(p => p.z)
     const left = Math.min(...xs), right = Math.max(...xs)
     const top = Math.min(...zs), bottom = Math.max(...zs)
-    // In short landscape views the destination and zoom controls sit beside the canvas.
-    const card = element('#destination')
-    const beside = card.getBoundingClientRect().left >= this.canvas.getBoundingClientRect().right
-    const height = this.canvas.clientHeight - (beside ? 0 : card.offsetHeight + 36)
-    const width = this.canvas.clientWidth - (beside ? 48 : 140)
-    const fit = Math.min(width / (right - left), (height - 90) / (bottom - top))
+    // The travel card can sit over, below or beside the map.
+    const map = this.canvas.getBoundingClientRect()
+    const card = element('#destination').getBoundingClientRect()
+    const beside = card.left >= map.right
+    const height = beside ? map.height : Math.min(map.height, card.top - map.top)
+    const width = beside ? map.width - 48 : Math.max(map.width * .6, map.width - 140)
+    const span = beside ? height - 90 : Math.max(height * .6, height - 90)
+    const fit = Math.min(width / (right - left), span / (bottom - top))
     this.scale = Math.max(this.fit, fit)
     this.moveCenter((left + right) / 2, (top + bottom) / 2 + (this.midY - height / 2 - 14) / this.scale)
   }
@@ -432,7 +445,10 @@ export class Atlas {
   }
 
   private get midX() { return this.canvas.clientWidth * 0.5 }
-  private get midY() { return this.canvas.clientHeight * 0.43 }
+  private get midY() {
+    const h = this.canvas.clientHeight
+    return h < 130 ? (h + 36) / 2 : h * .43
+  }
 
   private resize() {
     if (!this.visible || this.page !== 'map') return
@@ -441,7 +457,18 @@ export class Atlas {
     this.canvas.height = this.canvas.clientHeight * ratio
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     if (this.selected?.platform) return this.frameService(this.selected.platform.line)
-    this.scale = Math.max(this.scale, this.fit)
+    const { clientWidth: w, clientHeight: h } = this.canvas
+    this.search.placeholder = this.search.clientWidth < 180 ? 'Search' : 'Search places and jobs'
+    if (this.overview && this.selected) {
+      // On a very short map the whole-city overview is a pile of pins.
+      const local = h < 260
+      this.scale = local ? Math.max(this.fit, .12) : this.fit
+      const target = this.selected
+      this.center = local ? { x: target.x, z: target.z } : { ...focus }
+      const p = this.project(target)
+      this.center.x += (p.x - clamp(p.x, 24, w - 24)) / this.scale
+      if (!local) this.center.z += (p.y - clamp(p.y, 54, h - 24)) / this.scale
+    } else this.scale = Math.max(this.scale, this.fit)
     this.paint()
   }
 
@@ -454,6 +481,7 @@ export class Atlas {
   }
 
   private moveCenter(x: number, z: number) {
+    this.overview = false
     this.center = { x: clamp(x, -6250, 7720), z: clamp(z, -7040, 5600) }
     this.paint()
   }
@@ -524,17 +552,26 @@ export class Atlas {
     c.fillStyle = '#fff'
     c.fill()
     c.restore()
+    if (h < 150 || w < 300 && !this.selected.platform) return
+    this.scaleBar(w, label)
+  }
+
+  private scaleBar(width: number, label?: { left: number, right: number, top: number, bottom: number }) {
+    const c = this.ctx
     const measure = [10, 25, 50, 100, 200, 500, 1000, 2000].find(v => v * this.scale >= 48) ?? 2000
-    const length = measure * this.scale, center = 22 + length / 2
+    const span = measure * this.scale
     const caption = metric(measure)
     c.font = '500 11px "IBM Plex Mono"'
-    if (label && label.top < 44 && label.bottom > 22) {
-      const halfWidth = Math.max(length, c.measureText(caption).width) / 2
-      if (label.left < center + halfWidth && label.right > center - halfWidth) return
-    }
-    c.fillStyle = '#ffffffc9'
-    c.fillRect(22, 22, length, 2)
-    c.fillText(caption, center, 36)
+    const room = Math.max(span, c.measureText(caption).width)
+    const positions = width < 300 ? [22] : [22, width - 90 - room]
+    const x = positions.find(left => left + room + 8 <= width && (!label || label.top > 48 || label.bottom < 14 ||
+      label.right < left - 10 || label.left > left + room + 10))
+    if (x === undefined) return
+    c.fillStyle = '#0a151dcc'
+    c.fillRect(x - 8, 14, room + 16, 33)
+    c.fillStyle = '#fffdf3'
+    c.fillRect(x + (room - span) / 2, 22, span, 2)
+    c.fillText(caption, x + room / 2, 36)
   }
 
   private transitLine(line: RailLine) {
@@ -590,13 +627,13 @@ export class Atlas {
     const { x, y } = this.project(place)
     const selected = place === this.selected
     const highlighted = place.type !== 'place'
-    const size = selected ? 12 : highlighted ? 8 : clamp(this.scale * 26, 3.5, 6)
+    const size = selected ? (this.canvas.clientHeight < 84 ? 9 : 12) : highlighted ? 8 : clamp(this.scale * 26, 3.5, 6)
     const c = this.ctx
     c.save()
     c.translate(x, y)
     if (selected) {
       c.beginPath()
-      c.arc(0, 0, 20, 0, Math.PI * 2)
+      c.arc(0, 0, size + 8, 0, Math.PI * 2)
       c.lineWidth = 2
       c.strokeStyle = colors[place.type]
       c.stroke()
@@ -618,11 +655,13 @@ export class Atlas {
       c.fill()
     }
     c.restore()
+    if (y < size + 34 || this.canvas.clientHeight < 150 && !(selected && place.platform)) return
     if (!selected && (this.scale < 0.23 || this.selected.platform)) return
     c.font = (selected ? '700 15' : '600 12') + 'px Inter'
     const stop = place.platform
     const text = stop?.line.stops.find(([s]) => s === stop.s)?.[1] ?? place.name
     const width = c.measureText(text).width + 16
+    if (width > this.canvas.clientWidth - 8) return
     const cx = clamp(x, width / 2 + 4, this.canvas.clientWidth - width / 2 - 4)
     if (Math.abs(cx - x) > width / 2) return
     c.fillStyle = selected ? dark : '#12191ad9'

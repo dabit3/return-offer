@@ -1,26 +1,40 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Atlas } from '../src/atlas'
+import { Street } from '../src/city'
 
 afterEach(() => vi.unstubAllGlobals())
 
 it.each([
   { layout: 'beside', width: 154, height: 129, cardLeft: 154 },
   { layout: 'over', width: 308, height: 278, cardLeft: 9 },
+  { layout: 'below', width: 308, height: 184, cardLeft: 0 },
 ])('frames the transit line and stop label with the boarding card $layout the map', ({ width, height, cardLeft }) => {
-  const card = { offsetHeight: 105, getBoundingClientRect: () => ({ left: cardLeft }) }
+  const top = cardLeft === width ? 0 : cardLeft ? height - 105 : height
+  const card = { getBoundingClientRect: () => ({ left: cardLeft, top }) }
   vi.stubGlobal('document', { querySelector: () => card })
-  const atlas = Object.assign(Object.create(Atlas.prototype), {
-    canvas: { clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ right: width }) },
-    paint: vi.fn(),
-  })
   const points = [{ x: 0, z: 0 }, { x: 2000, z: 300 }]
-  atlas.frameService({ track: { points } })
+  const line = { track: { points }, stops: [[0, 'Polk St']] }
+  const selected = { ...points[0], name: 'California Cable Car', type: 'place', platform: { line, s: 0 } }
+  const ctx = {
+    save: vi.fn(), translate: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), stroke: vi.fn(), fill: vi.fn(),
+    restore: vi.fn(), measureText: () => ({ width: 60 }), fillRect: vi.fn(), fillText: vi.fn(),
+  }
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    canvas: { clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ right: width, top: 0, width, height }) },
+    ctx, selected, paint: vi.fn(),
+  })
+  atlas.frameService(line)
   const start = atlas.project(points[0]), end = atlas.project(points[1])
   expect(start.x).toBeGreaterThanOrEqual(20)
   expect(start.y).toBeGreaterThanOrEqual(46)
   expect(end.x).toBeLessThanOrEqual(width - 20)
-  expect(end.y + 20).toBeLessThanOrEqual(cardLeft >= width ? height : height - card.offsetHeight)
+  expect(end.y + 20).toBeLessThanOrEqual(cardLeft >= width ? height : top)
   expect(end.x - start.x).toBeGreaterThan(width / 2)
+  const label = atlas.pin(selected)
+  expect(ctx.fillText).toHaveBeenCalledExactlyOnceWith('Polk St', expect.any(Number), expect.any(Number))
+  expect(label.top).toBeGreaterThanOrEqual(0)
+  expect(label.left).toBeGreaterThanOrEqual(0)
+  expect(label.right).toBeLessThanOrEqual(width)
 })
 
 it.each([
@@ -51,6 +65,7 @@ it('dispatches the lighting action once per L press in Controls', () => {
   const canvas = { getContext: vi.fn(), addEventListener: vi.fn() }
   const hint = { classList: { toggle: vi.fn() } }
   vi.stubGlobal('window', listeners)
+  vi.stubGlobal('ResizeObserver', class { observe() {} })
   vi.stubGlobal('document', {
     querySelector: (selector: string) => selector === '#menu' ? menu : selector.endsWith('kbd') ? hint : canvas,
   })
@@ -90,4 +105,64 @@ it('cycles tabs in atlas order and does not confirm travel outside Map', () => {
   expect(atlas.page).toBe('map')
   atlas.gamepadInput('travel')
   expect(selectAction).toHaveBeenCalledExactlyOnceWith('travel')
+})
+
+it('keeps the selected pin on the map when rotation leaves a short strip above the travel dock', () => {
+  vi.stubGlobal('window', { devicePixelRatio: 2 })
+  const canvas = { clientWidth: 1080, clientHeight: 828 }
+  const selected = { x: -2900, z: -6600 }
+  const atlas: Atlas = Object.assign(Object.create(Atlas.prototype), {
+    menu: { hidden: false }, page: 'map', canvas, selected, overview: true,
+    search: { clientWidth: 100 }, ctx: { setTransform: vi.fn() }, paint: vi.fn(),
+  })
+  for (const [clientWidth, clientHeight] of [[1080, 828], [298, 94], [390, 416]]) {
+    Object.assign(canvas, { clientWidth, clientHeight })
+    atlas['resize']()
+    const { x, y } = atlas['project'](selected)
+    expect(x).toBeGreaterThan(20)
+    expect(x).toBeLessThan(clientWidth - 20)
+    expect(y).toBeGreaterThan(20)
+    expect(y).toBeLessThan(clientHeight - 20)
+  }
+})
+
+it('distinguishes the direct distance from the drawn route including the walk to the road', () => {
+  const trip = { textContent: '' }
+  const row = { textContent: '' }
+  const stops = { replaceChildren: vi.fn(), appendChild: vi.fn(), querySelectorAll: () => [] }
+  vi.stubGlobal('document', {
+    querySelector: (selector: string) => selector === '#trip-distance' ? trip : selector === '#stops' ? stops : {},
+    createElement: (tag: string) => tag === 'small' ? row : {
+      dataset: {}, setAttribute: vi.fn(), appendChild: vi.fn(), append: vi.fn(),
+    },
+  })
+  const place = { id: 'wharf', name: 'The Second Shift', area: 'Torpedo Wharf', type: 'story' as const, x: 60, z: 80 }
+  const street = new Street(['1', 'Waterfront', '', 3, 50, 15, 0, 40, 0, 240, 0])
+  const find = vi.fn().mockReturnValueOnce([{ street, from: 0, to: 50 }]).mockReturnValue([])
+  const atlas: Atlas = Object.assign(Object.create(Atlas.prototype), {
+    options: { player: { x: 0, z: 0 } }, roads: { find }, boarding: {}, paint: vi.fn(), list: [place],
+  })
+  atlas['buildList']()
+  atlas['select'](place, false)
+  expect(row.textContent).toBe('100 m direct')
+  expect(trip.textContent).toBe('Route 140 m')
+  atlas['select'](place, false)
+  expect(trip.textContent).toBe('100 m direct')
+})
+
+it('moves the 2 km scale away from the selected mission and leaves room for the zoom buttons', () => {
+  const fillRect = vi.fn()
+  const fillText = vi.fn()
+  const atlas: Atlas = Object.assign(Object.create(Atlas.prototype), {
+    scale: 390 / 12500, ctx: { fillRect, fillText, measureText: () => ({ width: 44 }) },
+  })
+  const label = { left: 58, right: 206, top: 8, bottom: 32 }
+  atlas['scaleBar'](390, label)
+  expect(fillText.mock.calls[0][0]).toBe('2.0 km')
+  const [x, , width] = fillRect.mock.calls[0]
+  expect(x).toBeGreaterThan(label.right)
+  expect(x + width).toBeLessThan(390 - 54)
+  fillText.mockClear()
+  atlas['scaleBar'](320, { ...label, right: 310 })
+  expect(fillText).not.toHaveBeenCalled()
 })

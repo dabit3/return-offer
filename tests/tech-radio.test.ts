@@ -2,11 +2,31 @@ import { describe, expect, it, vi } from 'vitest'
 import { bulletins, TechRadio } from '../src/tech-radio'
 
 function setup() {
-  const audio = { load: vi.fn(async () => {}), playRadio: vi.fn(() => 5), stopRadio: vi.fn() }
+  const audio = { load: vi.fn(async () => {}), playRadio: vi.fn<() => number | undefined>(() => 5), stopRadio: vi.fn() }
   return { audio, radio: new TechRadio(audio) }
 }
 
 describe('SF Tech Radio', () => {
+  it('shows each complete bulletin in short, timed captions even when audio is unavailable', () => {
+    const { radio, audio } = setup()
+    radio.toggle(true)
+    for (const duration of [5, undefined]) {
+      audio.playRadio.mockReturnValue(duration)
+      for (let i = 0; i < bulletins.length; i++) {
+        const { text } = radio.bulletin
+        const captions: string[] = []
+        for (let tick = 0; tick < 100; tick++) {
+          radio.update((duration ?? 10) / 100, true, false)
+          const caption = radio.caption(30)
+          expect(caption.length).toBeLessThanOrEqual(30)
+          if (captions.at(-1) !== caption) captions.push(caption)
+        }
+        expect(captions.join(' ')).toBe(text)
+        radio.update(1.01, true, false)
+      }
+    }
+  })
+
   it('can only be tuned in a car and switches off when the driver exits', () => {
     const { audio, radio } = setup()
     radio.toggle(false)
