@@ -111,7 +111,7 @@ describe('stunt jumps', () => {
     root.position.set(before.x, before.y, before.z)
     const driving: Driving = Object.assign(Object.create(Driving.prototype), {
       city, collision, sound: { play() {}, loop() {} }, motion: 0, manual: 0, horn: 0, gear: 1,
-      steer: 0, acceleration: 0, jolt: 0, rpm: 0, lastShift: 0,
+      steer: 0, acceleration: 0, jolt: 0, slide: 0, yawRate: 0, scraping: 0, rpm: 0, lastShift: 0,
       runner: { look() {}, position: new Vector3() },
       active: {
         kind: 'coupe', root, body: new Group(), speed: 30, yaw: 0, radius: .92, halfLength: 2.2,

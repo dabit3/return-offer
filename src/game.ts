@@ -798,6 +798,19 @@ export class Game {
     this.hud.clearStunt()
   }
 
+  private updateHaptics() {
+    const { controls, driving, runner } = this
+    const hit = driving.impact
+    if (driving.active) {
+      if (hit && !hit.scrape) controls.rumble(.3 + .7 * hit.strength, .12 + .25 * hit.strength)
+      else if (hit) controls.rumble(.22, .06)
+      else if (driving.touchedDown) controls.rumble(.6, .16)
+    } else if (runner.landed) {
+      controls.rumble(runner.landed * .35, .07)
+      runner.landed = 0
+    }
+  }
+
   private checkHeatAntics(dt: number) {
     if (this.heatSuppressed) {
       this.peakCarPitch = undefined
@@ -1180,7 +1193,9 @@ export class Game {
     } else this.updateRoam(dt)
     if (this.busy) return
     this.updateHeadlights()
-    const screech = this.drivingEffects.update(dt, driving.active, driving.tireSlip, driving.touchedDown)
+    const screech = this.drivingEffects.update(dt, driving.active, driving.tireSlip, driving.touchedDown,
+      driving.impact, driving.active?.speed)
+    this.updateHaptics()
     this.sound.tireScreech(screech, driving.tireSpeed)
     const radioAvailable = !!driving.active && !this.active
     if (controls.pressed('KeyT') && radioAvailable) this.toggleRadio()

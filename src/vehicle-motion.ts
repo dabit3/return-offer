@@ -14,8 +14,8 @@ export interface Handling {
   steering: number
 }
 
-export function throttle(speed: number, input: number, emergency: boolean, road: boolean, grade: number, stats: Handling, dt: number) {
-  if (emergency) return approach(speed, 0, (road ? 18 : 11) * dt)
+export function throttle(speed: number, input: number, emergency: boolean, road: boolean, grade: number, stats: Handling, dt: number, slide = 0) {
+  if (emergency) return approach(speed, 0, (road ? 18 : 11) * (1 - 0.5 * slide) * dt)
   if (input * speed < -0.01) return approach(speed, 0, (road ? 14.7 : 9.2) * dt)
   const limit = input < 0 ? 9.3 : road ? stats.limit : 13
   const force = input * stats.acceleration * (road ? 1 : 0.6)
@@ -29,14 +29,25 @@ export function throttle(speed: number, input: number, emergency: boolean, road:
   return approach(speed, target, change)
 }
 
-export function cornering(speed: number, wheelbase: number, steer: number, acceleration: number, paved: boolean) {
-  const requested = speed / wheelbase * Math.tan(steer)
-  const lateralGrip = paved ? 13.8 : 7.5
+const dryGrip = 13.8
+
+// Full lock asks for a little more than the tires can hold at any speed, so
+// the whole stick travel steers and the car leans into a turn progressively.
+export function steeringLock(speed: number, wheelbase: number, limit: number) {
+  const v = Math.abs(speed)
+  return Math.min(limit / (1 + v ** 1.45 * 0.036), Math.atan(1.1 * wheelbase * dryGrip / Math.max(1, v * v)))
+}
+
+// Slide is 0 with all four tires gripping and 1 with the rear axle locked.
+export function cornering(speed: number, wheelbase: number, steer: number, acceleration: number, paved: boolean, slide = 0) {
+  const requested = speed / wheelbase * Math.tan(steer) * (1 + 1.1 * slide)
+  const lateralGrip = (paved ? dryGrip : 7.5) * (1 + 0.95 * slide)
   const load = clamp(-acceleration / 38, -0.22, 0.23)
   const combined = 1 - 0.35 * clamp(Math.abs(acceleration) / (paved ? 18 : 11), 0, 1) ** 2
   const limit = lateralGrip * (1 + load) * combined / Math.max(1, Math.abs(speed))
   const yawRate = clamp(requested, -Math.min(limit, 1.96), Math.min(limit, 1.96))
-  return { yawRate, grip: (paved ? 12 : 7) * (1 - 0.55 * clamp((Math.abs(requested) - limit) / 1.5, 0, 1)) }
+  const excess = clamp(2.2 * (Math.abs(requested) / limit - 1), 0, 1)
+  return { yawRate, grip: (paved ? 12 : 7) * (1 - 0.55 * excess) * (1 - 0.7 * slide) }
 }
 
 export function lane(width: number) {

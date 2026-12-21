@@ -162,6 +162,8 @@ export class Traffic {
 
   private show(car: Vehicle) {
     car.root.visible = true
+    car.loose = true
+    car.still()
     this.collision.objects.add(car)
   }
 
@@ -231,6 +233,29 @@ export class Traffic {
     car.place(this.city, p, yaw)
     car.detail(span < 40)
     this.show(car)
+  }
+
+  // A parked car hit by the player slides on locked wheels until it runs out
+  // of momentum or meets another obstacle.
+  private shove(car: Vehicle, dt: number) {
+    const { push } = car
+    const speed = Math.hypot(push.x, push.z)
+    if (dt <= 0) return
+    if (speed < .15) {
+      if (push.x || push.z) car.speed = 0
+      push.x = push.z = push.spin = 0
+      return
+    }
+    const p = { x: car.x + push.x * dt, z: car.z + push.z * dt }
+    const yaw = car.yaw + push.spin * dt
+    if (this.collision.fits(car, p, yaw)) car.place(this.city, p, yaw)
+    else if (this.collision.fits(car, p, car.yaw)) car.place(this.city, p, car.yaw)
+    else push.x = push.z = 0
+    const drag = Math.max(0, 1 - 9 * dt / speed)
+    push.x *= drag
+    push.z *= drag
+    push.spin *= drag
+    car.speed = push.x * Math.sin(car.yaw) - push.z * Math.cos(car.yaw)
   }
 
   private pickRoad(index: number) {
@@ -535,7 +560,7 @@ export class Traffic {
     }
     const limit = this.approachSpeed(d, left, time, target)
     const cautious = d.scan && player && !opening ? this.cautiousSpeed(d, player, limit, dt) : limit
-    const safe = this.yieldAtJunction(d, left, this.avoid(d, player, cautious), time)
+    const safe = car.stunned ? 0 : this.yieldAtJunction(d, left, this.avoid(d, player, cautious), time)
     car.brake(car.speed > safe + 0.4 || safe < 0.8)
     car.speed = approach(car.speed, safe, (safe < car.speed ? 10.8 : 2.6) * dt)
     const step = car.speed * dt
@@ -585,7 +610,11 @@ export class Traffic {
       if (active === car || !car.root.visible) continue
       const span = distance(player, car)
       if (span > 176) this.hide(car)
-      else car.detail(span < 44)
+      else {
+        car.detail(span < 44)
+        this.shove(car, dt)
+        car.settle(dt)
+      }
     }
     let audible: Vehicle | undefined
     let nearest = 37
@@ -599,6 +628,7 @@ export class Traffic {
       }
       car.detail(span < 48)
       if (dt > 0) this.drive(d, player, dt, time, opening)
+      car.settle(dt)
       if (d.scan && span < 48) car.scan(dt, d.scan.yielding)
       if (!opening) this.trafficHorn(d, player, yaw, time, active, honked)
       if (span < nearest && car.speed > 0.6) {

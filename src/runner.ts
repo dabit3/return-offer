@@ -43,6 +43,10 @@ export class Runner extends Actor {
   private sway = 0
   private breath = 0
   private effort = 0
+  private jumpQueued = 0
+  private dip = 0
+  private rise = 0
+  landed = 0
   focusAhead = 0
   readonly wear: ReturnType<Assets['wardrobe']>
 
@@ -119,6 +123,7 @@ export class Runner extends Actor {
     this.lastLook = 2
     this.cameraDistance = 10
     this.bob = this.sway = this.breath = this.effort = 0
+    this.jumpQueued = this.dip = this.rise = this.landed = 0
     this.zoom = 0
     this.pitch = shoulderPitch
     this.place(this.city, p, yaw)
@@ -143,6 +148,7 @@ export class Runner extends Actor {
 
   move(dt: number, controls: Controls, view?: Point | FixedView, sprintMultiplier = 1, matchPace?: number) {
     const floor = this.position.y - this.lift
+    this.landed = 0
     const { forward, side } = controls
     if (view && 'fixedYaw' in view) {
       this.yawView = view.fixedYaw
@@ -151,6 +157,12 @@ export class Runner extends Actor {
       if (Math.abs(angleDelta(this.yawView, heading)) < 0.72) this.yawView = turn(this.yawView, heading, 2.7, dt)
     }
     const input = Math.min(1, Math.hypot(forward, side))
+    // Ease the view around when running diagonally with no hand on the
+    // camera. A plain sidestep keeps facing the same way.
+    if (!(view && 'fixedYaw' in view) && matchPace === undefined && this.lastLook > .9 && forward > 0 && input > .3) {
+      const heading = 2 * side * forward / (side * side + forward * forward)
+      this.yawView += heading * (.65 + .4 * clamp(this.speed / 7.92, 0, 1)) * dt
+    }
     if (this.lastLook < 2 && !this.attention && !input) {
       const angle = angleDelta(this.yaw, this.yawView)
       if (Math.abs(angle) < 2.06) {
@@ -165,14 +177,21 @@ export class Runner extends Actor {
     if (input > 0.05) this.yaw = turn(this.yaw, desired, 14.8, dt)
     this.velocity.x = damp(this.velocity.x, Math.sin(desired) * speed, accel, dt)
     this.velocity.y = damp(this.velocity.y, -Math.cos(desired) * speed, accel, dt)
-    if (controls.pressed('Space') && this.lift <= 0) {
+    // Remember a press made just before touching down.
+    this.jumpQueued = controls.pressed('Space') ? .13 : this.jumpQueued - dt
+    if (this.jumpQueued > 0 && this.lift <= 0) {
+      this.jumpQueued = 0
       this.ascending = 5.82
       this.pose('jump', 0.105, 1.44, 0.38)
     }
     this.ascending -= 15.9 * dt
     this.lift = Math.max(0, this.lift + this.ascending * dt)
     if (!this.lift) {
-      if (this.ascending < -4.4) this.sound.play('foley', 0.45)
+      if (this.ascending < -4.4) {
+        this.sound.play('foley', 0.45)
+        this.landed = clamp(-this.ascending / 8, 0, 1)
+        this.dip = this.landed
+      }
       this.ascending = 0
     }
     const count = Math.max(1, Math.ceil(this.velocity.length() * dt / 0.18))
@@ -188,8 +207,12 @@ export class Runner extends Actor {
       this.position.x = target.x
       this.position.z = target.z
     }
-    this.position.y = this.city.ground(this.position, floor) + this.lift
+    const ground = this.city.ground(this.position, floor)
+    this.position.y = ground + this.lift
     const amount = Math.hypot(this.position.x - x, this.position.z - z)
+    // Curbs and stairs lift the feet at once. Let the camera climb after them.
+    const step = ground - floor
+    this.rise = clamp(this.rise - Math.sign(step) * Math.max(0, Math.abs(step) - .45 * amount), -.4, .4)
     this.speed = damp(this.speed, amount / Math.max(dt, 0.001), 23, dt)
     if (!this.lift) this.locomotion(this.speed)
   }
@@ -203,6 +226,9 @@ export class Runner extends Actor {
   }
 
   camera(cam: T.PerspectiveCamera, dt: number, eyes = this.firstPerson) {
+    this.dip = damp(this.dip, 0, 9, dt)
+    this.rise = damp(this.rise, 0, 13, dt)
+    const settle = this.rise - .13 * this.dip
     const running = clamp(this.speed / 7.92, 0, 1)
     if (eyes) {
       // Anchor the eyes to the collision capsule while the sprinter leans
@@ -212,7 +238,7 @@ export class Runner extends Actor {
       this.model.position.sub(local)
       if (this.computer.visible) this.computer.position.sub(local)
       const eye = offset(this.position, this.yawView, 0.109, this.sway)
-      cam.position.set(eye.x, this.position.y + 1.655 + this.bob * 0.66, eye.z)
+      cam.position.set(eye.x, this.position.y + 1.655 + this.bob * 0.66 + settle, eye.z)
       cam.rotation.set(this.pitch + this.bob * .09, -this.yawView, -this.sway * .27, 'YXZ')
       cam.fov = 66 + 4.2 * running + 7 * this.zoom + 13 * clamp(1.25 - cam.aspect, 0, 1)
       cam.updateProjectionMatrix()
@@ -221,13 +247,13 @@ export class Runner extends Actor {
     const format = clamp(1.12 / cam.aspect, 1, 1.5)
     const radius = (3.08 + this.zoom + 0.46 * running) * format
     const anchor = offset(offset(this.position, this.yaw, this.focusAhead), this.yawView, 0, .58 + this.sway * .43)
-    const y = this.position.y + 1.114 + this.bob * .53 - this.lift * .65
+    const y = this.position.y + 1.114 + this.bob * .53 - this.lift * .65 + settle
     // Cast from inside the player capsule. Near a parked car the shoulder
     // offset alone can put the start of a parallel camera ray inside the car.
     const behind = radius * Math.cos(this.pitch)
     const eye = offset(anchor, this.yawView, -behind)
     const height = Math.max(y - radius * Math.sin(this.pitch), this.city.ground(eye, this.position.y - this.lift) + 0.36)
-    const head = this.position.y + 1.655
+    const head = this.position.y + 1.655 + settle
     const length = Math.max(0.001, Math.hypot(eye.x - this.position.x, eye.z - this.position.z, height - head))
     const steps = Math.max(1, Math.ceil(length / 0.24))
     let end = length

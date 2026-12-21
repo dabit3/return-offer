@@ -63,7 +63,7 @@ After failing a story mission, retry it and press E or Enter (A on a gamepad, AC
 
 Press V (or use Weather under Controls in the pause menu) to cycle Golden Hour, Karl the Fog Roll-In, and Neon Dusk. The game remembers your selection; L still toggles dusk. To ride a cable car, use the map to travel to a line and board with E. On board, F switches between the cabin and running board, H rings the bell without changing your stop, and Space requests or cancels an automatic exit at the next stop.
 
-While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint, and Start for the map.
+While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. Hold Space while turning for a handbrake slide. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint (or click the left stick once to keep running), and Start for the map. Hits and landings rumble the controller, or vibrate phones that support it.
 
 Press T or tap **SF Tech Radio** while driving to tune in or switch off. Leaving the car switches the station off automatically.
 

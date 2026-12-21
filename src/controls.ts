@@ -24,6 +24,19 @@ export function stickInput(x: number, y: number, deadZone: number) {
   return [x * scale, y * scale] as const
 }
 
+// Steering and throttle share one thumb in a car. Shape the axes separately so
+// turning hard doesn't lift off the gas, and keep the center fine.
+export function driveInput(x: number, y: number) {
+  const shape = (value: number, dead: number, full: number) => clamp((Math.abs(value) - dead) / (full - dead), 0, 1)
+  return [Math.sign(x) * shape(x, .12, .92) ** 1.35, Math.sign(y) * shape(y, .22, .62)] as const
+}
+
+// Ease in for small corrections, with a faster turn at the edge of the stick.
+function lookCurve(x: number, y: number) {
+  const gain = .45 + .85 * Math.hypot(x, y) ** 2
+  return [x * gain, y * gain] as const
+}
+
 export class Controls {
   held = new Set<string>()
   private presses = new Set<string>()
@@ -63,6 +76,9 @@ export class Controls {
   private padPaused = false
   private padForward = 0
   private padSide = 0
+  private padSprint = false
+  private padStickHeld = false
+  private pad?: Gamepad
   private padAnalog = [0, 0, 0, 0, 0, 0]
   private gamepadAllowed = true
   gamepadMenu = false
@@ -236,7 +252,9 @@ export class Controls {
         this.gamepadAllowed = false
       }
     }
+    this.pad = pad ?? undefined
     if (!pad) {
+      this.padSprint = this.padStickHeld = false
       this.padAnalog.fill(0)
       this.padActionNeedsRelease = false
       return
@@ -251,8 +269,9 @@ export class Controls {
         this.setDevice('gamepad')
       }
     }
-    const [side, forward] = stickInput(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), 0.16)
-    const [lookX, lookY] = stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2)
+    const x = pad.axes[0] ?? 0, y = -(pad.axes[1] ?? 0)
+    const [side, forward] = this.driving ? driveInput(x, y) : stickInput(x, y, 0.16)
+    const [lookX, lookY] = lookCurve(...stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2))
     const trigger = (index: number) => clamp(((pad.buttons[index]?.value ?? 0) - 0.05) / 0.95, 0, 1)
     const accelerator = this.driving ? trigger(7) : 0, brake = this.driving ? trigger(6) : 0
     const analog = [side, forward, lookX, lookY, accelerator, brake]
@@ -268,6 +287,14 @@ export class Controls {
       this.lookX += lookX * dt * 2.2
       this.lookY += lookY * dt * 1.8
     }
+    // Click the left stick once to run until it returns to the center.
+    const click = !!pad.buttons[10]?.pressed
+    if (click && !this.padStickHeld && !paused && !this.driving) {
+      this.padSprint = !this.padSprint
+      this.setDevice('gamepad')
+    }
+    this.padStickHeld = click
+    if (this.driving || Math.hypot(side, forward) < .3) this.padSprint = false
     for (const [index, code] of padButtons) {
       if (!pad.buttons[index]?.pressed) continue
       const fresh = !held.has(code)
@@ -400,14 +427,20 @@ export class Controls {
     return codes.some(code => this.presses.has(code))
   }
 
+  private get thumb() {
+    if (!this.stick) return
+    const { dx, dy } = this.stick
+    return this.driving ? driveInput(dx, -dy) : stickInput(dx, -dy, 0.13)
+  }
+
   get forward() {
     const keys = Number(this.down('KeyW', 'ArrowUp')) - Number(this.down('KeyS', 'ArrowDown'))
-    return keys || (this.stick ? -stickInput(this.stick.dx, this.stick.dy, 0.13)[1] : this.padForward)
+    return keys || (this.thumb?.[1] ?? this.padForward)
   }
 
   get side() {
     const keys = Number(this.down('KeyD', 'ArrowRight')) - Number(this.down('KeyA', 'ArrowLeft'))
-    return keys || (this.stick ? stickInput(this.stick.dx, this.stick.dy, 0.13)[0] : this.padSide)
+    return keys || (this.thumb?.[0] ?? this.padSide)
   }
 
   get steering() {
@@ -419,7 +452,18 @@ export class Controls {
   }
 
   get sprint() {
-    return this.down('ShiftLeft', 'ShiftRight') || !!this.stick && Math.hypot(this.side, this.forward) > 0.82
+    return this.down('ShiftLeft', 'ShiftRight') || this.padSprint || !!this.stick && Math.hypot(this.side, this.forward) > 0.82
+  }
+
+  // Feel a hit through the controller, or the phone while playing by touch.
+  rumble(strength: number, seconds: number) {
+    const power = clamp(strength, 0, 1), duration = Math.round(seconds * 1000)
+    if (power <= 0) return
+    if (this.gamepad) {
+      void this.pad?.vibrationActuator?.playEffect?.('dual-rumble', {
+        duration, strongMagnitude: power, weakMagnitude: power * .6,
+      }).catch(() => {})
+    } else if (this.touch) navigator.vibrate?.(Math.round(duration * (.2 + .3 * power)))
   }
 
   endFrame() {
