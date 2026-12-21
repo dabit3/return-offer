@@ -328,19 +328,19 @@ it.each([
   const { hud, controls, box } = layout(width, height, true)
   controls.actionOnly = true
   const scale = hud['scale']
-  for (const monitor of ['ready', 'playing', 'spent'] as const) {
-    controls.monitor = monitor
+  for (const tape of ['ready', 'playing', 'spent'] as const) {
+    controls.tape = tape
     box.mockClear()
     hud['challenge']({
-      title: 'The Keynote', goal: 'Follow gold.', monitor,
-      cue: { text: monitor === 'playing' ? 'YESTERDAY · DEC 19, 2026' : 'SHOT 4/4 · TWO ROBOTS · PAN LEFT', footer: true },
+      title: 'The Keynote', goal: 'Follow gold.', monitor: true, tape,
+      cue: { text: tape === 'playing' ? 'YESTERDAY · DEC 19, 2026' : 'SHOT 4/4 · TWO ROBOTS · PAN LEFT', footer: true },
     }, 0)
     const [[x, y, w, h]] = box.mock.calls
     expect(y * scale).toBeGreaterThan(height * .77)
     expect((y + h) * scale).toBeLessThan(height)
-    const tape = controls.touchLayout().get('Space')
-    if (tape) expect((x + w) * scale).toBeLessThan(tape.x - tape.radius)
-    else expect(monitor).not.toBe('ready')
+    const button = controls.touchLayout().get('Space')
+    if (button) expect((x + w) * scale).toBeLessThan(button.x - button.radius)
+    else expect(tape).not.toBe('ready')
   }
 })
 

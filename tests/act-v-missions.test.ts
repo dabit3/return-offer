@@ -251,7 +251,7 @@ it.each([15, 30, 60])('requires four moving shots, not four taps, at %i fps', fp
   expect(mission.objective?.progress).toBe(0)
   for (let i = 1; i <= 4; i++) {
     track(i, fps, i % 2 === 0)
-    if (i < 4) expect(mission.objective).toMatchObject({ monitor: 'ready', progress: i / 4 })
+    if (i < 4) expect(mission.objective).toMatchObject({ monitor: true, tape: 'ready', progress: i / 4 })
   }
   expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('Two offers') }))
   finish()
@@ -279,7 +279,7 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   expect(obstacles.size).toBe(0)
   start()
   open()
-  expect(mission.objective).toMatchObject({ progress: 0, monitor: 'ready' })
+  expect(mission.objective).toMatchObject({ progress: 0, monitor: true, tape: 'ready' })
 })
 
 it('covers just the latest miss on this shot and ignores controls during the dated tape', () => {
@@ -300,10 +300,10 @@ it('covers just the latest miss on this shot and ignores controls during the dat
   controls.steering = 1
   input()
   tape()
-  expect(mission.objective?.monitor).toBe('playing')
+  expect(mission.objective?.tape).toBe('playing')
   mission.step(3.2, 0)
   controls.steering = 0
-  expect(mission.objective).toMatchObject({ progress: .25, monitor: 'spent' })
+  expect(mission.objective).toMatchObject({ progress: .25, monitor: true, tape: 'spent' })
   tape()
   expect(mission.objective?.progress).toBe(.25)
   loseShot()
@@ -320,7 +320,7 @@ it('can recover live, save the tape for dropoff and replay with a fresh tape', (
   mission.step(.1, 0)
   loseShot()
   for (const i of [1, 2, 3]) track(i)
-  expect(mission.objective).toMatchObject({ progress: .75, monitor: 'ready' })
+  expect(mission.objective).toMatchObject({ progress: .75, monitor: true, tape: 'ready' })
   tape()
   expect(mission.objective?.goal).toContain('Shot covered')
   mission.step(3.2, 0)
@@ -328,7 +328,7 @@ it('can recover live, save the tape for dropoff and replay with a fresh tape', (
   mission.leave()
   start({ completed: [mission.job.id], discovered: [] })
   open()
-  expect(mission.objective?.monitor).toBe('ready')
+  expect(mission.objective?.tape).toBe('ready')
 })
 
 function dealStation() {

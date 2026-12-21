@@ -12,7 +12,7 @@ function setup(task: Objective, width: number, height: number) {
   const box = vi.fn<Hud['box']>()
   const controls: Controls = Object.assign(Object.create(Controls.prototype), {
     touch: true, onFootMission: true, choosing: !!task.choices, actionOnly: !!(task.actionOnly || task.timing),
-    monitor: task.monitor,
+    tape: task.tape,
   })
   const c = {
     font: '', setTransform: vi.fn(), clearRect: vi.fn(), fillRect: vi.fn<CanvasRenderingContext2D['fillRect']>(),
@@ -268,6 +268,23 @@ it.each([
   }
 })
 
+it.each([undefined, 'Retry cart 02'])('keeps ACT on a monitor without a tape (prompt: %s)', prompt => {
+  const task: Objective = {
+    title: 'Controlled Launch', goal: 'Aim ahead.', monitor: true, actionOnly: true, prompt,
+    cue: prompt ? undefined : { text: 'Stick: aim & pull back   ·   ACT launch', footer: true },
+  }
+  const { controls, hud, box, scale } = setup(task, 320, 180)
+  const layout = controls.touchLayout()
+  const act = layout.get('KeyE')!
+  expect(act.text).toBe('ACT')
+  expect(layout.has('Space')).toBe(false)
+  if (task.cue) {
+    hud['challenge'](task, 0)
+    const [[x, , w]] = box.mock.calls
+    expect((x + w) * scale).toBeLessThan(act.x - act.radius)
+  }
+})
+
 it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch controls and the radar at %i×%i', (width, height) => {
   const tasks: Objective[] = [
     timedChoices,
@@ -287,12 +304,12 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
     { title: 'The Keynote', goal: 'Drag or steer to follow gold.', detail: 'Gold alone for 3s. TAPE: erase a miss.',
-      monitor: 'ready', actionOnly: true, progress: 0, feedback: 'Gold cut off · 2 misses left',
+      monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Gold cut off · 2 misses left',
       cue: { text: 'SHOT 2/4 · PAN RIGHT', footer: true } },
     { title: 'The Keynote', goal: 'Backup rolling. One miss erased.', detail: '40,000 people saw that.',
-      monitor: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026', footer: true }, progress: 0.1 },
+      monitor: true, tape: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026', footer: true }, progress: 0.1 },
     { title: 'The Keynote', goal: 'Drag or steer to follow gold.', detail: 'Gold alone for 3s. Tape spent.',
-      monitor: 'spent', actionOnly: true, progress: .25, cue: { text: 'SHOT 2/4 · TWO ROBOTS · PAN RIGHT', footer: true } },
+      monitor: true, tape: 'spent', actionOnly: true, progress: .25, cue: { text: 'SHOT 2/4 · TWO ROBOTS · PAN RIGHT', footer: true } },
     { title: 'Controlled Launch', goal: 'Release 3 batches. Wait for green.', detail: '0 / 3 batches released',
       feedback: 'Last release missed green · 2 misses left until shutdown', timing, progress: 0.5,
       cue: { text: 'HOLD' }, prompt: 'Release batch' },

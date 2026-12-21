@@ -59,7 +59,7 @@ export class TheKeynote extends FounderStation {
       detail: '40,000 people saw that.',
       cue: { text: 'YESTERDAY · ' + this.recorded, warning: true, footer: true },
       progress: (shot.index + this.clock / tapeSeconds) / shots.length,
-      monitor: tape, actionOnly: true,
+      monitor: true, tape, actionOnly: true,
     }
     const touch = this.crew.controls.touch
     const key = touch ? 'TAPE' : 'Space/X'
@@ -68,7 +68,7 @@ export class TheKeynote extends FounderStation {
       detail: 'Gold alone for ' + airTarget + 's. ' + (tape === 'ready'
         ? key + (this.missedHere ? ': erase a miss.' : ': cover shot.') : 'Tape spent.'),
       feedback: this.hint,
-      monitor: tape, actionOnly: true,
+      monitor: true, tape, actionOnly: true,
       cue: { text: 'SHOT ' + (shot.index + 1) + '/' + shots.length + ' · ' + shot.guide, warning: !!shot.issue, footer: true },
       progress: (shot.index + shot.air / airTarget) / shots.length,
     }

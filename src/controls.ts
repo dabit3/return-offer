@@ -31,7 +31,7 @@ export class Controls {
   choosing = false
   switchboard = false
   actionOnly = false
-  monitor?: 'ready' | 'playing' | 'spent'
+  tape?: 'ready' | 'playing' | 'spent'
   passenger = false
   choice?: number
   panel?: {
@@ -236,12 +236,12 @@ export class Controls {
     if (this.riding) buttons.set('KeyH', {
       x: x - (short ? 274 : 138), y: y - (short ? 52 : 188), radius: 26, text: 'BELL',
     })
-    if (this.monitor) {
+    if (this.tape) {
       const action = buttons.get('KeyE')!
       buttons.delete('KeyE')
       buttons.delete('KeyB')
       buttons.delete('KeyF')
-      if (this.monitor === 'ready') buttons.set('Space', short
+      if (this.tape === 'ready') buttons.set('Space', short
         ? { x: x - 34, y: y - 34, radius: 26, text: 'TAPE' }
         : { ...action, text: 'TAPE' })
       else buttons.delete('Space')

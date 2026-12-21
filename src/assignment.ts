@@ -60,7 +60,8 @@ export interface Objective {
   viewfinder?: boolean | 'aim' | 'locked'
   snapshot?: HTMLCanvasElement
   receipt?: { review: ReceiptReview, lens: T.Vector3 }
-  monitor?: Controls['monitor']
+  monitor?: boolean
+  tape?: Controls['tape']
   dialogue?: boolean
   actionOnly?: boolean
   flash?: number
