@@ -382,7 +382,7 @@ export class Game {
       activities: career.available, locked: this.locked,
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
-      career: career.profile(place => this.atlas.locate(place)),
+      career: career.profile(place => this.atlas.locate(place), page === 'career' && this.active?.job.id === 'returnoffer'),
       tracker: travel => {
         const places = new Map(career.places.map(place => [place.id, place]))
         const trials = this.world.lombardTrial

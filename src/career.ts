@@ -333,7 +333,7 @@ export class Career {
     }
   }
 
-  profile(locate: (place: Place) => void) {
+  profile(locate: (place: Place) => void, showScore = false) {
     const { outcome, terms, sprint } = this.state
     const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
       : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
@@ -410,6 +410,10 @@ export class Career {
     profile.append(scorecard)
     const sharing = this.campaign.panel(this)
     if (sharing) profile.append(sharing)
+    if (showScore) void this.campaign.uploaded.then(() => {
+      const result = sharing?.querySelector('a') ? sharing : scorecard
+      result.scrollIntoView({ block: 'nearest' })
+    })
     if (this.state.angel) {
       const investment = document.createElement('p')
       investment.className = 'company'

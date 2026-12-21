@@ -234,6 +234,8 @@ try {
         if(site==='returnoffer'&&!labels.includes('25/25 CAMPAIGN COMPLETE'))
           throw Error('Missing campaign completion banner: 25/25 CAMPAIGN COMPLETE')
      }
+     if(done>=0 && site==='returnoffer' && ${!!verification} &&
+        document.querySelector('#fundraise:not([hidden]) span')?.textContent==='Share score')return screen
      if(done>=0 && time>done+5.4)return labels.join(' ')
    }
    throw Error('timeout '+site+' '+action+' '+labels.join(' '))
@@ -470,6 +472,27 @@ async function playCampaign() {
     assert.equal(result.status(), 200)
     verifiedLink = (await result.json()).link
     assert.ok(verifiedLink, 'The verifier did not accept the complete campaign')
+    const viewport = p.viewportSize()
+    await p.setViewportSize({ width: 384, height: 140 })
+    await tick(2)
+    await press('j')
+    await p.locator('.history button').last().evaluate(button => button.scrollIntoView())
+    await p.locator('[data-action="close"]').click()
+    await tick(2)
+    await p.locator('#fundraise').click()
+    assert.equal(await p.locator('.campaign a').getAttribute('href'), verifiedLink)
+    for (const selector of ['.campaign a', '.campaign button']) {
+      assert.ok(await p.locator(selector).evaluate(control => {
+        const rect = control.getBoundingClientRect()
+        const panel = document.querySelector('#career').getBoundingClientRect()
+        return rect.top >= panel.top && rect.bottom <= panel.bottom &&
+          control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+      }), selector + ' not visible after Share score from scrolled history')
+    }
+    await shot('share-score')
+    await p.locator('[data-action="close"]').click()
+    await p.setViewportSize(viewport)
+    await tick(2)
     await verification.check(b, verifiedLink, campaignScore(Object.values(firstRuns)), out)
   }
   await p.reload()
