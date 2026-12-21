@@ -9,12 +9,18 @@ import { Invalid, Ledger } from '../server/ledger'
 import { Replay } from '../server/replay/client'
 import { Career, type Job } from '../src/career'
 import { City } from '../src/city'
+import { Game } from '../src/game'
 import { campaignScore } from '../src/scoring'
 import { parkPoint } from '../src/south-park'
 import { storyCourse } from '../src/story-course'
 import { batchSize, capture, Playback, validFrame } from '../src/story-input'
 import type { Controls } from '../src/controls'
 import type { Sound } from '../src/sound'
+
+vi.mock('../src/world', () => ({ World: vi.fn() }))
+vi.mock('../src/scenery', async original => ({
+  ...await original<typeof import('../src/scenery')>(), contactTexture: () => null,
+}))
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const key = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
@@ -23,6 +29,11 @@ const idle = [0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0]
 const begin = { action: 'begin', sequence: 0, frames: [idle] }
 const now = 1_800_000_000_000
 const dispose: (() => void)[] = []
+
+// Recorded opening: sprint out, verify, dance, collect, return, deliver.
+const use = new Set([721, 853, 1125, 2889])
+const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 3249, 3357, 3489])
+const sprinting = (i: number) => i < 721 || (i >= 1221 && i < 2889)
 
 function setup() {
   const ledger = new Ledger(':memory:')
@@ -281,12 +292,8 @@ describe('campaign verification', () => {
     expect(await send(first, now + 1000)).toEqual(interrupted)
     await expect(send(begin, now + 1000)).rejects.toMatchObject({ status: 409 })
 
-    // Input from a real 15 fps run: sprint out, verify, dance, collect, return,
-    // deliver. The last queued line must end before the server awards a clear.
-    const use = new Set([721, 853, 1125, 2889])
-    const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 3249, 3357, 3489])
     const tape = Array.from({ length: 3490 }, (_, i) => {
-      const sprint = Number(i < 721 || (i >= 1221 && i < 2889))
+      const sprint = Number(sprinting(i))
       return [sprint, 0, 0, 0, 0, Number(use.has(i)), 0, -1, sprint, Number(cues.has(i)), 0]
     })
     let result = interrupted
@@ -298,6 +305,68 @@ describe('campaign verification', () => {
       performance: { activeMs: 43100, errors: 1 } })
     await expect(send({ ...begin, action: 'play', sequence: result.sequence }, now + 70_000)).rejects.toBeInstanceOf(Invalid)
   }, 30_000)
+
+  it.each(['none', 'cached', 'unload'])('restarts after eviction on the final upload (pagehide: %s)', async hide => {
+    const position = { x: 3454, z: -5421, yaw: 1.5 }
+    const first: Job = { ...position, id: 'localhost', name: 'Localhost', type: 'story', area: 'SoMa',
+      payout: 500, brief: '', result: '' }
+    const resume = () => new Career([first, { ...first, id: 'whiteboard' }], [])
+    const { scores, ledger } = setup()
+    const store = new Map<string, string>()
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('localStorage', { getItem: store.get.bind(store), setItem: store.set.bind(store) })
+    const career = resume()
+    const { campaign } = career
+    const started = scores.start('owner', now)
+    const sound = { endedCues: 0 } as Sound
+    let time = now
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (!init.body) return Response.json(await scores.resume('owner', started.id))
+      if (init.body === '{}') return Response.json(started)
+      return Response.json(await scores.play('owner', started.id, JSON.parse(String(init.body)), time, ledger))
+    })
+    await campaign.connect(career)
+    const attempt = career.startAttempt(first)
+    campaign.begin(first, career, sound)
+    const controls = { forward: 0, side: 0, turn: 0, lookX: 0, lookY: 0, sprint: false,
+      pressed: (_key: string) => false, down: () => false }
+    for (let i = 0; i < 3489; i++) {
+      controls.forward = Number(sprinting(i))
+      controls.sprint = !!controls.forward
+      controls.pressed = key => key === 'KeyE' && use.has(i)
+      if (cues.has(i)) sound.endedCues++
+      campaign.input(controls as unknown as Controls, sound)
+      if ((i + 1) % batchSize === 0) {
+        time = now + Math.ceil((i + 1) * 1000 / 60)
+        campaign.flush(sound)
+        await campaign.uploaded
+        expect(campaign.online).toBe(true)
+      }
+    }
+    expect(scores.read('owner', started.id)).toMatchObject({ sequence: 19, phase: 'running' })
+    scores['replay'].close()
+    time = now + 60_000
+    attempt.activeMs = 42_100
+    const opening = { stage: 'pitch', clock: 0, attempt, step() { this.stage = 'done' } }
+    const game = Object.assign(Object.create(Game.prototype), {
+      controls, sound, career, inOpening: true, opening, firstJob: first, runner: { position, yawView: 0 }, travel: vi.fn(),
+    })
+    window.addEventListener('pagehide', event => game.interruptMission(!event.persisted))
+    sound.endedCues++
+    game.updateOpening(1 / 60)
+    if (hide !== 'none') window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: hide === 'cached' }))
+    await campaign.uploaded
+    expect(campaign.needsRestart).toBe(true)
+    expect(game.travel).toHaveBeenCalledWith(first)
+    const fresh = resume()
+    await fresh.campaign.connect(fresh)
+    campaign.begin(first, career, sound)
+    expect(await scores.resume('owner', started.id)).toMatchObject({ completed: 0, restart: { id: first.id } })
+    expect(career.next).toBe(first)
+    expect(campaign.recording).toBe(true)
+    expect(fresh.next).toBe(first)
+    expect(fresh.campaign.online).toBe(true)
+  }, 60_000)
 
   it('signs only complete worker results and makes the owner’s final response immutable', async () => {
     const { scores, ledger } = setup()
