@@ -177,3 +177,11 @@ it('merges only a stale skip unlock and lets the newer tab keep saving', () => {
   expect(controls(stale).notice.textContent).toContain('Reload')
   expect(load().state.position?.yaw).toBe(2)
 })
+
+it('accepts a clear after a replay unlock reorders legacy save fields', () => {
+  const playing = load()
+  const replay = load()
+  replay.recordFailure(jobs[0])
+  playing.complete(jobs[3], { x: 90, z: 42 }, 1)
+  expect(load().state).toMatchObject({ completed: playing.state.completed, failed: [jobs[0].id] })
+})

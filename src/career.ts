@@ -310,17 +310,17 @@ export class Career {
       const raw = localStorage.getItem(this.saveKey)
       if (raw !== this.lastSave) {
         // Skip-intro unlocks are additive. Never rebase an attempt, score or receipt onto a different checkpoint.
-        const current = raw && JSON.parse(raw)
-        const previous = this.lastSave && JSON.parse(this.lastSave)
-        const failed = strings(current?.failed)
+        const current = raw ? readProgress(raw) : undefined
+        const previous = this.lastSave ? readProgress(this.lastSave) : undefined
+        const failed = current?.failed ?? []
         if (current && previous && failed.length &&
             JSON.stringify({ ...current, failed: undefined }) === JSON.stringify({ ...previous, failed: undefined })) {
-          this.state.failed = [...new Set([...failed, ...this.state.failed ?? []])]
+          this.state.failed = [...new Set([...failed, ...(this.state.failed ?? [])])]
         } else {
           this.stale = true
           this.stored = false
-          if (failedId && current && current.campaign === this.state.campaign && !failed.includes(failedId)) {
-            localStorage.setItem(this.saveKey, JSON.stringify({ ...current, failed: [...failed, failedId] }))
+          if (failedId && raw && current && current.campaign === this.state.campaign && !failed.includes(failedId)) {
+            localStorage.setItem(this.saveKey, JSON.stringify({ ...JSON.parse(raw), failed: [...failed, failedId] }))
           }
           return
         }
