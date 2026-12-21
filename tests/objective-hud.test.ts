@@ -152,24 +152,29 @@ const patchLead = { title: 'The Second Shift', goal: 'Run Outage to another post
   progress: 1 / 3, prompt: 'Patch Outage to Toni', cue: { text: 'ONE SPARE SOCKET PER POST' } }
 
 it.each([[480, 176], [320, 180]])('pages Priya’s briefing above the posts without squeezing text at %i×%i', (width, height) => {
-  const task = { ...patchLead, goal: 'Unplug an amber post.', prompt: undefined, seconds: 45,
-    cue: { text: 'DRAG UP ON THE LEFT', footer: true, captionProgress: 0 } }
   const line = { speaker: 'Priya', text: 'Nobody sleeps through another outage. Pull a plug, trace the red pulse, and patch in a different post. Forty-five seconds for all three.' }
+  const task = { ...patchLead, goal: 'Trace the red pulse to its box.', prompt: undefined, seconds: 45,
+    cue: { text: 'JOBS LOST  /  BOTTOM CENTER', footer: true,
+      caption: { heading: 'TRACE', text: 'Priya: ' + line.text, progress: 0 } } }
   const { hud, text, box, c, scale } = setup(task, width, height)
   hud['radar'] = vi.fn()
   const seen = new Set<string>()
   for (let step = 0; step <= 10; step++) {
-    task.cue.captionProgress = step / 10
+    task.cue.caption.progress = step / 10
     text.mockClear()
     box.mockClear()
     hud.draw({ objective: task, line, title: task.title, sound: 'on' } as Display)
     const labels = text.mock.calls.map(([label]) => label)
-    expect(labels).toEqual(expect.arrayContaining([task.goal, '0:45.0', task.cue.text]))
+    expect(labels).toEqual(expect.arrayContaining(['TRACE', '0:45.0', task.cue.text]))
+    const [heading, center, , , , align, room] = text.mock.calls[0]
+    expect(align).toBe('center')
+    expect(room).toBeGreaterThanOrEqual(heading.length * 9)
     const caption = text.mock.calls.filter(([, , , font]) => font.startsWith('700 18px'))
     expect(caption).toHaveLength(2)
     const [left, , span] = c.fillRect.mock.calls[0]
     for (const [label, x, , , , , max] of caption) {
       expect(max).toBeUndefined()
+      expect((x - center - room! / 2) * scale).toBeGreaterThan(5)
       expect(x + label.length * 11).toBeLessThanOrEqual(left + span)
       seen.add(label)
     }
@@ -180,6 +185,22 @@ it.each([[480, 176], [320, 180]])('pages Priya’s briefing above the posts with
   }
   expect([...seen].join(' ').replaceAll('- ', '-')).toBe('Priya: ' + line.text)
 })
+
+it.each([[320, 180, 66], [320, 180, 143], [480, 176, 165]])(
+  'keeps pager cues and prompts clear of the held stick at %i×%i from x=%i', (width, height, x) => {
+    const { hud, controls, box, scale } = setup(patchLead, width, height)
+    controls.stick = { id: 1, x, y: height - 48, dx: 1, dy: 1 }
+    for (const prompt of [undefined, 'Take Jobs lead', 'Patch Jobs to Toni', 'Swap Outage for Audit']) {
+      box.mockClear()
+      hud['challenge']({ ...patchLead, prompt, cue: { text: 'JOBS LOST  /  BOTTOM CENTER', footer: true } }, 0)
+      const [left, top, w, h] = box.mock.calls[0]
+      expect(left * scale).toBeGreaterThan(x + 38 + 19)
+      expect((left + w) * scale).toBeLessThanOrEqual(width)
+      expect(top * scale).toBeGreaterThan(height - 20)
+      expect((top + h) * scale).toBeLessThanOrEqual(height)
+    }
+  },
+)
 
 it.each([[480, 176], [667, 262], [320, 180]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
   const { hud, controls, text, box, scale } = setup(patchLead, width, height)

@@ -2,6 +2,8 @@ import type { PerspectiveCamera } from 'three'
 import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import { clamp, distance, mix, offset, smoothstep } from './math'
 import { buildPagerDeck, circuits, gate, rail, sparePosts } from './pager-deck'
+import { retakes } from './retakes'
+import type { Line } from './sound'
 import { spoken } from './voice'
 
 const wharf = { x: -1801.76, z: -5417.05, yaw: 0.481 }
@@ -26,6 +28,25 @@ const lines = [
   spoken('Priya', 'Unplug a pager. Follow the red pulse to its box, then run a lead to another post. You’ve got forty-five seconds to back up all three.'),
   spoken('Priya', 'Every alert has an owner and a backup. The enterprise buyer wants to see that same chain of custody on a real record.'),
 ]
+
+// Sentence breaks in the three recordings, in playback seconds. Retakes share the same cue ID.
+const [second, third] = retakes[lines[0].audio] ?? []
+const briefingPauses = new Map([
+  [lines[0].text, [1.5, 6.1]],
+  [second, [2.3, 6.3]],
+  [third, [2.3, 6.7]],
+])
+
+function briefingCaption(line: Line, time: number, heading: string) {
+  const full = line.speaker + ': ' + line.text
+  const pauses = briefingPauses.get(line.text)
+  const sentences = full.split(/(?<=\.) /)
+  if (!pauses || sentences.length !== pauses.length + 1) return { heading, text: full, progress: time / line.duration }
+  const index = pauses.filter(at => time >= at).length
+  const start = pauses[index - 1] ?? 0
+  const end = pauses[index] ?? line.duration
+  return { heading, text: sentences[index], progress: clamp((time - start) / (end - start), 0, 1) }
+}
 
 export class SecondShift extends Assignment {
   private phase: 'brief' | 'test' | 'trace' | 'carry' | 'outro' = 'brief'
@@ -111,13 +132,15 @@ export class SecondShift extends Assignment {
         }
       }
     }
+    const footer = controls.touch && controls.compactTouchLayout
+    const heading = this.phase === 'test' ? 'UNPLUG' : this.phase === 'trace' ? 'TRACE' : 'PATCH'
     return {
       title, goal, prompt, actionOnly: true, seconds: this.left, progress: this.covered / circuits.length,
       cue: {
         text: this.warning || cue,
         warning: !!this.warning || this.phase === 'trace' || (near >= 0 && near === this.lost),
-        footer: controls.touch && controls.compactTouchLayout,
-        captionProgress: sound.line ? sound.lineTime / sound.line.duration : undefined,
+        footer,
+        caption: footer && sound.line ? briefingCaption(sound.line, sound.lineTime, heading) : undefined,
       },
     }
   }

@@ -11,7 +11,7 @@ import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
 import { backup, copies } from '../src/receipt-review'
-import { mouthTracks } from '../src/voice'
+import { mouthTracks, VoiceDirector } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -333,6 +333,36 @@ it('requires the lost box and a different backup, and lets a player untangle a r
   expect(mission.objective?.goal).toContain('Run Jobs')
   patch(2)
   finish()
+})
+
+it('follows each recorded sentence through the last word of all three compact pager briefings', () => {
+  const { mission, crew, sound, post, box, input } = handoff()
+  Object.assign(crew.controls, { touch: true, compactTouchLayout: true })
+  const director = new VoiceDirector()
+  const briefing = sound.say.mock.calls[0][0] as NonNullable<typeof crew.sound.line>
+  mission.step(4.6, 0)
+  const captionAt = (time: number) => {
+    Object.assign(sound, { lineTime: time })
+    return mission.objective?.cue?.caption
+  }
+  for (let i = 0; i < 3; i++) {
+    const [{ line, sample }] = director.cast([briefing])
+    crew.sound.line = line
+    const [first, middle, last] = line.text.split(/(?<=\.) /)
+    const finalStart = sample.endsWith('-3') ? 6.83 : sample.endsWith('-2') ? 6.48 : 6.28
+    expect(captionAt(1)).toMatchObject({ heading: 'UNPLUG', text: 'Priya: ' + first })
+    expect(captionAt(finalStart - .3)?.text).toBe(middle)
+    expect(captionAt(finalStart)?.text).toBe(last)
+    expect(captionAt(line.duration + .1)).toMatchObject({ text: last, progress: 1 })
+  }
+  post(0)
+  input()
+  expect(captionAt(5)?.heading).toBe('TRACE')
+  box(0)
+  input()
+  expect(captionAt(6)?.heading).toBe('PATCH')
+  crew.sound.line = undefined
+  expect(captionAt(10)).toBeUndefined()
 })
 
 it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
