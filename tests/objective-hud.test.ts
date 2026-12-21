@@ -101,6 +101,43 @@ it.each([[480, 176], [320, 176], [390, 844], [844, 390]])('keeps ACT in place fo
   expect(controls.touchLayout().get('KeyE')).toEqual(act)
 })
 
+it.each([[384, 140], [380, 135], [320, 176], [240, 135]])(
+  'keeps the sprint deadline visible while Kim is speaking at %i×%i', (width, height) => {
+    const task = { title: 'Paid Pilot', goal: 'Sprint to Carmen before #204 ships twice.',
+      seconds: 7.8, cue: { text: 'COFFEE GAP OPEN' } }
+    const { hud, text } = setup(task, width, height)
+    for (const line of ['Signed! Beat that robot back to Carmen!', 'All yours. Get to Carmen before the robot does!', '']) {
+      text.mockClear()
+      hud.draw({ title: '', sound: 'on', objective: task, line: line ? { speaker: 'Kim', text: line } : undefined } as Display)
+      const labels = text.mock.calls.map(([s]) => s)
+      if (line) expect(labels.join(' ')).toContain(line)
+      expect(labels).toContain(task.cue.text)
+      expect(labels.filter(s => s === '0:07.8')).toHaveLength(1)
+    }
+  },
+)
+
+it.each(['Badges', 'Wi-Fi devices'])('keeps the %s car count and clock through VERIFIED and opening at 320×150', source => {
+  const task = { title: 'Return to Office', goal: source + '   0      ·      Cars   0 / 4', seconds: 17.6, progress: 0 }
+  const { hud, text, box, scale, controls } = setup(task, 320, 150)
+  const verified = { ...task, prompt: 'Raise gate on green', cue: { text: 'VERIFIED' } }
+  hud.draw({ title: '', sound: 'on', objective: verified } as Display)
+  const labels = text.mock.calls.map(([s]) => s)
+  expect(labels).toEqual(expect.arrayContaining([verified.cue.text, verified.prompt, '0:17.6', source + ' 0', 'Cars 0 / 4']))
+  const badge = box.mock.calls.find(([, , , h, color]) => h === hud['cueHeight'] && color === '#89f5c7')!
+  expect(hud['missionBottom']).toBeLessThan(badge[1])
+  const view = controls.touchLayout().get('KeyB')!
+  expect((box.mock.calls[0][0] + box.mock.calls[0][2]) * scale).toBeLessThan(view.x - view.radius)
+  text.mockClear()
+  const count = source === 'Badges' ? 1 : 2
+  const opened = { ...task, seconds: 17.4, progress: .25, goal: source + '   ' + count + '      ·      Cars   1 / 4' }
+  hud.draw({ title: '', sound: 'on', objective: opened } as Display)
+  const updated = text.mock.calls.map(([s]) => s)
+  expect(updated).toContain('0:17.4')
+  expect(updated.join(' ').replace(/ +/g, ' ')).toContain('Cars 1 / 4')
+  expect(updated).not.toContain(verified.cue.text)
+})
+
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
   const goal = '36 crews walked. Boost before the queue fills.'
   const task = { title: 'Runway Weather', goal, prompt: 'Retry mission' }

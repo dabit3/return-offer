@@ -373,7 +373,8 @@ export class Hud {
     if (task.cue?.footer && !task.monitor) return this.pagerHeader(task, available)
     if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
     if (thumb && task.choices && innerHeight < 160) return
-    const sideClock = tiny && task.choices && task.seconds !== undefined
+    const compactStats = tiny && task.cue && task.prompt && task.seconds !== undefined
+    const sideClock = compactStats || tiny && task.choices && task.seconds !== undefined
     const w = Math.min(available, (sideClock ? 620 : header ? 415 : 375) * unit)
     const span = w - 2 * pad - (sideClock ? 89 * unit : 0)
     const size = compact ? 18 : 19
@@ -381,13 +382,16 @@ export class Hud {
     const caption = Math.max((size - 1) * unit, 10 / this.scale)
     const detail = '500 ' + caption + 'px ' + sans
     const feedback = '700 ' + caption + 'px ' + sans
-    const goal = this.lines(task.goal, font, span).map(text => ({ text, font, color: white }))
+    // Stack the verified gate counters as complete labels beside the clock.
+    const fields = compactStats ? task.goal.split('·').map(s => s.trim().replace(/ +/g, ' ')) : [task.goal]
+    const goal = fields.flatMap(field => this.lines(field, font, span))
+      .map(text => ({ text, font, color: white }))
     const lines = [
       ...goal,
       ...this.lines(task.detail ?? '', detail, span).map(text => ({ text, font: detail, color: muted })),
       ...this.lines(task.feedback ?? '', feedback, span).map(text => ({ text, font: feedback, color: coral })),
     ]
-    const row = (short ? 22 : 25) * unit
+    const row = (compactStats ? 20 : short ? 22 : 25) * unit
     const compactLocator = !!task.locator && tiny
     let limit = Infinity
     if (tiny && task.cue && !task.timing) {
@@ -436,7 +440,7 @@ export class Hud {
     }
     if (task.seconds !== undefined) {
       const { time, color } = missionClock(task.seconds)
-      this.text(time, right, y + 21 * unit, '500 ' + 20 * unit + 'px ' + mono, color, 'right')
+      this.text(time, right, y + (compactStats ? h / 2 : 21 * unit), '500 ' + 20 * unit + 'px ' + mono, color, 'right')
     }
     if (task.destination && !waypoint && !(tiny && data.line)) this.marker(data, task.destination, task.lift ?? 2)
     if (task.locator) {
@@ -1707,13 +1711,22 @@ export class Hud {
     return { x, y, width, h, pad, label, row, lines, font }
   }
 
-  private subtitle(line: Subtitle) {
+  private subtitle(line: Subtitle, seconds?: number) {
     const { unit } = this.layout
     const { x, y, width, h, pad, label, row, lines, font } = this.subtitleLayout(line)
     const color = line.speaker === 'Priya' ? yellow : line.speaker === 'Miles' ? white : mint
     this.box(x, y, width, h, black, 8)
-    this.text(line.speaker.toUpperCase(), x + pad, y + label * .6, '500 ' + Math.max(15 * unit, 10 / this.scale) + 'px ' + mono,
-      color, 'left', width - 2 * pad)
+    const baseline = y + label * .6
+    let span = width - 2 * pad
+    if (seconds !== undefined) {
+      const clock = missionClock(seconds)
+      const font = '500 ' + 20 * unit + 'px ' + mono
+      this.c.font = font
+      this.text(clock.time, x + width - pad, baseline, font, clock.color, 'right')
+      span -= this.c.measureText(clock.time).width + pad
+    }
+    this.text(line.speaker.toUpperCase(), x + pad, baseline, '500 ' + Math.max(15 * unit, 10 / this.scale) + 'px ' + mono,
+      color, 'left', span)
     lines.forEach((s, i) => this.text(s, x + pad, y + label + row * (i + .5), font))
     return y
   }
@@ -2119,7 +2132,11 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line && !task?.cue?.caption && !(result && short)) bannerBottom = this.subtitle(data.line) - bannerGap
+    if (data.line && !task?.cue?.caption && !(result && short)) {
+      // When a route cue and dialogue displace the card, the deadline is already running.
+      const deadline = !this.missionBounds && task?.cue && !result ? task.seconds : undefined
+      bannerBottom = this.subtitle(data.line, deadline) - bannerGap
+    }
     const promptY = this.promptY(bannerBottom)
     if (result || inline) {
       if (inline && task?.cue && !task.timing) this.challenge({ ...task, prompt: undefined }, promptY, bannerBottom)
