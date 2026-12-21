@@ -191,6 +191,18 @@ describe('Seed rounds', () => {
     expect(ledger.verify(id, next.code, 672_000).verified).toBe(false)
   })
 
+  it('removes only the erased player’s receipts, proof codes and ranking entries', () => {
+    const id = finish('original')
+    const other = finish('other', 0)
+    const { code } = ledger.issue('original', id, 70_000)
+    expect(ledger.receipt('other', other)?.rank).toBe(2)
+    ledger.erase('original')
+    expect(ledger.receipt('guest', id)).toBeUndefined()
+    expect(ledger.scores('original', id).best).toBeUndefined()
+    expect(ledger.verify(id, code, 71_000).verified).toBe(false)
+    expect(ledger.receipt('other', other)).toMatchObject({ owned: true, rank: 1 })
+  })
+
   it('renders a public receipt without a login and ignores score edits in a shared URL', async () => {
     const scores = fundraises(() => readFile('receipt.html', 'utf8'), ledger)
     const server = createServer((req, res) => { void scores.handle(req, res, () => res.end()) })

@@ -5,6 +5,7 @@ import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
 import { Campaign } from './campaign'
+import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
 import { campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
@@ -48,9 +49,6 @@ export interface Progress extends Venture {
   outcome?: DealOutcome
 }
 
-const saveName = 'return-offer.progress.v1'
-const runPrefix = saveName + '.run.'
-const activeRun = 'return-offer.active-run.v1'
 const intern = 'Engineering intern'
 const acts = [
   { last: 9, label: 'Act I' },
@@ -150,7 +148,15 @@ function savedRun(slot: string | null) {
   const raw = localStorage.getItem(runPrefix + slot)
   if (!raw) return
   const state = readProgress(raw)
-  if (state.campaign) return { state, raw }
+  if (!state.campaign) {
+    // A new game also works without the verification server. Don't offer
+    // malformed saves as empty games just because readProgress fell back.
+    try {
+      const data = JSON.parse(raw)
+      if (data.campaign !== undefined || !Array.isArray(data.completed) || !Array.isArray(data.discovered)) return
+    } catch { return }
+  }
+  return { state, raw }
 }
 
 function runSlots() {
@@ -189,6 +195,7 @@ export class Career {
   readonly campaign = new Campaign()
   // Bind writes once. pagehide can still checkpoint this game after a switch.
   private readonly saveKey?: string
+  private readonly version: string | null = null
   private lastSave: string | null = null
   private stale = false
   readonly jobs: Job[]
@@ -202,6 +209,7 @@ export class Career {
     this.story = jobs.filter(job => job.type === 'story')
     this.places = places
     try {
+      this.version = currentVersion()
       const slot = localStorage.getItem(activeRun)
       const run = savedRun(slot)
       this.lastSave = run?.raw ?? localStorage.getItem(saveName)
@@ -214,6 +222,11 @@ export class Career {
   }
 
   get isScoreRun() { return this.saveKey?.startsWith(runPrefix) ?? false }
+
+  get erased() {
+    try { return !!this.saveKey && currentVersion() !== this.version }
+    catch { return false }
+  }
 
   get rank() {
     const current = this.jobs.findLast(job => job.promotion && this.done(job))
@@ -416,7 +429,7 @@ export class Career {
   }
 
   private save(keepCheckpoint = false, completion?: Completion) {
-    if (!this.saveKey) return
+    if (!this.saveKey || this.erased) return
     try {
       const raw = localStorage.getItem(this.saveKey)
       const current = raw ? readProgress(raw) : undefined
@@ -494,7 +507,7 @@ export class Career {
     this.setPosition(p, yaw)
     this.save(false, { job, result })
     const sequence = this.campaign.submittedSequence
-    if (first && job.type === 'story' && this.isScoreRun && sequence) {
+    if (first && job.type === 'story' && this.isScoreRun && sequence && !this.erased) {
       // pagehide can run before the last reply. Only the server can authorize recovery on reload.
       const { campaign, runs } = this.state
       const key = this.saveKey + '.clear'
@@ -521,7 +534,55 @@ export class Career {
     }
   }
 
-  private runPanel(inMission: boolean) {
+  private newRun(campaign?: string) {
+    if (this.erased) throw new Error('History changed')
+    const slot = String(Date.now())
+    const key = runPrefix + slot
+    if (localStorage.getItem(key) !== null) throw new Error('Save slot in use')
+    localStorage.setItem(key, JSON.stringify({ campaign, completed: [], discovered: [] }))
+    try {
+      localStorage.setItem(activeRun, slot)
+    } catch (error) {
+      localStorage.removeItem(key)
+      throw error
+    }
+    location.reload()
+  }
+
+  private restartPanel(inMission: boolean) {
+    const panel = document.createElement('fieldset')
+    panel.className = 'restart-game score-runs'
+    panel.ariaLabel = 'Restart game'
+    const notice = document.createElement('p')
+    notice.ariaLive = 'polite'
+    notice.textContent = 'Restart at Mission 1 in a new save. Keep all previous saves.' +
+      (inMission ? ' This interrupts the current mission.' : '')
+    const restart = document.createElement('button')
+    restart.textContent = 'Restart game'
+    restart.onclick = () => {
+      if (!this.stored) {
+        notice.textContent = this.stale ? 'Reload to use the latest save.' : 'Check device storage before restarting.'
+        return
+      }
+      try { this.newRun() } catch {
+        notice.textContent = 'Couldn’t start a new save. Check device storage and try again.'
+      }
+    }
+    const erase = document.createElement('button')
+    erase.className = 'erase'
+    erase.textContent = 'Erase history…'
+    erase.onclick = () => {
+      if (!this.saveKey || this.erased) {
+        notice.textContent = 'Reload and check device storage before erasing.'
+        return
+      }
+      confirmErase(panel, () => eraseHistory(this.version))
+    }
+    panel.append(notice, restart, erase)
+    return panel
+  }
+
+  private runPanel(inMission: boolean, restart: HTMLFieldSetElement) {
     let slots: ReturnType<typeof runSlots> = []
     let available = this.stored
     if (!this.isScoreRun && available) {
@@ -540,8 +601,9 @@ export class Career {
       return panel
     }
 
-    function select(slot?: string) {
+    const select = (slot?: string) => {
       try {
+        if (this.erased) return
         if (slot) {
           if (!savedRun(slot)) {
             notice.textContent = 'This run is no longer saved on this device.'
@@ -557,8 +619,8 @@ export class Career {
     button.className = 'primary'
     panel.append(button)
     if (this.isScoreRun) {
-      notice.textContent = this.campaign.online ? 'Verification active.' :
-        'Verification unavailable. Reload to retry or continue for a local score.'
+      notice.textContent = this.campaign.online ? 'Verification active.' : this.state.campaign ?
+        'Verification unavailable. Reload to retry or continue for a local score.' : 'Scoring locally.'
       if (inMission) notice.textContent += ' Switching restarts this mission.'
       if (!this.stored) notice.textContent += ' Your latest progress hasn’t been saved.'
       button.textContent = 'Return to original career'
@@ -566,14 +628,14 @@ export class Career {
       return panel
     }
 
-    const hint = 'Start at Mission 1 in a separate save. Switch back here anytime.'
+    const hint = 'Start a separate run with online verification for a shareable score.'
     notice.textContent = hint
     button.textContent = 'Start verified run'
     button.onclick = async () => {
-      panel.disabled = true
+      panel.disabled = restart.disabled = true
       notice.textContent = 'Connecting to verification…'
       const campaign = await Campaign.startRun()
-      panel.disabled = false
+      panel.disabled = restart.disabled = false
       if (!panel.isConnected || panel.closest('[hidden]')) {
         notice.textContent = hint
         return
@@ -582,15 +644,7 @@ export class Career {
         notice.textContent = 'Verification unavailable. Try again online. Your career hasn’t changed.'
         return
       }
-      try {
-        const slot = String(Date.now())
-        if (localStorage.getItem(runPrefix + slot)) {
-          notice.textContent = 'Please try again.'
-          return
-        }
-        localStorage.setItem(runPrefix + slot, JSON.stringify({ campaign, completed: [], discovered: [] }))
-        select(slot)
-      } catch { notice.textContent = unavailable }
+      try { this.newRun(campaign) } catch { notice.textContent = unavailable }
     }
 
     for (const [index, { slot, run }] of slots.entries()) {
@@ -666,8 +720,10 @@ export class Career {
       history.appendChild(button)
     }
     profile.append(subheading, title, details)
-    const switcher = this.runPanel(inMission)
+    const restart = this.restartPanel(inMission)
+    const switcher = this.runPanel(inMission, restart)
     if (switcher) profile.append(switcher)
+    profile.append(restart)
     const runs = this.scored
     const performance = campaignScore(runs)
     const scorecard = document.createElement('div')
