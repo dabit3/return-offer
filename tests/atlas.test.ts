@@ -89,7 +89,8 @@ it('cycles tabs in atlas order and does not confirm travel outside Map', () => {
   const selectAction = vi.fn()
   const atlas = Object.assign(Object.create(Atlas.prototype), {
     page: 'map', show, selectAction, setGamepadHint: vi.fn(),
-    menu: { querySelectorAll: () => ['map', 'tracker', 'career', 'help'].map(page => ({ dataset: { page } })) },
+    menu: { querySelectorAll: (selector: string) => selector === '[data-page]'
+      ? ['map', 'tracker', 'career', 'help'].map(page => ({ dataset: { page } })) : [] },
   })
   show.mockImplementation(page => { atlas.page = page })
   vi.stubGlobal('document', { querySelector: () => ({ scrollBy }) })
@@ -105,6 +106,39 @@ it('cycles tabs in atlas order and does not confirm travel outside Map', () => {
   expect(atlas.page).toBe('map')
   atlas.gamepadInput('travel')
   expect(selectAction).toHaveBeenCalledExactlyOnceWith('travel')
+})
+
+it('focuses save actions on D-pad input, confirms only visible selections and still scrolls history', () => {
+  const page = { scrollTop: 0, scrollBy: vi.fn(), getBoundingClientRect: () => ({ top: 20, bottom: 140 }) }
+  const doc = { activeElement: null as object | null, querySelector: () => page }
+  vi.stubGlobal('document', doc)
+  const buttons = ['start', 'resume'].map(() => ({
+    focus() { doc.activeElement = this }, blur() { doc.activeElement = null },
+    click: vi.fn(), scrollIntoView: vi.fn(), getBoundingClientRect: vi.fn(() => ({ top: 50, bottom: 94 })),
+  }))
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    page: 'career', setGamepadHint: vi.fn(),
+    menu: { querySelectorAll: (s: string) => s === '#career .score-runs button:enabled' ? buttons : [] },
+  })
+  atlas.gamepadInput('next')
+  expect(doc.activeElement).toBe(buttons[0])
+  atlas.gamepadInput('next')
+  expect(doc.activeElement).toBe(buttons[1])
+  buttons[1].getBoundingClientRect.mockReturnValueOnce({ top: -65, bottom: -21 })
+  atlas.gamepadInput('travel')
+  expect(buttons[1].click).not.toHaveBeenCalled()
+  expect(buttons[1].scrollIntoView).toHaveBeenCalledTimes(2)
+  atlas.gamepadInput('travel')
+  expect(buttons[1].click).toHaveBeenCalledOnce()
+  atlas.gamepadInput('previous')
+  atlas.gamepadInput('travel')
+  expect(buttons[0].click).toHaveBeenCalledOnce()
+  atlas.gamepadInput('next')
+  atlas.gamepadInput('next')
+  expect(doc.activeElement).toBeNull()
+  page.scrollTop = 140
+  atlas.gamepadInput('next')
+  expect(page.scrollBy).toHaveBeenCalledTimes(2)
 })
 
 it('keeps the selected pin on the map when rotation leaves a short strip above the travel dock', () => {

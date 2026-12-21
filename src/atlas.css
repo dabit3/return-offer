@@ -296,6 +296,31 @@
 #career .profile > p { line-height: 1.65; color: var(--dim); }
 #career .profile > .company { color: var(--mint); font: var(--mono); line-height: 1.65; }
 #career .profile > small { color: var(--gold); font: var(--mono); text-transform: uppercase; letter-spacing: 0.12em; }
+#career .score-runs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75em;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+#career .score-runs p { flex: 1 1 20em; color: var(--dim); line-height: 1.5; }
+#menu:has([data-pad-tabs]:not([hidden])) .score-runs:has(button) p::after {
+  content: 'D-pad ↑ ↓  ·  Choose a save     A  ·  Confirm';
+  display: block;
+  color: var(--mint);
+  font: var(--mono);
+}
+#career .score-runs button:focus { outline: 3px solid var(--mint); outline-offset: 2px; }
+#career .score-runs button {
+  min-height: 44px;
+  padding: 0.65em 1em;
+  border: var(--rule);
+  border-radius: 8px;
+  white-space: normal;
+}
 #career .scorecard,
 #career .campaign,
 #career .fundraising {

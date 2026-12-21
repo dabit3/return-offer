@@ -253,7 +253,6 @@ export class Game {
       const resume = this.career.available.find(job => job.id === this.career.state.assignment)
       this.roam()
       if (saved) this.runner.travel(this.collision.safePoint(saved, .32, saved.y), saved.yaw, saved.y)
-      this.target = resume
       if (resume) this.career.state.assignment = resume.id
       if (!resume) this.notify('Welcome back   ·   M  map    J  tracker', 4)
     }
@@ -262,12 +261,16 @@ export class Game {
       this.view.resize(presets[this.quality][1])
     }
     await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career)])
-    if (!this.inOpening) this.target ??= this.career.next
+    if (this.inOpening && this.career.done(this.firstJob)) this.roam()
+    if (!this.inOpening) {
+      this.target = this.career.available.find(job => job.id === this.career.state.assignment) ?? this.career.next
+    }
     this.populate(0)
     this.runner.camera(this.view.camera, 1)
     await this.view.warmup()
     this.view.render(this.runner.firstPerson ? this.runner.model : undefined)
     this.busy = false
+    if (this.career.isScoreRun && !this.campaign.online) this.pause('career')
   }
 
   private get locked() {
@@ -382,7 +385,11 @@ export class Game {
       activities: career.available, locked: this.locked,
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
-      career: career.profile(place => this.atlas.locate(place), page === 'career' && this.active?.job.id === 'returnoffer'),
+      career: career.profile(place => this.atlas.locate(place), {
+        showScore: page === 'career' && this.active?.job.id === 'returnoffer',
+        inMission: this.inOpening ? this.opening.stage !== 'ready' && this.opening.stage !== 'done' :
+          this.active?.status === 'running',
+      }),
       tracker: travel => {
         const places = new Map(career.places.map(place => [place.id, place]))
         const trials = this.world.lombardTrial

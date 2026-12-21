@@ -20,6 +20,7 @@ export interface Job extends Place {
 }
 
 type Position = Point & { yaw: number, y?: number }
+type Completion = { job: Job, result: Partial<Progress> }
 
 export interface Venture {
   sprint?: Sprint
@@ -48,6 +49,8 @@ export interface Progress extends Venture {
 }
 
 const saveName = 'return-offer.progress.v1'
+const runPrefix = saveName + '.run.'
+const activeRun = 'return-offer.active-run.v1'
 const intern = 'Engineering intern'
 const acts = [
   { last: 9, label: 'Act I' },
@@ -142,8 +145,52 @@ export function readProgress(raw: string | null): Progress {
   }
 }
 
+function savedRun(slot: string | null) {
+  if (!slot || !/^\d+$/.test(slot)) return
+  const raw = localStorage.getItem(runPrefix + slot)
+  if (!raw) return
+  const state = readProgress(raw)
+  if (state.campaign) return { state, raw }
+}
+
+function runSlots() {
+  const slots: string[] = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)
+    if (key?.startsWith(runPrefix)) slots.push(key.slice(runPrefix.length))
+  }
+  return slots.sort().flatMap(slot => {
+    const run = savedRun(slot)
+    return run ? [{ slot, run: run.state }] : []
+  })
+}
+
+// A receipt belongs to one set of terms. Never combine fields from conflicting replays.
+const resultGroups = [
+  ['round', 'raised', 'best', 'receipt'], ['outcome', 'terms'],
+  ['company'], ['alternative'], ['outfit'], ['angel'], ['renewal'], ['sprint'],
+] as const
+
+function same(a: unknown, b: unknown) {
+  return a === b || JSON.stringify(a) === JSON.stringify(b)
+}
+
+function resultChanges(base: Progress, source: Progress, newer?: Progress) {
+  const changes: Partial<Progress> = {}
+  for (const group of resultGroups) {
+    const changed = (state: Progress) => group.some(key => !same(base[key], state[key]))
+    if (!changed(source) || (newer && changed(newer))) continue
+    for (const key of group) Object.assign(changes, { [key]: source[key] })
+  }
+  return changes
+}
+
 export class Career {
   readonly campaign = new Campaign()
+  // Bind writes once. pagehide can still checkpoint this game after a switch.
+  private readonly saveKey?: string
+  private lastSave: string | null = null
+  private stale = false
   readonly jobs: Job[]
   private readonly story: Job[]
   readonly places: Place[]
@@ -155,12 +202,18 @@ export class Career {
     this.story = jobs.filter(job => job.type === 'story')
     this.places = places
     try {
-      this.state = readProgress(localStorage.getItem(saveName))
+      const slot = localStorage.getItem(activeRun)
+      const run = savedRun(slot)
+      this.lastSave = run?.raw ?? localStorage.getItem(saveName)
+      this.state = run?.state ?? readProgress(this.lastSave)
+      this.saveKey = run ? runPrefix + slot : saveName
     } catch {
       this.stored = false
       this.state = readProgress(null)
     }
   }
+
+  get isScoreRun() { return this.saveKey?.startsWith(runPrefix) ?? false }
 
   get rank() {
     const current = this.jobs.findLast(job => job.promotion && this.done(job))
@@ -183,6 +236,41 @@ export class Career {
 
   get performance() {
     return campaignScore(this.scored)
+  }
+
+  matchesScore(completed: number, verified: ReturnType<typeof campaignScore>, state = this.state) {
+    const story = this.story.filter(job => state.completed.includes(job.id))
+    if (story.length !== completed || Object.keys(state.runs ?? {}).length !== completed) return false
+    const runs = story.flatMap(job => state.runs?.[job.id] ?? [])
+    const score = campaignScore(runs)
+    return runs.length === completed && score.activeMs === verified.activeMs &&
+      score.errors === verified.errors && score.score === verified.score
+  }
+
+  // localStorage has no compare-and-swap. A checkpoint already in flight can land after a clear.
+  restoreClears(completed: number, verified: ReturnType<typeof campaignScore>, sequence: number) {
+    if (!this.isScoreRun) return false
+    const { state } = this
+    const missing = this.story.slice(0, completed).filter(job => !this.done(job)).map(job => job.id)
+    if (!missing.length) return false
+    const saved = JSON.parse(localStorage.getItem(this.saveKey + '.clear') ?? 'null')
+    if (saved?.campaign !== state.campaign || !saved.clears) return false
+    const runs = { ...state.runs }
+    const result: Partial<Progress> = {}
+    for (const id of missing) {
+      const clear = saved.clears[id]
+      if (!Number.isSafeInteger(clear?.sequence) || clear.sequence > sequence) return false
+      runs[id] = clear.run
+      Object.assign(result, clear.result)
+    }
+    const candidate = readProgress(JSON.stringify({ ...state, ...result, completed: [...state.completed, ...missing], runs }))
+    if (!this.matchesScore(completed, verified, candidate)) return false
+    Object.assign(state, resultChanges(state, candidate), {
+      completed: candidate.completed, runs: candidate.runs, attempt: candidate.attempt,
+    })
+    if (state.assignment && missing.includes(state.assignment)) state.assignment = undefined
+    this.save()
+    return true
   }
 
   canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
@@ -259,9 +347,13 @@ export class Career {
       .sort((a, b) => Number(a !== next) - Number(b !== next) || Number(this.done(a)) - Number(this.done(b)))
   }
 
-  checkpoint(p: Point & { y?: number }, yaw: number) {
+  private setPosition(p: Point & { y?: number }, yaw: number) {
     this.state.position = { x: p.x, z: p.z, yaw }
     if (Number.isFinite(p.y)) this.state.position.y = p.y
+  }
+
+  checkpoint(p: Point & { y?: number }, yaw: number) {
+    this.setPosition(p, yaw)
     this.save()
   }
 
@@ -272,11 +364,82 @@ export class Career {
     this.save(true)
   }
 
-  private save(keepCheckpoint = false) {
+  private isGig(id: string) {
+    return this.jobs.some(job => job.id === id && job.type === 'gig')
+  }
+
+  private sameStory(a: Progress, b: Progress) {
+    const clears = (state: Progress) => state.completed.filter(id => !this.isGig(id))
+    return same(clears(a), clears(b)) && same(a.runs, b.runs)
+  }
+
+  // A stale tab can still earn a gig or replay a result, but not write its story or position.
+  private independentChanges(base: Progress, current: Progress, completion?: Completion) {
+    const replay = completion && base.completed.includes(completion.job.id) && current.completed.includes(completion.job.id)
+    const changes = completion && (completion.job.type === 'gig' || replay)
+      ? resultChanges(base, { ...base, ...completion.result }, current) : {}
+    const additions = (key: 'completed' | 'discovered' | 'failed') =>
+      (this.state[key] ?? []).filter(id => !base[key]?.includes(id) && !current[key]?.includes(id))
+    const gigs = additions('completed').filter(id => this.isGig(id))
+    const failed = additions('failed')
+    const discovered = additions('discovered')
+    const finished = base.assignment && base.assignment === completion?.job.id && base.assignment === current.assignment &&
+      same(base.position, current.position) && (gigs.includes(base.assignment) || replay)
+    if (!finished && !gigs.length && !failed.length && !discovered.length && !Object.keys(changes).length) return
+    return (target: Progress) => ({
+      ...changes,
+      ...(gigs.length && { completed: [...target.completed, ...gigs] }),
+      ...(failed.length && { failed: [...(target.failed ?? []), ...failed] }),
+      ...(discovered.length && { discovered: [...target.discovered, ...discovered] }),
+      ...(finished && { assignment: undefined }),
+    })
+  }
+
+  private mergeCheckpoint(base: Progress, current: Progress, keepCheckpoint: boolean) {
+    if (!this.sameStory(base, current)) return
+    const clear = !keepCheckpoint && this.campaign.online && this.story.find(job =>
+      this.state.runs?.[job.id] && !base.completed.includes(job.id))
+    // A second tab can checkpoint the server's restart counters just before this mission settles.
+    if (!same(base.attempt, current.attempt) &&
+        (!clear || current.attempt?.id !== clear.id || !this.campaign.confirms(this))) return
+    const finished = base.assignment && !current.assignment && current.completed.includes(base.assignment)
+    if (!clear && ((!finished && base.assignment !== current.assignment) || !same(base.position, current.position))) return
+    Object.assign(this.state, resultChanges(base, current))
+    if (current.failed) this.state.failed = [...new Set([...current.failed, ...(this.state.failed ?? [])])]
+    this.state.discovered = [...new Set([...current.discovered, ...this.state.discovered])]
+    if (keepCheckpoint) return current
+    // Save the verified clear without moving a different mission's resume point.
+    if (clear && current.assignment && current.assignment !== clear.id) {
+      return { ...this.state, assignment: current.assignment, position: current.position }
+    }
+    return this.state
+  }
+
+  private save(keepCheckpoint = false, completion?: Completion) {
+    if (!this.saveKey) return
     try {
-      // A failure unlocks a skip, but isn't a new checkpoint. Another tab may have progressed.
-      const checkpoint = keepCheckpoint && localStorage.getItem(saveName)
-      const progress = checkpoint ? readProgress(checkpoint) : this.state
+      const raw = localStorage.getItem(this.saveKey)
+      const current = raw ? readProgress(raw) : undefined
+      let progress = keepCheckpoint && current ? current : this.state
+      if (raw !== this.lastSave) {
+        const base = readProgress(this.lastSave)
+        const compatible = current && base.campaign === current.campaign
+        const merged = compatible && this.mergeCheckpoint(base, current, keepCheckpoint)
+        if (!merged) {
+          this.stale = true
+          this.stored = false
+          if (compatible && raw && current.campaign === this.state.campaign) {
+            const apply = this.independentChanges(base, current, completion)
+            if (apply) {
+              localStorage.setItem(this.saveKey, JSON.stringify({ ...JSON.parse(raw), ...apply(current) }))
+              // Acknowledge only our edits. The newer story or checkpoint still belongs to the other tab.
+              this.lastSave = JSON.stringify({ ...base, ...apply(base) })
+            }
+          }
+          return
+        }
+        progress = merged
+      }
       if (keepCheckpoint) {
         if (!progress.campaign && this.state.campaign) progress.campaign = this.state.campaign
         const { failed, attempt } = this.state
@@ -285,8 +448,14 @@ export class Career {
           (!progress.attempt || (progress.attempt.id === attempt.id && progress.attempt.activeMs <= attempt.activeMs))) {
           progress.attempt = attempt
         }
+      } else if (current) {
+        const gigs = current.completed.filter(id => !progress.completed.includes(id) && this.isGig(id))
+        if (gigs.length) progress = { ...progress, completed: [...progress.completed, ...gigs] }
       }
-      localStorage.setItem(saveName, JSON.stringify(progress))
+      const saved = JSON.stringify(progress)
+      localStorage.setItem(this.saveKey, saved)
+      this.lastSave = saved
+      this.stale = false
       this.stored = true
     } catch {
       this.stored = false
@@ -303,24 +472,43 @@ export class Career {
       this.state.runs[job.id] = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
       this.state.attempt = undefined
     }
-    if (job.alternative) this.state.alternative = alternate ? job.id : undefined
-    if (job.id === 'routine') this.state.outfit = alternate ? 'saltlake' : 'chicago'
-    if (job.id === 'exit') this.state.angel = alternate ? 2000 : 500
-    if (job.id === 'renewal' && venture.renewal) this.state.renewal = venture.renewal
+    const result: Partial<Progress> = {}
+    if (job.alternative) result.alternative = alternate ? job.id : undefined
+    if (job.id === 'routine') result.outfit = alternate ? 'saltlake' : 'chicago'
+    if (job.id === 'exit') result.angel = alternate ? 2000 : 500
+    if (job.id === 'renewal' && venture.renewal) result.renewal = venture.renewal
     if (job.id === 'termsheetwar') {
-      this.state.outcome = alternate ? 'acquired' : 'independent'
-      this.state.terms = venture.terms
+      result.outcome = alternate ? 'acquired' : 'independent'
+      result.terms = venture.terms
     }
-    if (job.id === 'notafeature' && venture.sprint) this.state.sprint = venture.sprint
-    if (venture.company) this.state.company = venture.company
+    if (job.id === 'notafeature' && venture.sprint) result.sprint = venture.sprint
+    if (venture.company) result.company = venture.company
     if (venture.round !== undefined) {
-      this.state.round = venture.round
-      this.state.raised = venture.raised ?? offers[venture.round].cash
-      this.state.receipt = venture.receipt
-      this.state.best = Math.max(this.state.best ?? 0, this.state.raised)
+      result.round = venture.round
+      result.raised = venture.raised ?? offers[venture.round].cash
+      result.receipt = venture.receipt
+      result.best = Math.max(this.state.best ?? 0, result.raised)
     }
+    Object.assign(this.state, result)
     this.state.assignment = undefined
-    this.checkpoint(p, yaw)
+    this.setPosition(p, yaw)
+    this.save(false, { job, result })
+    const sequence = this.campaign.submittedSequence
+    if (first && job.type === 'story' && this.isScoreRun && sequence) {
+      // pagehide can run before the last reply. Only the server can authorize recovery on reload.
+      const { campaign, runs } = this.state
+      const key = this.saveKey + '.clear'
+      try {
+        const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+        const clears = saved?.campaign === campaign ? saved.clears ?? {} : {}
+        const previous = clears[job.id]
+        if (!previous || previous.sequence < sequence ||
+            (previous.sequence === sequence && this.campaign.confirms(this))) {
+          clears[job.id] = { sequence, run: runs?.[job.id], result }
+          localStorage.setItem(key, JSON.stringify({ campaign, clears }))
+        }
+      } catch { /* The main save can still succeed without the recovery copy. */ }
+    }
     return first
   }
 
@@ -333,14 +521,96 @@ export class Career {
     }
   }
 
-  profile(locate: (place: Place) => void, showScore = false) {
+  private runPanel(inMission: boolean) {
+    let slots: ReturnType<typeof runSlots> = []
+    let available = this.stored
+    if (!this.isScoreRun && available) {
+      try { slots = runSlots() } catch { available = false }
+    }
+    if (!this.isScoreRun && !slots.length && !this.story.some(job => this.done(job))) return
+    const panel = document.createElement('fieldset')
+    panel.className = 'score-runs'
+    panel.ariaLabel = 'Score runs'
+    const notice = document.createElement('p')
+    notice.ariaLive = 'polite'
+    panel.append(notice)
+    const unavailable = this.stale ? 'Reload to use the latest save.' : 'Couldn’t switch saves. Check device storage and try again.'
+    if (!this.isScoreRun && (!available || inMission)) {
+      notice.textContent = available ? 'Finish this mission or enter free roam to switch saves.' : unavailable
+      return panel
+    }
+
+    function select(slot?: string) {
+      try {
+        if (slot) {
+          if (!savedRun(slot)) {
+            notice.textContent = 'This run is no longer saved on this device.'
+            return
+          }
+          localStorage.setItem(activeRun, slot)
+        } else localStorage.removeItem(activeRun)
+        location.reload()
+      } catch { notice.textContent = unavailable }
+    }
+
+    const button = document.createElement('button')
+    button.className = 'primary'
+    panel.append(button)
+    if (this.isScoreRun) {
+      notice.textContent = this.campaign.online ? 'Verification active.' :
+        'Verification unavailable. Reload to retry or continue for a local score.'
+      if (inMission) notice.textContent += ' Switching restarts this mission.'
+      if (!this.stored) notice.textContent += ' Your latest progress hasn’t been saved.'
+      button.textContent = 'Return to original career'
+      button.onclick = () => select()
+      return panel
+    }
+
+    const hint = 'Start at Mission 1 in a separate save. Switch back here anytime.'
+    notice.textContent = hint
+    button.textContent = 'Start verified run'
+    button.onclick = async () => {
+      panel.disabled = true
+      notice.textContent = 'Connecting to verification…'
+      const campaign = await Campaign.startRun()
+      panel.disabled = false
+      if (!panel.isConnected || panel.closest('[hidden]')) {
+        notice.textContent = hint
+        return
+      }
+      if (!campaign) {
+        notice.textContent = 'Verification unavailable. Try again online. Your career hasn’t changed.'
+        return
+      }
+      try {
+        const slot = String(Date.now())
+        if (localStorage.getItem(runPrefix + slot)) {
+          notice.textContent = 'Please try again.'
+          return
+        }
+        localStorage.setItem(runPrefix + slot, JSON.stringify({ campaign, completed: [], discovered: [] }))
+        select(slot)
+      } catch { notice.textContent = unavailable }
+    }
+
+    for (const [index, { slot, run }] of slots.entries()) {
+      const resume = document.createElement('button')
+      const count = this.story.filter(job => run.completed.includes(job.id)).length
+      resume.textContent = 'Resume run ' + (index + 1) + ' · ' + count + '/' + this.story.length + ' cleared'
+      resume.onclick = () => select(slot)
+      panel.append(resume)
+    }
+    return panel
+  }
+
+  profile(locate: (place: Place) => void, { showScore = false, inMission = false } = {}) {
     const { outcome, terms, sprint } = this.state
     const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
       : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
     const profile = document.createElement('div')
     profile.className = 'profile'
     const subheading = document.createElement('small')
-    subheading.textContent = 'Miles Chen  /  San Francisco'
+    subheading.textContent = 'Miles Chen  /  ' + (this.isScoreRun ? 'Score run' : 'Original career')
     const title = document.createElement('h2')
     title.textContent = outcome
       ? 'Founder  /  ' + (outcome === 'acquired' ? 'Apex acquisition' : 'Series B') : this.rank
@@ -357,7 +627,8 @@ export class Career {
       details.append(stat)
     }
     const saved = document.createElement('small')
-    saved.textContent = this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
+    saved.textContent = this.stale ? 'Another tab saved newer progress. This tab won’t overwrite it.' :
+      this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
     details.append(saved)
     const history = document.createElement('div')
     history.className = 'history'
@@ -395,6 +666,8 @@ export class Career {
       history.appendChild(button)
     }
     profile.append(subheading, title, details)
+    const switcher = this.runPanel(inMission)
+    if (switcher) profile.append(switcher)
     const runs = this.scored
     const performance = campaignScore(runs)
     const scorecard = document.createElement('div')
