@@ -286,16 +286,6 @@ export class Career {
     return true
   }
 
-  canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
-    // pagehide may have checkpointed one clear while its replay was in flight.
-    // Keep local awards and receipts until the retry actually settles.
-    const scored = this.scored
-    if (this.story[completed]?.id !== id || scored.length !== completed + 1 || !this.state.runs?.[id] ||
-        this.story.some((job, index) => this.done(job) !== (index <= completed))) return false
-    const prior = campaignScore(scored.slice(0, -1))
-    return prior.score === verified.score && prior.activeMs === verified.activeMs && prior.errors === verified.errors
-  }
-
   // An outdated or offline tab can finish several missions the server never
   // verified. Keep them, and replay from the first one the server is missing.
   catchUp(completed: number, verified: ReturnType<typeof campaignScore>, attempt?: Progress['attempt']) {
@@ -327,6 +317,16 @@ export class Career {
   // The verifier hasn't seen the name picked in a clear it is missing.
   missionState(job: Job): Progress {
     return job.id === 'found' && this.campaign.recording ? { ...this.state, company: undefined } : this.state
+  }
+
+  canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
+    // pagehide may have checkpointed one clear while its replay was in flight.
+    // Keep local awards and receipts until the retry actually settles.
+    const scored = this.scored
+    if (this.story[completed]?.id !== id || scored.length !== completed + 1 || !this.state.runs?.[id] ||
+        this.story.some((job, index) => this.done(job) !== (index <= completed))) return false
+    const prior = campaignScore(scored.slice(0, -1))
+    return prior.score === verified.score && prior.activeMs === verified.activeMs && prior.errors === verified.errors
   }
 
   scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number) {

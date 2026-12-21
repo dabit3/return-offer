@@ -29,10 +29,10 @@ const jobs = ['localhost', 'whiteboard', 'found', 'pitch'].map(id =>
 const [first, second, third] = jobs
 const resume = () => new Career(jobs, [])
 
-// The recorded opening from campaigns.test.ts.
-const use = new Set([721, 853, 1125, 2889])
-const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 3249, 3357, 3489])
-const length = 3490
+// The start of the recorded opening in campaigns.test.ts: sprint out, verify and dance.
+const use = new Set([721, 853, 1125])
+const cues = new Set([381, 477, 569, 889, 997, 1093])
+const length = batchSize * 7
 
 let dir: string
 let store: Map<string, string>
@@ -110,30 +110,37 @@ function tab(career: Career) {
   }
   async function play(until: number) {
     for (; frame < until && campaign.recording; frame++) {
-      const sprint = frame < 721 || (frame >= 1221 && frame < 2889)
+      const sprint = frame < 721 || frame >= 1221
       controls.forward = Number(sprint)
       controls.sprint = sprint
       const i = frame
       controls.pressed = name => name === 'KeyE' && use.has(i)
       if (cues.has(i)) sound.endedCues++
       campaign.input(controls as unknown as Controls, sound)
-      const ready = frame === length - 1
-      if (!ready && (frame + 1) % batchSize) continue
+      if ((frame + 1) % batchSize) continue
       now += 3100
-      campaign.flush(sound, ready ? 'ready' : undefined)
+      campaign.flush(sound)
       await campaign.uploaded
     }
   }
   return { sound, start, play }
 }
 
-async function finish(career: Career, activeMs: number) {
-  const { start, play } = tab(career)
-  start()
-  await play(length)
+// Everything but the replay itself runs for real, so later changes to Mission 1 can't break this.
+async function clear(career: Career, job: Job) {
+  const { sound } = tab(career)
+  const run = { activeMs: 43_000, errors: 0 }
+  vi.spyOn(Replay.prototype, 'play').mockImplementationOnce(async ({ progress }) => ({ phase: 'ready', progress: {
+    ...progress, completed: [...progress.completed, job.id], runs: { ...progress.runs, [job.id]: run }, attempt: undefined,
+  } }))
+  Object.assign(career.startAttempt(job), run)
+  career.campaign.begin(job, career, sound)
+  career.campaign['frames'] = [Array(11).fill(0)]
+  now += 3100
+  career.campaign.flush(sound, 'ready')
+  await career.campaign.uploaded
   expect(career.campaign.online).toBe(true)
-  career.startAttempt(first).activeMs = activeMs
-  career.complete(first, position, 0)
+  career.complete(job, position, 0)
 }
 
 const status = async (career: Career) => (await fetch('./api/campaigns/' + career.state.campaign)).json()
@@ -164,10 +171,13 @@ it('asks a tab that outlives an update to reload, then verifies the same mission
   await fresh.campaign.connect(fresh)
   expect(fresh.campaign.online).toBe(true)
   expect(fresh.state.attempt).toEqual(saved.restart)
-  await finish(fresh, (await status(fresh)).restart.activeMs)
-  const verified = await status(fresh)
-  expect(verified).toMatchObject({ completed: 1, phase: 'ready', performance: { errors: 0 } })
-  expect(verified.performance.activeMs).toBeGreaterThan(43_000)
+  const next = tab(fresh)
+  next.start()
+  await next.play(length)
+  expect(fresh.campaign.recording).toBe(true)
+  const replayed = await (await fetch('./api/campaigns/' + fresh.state.campaign)).json()
+  expect(replayed).toMatchObject({ sequence: 11, phase: 'running' })
+  expect(replayed.restart.activeMs).toBeGreaterThan(saved.restart.activeMs + 10_000)
 }, 60_000)
 
 it('waits out the restart and keeps a finish that never reached the server', async () => {
@@ -228,18 +238,20 @@ it('reproduces the rejection for a page from before this check, and lets a reloa
   expect(fresh.unverified).toBe(3)
   expect(fresh.next).toBe(first)
   expect(fresh.available.map(job => job.id)).toContain('pitch')
-  await finish(fresh, (await status(fresh)).restart?.activeMs ?? 0)
-  const verified = await status(fresh)
-  expect(verified.completed).toBe(1)
-  fresh.state.runs![first.id] = { activeMs: verified.performance.activeMs, errors: verified.performance.errors }
+  await clear(fresh, first)
+  expect((await status(fresh)).completed).toBe(1)
   expect(fresh.next).toBe(second)
   expect(fresh.unverified).toBe(2)
   expect(fresh.state.completed).toEqual(['localhost', 'whiteboard', 'found'])
-  fresh.checkpoint(position, 0)
   const later = resume()
   await later.campaign.connect(later)
   expect(later.next).toBe(second)
   expect(later.unverified).toBe(2)
+  await clear(later, second)
+  await clear(later, third)
+  expect(later.unverified).toBe(0)
+  expect(later.next?.id).toBe('pitch')
+  expect(await status(later)).toMatchObject({ completed: 3, performance: later.performance })
 }, 60_000)
 
 it('commits nothing for an outdated page and gives a named build no other power', async () => {
