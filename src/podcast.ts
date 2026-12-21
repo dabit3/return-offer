@@ -22,6 +22,7 @@ const swingAt = nameStart * minimumPickup
 const response = 14
 const drag = 9
 const settle = 10
+const settleRadius = pickupRadius - .001
 
 export interface BoomCue {
   target: keyof typeof micX
@@ -172,7 +173,7 @@ export class Podcast extends Assignment {
       const offset = this.aim - micX[target]
       const pull = (swing + settle * offset) * dt
       const decay = Math.exp(-settle * dt)
-      this.aim = micX[target] + (offset + pull) * decay
+      this.aim = micX[target] + clamp((offset + pull) * decay, -settleRadius, settleRadius)
       this.swing = (swing - settle * pull) * decay
     } else {
       // Brake on Miles. The throws on and off the grinder have to beat the recording.

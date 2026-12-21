@@ -153,6 +153,23 @@ it.each([15, 60])('coasts onto Miles and stays there after a late release at %i 
   }
 })
 
+it.each([15, 60])('stays on Miles when released anywhere in his ring at %i fps', fps => {
+  let releases = 0
+  for (let held = 0; ; held++) {
+    const { mission, tick } = recording(fps)
+    while (mission.objective!.boom!.target !== 'Miles') tick(mission.objective!.boom!.direction)
+    while (mission.objective!.boom!.direction) tick(-1)
+    for (let i = 0; i < held; i++) tick(-1)
+    if (mission.objective!.boom!.direction) break
+    releases++
+    for (let i = 0; i < fps; i++) {
+      tick()
+      expect(mission.objective?.boom).toMatchObject({ target: 'Miles', direction: 0 })
+    }
+  }
+  expect(releases).toBeGreaterThan(.5 * fps)
+})
+
 it('keeps swinging briefly after an early release', () => {
   const { mission, tick } = recording(60)
   const aim = () => (mission as unknown as { aim: number }).aim
