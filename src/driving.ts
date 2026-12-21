@@ -178,7 +178,7 @@ export class Driving {
     this.stuntLanding = undefined
     this.tireSlip = this.tireSpeed = 0
     this.touchedDown = false
-    for (const track of ['engine', 'motor', 'inverter', 'wind', 'tireScreech', 'roadTires']) this.sound.loop(track, 0)
+    for (const track of ['drivingEngine', 'motor', 'inverter', 'wind', 'tireScreech', 'roadTires']) this.sound.loop(track, 0)
     this.active = undefined
     this.exit = false
     this.runner.root.visible = true
@@ -335,8 +335,8 @@ export class Driving {
       this.sound.loop('motor', .07 + this.load * .1, this.rpm)
       this.sound.loop('inverter', Math.min(.15, v * .009) * (.45 + .55 * this.load), .6 + v * .032)
     } else {
-      this.sound.loop('engine', .15 + this.load * .2, this.rpm)
-      this.sound.brighten('engine', 500 + this.rpm * 700 + this.load * 3400)
+      this.sound.loop('drivingEngine', .15 + this.load * .2, this.rpm)
+      this.sound.brighten('drivingEngine', 500 + this.rpm * 700 + this.load * 3400)
     }
     this.sound.loop('wind', Math.min(0.29, 0.009 * v), 0.8 + 0.024 * v)
     this.sound.loop('roadTires', Math.min(0.23, v * (paved ? 0.011 : 0.016)), 0.65 + v * 0.033)

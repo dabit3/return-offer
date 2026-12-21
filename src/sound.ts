@@ -34,7 +34,7 @@ interface Channel {
 }
 
 const loopSamples: Record<string, string> = {
-  coastalWind: 'wind', roadTires: 'tire',
+  coastalWind: 'wind', roadTires: 'tire', drivingEngine: 'engine',
   trafficEngine0: 'engine', trafficEngine1: 'engine', trafficEngine2: 'engine',
   trafficTire0: 'tire', trafficTire1: 'tire', trafficTire2: 'tire',
 }
