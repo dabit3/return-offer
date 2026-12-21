@@ -82,15 +82,40 @@ it.each(shots.map((_, i) => i))('keeps shot %i possible without ever showing a s
   if (index > 0) expect(tight).toBe(true)
 })
 
-it('sends exactly the preview crop to air and exposes both job tags and the date throughout the tape', () => {
-  const c = {
+function screen() {
+  return {
     canvas: {}, save() {}, restore() {}, translate() {}, scale() {}, fillRect() {},
     fillText: vi.fn(), drawImage: vi.fn(),
   }
+}
+
+it.each([
+  [0, 'PAN LEFT', 'GOLD MOVES RIGHT'],
+  [1, 'PAN RIGHT', 'GOLD MOVES LEFT'],
+] as const)('shows the acquisition direction before the travel direction on shot %i', (index, pan, travel) => {
+  const c = screen()
+  const shot = new KeynoteShot(index)
+  function labels(retry: boolean) {
+    c.fillText.mockClear()
+    liveFeed(c as unknown as CanvasRenderingContext2D, shot, { misses: retry ? 1 : 0, tape: true, retry, control: 'Left stick' })
+    return c.fillText.mock.calls.map(([text]) => text)
+  }
+  const ready = labels(false)
+  expect(ready).toEqual(expect.arrayContaining(['TO START', pan, 'LEFT STICK', 'WIDE  /  MOVE THE BOX ONTO GOLD']))
+  expect(ready).not.toContain(travel)
+  expect(labels(true)).toContain('TO RETRY')
+  shot.step(0, 0, 0, shot.gold / routeWidth)
+  const live = labels(true)
+  expect(live).not.toContain('TO RETRY')
+  expect(live).toContain(travel)
+})
+
+it('sends exactly the preview crop to air and exposes both job tags and the date throughout the tape', () => {
+  const c = screen()
   const ctx = c as unknown as CanvasRenderingContext2D
   const shot = new KeynoteShot(0)
   shot.pan = 273
-  liveFeed(ctx, shot, 0, true)
+  liveFeed(ctx, shot, { misses: 0, tape: true, retry: false, control: 'Drag on WIDE' })
   const [canvas, left, , width] = c.drawImage.mock.calls[0]
   expect(canvas).toBe(c.canvas)
   expect(left).toBe(shot.pan - cropHalf)

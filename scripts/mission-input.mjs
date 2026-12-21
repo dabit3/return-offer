@@ -195,7 +195,7 @@ export function installMissionInput() {
           down('KeyW')
           taken = 1
         }
-        if (labels.includes('Use workstation')) {
+        if (labels.includes(site === 'thekeynote' ? 'Operate live camera' : 'Use workstation')) {
           up('KeyW')
           press('KeyE')
           action = 1

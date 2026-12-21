@@ -74,7 +74,10 @@ function courier(ctx: Screen, center: number, assigned: boolean, time: number) {
   }
 }
 
-export function liveFeed(ctx: Screen, shot: KeynoteShot, misses: number, tape: boolean) {
+export function liveFeed(ctx: Screen, shot: KeynoteShot, info: {
+  misses: number, tape: boolean, retry: boolean, control: string
+}) {
+  const { misses, tape } = info
   broadcast(ctx, shot.live)
   const left = shot.pan - cropHalf
   const color = !shot.live ? gold : shot.issue ? coral : mint
@@ -88,8 +91,13 @@ export function liveFeed(ctx: Screen, shot: KeynoteShot, misses: number, tape: b
 
   // Copy the clean preview before drawing the operator's matte and brackets.
   ctx.drawImage(ctx.canvas, left, previewY, cropHalf * 2, previewHeight, 0, 44, cropHalf * 4, 208)
-  rect(ctx, '#08183085', 0, previewY, left, previewHeight)
-  rect(ctx, '#08183085', left + 2 * cropHalf, previewY, routeWidth - left - 2 * cropHalf, previewHeight)
+  if (shot.live) {
+    rect(ctx, '#08183085', 0, previewY, left, previewHeight)
+    rect(ctx, '#08183085', left + 2 * cropHalf, previewY, routeWidth - left - 2 * cropHalf, previewHeight)
+  } else {
+    rect(ctx, '#081830cf', shot.pan - 40, previewY + 22, 80, 60)
+    label(ctx, shot.direction === 'LEFT' ? '←' : '→', shot.pan - 21, previewY + 72, 68, gold)
+  }
   for (const x of [left, left + 2 * cropHalf - 4]) rect(ctx, color, x, previewY, 4, previewHeight)
   for (const y of [previewY, 380]) rect(ctx, color, left, y, cropHalf * 2, 4)
   rect(ctx, gold, shot.gold - 11, previewY + 7, 22, 4)
@@ -97,13 +105,20 @@ export function liveFeed(ctx: Screen, shot: KeynoteShot, misses: number, tape: b
 
   label(ctx, 'CAM 0' + (shot.index + 1) + '  /  ' + shots[shot.index].name, 481, 30, 22, sky)
   rect(ctx, '#1b2d41', 469, 44, 299, 208)
-  label(ctx, !shot.live ? 'FIND GOLD' : shot.issue.toUpperCase() || 'CLEAN AIR', 490, 79, 26, color)
-  label(ctx, shot.air.toFixed(1) + ' / ' + airTarget + 's', 487, 126, 43)
-  label(ctx, shot.live ? 'CUT IN ' + (shotLimit - shot.seconds).toFixed(1) + 's' : 'PAN TO START', 490, 162, 26, sky)
+  if (shot.live) {
+    label(ctx, shot.issue.toUpperCase() || 'CLEAN AIR', 490, 79, 26, color)
+    label(ctx, shot.air.toFixed(1) + ' / ' + airTarget + 's', 487, 126, 43)
+    label(ctx, 'CUT IN ' + (shotLimit - shot.seconds).toFixed(1) + 's', 490, 162, 26, sky)
+  } else {
+    label(ctx, info.retry ? 'TO RETRY' : 'TO START', 490, 79, 26, gold)
+    label(ctx, shot.guide, 487, 126, 43)
+    label(ctx, info.control.toUpperCase(), 490, 162, 24, sky)
+  }
   label(ctx, 'MISSES ' + misses + '/3', 490, 209, 25, misses ? coral : white)
   label(ctx, tape ? 'TAPE 1/1' : 'TAPE 0/1', 490, 238, 23, tape ? gold : sky)
-  label(ctx, 'WIDE  /  KEEP ONLY GOLD IN THE BOX', 12, 274, 19, white)
-  if (shot.travel) label(ctx, shot.travel < 0 ? 'GOLD MOVES LEFT' : 'GOLD MOVES RIGHT', 543, 274, 21, gold)
+  label(ctx, shot.live ? 'WIDE  /  KEEP ONLY GOLD IN THE BOX' : 'WIDE  /  MOVE THE BOX ONTO GOLD', 12, 274, 19)
+  if (!shot.live) label(ctx, 'GOLD ONLY · ' + airTarget + 's', 543, 274, 21, gold)
+  else if (shot.travel) label(ctx, shot.travel < 0 ? 'GOLD MOVES LEFT' : 'GOLD MOVES RIGHT', 543, 274, 21, gold)
 }
 
 export function tapedDemo(ctx: Screen, date: string, progress: number) {

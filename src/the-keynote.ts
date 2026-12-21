@@ -8,6 +8,7 @@ import { offset } from './math'
 const tapeSeconds = 3.2
 
 export class TheKeynote extends FounderStation {
+  protected override readonly usePrompt = 'Operate live camera'
   private shot = new KeynoteShot(0)
   private misses = 0
   private missedHere = false
@@ -44,10 +45,17 @@ export class TheKeynote extends FounderStation {
     return frameShot(camera, eye, y, point, y, 360 / Math.PI * Math.atan(halfHeight / (.96 - this.panel.position.z)))
   }
 
+  private get panControl() {
+    const { touch, gamepad } = this.crew.controls
+    return touch ? 'Drag on WIDE' : gamepad ? 'Left stick' : 'A/D, ←/→ or drag'
+  }
+
   private showFeed() {
     this.paintScreen(ctx => {
       if (this.tape === 'playing') tapedDemo(ctx, this.recorded, this.clock / tapeSeconds)
-      else liveFeed(ctx, this.shot, this.misses, this.tape === 'ready')
+      else liveFeed(ctx, this.shot, {
+        misses: this.misses, tape: this.tape === 'ready', retry: this.missedHere, control: this.panControl,
+      })
     })
   }
 
@@ -60,10 +68,12 @@ export class TheKeynote extends FounderStation {
       progress: (shot.index + this.clock / tapeSeconds) / shots.length,
       monitor: true, tape, actionOnly: true,
     }
-    const touch = this.crew.controls.touch
-    const key = touch ? 'TAPE ×1' : 'Space / Pad X · TAPE ×1'
+    const { controls } = this.crew
+    const key = controls.touch ? 'TAPE ×1' : controls.label('Space') + ' · TAPE ×1'
+    const action = this.missedHere ? 'Retry' : 'Start'
     return {
-      goal: touch ? 'Drag on WIDE. Gold only, ' + airTarget + 's.' : 'Track gold ' + airTarget + 's: A/D, ←/→, stick or drag.',
+      goal: shot.live ? this.panControl + '. Gold only, ' + airTarget + 's.'
+        : action + ': ' + (controls.touch ? 'drag WIDE box to gold.' : this.panControl + ' to frame gold.'),
       detail: tape === 'ready'
         ? key + ': skip shot' + (this.missedHere ? ', erase 1 miss' : '') + '. Air both robots & old date.' : 'Tape spent.',
       feedback: this.hint,

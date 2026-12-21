@@ -287,13 +287,14 @@ it.each([
 it.each([[240, 135], [240, 350], [320, 180], [390, 844], [956, 440]])(
   'shows the full one-use warning above WIDE and labels the TAPE button at %i×%i', (width, height) => {
     const task: Objective = {
-      title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.',
+      title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.',
       detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
       feedback: 'Gold cut off · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
     }
     const { hud, controls, text, c, scale } = setup(task, width, height)
     hud.draw({ objective: task, title: task.title, sound: 'on' } as Display)
     const labels = text.mock.calls.map(([label]) => label)
+    expect(labels.join(' ')).toContain(task.goal)
     expect(labels.join(' ')).toContain(task.detail)
     expect(labels).toContain('SKIP ×1')
     const [x, y, w, h] = c.fillRect.mock.calls[0]
@@ -339,7 +340,7 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
-    { title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.', detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
+    { title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.', detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
       monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Gold cut off · 2 misses left',
       cue: { text: 'SHOT 2/4 · PAN RIGHT', footer: true } },
     { title: 'The Keynote', goal: 'Backup rolling. One miss erased.', detail: '40,000 people saw that.',

@@ -1,7 +1,7 @@
 import { Group, PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
-import type { Controls } from '../src/controls'
+import { Controls } from '../src/controls'
 import type { Progress } from '../src/career'
 import type { Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
@@ -54,7 +54,7 @@ function station(Mission: new (crew: Crew) => Assignment, progress: Progress = {
   }
   const controls = {
     steering: 0, lookX: 0, choice: undefined as number | undefined, pressed: vi.fn(() => false),
-    touch: false, swipe: undefined as Controls['swipe'],
+    touch: false, gamepad: false, label: Controls.prototype.label, swipe: undefined as Controls['swipe'],
   }
   const obstacles = new Set()
   const road = { length: 200, sample: (s: number) => ({ x: -s, z: 0 }) }
@@ -263,6 +263,23 @@ it.each([15, 30, 60])('requires four moving shots, not four taps, at %i fps', fp
   expect(mission.result).toBe('Flagship keynote shipped')
 })
 
+it('labels the camera on approach and follows the active input while live', () => {
+  const { mission, controls, runner, open } = keynote()
+  runner.position = mission.objective!.destination!
+  expect(mission.objective?.prompt).toBe('Operate live camera')
+  open()
+  controls.steering = -1
+  mission.step(.75, 0)
+  expect(mission.objective?.goal).toBe('A/D, ←/→ or drag. Gold only, 3s.')
+  controls.gamepad = true
+  expect(mission.objective?.goal).toBe('Left stick. Gold only, 3s.')
+  expect(mission.objective?.detail).toMatch(/^X · TAPE ×1/)
+  controls.gamepad = false
+  controls.touch = true
+  expect(mission.objective?.goal).toBe('Drag on WIDE. Gold only, 3s.')
+  expect(mission.objective?.detail).toMatch(/^TAPE ×1/)
+})
+
 it('lets a finger follow gold down WIDE and waits for fresh input on the next take or retry', () => {
   const { mission, controls, open } = keynote()
   controls.touch = true
@@ -305,17 +322,23 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   expect(mission.objective).toMatchObject({ progress: 0, monitor: true, tape: 'ready' })
 })
 
-it.each([false, true])('explains the one-use skip and broadcast before spending the tape (touch: %s)', touch => {
+it.each([
+  ['keyboard', 'A/D, ←/→ or drag to frame gold.', 'Space · TAPE ×1'],
+  ['gamepad', 'Left stick to frame gold.', 'X · TAPE ×1'],
+  ['touch', 'drag WIDE box to gold.', 'TAPE ×1'],
+])('shows how to start, retry and spend the only tape on %s', (device, move, key) => {
   const { mission, controls, open, loseShot, tape } = keynote()
-  controls.touch = touch
+  controls.touch = device === 'touch'
+  controls.gamepad = device === 'gamepad'
   open()
-  const key = touch ? 'TAPE ×1' : 'Space / Pad X · TAPE ×1'
+  expect(mission.objective?.goal).toBe('Start: ' + move)
   expect(mission.objective?.detail).toBe(key + ': skip shot. Air both robots & old date.')
   loseShot()
+  expect(mission.objective?.goal).toBe('Retry: ' + move)
   expect(mission.objective?.detail).toBe(key + ': skip shot, erase 1 miss. Air both robots & old date.')
   tape()
   mission.step(3.2, 0)
-  expect(mission.objective).toMatchObject({ progress: .25, tape: 'spent', detail: 'Tape spent.' })
+  expect(mission.objective).toMatchObject({ goal: 'Start: ' + move, progress: .25, tape: 'spent', detail: 'Tape spent.' })
 })
 
 it('covers just the latest miss on this shot and ignores controls during the dated tape', () => {
