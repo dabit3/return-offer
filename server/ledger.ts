@@ -87,8 +87,12 @@ export class Ledger {
     try {
       this.db.exec('BEGIN IMMEDIATE')
       memory?.exec('BEGIN')
-      const table = attach ? 'history.campaigns' : 'main.campaigns'
-      const removed = (memory ?? this.db).prepare(`DELETE FROM ${table} WHERE owner = ? RETURNING id`).all(owner)
+      const schema = attach ? 'history' : 'main'
+      // With verification off, the file may exist before the first campaign.
+      const initialized = typeof scores !== 'string' ||
+        this.db.prepare(`SELECT 1 FROM ${schema}.sqlite_schema WHERE name = 'campaigns' COLLATE NOCASE`).get()
+      const removed = initialized ? (memory ?? this.db)
+        .prepare(`DELETE FROM ${schema}.campaigns WHERE owner = ? RETURNING id`).all(owner) : []
       this.db.prepare('DELETE FROM raises WHERE owner = ?').run(owner)
       this.db.exec('COMMIT')
       memory?.exec('COMMIT')
