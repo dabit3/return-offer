@@ -23,6 +23,28 @@ it.each([
   expect(end.x - start.x).toBeGreaterThan(width / 2)
 })
 
+it.each([
+  { x: 55, y: 61, showScale: false },
+  { x: 155, y: 61, showScale: true },
+  { x: 55, y: 116, showScale: true },
+])('keeps the scale clear of the selected stop at ($x, $y)', ({ x, y, showScale }) => {
+  const ctx = {
+    fillRect: vi.fn(), drawImage: vi.fn(), strokeText: vi.fn(), fillText: vi.fn(),
+    measureText: () => ({ width: 52 }), save: vi.fn(), restore: vi.fn(), translate: vi.fn(),
+    rotate: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), stroke: vi.fn(), fill: vi.fn(),
+    moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
+  }
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    ctx, canvas: { clientWidth: 204, clientHeight: 203 }, menu: { hidden: false }, page: 'map',
+    scale: 0.07, center: { x: 0, z: 0 }, options: { player: { x: 0, z: 0 }, yaw: 0 },
+    list: [], transitLine: vi.fn(),
+  })
+  atlas.selected = { ...atlas.unproject(x, y), type: 'place', platform: { s: 0, line: { stops: [[0, 'Pier 39']] } } }
+  atlas.paint()
+  expect(ctx.fillText).toHaveBeenCalledWith('Pier 39', x, y - 34)
+  expect(ctx.fillText.mock.calls.some(([text]) => text === '1.0 km')).toBe(showScale)
+})
+
 it('dispatches the lighting action once per L press in Controls', () => {
   const listeners = new EventTarget()
   const menu = { hidden: false, addEventListener: vi.fn() }
