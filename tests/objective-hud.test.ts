@@ -176,6 +176,27 @@ it.each(['Badges', 'Wi-Fi devices'])('keeps the %s car count and clock through V
   expect(updated).not.toContain(verified.cue.text)
 })
 
+it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844], [1280, 720]])(
+  'reserves room for Fast travel and Share fundraise below a scored act at %i×%i', (width, height) => {
+    const { hud, controls, box, text, scale } = setup({ title: 'Pitch', goal: '' }, width, height)
+    const completion = '$3,500,000 raised   ·   New personal best'
+    const scorecard = { heading: '+56,821 pts   /   +$8,400 bonus', detail: '22.80s active   ·   0 errors   ·   522,000 pts total' }
+    hud.draw({ title: '', sound: 'on', completion, scorecard, actComplete: 'Act I complete' } as Display)
+    const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +/g, ' ')
+    expect(labels).toBe(['MISSION COMPLETE', completion, scorecard.heading.toUpperCase(), scorecard.detail, 'ACT I COMPLETE']
+      .join(' ').replace(/ +/g, ' '))
+    const [left, top, w, h] = box.mock.calls[0]
+    const map = controls.touchLayout().get('KeyM')!
+    expect((left + w) * scale < map.x - map.radius || top * scale > map.y + map.radius).toBe(true)
+    const style = hud.canvas.parentElement!.style
+    const [, value] = vi.mocked(style.setProperty).mock.calls.find(([name]) => name === '--mission-actions-top')!
+    const y = parseFloat(value!)
+    expect(y).toBeGreaterThan((top + h) * scale)
+    expect(y + (hud['layout'].thumb || 44)).toBeLessThanOrEqual(height)
+    expect(text.mock.calls.at(-1)![2]).toBeLessThan(top + h)
+  },
+)
+
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
   const goal = '36 crews walked. Boost before the queue fills.'
   const task = { title: 'Runway Weather', goal, prompt: 'Retry mission' }

@@ -37,6 +37,10 @@ export class TermSheetWar extends FounderStation {
     return this.selected === 0 ? 'founder' : 'team'
   }
 
+  protected override get working() {
+    return !this.wires || !!this.wires.active
+  }
+
   protected get work(): Omit<Objective, 'title'> {
     if (this.wires) {
       const { active, routes } = this.wires
@@ -70,12 +74,10 @@ export class TermSheetWar extends FounderStation {
         if (this.clock >= 1.25) this.settle()
         return
       }
+      const repeating = this.wires.repeating
       const feedback = this.wires.trace(dt, controls)
       if (feedback === undefined) return
-      if (feedback) {
-        if (this.hint !== feedback) this.reject(feedback)
-        return
-      }
+      if (feedback) return this.rejectMove(feedback, repeating)
       this.hint = ''
       if (active !== this.wires.active) {
         this.clock = 0

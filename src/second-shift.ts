@@ -102,6 +102,10 @@ export class SecondShift extends Assignment {
 
   private get covered() { return this.backups.filter(post => post >= 0).length }
 
+  protected override get interactive() {
+    return this.phase === 'test' || this.phase === 'trace' || this.phase === 'carry'
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     if (this.phase === 'brief') return {
@@ -194,6 +198,7 @@ export class SecondShift extends Assignment {
     if (at < 0) return
     this.clock = 0
     if (this.phase === 'trace' ? at !== this.lost : !nextPosts(this.backups, this.lost).options.includes(at)) {
+      this.mistake()
       sound.play('decline', 0.65)
       return
     }

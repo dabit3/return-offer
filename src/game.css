@@ -87,7 +87,7 @@ canvas {
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
-#travel-actions {
+.mission-actions {
   position: absolute;
   left: var(--hud-edge);
   top: calc(var(--mission-bottom) + 8px);
@@ -96,8 +96,8 @@ canvas {
   justify-content: center;
   max-width: calc(100% - 2 * var(--hud-edge));
 }
-#travel-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
-  top: var(--result-y);
+.mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
+  top: var(--mission-actions-top);
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -195,7 +195,7 @@ canvas {
   .radio-bulletin { font-size: 12px; }
 }
 @media (max-height: 320px) {
-  #travel-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
+  .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
     left: var(--hud-edge);
     transform: none;
     width: calc(100% - 120px);
@@ -215,6 +215,11 @@ canvas {
 }
 @media (width < 380px) and (max-height: 320px) {
   .radio-bulletin { width: calc(100vw - 2 * var(--hud-edge)); bottom: 88px; }
+  .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
+    width: calc(100% - 2 * var(--hud-edge));
+    gap: 4px;
+  }
+  .mission-actions :is(.next, #fundraise):not([hidden]) { padding-inline: 4px; font-size: 10px; }
 }
 @media (width < 380px) and (height < 235px) {
   #sound:not([hidden]), #phone-launch.phone-touch:not([hidden]), #tech-radio button,
@@ -233,12 +238,8 @@ canvas {
   #phone-launch.phone-touch:not([hidden]) { top: 5px; right: calc(var(--thumb) * 3 + 35px); }
   #tech-radio:not([hidden]) { inset: auto auto 5px calc(var(--thumb) + 15px); }
   .radio-bulletin { bottom: calc(var(--thumb) + 10px); }
-  #travel-actions { top: auto; bottom: 5px; left: 5px; }
-  #travel-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
-    width: calc(100% - 8px);
-    top: auto;
-    bottom: 5px;
-  }
+  .mission-actions { top: auto; bottom: 5px; left: 5px; }
+  .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) { bottom: auto; }
   #fast-travel:not([hidden]):not(.next) { width: var(--thumb); justify-content: center; }
   #fast-travel:not(.next) span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
   :is(#fast-travel, #fundraise):not([hidden]) { font-size: 10px; gap: 2px; }

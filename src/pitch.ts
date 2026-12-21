@@ -71,6 +71,11 @@ export class Pitch extends Assignment {
     return distance(this.crew.runner.position, stage) < 1.32
   }
 
+  protected override get interactive() {
+    return this.phase === 'approach' || (this.phase === 'demo' && this.demo.game.seated < 2) ||
+      this.phase === 'invitation' || this.phase === 'bids' || this.phase === 'terms'
+  }
+
   protected get task(): Objective {
     const task: Objective = { title, goal: 'Pitch ' + this.company + ' to Mei.' }
     switch (this.phase) {
@@ -104,7 +109,7 @@ export class Pitch extends Assignment {
       }
       case 'quote': task.goal = 'Compare the final terms.'; break
       case 'terms':
-        task.goal = 'Dollars raised = your score.'
+        task.goal = 'Choose how much to raise for the company.'
         task.choices = { items: this.terms, selected: this.selected, keyboardHint }
         task.prompt = 'Sign term sheet'
         break
@@ -182,8 +187,10 @@ export class Pitch extends Assignment {
       this.change('demo')
     } else if (phase === 'demo' || phase === 'marketplace') {
       const result = this.demo.update(dt, this.crew.controls)
-      if (result === 'blocked') sound.play('decline', .5)
-      else if (result) {
+      if (result === 'blocked') {
+        this.mistake()
+        sound.play('decline', .5)
+      } else if (result) {
         sound.play(result === 'traction' ? 'ding' : 'click')
         if (result !== 'moved') this.raise.play(result, this.demo.game.moves)
       }
@@ -201,7 +208,9 @@ export class Pitch extends Assignment {
     } else if (phase === 'waiting' && !this.raise.pending) {
       this.nextBid()
     } else if (phase === 'bids' && this.select(2)) {
-      this.raise.play(this.raise.book.bid!.index, this.selected)
+      const { index, quotes } = this.raise.book.bid!
+      if (quotes[this.selected].cash < quotes[1 - this.selected].cash) this.mistake()
+      this.raise.play(index, this.selected)
       this.change('waiting')
       sound.play('click')
     } else if (phase === 'quote' && !sound.speaking) {

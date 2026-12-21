@@ -51,6 +51,10 @@ export class IncidentReview extends Assignment {
     this.crew.sound.play('looseleaf', 0.43, 1.2)
   }
 
+  protected override get interactive() {
+    return !this.briefing && !this.rollback.recovered
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     const r = this.rollback
@@ -98,7 +102,10 @@ export class IncidentReview extends Assignment {
       const printing = r.printing
       const event = r.step(dt, controls.steering, controls.down('KeyE', 'Enter'))
       if (!printing && r.printing) sound.play('looseleaf', 0.58, 1.7)
-      if (event === 'jam') sound.play('decline')
+      if (event === 'jam') {
+        this.mistake()
+        sound.play('decline')
+      }
       if (event === 'sweep') sound.play('page')
       if (event === 'grip') sound.play('relay', 0.5)
       if (event === 'stopped') sound.play('breaker')

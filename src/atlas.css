@@ -296,12 +296,17 @@
 #career .profile > p { line-height: 1.65; color: var(--dim); }
 #career .profile > .company { color: var(--mint); font: var(--mono); line-height: 1.65; }
 #career .profile > small { color: var(--gold); font: var(--mono); text-transform: uppercase; letter-spacing: 0.12em; }
+#career .scorecard,
 #career .fundraising {
   margin-top: 1.3em;
   border-left: 3px solid var(--mint);
   background: #101c1eeb;
   padding: 1em 1.4em;
 }
+#career .scorecard { margin-bottom: 1.3em; border-color: var(--gold); }
+#career .scorecard strong { font: italic 800 2.4em/1 'Barlow Condensed', sans-serif; color: var(--gold); }
+#career .scorecard div { font: var(--mono); margin: 0.65em 0; text-transform: uppercase; }
+#career .scorecard p { font-size: 0.94em; line-height: 1.6; color: var(--dim); }
 #career .fundraising > div {
   display: flex;
   flex-wrap: wrap;

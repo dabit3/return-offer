@@ -56,7 +56,7 @@
   color: #f4faf7;
   animation: phone-rise 175ms ease-out both;
 }
-main:has(#founder-phone:not([hidden])) > :is(#hud, #sound, #travel-actions, #tech-radio) { visibility: hidden; }
+main:has(#founder-phone:not([hidden])) > :is(#hud, #sound, .mission-actions, #tech-radio) { visibility: hidden; }
 @keyframes phone-rise {
   from { opacity: 0; transform: translateY(9px); }
 }

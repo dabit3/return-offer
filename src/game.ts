@@ -147,6 +147,7 @@ export class Game {
   private founderMode = new FounderMode()
   private active?: Assignment
   private award?: string
+  private scorecard?: ReturnType<Career['scorecard']>
   private inOpening = true
   private target?: Place
   private tip = ''
@@ -261,6 +262,7 @@ export class Game {
       void this.travel(target)
     })
     controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active) this.pause('map') }
+    window.addEventListener('pagehide', event => this.interruptMission(!event.persisted))
   }
 
   async prepare() {
@@ -491,7 +493,13 @@ export class Game {
     this.drivingEffects.lights(this.driving.active, dusk.value, fog.value)
   }
 
+  private interruptMission(abandoned = true) {
+    if (this.active?.status === 'running') this.career.interrupt(this.active.job, abandoned && this.active.playing)
+    if (this.inOpening && this.opening.stage !== 'ready') this.career.interrupt(this.firstJob, abandoned && !this.opening.locked)
+  }
+
   private roam(cancelHustles = true) {
+    this.interruptMission()
     if (this.viewer) this.leaveViewer()
     if (cancelHustles) {
       this.coffee.cancel()
@@ -515,6 +523,7 @@ export class Game {
     }
     this.career.state.assignment = undefined
     this.award = undefined
+    this.scorecard = undefined
     this.target = undefined
     this.route.reset()
     this.tipTime = 0
@@ -608,7 +617,7 @@ export class Game {
         this.active = mission
         this.career.state.assignment = mission.job.id
         this.traffic.closedStreet = mission.closedStreet
-        mission.start(this.career.state)
+        mission.start(this.career.state, this.career.startAttempt(mission.job))
       }
       this.populate(0)
       const eyes = runner.camera(this.view.camera, 1)
@@ -629,7 +638,7 @@ export class Game {
     const { controls, opening, runner } = this
     if (opening.stage === 'ready' && (controls.forward || controls.side || controls.pressed('Space', 'KeyE', 'Enter'))) {
       this.sound.start()
-      opening.start()
+      opening.start(this.career.startAttempt(this.firstJob))
       this.started = true
     }
     const before = opening.stage
@@ -637,7 +646,11 @@ export class Game {
     opening.update(dt, controls.pressed('KeyE'))
     if (!opening.locked) runner.move(dt, controls, opening.guide())
     if (opening.stage === 'done') {
-      if (before !== 'done') this.career.complete(this.firstJob, runner.position, runner.yawView)
+      if (before !== 'done') {
+        const bonus = this.career.performance.bonus
+        const first = this.career.complete(this.firstJob, runner.position, runner.yawView)
+        this.scorecard = this.career.scorecard(this.firstJob, opening.attempt, first, bonus)
+      }
       if (opening.clock > 4.8) this.nextMission()
     }
   }
@@ -652,7 +665,9 @@ export class Game {
     if (!wasSettled && assignment.settled) {
       const { job } = assignment
       const best = career.state.best ?? 0
+      const bonus = career.performance.bonus
       const first = career.complete(job, runner.position, runner.yawView, assignment.alternate, assignment.venture)
+      this.scorecard = career.scorecard(job, assignment.attempt, first, bonus)
       const reward = first && job.payout && job.id !== 'exit' ? '   +$' + job.payout.toLocaleString('en-US') : ''
       this.award = (job.promotion ? career.role(job) : assignment.result) + reward
       const { raised, receipt } = assignment.venture
@@ -1420,7 +1435,7 @@ export class Game {
       time: this.time, line: this.sound.line ?? this.passengerLine,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: this.district,
-      missionLabel, actComplete, campaignComplete,
+      missionLabel, actComplete, campaignComplete, scorecard: this.scorecard,
       mood: this.view.weather.mood,
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
         : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',

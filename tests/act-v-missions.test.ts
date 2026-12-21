@@ -313,6 +313,7 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   expect(mission.objective?.feedback).toContain('1 miss left')
   loseShot()
   expect(mission.status).toBe('failed')
+  expect(mission.attempt.errors).toBe(3)
   expect(mission.objective?.prompt).toBe('Retry mission')
   expect(mission.camera(camera)).toBe(false)
   mission.leave()
@@ -356,12 +357,14 @@ it('covers just the latest miss on this shot and ignores controls during the dat
     vi.useRealTimers()
   }
   expect(mission.objective?.goal).toContain('One miss erased')
+  const liveMs = mission.attempt.activeMs
   controls.steering = 1
   input()
   tape()
   expect(mission.objective?.tape).toBe('playing')
   mission.step(3.2, 0)
   controls.steering = 0
+  expect(mission.attempt.activeMs).toBe(liveMs)
   expect(mission.objective).toMatchObject({ progress: .25, monitor: true, tape: 'spent' })
   tape()
   expect(mission.objective?.progress).toBe(.25)
@@ -448,6 +451,8 @@ it('rejects direct payroll on premium terms and lets Miles backtrack into escrow
   trace('DSDDWDD')
   trace('WDDDDDS')
   expect(mission.objective?.feedback).toBe('Route through Escrow first')
+  trace('S')
+  expect(mission.attempt.errors).toBe(2)
   expect(mission.venture).toEqual({})
   trace('AAASDWDDS')
   settle()

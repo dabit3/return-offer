@@ -15,6 +15,7 @@ import type { Point } from './math'
 import type { MeetingDemo } from './meeting-demo'
 import type { BoomCue } from './podcast'
 import type { Runner } from './runner'
+import type { MissionRun } from './scoring'
 import type { ReceiptReview } from './receipt-review'
 import type { Switchboard } from './renewal'
 import type { RunwayForecast } from './runway-forecast'
@@ -104,6 +105,7 @@ export abstract class Assignment {
   failure = ''
   alternate = false
   venture: Venture = {}
+  attempt: MissionRun = { activeMs: 0, errors: 0 }
   protected elapsed = 0
   protected selected = 0
 
@@ -123,6 +125,8 @@ export abstract class Assignment {
   protected abstract begin(progress: Progress): void
   protected abstract play(dt: number, cityTime: number): void
   protected abstract get task(): Objective
+  protected get interactive() { return false }
+  get playing() { return this.status === 'running' && this.interactive }
   retryCheckpoint?(): boolean
 
   protected character(name: Character) {
@@ -240,7 +244,7 @@ export abstract class Assignment {
     }
   }
 
-  start(progress: Progress) {
+  start(progress: Progress, attempt: MissionRun = { activeMs: 0, errors: 0 }) {
     const { runner, sound, city } = this.crew
     sound.clear()
     sound.score(this.music)
@@ -256,16 +260,28 @@ export abstract class Assignment {
     this.elapsed = this.clock = this.selected = 0
     this.alternate = false
     this.venture = {}
+    this.attempt = attempt
     this.begin(progress)
   }
 
   step(dt: number, cityTime: number) {
     this.clock += dt
     this.elapsed += dt
-    if (this.status === 'running') this.play(dt, cityTime)
+    if (this.status !== 'running') return
+    if (this.playing) this.attempt.activeMs += dt * 1000
+    this.play(dt, cityTime)
+  }
+
+  protected mistake() {
+    this.attempt.errors++
   }
 
   protected fail(reason: string, line?: number) {
+    this.mistake()
+    this.showFailure(reason, line)
+  }
+
+  protected showFailure(reason: string, line?: number) {
     const { runner, sound } = this.crew
     sound.clear()
     if (line) this.say(line)

@@ -50,6 +50,7 @@ export interface Display {
   missionLabel?: string
   actComplete?: string
   campaignComplete?: string
+  scorecard?: { heading: string, detail: string }
   street: string
   district: string
   mood: Mood
@@ -2010,36 +2011,49 @@ export class Hud {
     const retry = fail && data.objective?.prompt
     const act = !fail && data.actComplete
     const campaign = !fail && data.campaignComplete
+    const card = !fail && data.scorecard
+    const dense = card && short
     const font = '600 ' + (compact ? 19 : 22) * unit + 'px ' + sans
-    const space = this.controls.touch && (short || this.layout.narrow) ?
+    const space = dense ? ((this.layout.thumb || 54) + 12) / this.scale : this.controls.touch && (short || this.layout.narrow) ?
       (this.layout.thumb ? 2 * (this.layout.thumb + 10) : short ? 112 : 66) / this.scale : edge
     const w = Math.min(610 * unit, this.width - edge - space)
     const left = clamp((this.width - w) / 2, edge, this.width - space - w)
     const x = left + w / 2
     const message = retryWithAct && data.objective?.cue?.footer ? data.objective.goal : data.failure || data.completion!
-    const lines = this.lines(message, font, w - 36 * unit)
-    const header = (this.layout.thumb ? 42 : short ? 56 : 90) * unit
-    const row = (this.layout.thumb ? 21 : short ? 24 : 31) * unit
-    const height = header + (lines.length + Number(!!act) + Number(!!campaign)) * row + 14 * unit
+    const meta = '500 ' + Math.max(17 * unit, 10 / this.scale) + 'px ' + mono
+    const rows = [{ text: message, font, color: white }]
+    if (card) {
+      rows.push({ text: card.heading.toUpperCase(), font: 'italic 800 ' + (short ? 21 : 27) * unit + 'px ' + condensed, color: mint },
+        { text: card.detail, font: meta, color: white })
+    }
+    if (act) rows.push({ text: act.toUpperCase(), font: meta, color: mint })
+    if (campaign) rows.push({ text: campaign.toUpperCase(), font: meta, color: yellow })
+    const lines = rows.flatMap(({ text, font, color }) =>
+      this.lines(dense ? text.replace(/ +/g, ' ') : text, font, w - (dense ? 20 : 36) * unit)
+        .map(text => ({ text, font, color })))
+    const header = (dense ? 36 : this.layout.thumb ? 42 : short ? 56 : 90) * unit
+    const pad = (dense ? 7 : 14) * unit
+    const gap = (dense ? 6 : 10) * unit
+    const actions = campaign ? 0 : (this.layout.thumb || 44) / this.scale + gap
+    const available = this.height - 2 * edge - header - pad - actions
+    const row = dense ? Math.min(24 * unit, available / lines.length) : (this.layout.thumb ? 21 : short ? 24 : 31) * unit
+    const height = header + lines.length * row + pad
     const top = short ? edge : Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
     this.box(left, top, w, height, black, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
     this.text(fail ? 'MISSION FAILED' : 'MISSION COMPLETE', x, top + header * .56,
-      'italic 800 ' + (short ? 39 : 58) * unit + 'px ' + condensed, accent, 'center', w - 26 * unit)
+      'italic 800 ' + (dense ? 28 : short ? 39 : 58) * unit + 'px ' + condensed, accent, 'center', w - 26 * unit)
     let y = top + header + row / 2
     for (const line of lines) {
-      this.text(line, x, y, font, white, 'center')
+      this.text(line.text, x, y, line.font, line.color, 'center')
       y += row
     }
-    const meta = '500 ' + Math.max(17 * unit, 10 / this.scale) + 'px ' + mono
-    if (act) this.text(act.toUpperCase(), x, y, meta, mint, 'center')
-    if (campaign) this.text(campaign.toUpperCase(), x, y + row, meta, yellow, 'center')
-    const next = top + height + 10 * unit
+    const next = top + height + gap
     if (retry && !retryWithAct) {
       const w = 205 * unit
       this.actionButton(retry, x - w / 2, next, w, Math.max((this.layout.thumb || 44) / this.scale, 50 * unit))
     }
-    this.canvas.parentElement!.style.setProperty('--result-y', next * this.scale + 'px')
+    this.canvas.parentElement!.style.setProperty('--mission-actions-top', next * this.scale + 'px')
   }
 
   private touchButton({ x, y, radius, text }: { x: number, y: number, radius: number, text: string }, pressed = false) {
@@ -2099,12 +2113,12 @@ export class Hud {
     this.controls.dragArea = task?.tape && task.tape !== 'playing' ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
     // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
     const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
-    this.controls.result = result && this.controls.onFootMission && !retryWithAct
+    this.controls.result = result && (this.controls.onFootMission || !!data.scorecard) && !retryWithAct
     this.controls.footerCue = task?.cue?.footer || retryWithAct ? (task?.monitor || task?.fixedView ? 'standard' : 'pager') : undefined
     const compactPanel = (innerHeight < 480 || innerWidth < 375 || innerWidth < 780 && innerHeight < 630) &&
       !!(task?.wires || task?.choices && !task.runway && !task.switchboard)
     const sheet = compactPanel && task ? decisionSheet(task) : undefined
-    const stacked = touch && (compactPanel && innerHeight < 480 && (!!sheet || !!task?.wires) ||
+    const stacked = !!(result && data.scorecard && short) || touch && (compactPanel && innerHeight < 480 && (!!sheet || !!task?.wires) ||
       !!task?.runway && !showRunwayHeader() && (innerWidth < 430 || innerHeight < 176))
     if (stacked !== (button.dataset.stacked === 'true')) button.dataset.stacked = String(stacked)
     const inline = !result && (short || innerHeight < 400 && this.layout.narrow) &&
@@ -2202,7 +2216,7 @@ export class Hud {
       c.scale(1 / this.scale, 1 / this.scale)
       const flightAct = this.controls.compactFlight ? touchButtons.get('KeyE') : undefined
       for (const button of touchButtons.values()) this.touchButton(button, button === flightAct && this.controls.down('KeyE'))
-      const stick = this.controls.stick
+      const stick = !this.controls.result && this.controls.stick
       if (stick) {
         // Dock the flight indicator opposite ACT without moving the drag origin.
         const dock = flightAct ?? this.controls.pagerDock
@@ -2212,7 +2226,7 @@ export class Hud {
         this.box(x - ring, y - ring, 2 * ring, 2 * ring, '#0005', ring)
         this.box(x + travel * stick.dx - thumb, y + travel * stick.dy - thumb, 2 * thumb, 2 * thumb, '#fffc', thumb)
       }
-      if (!stick && data.objective?.cue?.stickHint) {
+      if (!stick && !result && data.objective?.cue?.stickHint) {
         const x = 60, y = innerHeight - 70
         this.box(x - 46, y - 46, 92, 92, '#0007', 46)
         this.box(x - thumbRadius, y - thumbRadius, 2 * thumbRadius, 2 * thumbRadius, mint, thumbRadius)

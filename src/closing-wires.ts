@@ -14,6 +14,7 @@ export class ClosingWires {
   readonly routes
   readonly split
   private repeat = 0
+  get repeating() { return this.repeat > 0 }
   private lastTouch = -1
 
   constructor(readonly outcome: DealOutcome, terms: DealTerms) {

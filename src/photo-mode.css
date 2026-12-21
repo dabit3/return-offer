@@ -1,6 +1,6 @@
 #photo-mode { position: absolute; inset: 0; z-index: 2; }
 #photo-mode canvas { pointer-events: none; }
-.photographing > :is(#hud, #travel-actions, #sound, #tech-radio, #transit) { visibility: hidden; }
+.photographing > :is(#hud, .mission-actions, #sound, #tech-radio, #transit) { visibility: hidden; }
 .photo-lens { position: absolute; inset: 0; cursor: grab; touch-action: none; outline: none; }
 .photo-lens:active { cursor: grabbing; }
 .photo-header, .photo-tools {
