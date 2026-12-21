@@ -241,7 +241,7 @@ class Paint {
   }
 }
 
-export function streetDecor(city: City, sections: StreetSection[], materials: ReturnType<typeof streetMaterials>) {
+export function streetDecor(city: City, sections: StreetSection[], materials: ReturnType<typeof streetMaterials>, lamps: T.Vector3[]) {
   const area = new T.Group()
   const lines = new Paint(city)
   const props = new Scenery()
@@ -341,6 +341,7 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
       props.tube([elbow.x, y + h - 0.14, elbow.z], [end.x, y + h, end.z], 0.058, color)
       props.sphere([end.x, y + h - 0.045, end.z], [0.34, 0.12, 0.34], 0x646a65)
       props.sphere([end.x, y + h - 0.114, end.z], [0.28, 0.064, 0.28], lampGlass)
+      lamps.push(new T.Vector3(end.x, y + h - .114, end.z))
     }
   }
   area.add(lines.build(materials.markings), props.build(materials.hardware))

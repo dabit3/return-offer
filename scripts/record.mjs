@@ -27,7 +27,7 @@ if (
 }
 const draft = cut.startsWith('check')
 const zeroDemo = cut === 'zerodemo' || cut === 'checkzerodemo'
-const twinDrift = cut === 'twinsunset' || cut === 'checktwinsunset'
+const twinDrift = /^(check)?twin(sunset|dash)$/.test(cut)
 const stunt = cut === 'stunt' || cut === 'checkstunt'
 const stuntHill = process.env.STUNT_HILL || 'Filbert St Russian Hill Drop'
 const out = 'shots/' + cut
@@ -496,6 +496,7 @@ await p.addInitScript(
         hill: ['hill', 1, 88.5, -1.23, 1],
         hillwalk: ['hill', -1, 17, 1.23, -1],
         cross: ['mission', -1, 7.9, -5.52, 0],
+        fog: ['mission', -1, 113.5, -4.4, 1],
       }[cut.split('_')[1]]
       const [x, z, dx, dz, w] = {
         mission: [2753.25, 506.75, 13.5, 177.75, 7.7],
@@ -1113,6 +1114,7 @@ await p.addInitScript(
           if (i === Math.round(1.1 * fps)) drag(0, 0)
           if (i === Math.round(1.2 * fps)) press('KeyF')
           if (i === Math.round(2.1 * fps)) press('KeyE')
+          if (cut.endsWith('twindash') && i === Math.round(5.2 * fps) && !window.captureGame.runner.firstPerson) press('KeyB')
           driftFinished ||= drift.best !== undefined
           if (driftFinished) down('Space')
           if (time > 2.1) driftPilot(driftFinished)
@@ -1729,7 +1731,16 @@ await p.addInitScript(
           if (at(0.1) && key !== 'cross' && key !== 'hillwalk' && key !== 'haight')
             for (let j = 0; j < 4; j++)
               hud.dispatchEvent(new WheelEvent('wheel', { deltaY: -90, bubbles: true }))
-          if (key === 'mission' || key === 'storefront' || key === 'office') {
+          if (key === 'fog') {
+            if (at(.62) || at(5.63)) press('KeyV')
+            if (at(3.62)) up('KeyW')
+            if (at(6.12)) down('KeyW')
+            if (at(9.22)) up('KeyW')
+            drag(
+              -.08 - .54 * ease(.76, 4.38) + .62 * ease(6.82, 9.79),
+              .03 - .24 * ease(1.33, 4.42) + .3 * ease(6.65, 9.66),
+            )
+          } else if (key === 'mission' || key === 'storefront' || key === 'office') {
             const sign = key === 'mission' ? 1 : -1
             const sideways = sign < 0 ? 'KeyD' : 'KeyA'
             if (at(1.21)) {

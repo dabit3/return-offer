@@ -47,11 +47,12 @@ export class Neighborhoods extends T.Group {
   private range = { value: -1 }
   private cells: T.Mesh[] = []
 
-  constructor(city: City, assets: Assets) {
+  constructor(city: City, assets: Assets, dusk: { value: number }, fog: { value: number }) {
     super()
     const visibility = {
       origin: { value: this.origin },
       reach: this.range,
+      dusk, fog,
     }
     const material = new T.ShaderMaterial({
       uniforms: { ...visibility, sun: { value: SUN }, facades: { value: assets.textures.blocks } },
@@ -81,6 +82,7 @@ export class Neighborhoods extends T.Group {
         }`,
       fragmentShader: `
         uniform vec3 sun;
+        uniform float dusk, fog;
         uniform sampler2D facades;
         varying vec3 point;
         varying float variety, floorLevel;
@@ -100,10 +102,16 @@ export class Neighborhoods extends T.Group {
           vec2 uv = (origin + .044 + .912 * fract(st)) / dims;
           vec2 grad = min(fwidth(st)*.68,vec2(.135));
           float mip = clamp(log2(512.*max(grad.x,grad.y)),1.,6.1);
-          vec3 color = textureLod(facades,uv,mip).rgb;
-          vec3 light = vec3(.42,.50,.59) + max(0.,dot(n,sun))*vec3(1.81,1.28,.8);
+          vec4 facade = textureLod(facades,uv,mip);
+          vec3 sky = mix(vec3(.42,.50,.59),vec3(.089,.13,.23),dusk) + vec3(.17,.15,.13)*fog;
+          float direct = max(0.,dot(n,sun))*(1.-.966*dusk)*(1.-.87*fog);
+          vec3 light = sky + direct*vec3(1.81,1.28,.8);
           float shade = (.52 + variety * .77) * mix(.1,1.,floorLevel);
-          gl_FragColor = vec4(color * light * shade, 1.);
+          // At a few pixels per house use the filtered glass mask, not
+          // individual windows that shimmer under camera movement.
+          float lit = smoothstep(.24,.94,variety) * max(0.,facade.a-.046) * dusk;
+          vec3 rooms = n.y > .5 ? vec3(0.) : vec3(1.,.51,.21)*lit;
+          gl_FragColor = vec4(facade.rgb * light * shade + rooms, 1.);
         }`,
     })
     const leaves = new T.ShaderMaterial({
@@ -125,11 +133,12 @@ export class Neighborhoods extends T.Group {
         }`,
       fragmentShader: `
         uniform sampler2D atlas;
+        uniform float dusk;
         varying vec2 coord;
         void main() {
           vec4 c = texture2D(atlas,coord);
           if(c.a < .32) discard;
-          gl_FragColor = vec4(c.rgb * vec3(.91,.92,.69),1.);
+          gl_FragColor = vec4(c.rgb * mix(vec3(.91,.92,.69),vec3(.18,.23,.34),dusk),1.);
         }`,
     })
     const regions = new Map<number, { houses: number[], trees: number[] }>()

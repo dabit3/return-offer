@@ -35,6 +35,9 @@ export class Runner extends Actor {
   zoom = 0
   lastLook = 0
   bob = 0
+  private sway = 0
+  private breath = 0
+  private effort = 0
   focusAhead = 0
   readonly wear: ReturnType<Assets['wardrobe']>
 
@@ -92,7 +95,14 @@ export class Runner extends Actor {
       const surface = concrete ? 'rubber' : this.tracks.imprint(this.toes[side], this.yaw, side === 1, this.speed)
       this.sound.step(surface, this.speed)
     }
-    const bob = phase === undefined ? 0 : -Math.cos(phase * Math.PI * 2) * Math.min(this.speed * 0.005, 0.036)
+    // Transfer weight between the planted feet. The height repeats on
+    // each strike, but the side and roll change sign on alternate steps.
+    const pace = phase === undefined || this.lift ? 0 : Math.min(this.speed / 7.92, 1)
+    this.effort = damp(this.effort, pace * pace, pace > this.effort ? 1.65 : .69, dt)
+    this.breath = (this.breath + dt * (1.8 + 2.2 * this.effort)) % (2 * Math.PI)
+    const foot = Math.PI * (phase ?? 0)
+    const bob = -.036 * Math.cos(2 * foot) * pace + .012 * Math.sin(this.breath) * this.effort
+    this.sway = damp(this.sway, .031 * Math.cos(foot) * pace, 14, dt)
     this.bob = damp(this.bob, bob, 18, dt)
   }
 
@@ -103,7 +113,7 @@ export class Runner extends Actor {
     this.yawView = yaw
     this.lastLook = 2
     this.cameraDistance = 10
-    this.bob = 0
+    this.bob = this.sway = this.breath = this.effort = 0
     this.zoom = 0
     this.pitch = shoulderPitch
     this.place(this.city, p, yaw)
@@ -188,17 +198,17 @@ export class Runner extends Actor {
       local.y = 0
       this.model.position.sub(local)
       if (this.computer.visible) this.computer.position.sub(local)
-      const eye = offset(this.position, this.yawView, 0.109)
+      const eye = offset(this.position, this.yawView, 0.109, this.sway)
       cam.position.set(eye.x, this.position.y + 1.655 + this.bob * 0.66, eye.z)
-      cam.rotation.set(this.pitch, -this.yawView, -this.bob * 0.12, 'YXZ')
+      cam.rotation.set(this.pitch + this.bob * .09, -this.yawView, -this.sway * .27, 'YXZ')
       cam.fov = 66 + 4.2 * running + 7 * this.zoom + 13 * clamp(1.25 - cam.aspect, 0, 1)
       cam.updateProjectionMatrix()
       return true
     }
     const format = clamp(1.12 / cam.aspect, 1, 1.5)
     const radius = (3.08 + this.zoom + 0.46 * running) * format
-    const anchor = offset(offset(this.position, this.yaw, this.focusAhead), this.yawView, 0, 0.58)
-    const y = this.position.y + 1.114 + this.bob - this.lift * 0.65
+    const anchor = offset(offset(this.position, this.yaw, this.focusAhead), this.yawView, 0, .58 + this.sway * .43)
+    const y = this.position.y + 1.114 + this.bob * .53 - this.lift * .65
     // Cast from inside the player capsule. Near a parked car the shoulder
     // offset alone can put the start of a parallel camera ray inside the car.
     const behind = radius * Math.cos(this.pitch)
@@ -222,7 +232,7 @@ export class Runner extends Actor {
     const t = end / length
     cam.position.set(mix(this.position.x, eye.x, t), mix(head, height, t), mix(this.position.z, eye.z, t))
     const pitch = this.pitch > 0 ? this.pitch : Math.atan2(y - height, behind)
-    cam.rotation.set(pitch, -this.yawView, -this.bob * 0.06, 'YXZ')
+    cam.rotation.set(pitch, -this.yawView, -this.sway * .09, 'YXZ')
     cam.fov = damp(cam.fov, 51.5 + 4.7 * running, 4.7, dt)
     cam.updateProjectionMatrix()
     return end < 0.55

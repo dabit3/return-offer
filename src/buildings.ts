@@ -10,6 +10,7 @@ import { apartmentGlass, openings, sashMap } from './apartments'
 import { architecturalPaint, patina } from './patina'
 import { bayTrim, windowTrim } from './ironwork'
 import { Hardware } from './hardware'
+import { roofLayer } from './skylight'
 
 // Each shop has a single room spanning both windows and the recessed door.
 // Indices are one-based, in reading order in the 4x3 interior atlas.
@@ -27,6 +28,41 @@ const lobbiesStart = 79
 const modules = [
   [35.4, 36], [29, 32], [17.8, 16.4], [27, 16.4], [32, 32], [36, 38],
 ]
+
+// Group adjacent panes on each floor of the six curtain-wall scans.
+const interiorLighting = `
+  const vec2 floors[6] = vec2[6](vec2(7,9),vec2(4,8),vec2(3,3),vec2(6,6),vec2(5,8),vec2(5,10));
+  vec3 occupiedRoom(float cell, vec2 st, vec3 ray, float range, vec3 paint) {
+    bool office = cell >= ${officesStart}. && cell < ${lobbiesStart}.;
+    vec2 rooms = office ? floors[int(cell)-${officesStart}] : vec2(1.);
+    vec2 panel = st * rooms;
+    vec2 id = floor(panel);
+    vec3 seed = fract(anchor*.017 + vec3(id,.0)*vec3(.137,.193,1.));
+    seed += dot(seed,seed.yzx+24.19);
+    vec3 pick = fract((seed.xxy+seed.yzz)*seed.zyx);
+    float lit = smoothstep(.44,.94,pick.x+.14*dusk);
+    vec3 lamp = mix(vec3(1.,.39,.12),vec3(1.,.75,.46),pick.y);
+    if (office) {
+      lamp = mix(lamp,vec3(.66,.83,1.),smoothstep(.48,.84,pick.z));
+      vec2 span = room.xy/rooms;
+      vec2 p = fract(panel)-.5;
+      float ceiling = smoothstep(-.33,.38,p.y);
+      // Look through a bank of windows into one shared office. Fade to
+      // the ceiling gradient before the furniture becomes subpixel.
+      if (range < 145. && lit > 0. && min(span.x,span.y) > .01) {
+        vec2 uv = roomUV(p*span,span,ray,facadeNormal,0.);
+        vec2 tile = pick.y < .28 ? vec2(1,2) : pick.y < .68 ? vec2(2,2) : vec2(2,1);
+        vec2 coord = (tile+.02+.96*uv)/vec2(4.,3.);
+        vec3 officeColor = textureLod(interiors,coord,max(0.,log2(range*.17))).rgb;
+        lamp *= mix(.22+3.1*officeColor,vec3(1.),smoothstep(62.,145.,range));
+      }
+      lit *= .25 + .57*ceiling;
+    }
+    float detail = dot(paint,vec3(.3,.6,.1));
+    float shade = .24 + min(1.,sqrt(max(0.,detail))*2.);
+    return mix(lamp*lit*shade,vec3(.125,.096,.074),smoothstep(175.,510.,range))*dusk;
+  }
+`
 
 function officeTile(b: Building, variety: number) {
   if (distance(b, { x: 4075, z: -3565 }) < 4) return officesStart + 1 // 555 California
@@ -159,6 +195,7 @@ export function facadeMaterial(assets: Assets, windows: WindowReflection, dusk: 
       varying vec3 world;
       ${shopInterior}
       ${apartmentGlass}
+      ${interiorLighting}
       ${patina}
     ` + shader.fragmentShader
       .replace('#include <map_fragment>', `
@@ -209,20 +246,18 @@ export function facadeMaterial(assets: Assets, windows: WindowReflection, dusk: 
         #include <emissivemap_fragment>
         float fresnel = pow(1. - clamp(dot(normal,normalize(vViewPosition)), 0., 1.),3.);
         vec3 environment = (.063+.38*fresnel+.21*max(0.,ray.y))*vec3(.28,.45,.62);
+        environment *= mix(vec3(1.),vec3(.24,.35,.6),dusk);
         vec3 outward = transformDirectionByInverseViewMatrix(normal,viewMatrix);
         environment = streetView(world, outward, environment, range, fresnel, glass);
         totalEmissiveRadiance += glass * (environment * (1.-streak.g*.35) + vec3(.013,.012,.01)*streak.b);
         totalEmissiveRadiance += flatView.rgb * flatView.a * (1.-fresnel);
         if (dusk > .001 && glass > .04 && !roof) {
-          float seed = fract(dot(anchor,vec3(.06711,.00584,.02611)));
-          float circuit = fract(52.9829189 * seed);
-          float lit = smoothstep(.37,.83,circuit + .23*dusk);
-          vec3 tungsten = mix(vec3(1.,.43,.14),vec3(1.,.79,.51),seed);
-          totalEmissiveRadiance += tungsten * (1.55 * lit * glass * dusk);
+          vec3 indoor = occupiedRoom(cell,st,ray,range,wall);
+          totalEmissiveRadiance += indoor * glass * (1.-max(flatView.a,transmission)) * (1.-.7*fresnel);
         }
         if (transmission > 0.001) {
           vec3 inside = insideShop(ray, st);
-          float strength = room.z > 12. ? .55 : .34;
+          vec3 strength = vec3(room.z > 12. ? .55 : .34) + vec3(1.65,1.02,.57)*dusk;
           totalEmissiveRadiance += inside * transmission * strength * (1. - .82*fresnel);
         }
       `)
@@ -388,7 +423,7 @@ class Shells {
     // from the crop so that adjacent glass panels share a coordinate system.
     const lobby = tile >= lobbiesStart && tile < 83
     const room = lobby ? 13 + tile - lobbiesStart : u - u0 > .03 ? interiors[tile] ?? 0 : 0
-    const interior = room || openings[tile]
+    const interior = room || openings[tile] || (tile >= officesStart && tile < lobbiesStart)
     const width = interior && u > u0 ? a.distanceTo(b) / (u - u0) : 0
     const height = interior && v > v0 ? (top - floor) / (v - v0) : 0
     const door = !lobby && u0 > 0 && u < 1
@@ -965,6 +1000,7 @@ class Shells {
     geometry.setIndex(this.indices)
     geometry.computeVertexNormals()
     const mesh = new T.Mesh(geometry, material.walls)
+    if (close) mesh.layers.enable(roofLayer)
     mesh.castShadow = close
     mesh.receiveShadow = true
     const group = this.detail.build(material.trim, close)

@@ -62,6 +62,7 @@ import type { World } from './world'
 import { buildSlalomStreet, slalomStreet } from './slalom-street'
 import type { slalomCourse } from './scooter-slalom'
 import type { WindowReflection } from './reflection'
+import { roofLayer } from './skylight'
 
 // Full extents measured along the asset's local axes. Y is the base of the
 // structure. The city data has separate footprints for each ground contact.
@@ -95,6 +96,7 @@ function architecture(assets: Assets, site: Site) {
     if (site.name === 'Mission Dolores' && name === 'mission') warmMissionFacade(model)
     placeBatch(group, model, transforms, true)
   }
+  group.traverse(node => { if (node instanceof T.Mesh) node.layers.enable(roofLayer) })
   return group
 }
 
@@ -284,6 +286,7 @@ export class Landmarks {
       if (site === crissyField) district.animate = buildStore(group, this.assets, this.windows)
       if (site.fort) {
         const fort = buildFort(site, this.assets, this.dusk)
+        fort.traverse(node => { if (node instanceof T.Mesh) node.layers.enable(roofLayer) })
         group.add(fort)
         freezeScenery(fort)
         district.animate = this.optionalEncounters.defenseTech.build(group, this.assets, this.city, 'gabe', 0x53676f, { lightweight: true })

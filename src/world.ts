@@ -63,6 +63,7 @@ import { TransitFounder } from './transit-founder'
 import { downtown } from './skyline'
 import { localRange, Neighborhoods } from './neighborhoods'
 import { Grove, foliageMaterial, prepareTrees, treeWells } from './groves'
+import { gateLights } from './vault'
 import { LeafFall } from './leaf-fall'
 import { presidio } from './presidio'
 import { sidewalk, streetDecor, streetMaterials } from './streets'
@@ -81,6 +82,7 @@ interface Tile {
   buildings?: T.Group
   grove?: T.Group
   roads?: T.Group
+  lamps?: T.Vector3[]
   crossings?: Crossings
   fixtures?: T.Group
 }
@@ -194,11 +196,13 @@ export class World {
     this.stuntMarkers = launchMarkers(city, this.stuntCrests)
     scene.add(...this.stuntMarkers.map(({ mesh }) => mesh))
     const { dusk, fog } = view.uniforms
-    this.sky = addSky(scene, assets, city, dusk)
+    this.sky = addSky(scene, assets, city, dusk, fog)
     view.updateDusk(0)
-    this.terrain = new Terrain(scene, city, assets, this.time, view.uniforms.detailed, this.sky)
+    this.terrain = new Terrain(scene, city, assets, this.time, view.uniforms.detailed, this.sky, view.weather)
     this.eye = view.camera.position
-    this.neighborhoods = new Neighborhoods(city, assets)
+    view.lamps.blocks = this.blocks
+    view.lamps.interior = gateLights
+    this.neighborhoods = new Neighborhoods(city, assets, dusk, fog)
     this.distant.add(this.neighborhoods)
     view.windows = new WindowReflection(city, this.distant)
     this.buildings = facadeMaterial(assets, view.windows, dusk)
@@ -281,7 +285,8 @@ export class World {
       parent.add(next.grove)
     }
     if (streets && !next.roads) {
-      next.roads = streetDecor(this.city, block.sections, this.streets)
+      next.lamps = []
+      next.roads = streetDecor(this.city, block.sections, this.streets, next.lamps)
       const edges = curbs(this.city, block.sections, this.curb)
       if (edges) next.roads.add(edges)
       if (block.corners.length) {
@@ -296,6 +301,7 @@ export class World {
       if (next.crossings) this.crossings.delete(next.crossings)
       retire(next.roads)
       next.roads = next.crossings = undefined
+      next.lamps = undefined
     }
     if (fixtures && !next.fixtures) {
       next.fixtures = sidewalk(this.city, block.fixtures, this.assets)
