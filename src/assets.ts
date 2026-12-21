@@ -82,14 +82,22 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
   }
 }
 
+export const fringeName = 'StrandFringe'
+const strandCutoff = 0.53
+
 // Each lock has a scalp normal and a pigment baked into its vertices. The
 // front and back of a curl share the same light direction and soft rim.
-function strands(material: T.MeshStandardMaterial, name: Character, atlas: T.Texture) {
+function strands(material: T.MeshStandardMaterial, name: Character, atlas: T.Texture, fringe = false) {
   material.map = atlas
-  material.alphaTest = 0.53
+  material.alphaTest = fringe ? 0 : strandCutoff
   material.onBeforeCompile = shader => {
     fadeNear(shader, name === 'miles')
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <alphamap_fragment>', fringe ? `
+        #include <alphamap_fragment>
+        if (diffuseColor.a >= ${strandCutoff} || diffuseColor.a < .06) discard;
+        diffuseColor.a = smoothstep(.06, ${strandCutoff}, diffuseColor.a);
+      ` : '#include <alphamap_fragment>')
       .replace('#include <normal_fragment_begin>', `
         #include <normal_fragment_begin>
         normal *= faceDirection;
@@ -105,6 +113,27 @@ function strands(material: T.MeshStandardMaterial, name: Character, atlas: T.Tex
         #endif
       `)
   }
+}
+
+// Without multisampling the cutout leaves stair-stepped curls. Blend the
+// thin tips that fall below the cutoff in a second pass on the same skin.
+function strandFringe(hair: T.SkinnedMesh, name: Character, atlas: T.Texture) {
+  const material = (hair.material as T.MeshStandardMaterial).clone()
+  material.name = fringeName
+  material.transparent = true
+  material.depthWrite = false
+  strands(material, name, atlas, true)
+  material.customProgramCacheKey = () => fringeName
+  const fringe = new T.SkinnedMesh(hair.geometry, material)
+  fringe.name = fringeName
+  fringe.position.copy(hair.position)
+  fringe.quaternion.copy(hair.quaternion)
+  fringe.scale.copy(hair.scale)
+  fringe.bind(hair.skeleton, hair.bindMatrix)
+  fringe.boundingSphere = hair.boundingSphere
+  fringe.renderOrder = 1
+  fringe.receiveShadow = true
+  hair.parent!.add(fringe)
 }
 
 export async function texture(path: string, repeat = false, srgb = false, anisotropy = 1) {
@@ -282,11 +311,15 @@ export class Assets {
     ])
     const atlas = this.textures.strands
     for (const name of playerModels) {
+      const hair: T.SkinnedMesh[] = []
       this.models[name].scene.traverse(node => {
         if (!(node instanceof T.SkinnedMesh)) return
-        if (node.material.name === 'Strands') strands(node.material, name, atlas)
-        else if (node.material.name !== 'Face') fabric(node.material, name, this.textures.textiles)
+        if (node.material.name === 'Strands') {
+          strands(node.material, name, atlas)
+          hair.push(node)
+        } else if (node.material.name !== 'Face') fabric(node.material, name, this.textures.textiles)
       })
+      for (const mesh of hair) strandFringe(mesh, name, atlas)
     }
   }
 
