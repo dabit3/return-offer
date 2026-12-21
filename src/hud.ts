@@ -497,7 +497,8 @@ export class Hud {
     this.box(18, 15, 10, 10, cue.live ? '#ff715c' : yellow, 5)
     this.text(cue.live ? 'ON AIR' : hint ? 'RETAKE' : 'GET SET', 36, 21, '600 15px ' + mono, white)
     this.text(cue.number + ' / ' + cue.total, 122, 21, '500 15px ' + mono, '#b3cbc6')
-    const controls = this.controls.touch ? 'Stick or drag on the right to aim' : 'Aim: A/D, ← →, stick or drag'
+    const controls = this.controls.touch ? 'Stick or drag on the right to aim'
+      : w < 540 ? 'Hold ←/→ or A/D · Stick or drag' : 'Hold ←/→ or A/D to swing · Stick or drag'
     const correction = waveform && hint
     this.text(correction || controls, w - 18, 21, '500 16px ' + sans,
       correction ? '#ffa58b' : '#d6e7e2', 'right', w - 209)
