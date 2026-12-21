@@ -13,6 +13,7 @@ import type { DevinSession } from './devin'
 import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
+import type { MeetingDemo } from './meeting-demo'
 import type { Runner } from './runner'
 import type { ReceiptReview } from './receipt-review'
 import type { Switchboard } from './renewal'
@@ -33,6 +34,7 @@ export interface Objective {
   lift?: number
   progress?: number
   seconds?: number
+  meeting?: MeetingDemo
   wires?: ClosingWires
   switchboard?: Switchboard
   timing?: { cursor: number, center: number, tolerance: number, secondary?: string }

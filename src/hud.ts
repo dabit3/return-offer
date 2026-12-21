@@ -23,6 +23,7 @@ import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
 import { drawReceipt, receiptLayout } from './receipt-projection'
+import { drawMeeting } from './meeting-screen'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -1688,6 +1689,8 @@ export class Hud {
     else if (data.obscura) {
       this.viewerGuide(this.controls.touch ? 'Drag to pan   ·   Left stick to lean   ·   ACT to exit'
         : 'Drag to pan   ·   W / S to lean   ·   E to exit')
+    } else if (data.objective?.meeting) {
+      drawMeeting(c, this.controls, this.scale, data.objective.meeting, data.objective.goal, data.objective.seconds)
     } else if (data.objective?.receipt) {
       if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
         this.mission(data, { ...data.objective, feedback: undefined })
@@ -1754,7 +1757,7 @@ export class Hud {
       this.meetup(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.runway) {
       this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
-    } else if (data.objective) {
+    } else if (data.objective && !data.objective.meeting) {
       this.challenge(data.objective, promptY, objectiveBottom)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)

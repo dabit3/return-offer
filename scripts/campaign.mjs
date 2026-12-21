@@ -141,11 +141,12 @@ try {
      detail:'1 IN RESERVE', feedback:'Switch to an open order.'
    } : undefined
    let guidanceShots=0
-   const start=performance.now()
+   let bidding
    for(let i=0;i<fps*105;i++){
      const time=i/fps
-     if(site==='pitch'&&time<61){
-       const wait=start+time*1000-performance.now()
+     if(site==='pitch'&&action>=14&&action<26){
+       bidding??=performance.now()-time*1000
+       const wait=bidding+time*1000-performance.now()
        if(wait>0)await new Promise(r=>setTimeout(r,wait))
      }
      if(site==='pitch'&&cut==='ok'&&labels.includes('Skip intro')){
@@ -324,10 +325,11 @@ async function playCampaign() {
       await sampleMemory('reload:pitch')
       assert.match(prompt, /Resume from mission start/)
       await press('e')
-      const declined = await run('pitch', 'miss')
-      assert.match(declined, /Retry mission/)
-      console.log('pass branch', declined)
-      await shot('declined')
+      const expired = await run('pitch', 'miss', [
+        { name: 'one-seat', labels: ['1 / 2 seats', '$30', '$40', '−$10'] },
+      ])
+      assert.match(expired, /Time’s up.*Retry mission/)
+      await shot('pitch-timeout')
       assert.equal((await get()).round, undefined)
       await press('e')
     }
@@ -362,6 +364,10 @@ async function playCampaign() {
     }
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
     const frames = evidence[site] ? [{ name: site, labels: evidence[site] }] : []
+    if (site === 'pitch') frames.push(
+      { name: 'pitch-undo', labels: ['Move undone', '0 / 2 seats'] },
+      { name: 'both-seats', labels: ['Two billable seats. Zero people.', '2 / 2 seats', '$60', '+$20'] },
+    )
     if (site === 'showyourwork') frames.push(
       { name: 'rewind', labels: ['DAY 30', 'KEPT FOREVER', '←  Rewind to the gold ring'] },
       { name: 'stamp', labels: ['DAY 18', 'Stamp expiry'] },

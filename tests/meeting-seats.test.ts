@@ -1,0 +1,93 @@
+import { expect, it } from 'vitest'
+import type { Controls } from '../src/controls'
+import { MeetingDemo } from '../src/meeting-demo'
+import { directions, floorPlan, MeetingSeats, replaySeats, type Direction } from '../src/meeting-seats'
+
+it('slides both bots together, then parks one against partitions while the other steers', () => {
+  const game = new MeetingSeats()
+  expect(game.preview('U')).toEqual([3, 1])
+  expect(game.bots).toEqual([10, 29])
+  expect(game.move('U')).toBe('demo')
+  expect(game.move('R')).toBe('moved')
+  expect(game.bots).toEqual([6, 5])
+  expect(game.move('R')).toBe('blocked')
+  expect(game.moves).toBe('UR')
+  expect(game.move('D')).toBe('traction')
+  expect(game.seated).toBe(1)
+  game.move('L')
+  game.move('D')
+  expect(game.bots).toEqual([17, 19])
+  expect(game.move('L')).toBe('model')
+  expect(game.seated).toBe(2)
+})
+
+it('undo restores both positions without billing a second first seat', () => {
+  const game = new MeetingSeats()
+  expect(game.move('Z')).toBe('blocked')
+  for (const slide of ['U', 'R', 'D', 'Z'] as const) game.move(slide)
+  expect(game.bots).toEqual([6, 5])
+  expect(game.seated).toBe(0)
+  expect(game.move('D')).toBe('moved')
+  expect(replaySeats(game.moves + 'LDL')).toBe('model')
+  expect(replaySeats('URRDLDL')).toBeUndefined()
+  expect(replaySeats('URDLDLZ')).toBeUndefined()
+})
+
+it('every reachable solution needs a one-seat invoice and at least six real slides', () => {
+  const queue = [new MeetingSeats()]
+  const seen = new Set<string>()
+  let shortest = Infinity
+  for (const game of queue) {
+    const key = game.bots.join(',')
+    if (seen.has(key)) continue
+    seen.add(key)
+    for (const dir of Object.keys(directions) as Direction[]) {
+      const bots = game.preview(dir)
+      expect(bots[0]).not.toBe(bots[1])
+      for (const cell of bots) expect(floorPlan[cell]).toMatch(/[.ABS]/)
+      const next = new MeetingSeats()
+      next.bots = bots
+      next.moves = game.moves + dir
+      if (next.seated === 2) {
+        expect(game.seated).toBe(1)
+        shortest = Math.min(shortest, next.moves.length)
+      } else if (next.moves.length === 1) expect(next.seated).toBe(0)
+      if (next.seated !== 2) queue.push(next)
+    }
+  }
+  expect(shortest).toBe(6)
+})
+
+function controls(key = '', steering = 0, forward = 0) {
+  return { pressed: (...codes: string[]) => codes.includes(key), steering, forward } as Controls
+}
+
+it.each([
+  ['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowDown', 'ArrowLeft'],
+  ['KeyW', 'KeyD', 'KeyS', 'KeyA', 'KeyS', 'KeyA'],
+])('requires directional inputs, not confirmations, starting with %s', (...keys) => {
+  const demo = new MeetingDemo()
+  expect(demo.update(.2, controls('KeyE'))).toBe('blocked')
+  expect(demo.game.moves).toBe('')
+  expect(keys.map(key => demo.update(.2, controls(key)))).toEqual([
+    'demo', 'moved', 'traction', 'moved', 'moved', 'model',
+  ])
+  expect(demo.game.seated).toBe(2)
+})
+
+it('previews a swipe before release, undoes by action and debounces a held stick', () => {
+  const demo = new MeetingDemo()
+  const touch = controls()
+  touch.dragArea = { x: 0, y: 0, width: 300, height: 220 }
+  touch.swipe = { id: 0, startX: .5, startY: .5, x: .56, y: .2 }
+  expect(demo.update(.2, touch)).toBeUndefined()
+  expect(demo.aiming).toBe('U')
+  touch.swipe.ended = true
+  expect(demo.update(.2, touch)).toBe('demo')
+  demo.update(.2, controls('KeyE'))
+  expect(demo.game.canUndo).toBe(false)
+  expect(demo.update(.2, controls('', .12, 1))).toBe('moved')
+  expect(demo.update(.2, controls('', .12, 1))).toBeUndefined()
+  expect(demo.update(.2, controls('', 1, 0))).toBe('moved')
+  expect(demo.game.bots).toEqual([6, 5])
+})

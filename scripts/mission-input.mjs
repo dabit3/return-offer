@@ -496,15 +496,17 @@ export function installMissionInput() {
       } else if (action === 2 && time - approached > 0.33) {
         press('KeyE')
         action++
-      } else if (action === 3 && labels.includes('Share screen')) {
+      } else if (action === 3 && labels.includes('Seat both bots')) {
         approached = time
         action++
-      } else if (action === 4 && time - approached > 0.697 && !cut.includes('late')) {
-        press('KeyE')
-        action++
+      } else if (action === 4 && time - approached > .92 && !cut.includes('late')) {
+        const slides = ['KeyA', 'KeyE', 'ArrowUp', 'KeyD', 'ArrowDown', 'ArrowLeft', 'KeyS', 'KeyA']
+        if (taken < (cut.startsWith('miss-') || cut === 'miss' ? 5 : slides.length)) {
+          press(slides[taken++])
+          approached = time
+        }
+        if (taken === slides.length) action = 11
       }
-      choice('Show traction', 5, 8, !cut.includes('small'))
-      choice('Pitch business model', 8, 11, !cut.includes('miss'))
       choice('Start the bidding', 11, 14, false, 1.55)
       const bids = labels.filter((label) => /^\$[0-9]+[kM] (GPU|in |of |cash|−)/.test(label))
       const cash = (label) => {

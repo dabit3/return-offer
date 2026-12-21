@@ -3,8 +3,9 @@ import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { companies, offers, openBook, pitchPrompts, takeBid, termSheet } from '../src/fundraising.ts'
+import { companies, offers, openBook, takeBid, termSheet } from '../src/fundraising.ts'
 import type { Book, Result } from '../src/fundraising.ts'
+import { replaySeats } from '../src/meeting-seats.ts'
 
 const expiry = 30 * 60_000
 const proofLifetime = 10 * 60_000
@@ -74,8 +75,10 @@ export class Ledger {
   }
 
   play(owner: string, id: string, input: unknown, choice: unknown, now: number) {
-    if (choice !== 0 && choice !== 1) throw new Invalid(400)
-    if (typeof input !== 'number' && (typeof input !== 'string' || !(pitchPrompts.has(input) || input === 'sign'))) {
+    const puzzle = input === 'demo' || input === 'traction' || input === 'model'
+    if (puzzle) {
+      if (typeof choice !== 'string' || !choice.length || choice.length > 512) throw new Invalid(400)
+    } else if ((typeof input !== 'number' && input !== 'open' && input !== 'sign') || (choice !== 0 && choice !== 1)) {
       throw new Invalid(400)
     }
     const step = String(input)
@@ -83,18 +86,21 @@ export class Ledger {
     if (!row) throw new Invalid(404)
     const elapsed = now - row.updated
     if (elapsed > expiry && row.cash === null) throw new Invalid(410)
-    let book: Book = JSON.parse(row.book)
+    let { moves, ...book }: Book & { moves?: string } = JSON.parse(row.book)
     // A lost acknowledgement can be retried, but an offer can never be changed or paid twice.
-    if (row.previous === step && row.choice === choice) return { book, receipt: row.cash ? id : undefined }
+    if (row.previous === step && (puzzle ? moves : row.choice) === choice) return { book, receipt: row.cash ? id : undefined }
     if (row.step !== step || elapsed < 0) throw new Invalid(409)
-    const prompt = pitchPrompts.get(step)
     let next: string
     let cash: number | null = null
-    if (prompt) {
-      if (elapsed < prompt.delay) throw new Invalid(409)
-      next = prompt.next
-      if (step === 'model' && choice === 0) next = 'declined'
-      if (step === 'open') book = openBook(randomInt)
+    if (typeof choice === 'string') {
+      // Verify the same run across milestones, including any undos. No dialogue timers.
+      if (!choice.startsWith(moves ?? '') || replaySeats(choice) !== step) throw new Invalid(409)
+      moves = choice
+      next = step === 'demo' ? 'traction' : step === 'traction' ? 'model' : 'open'
+    } else if (step === 'open') {
+      moves = undefined
+      book = openBook(randomInt)
+      next = '0'
     } else if (step === 'sign') {
       cash = termSheet(choice, book.extra).cash
       next = 'closed'
@@ -106,7 +112,7 @@ export class Ledger {
     const result = this.db.prepare(`UPDATE raises
       SET previous = step, step = ?, choice = ?, book = ?, updated = ?, cash = ?
       WHERE id = ? AND owner = ? AND step = ? AND cash IS NULL`)
-      .run(next, choice, JSON.stringify(book), now, cash, id, owner, step)
+      .run(next, puzzle ? null : choice, JSON.stringify({ ...book, moves }), now, cash, id, owner, step)
     if (!result.changes) throw new Invalid(409)
     return { book, receipt: cash ? id : undefined }
   }
