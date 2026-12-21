@@ -52,11 +52,16 @@ export class KeynoteShot {
     return { center: this.gold + side * (radius - room), radius }
   }
 
+  get direction() {
+    if (this.live && !this.issue && !this.panning) return 'OK'
+    return this.target.center < this.pan ? 'LEFT' : 'RIGHT'
+  }
+
   get guide() {
-    const direction = this.target.center < this.pan ? 'PAN LEFT' : 'PAN RIGHT'
-    if (!this.live) return direction
-    if (this.issue) return this.issue.toUpperCase() + ' · ' + direction
-    return this.panning ? direction : 'ON TARGET'
+    const direction = this.direction
+    if (direction === 'OK') return 'ON TARGET'
+    const warning = this.live && this.issue ? this.issue.toUpperCase() + ' · ' : ''
+    return warning + 'PAN ' + direction
   }
 
   get miss() {

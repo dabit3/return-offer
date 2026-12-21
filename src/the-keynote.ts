@@ -57,7 +57,7 @@ export class TheKeynote extends FounderStation {
     if (tape === 'playing') return {
       goal: this.missedHere ? 'Backup rolling. One miss erased.' : 'Backup rolling. Shot covered.',
       detail: '40,000 people saw that.',
-      cue: { text: 'YESTERDAY · ' + this.recorded, warning: true, footer: true },
+      cue: { text: 'YESTERDAY · ' + this.recorded, compact: this.recorded, warning: true, footer: true },
       progress: (shot.index + this.clock / tapeSeconds) / shots.length,
       monitor: true, tape, actionOnly: true,
     }
@@ -69,7 +69,10 @@ export class TheKeynote extends FounderStation {
         ? key + (this.missedHere ? ': erase a miss.' : ': cover shot.') : 'Tape spent.'),
       feedback: this.hint,
       monitor: true, tape, actionOnly: true,
-      cue: { text: 'SHOT ' + (shot.index + 1) + '/' + shots.length + ' · ' + shot.guide, warning: !!shot.issue, footer: true },
+      cue: {
+        text: 'SHOT ' + (shot.index + 1) + '/' + shots.length + ' · ' + shot.guide,
+        compact: shot.direction, warning: !!shot.issue, footer: true,
+      },
       progress: (shot.index + shot.air / airTarget) / shots.length,
     }
   }

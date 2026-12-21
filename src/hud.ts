@@ -1150,12 +1150,28 @@ export class Hud {
         task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 ' + 29 * unit + 'px ' + condensed
       this.c.font = font
-      const left = footer ? Math.max(inset, stickEdge) : task.seconds === undefined ? inset : missionLeft + timerWidth + 10
-      const available = Math.min(w, this.width - left - inset)
-      const width = Math.min(available, this.c.measureText(task.cue.text).width + 44)
-      const center = Math.max(x, left + (footer ? width : available) / 2)
+      let left = footer ? Math.max(inset, stickEdge) : task.seconds === undefined ? inset : missionLeft + timerWidth + 10
+      let right = this.width - inset
+      let label = task.cue.text
+      let padding = 24
+      if (footer && this.controls.touch && task.cue.compact) {
+        if (act) right = (act.x - act.radius) / this.scale - 3
+        // A grip near the middle can leave more room on the far side of the stick.
+        const before = stick ? (stick.x - stickTravel - thumbRadius - 3) / this.scale : 0
+        if (before - 3 > right - left) {
+          left = 3
+          right = before
+        }
+        if (this.c.measureText(label).width + padding > Math.min(w, right - left)) {
+          label = task.cue.compact
+          padding = 8
+        }
+      }
+      const available = Math.min(w, right - left)
+      const width = Math.min(available, this.c.measureText(label).width + padding + 20)
+      const center = Math.min(right - width / 2, Math.max(x, left + (footer ? width : available) / 2))
       this.box(center - width / 2, y - 23 * unit, width, 46 * unit, task.cue.warning ? '#ff815e' : mint, 2)
-      this.text(task.cue.text, center, y, font, '#101515', 'center', width - 24)
+      this.text(label, center, y, font, '#101515', 'center', width - padding)
     }
     if (task.timing) {
       const { center, cursor, tolerance } = task.timing

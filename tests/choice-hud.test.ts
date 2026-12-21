@@ -344,6 +344,28 @@ it.each([
   }
 })
 
+it.each([[240, 135, 107], [240, 135, 90], [320, 180, 143], [390, 360, 174]])(
+  'keeps a readable pan direction clear of the stick and tape at %i×%i from x=%i', (width, height, x) => {
+    const { hud, controls, box, fillText, measureText } = layout(width, height, true)
+    controls.actionOnly = true
+    controls.tape = 'ready'
+    controls.stick = { id: 1, x, y: height - 36, dx: 1, dy: 1 }
+    const scale = hud['scale']
+    const button = controls.touchLayout().get('Space')!
+    hud['challenge']({
+      title: 'The Keynote', goal: 'Follow gold.', monitor: true, tape: 'ready',
+      cue: { text: 'SHOT 4/4 · GOLD CUT OFF · PAN RIGHT', compact: 'RIGHT', footer: true },
+    }, 0)
+    const [[label, , , max]] = fillText.mock.calls
+    const [[left, , w]] = box.mock.calls
+    expect(label).toBe('RIGHT')
+    expect(max!).toBeGreaterThanOrEqual(measureText(label).width * .8)
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect((left + w) * scale).toBeLessThan(button.x - button.radius)
+    expect((left + w) * scale <= x - 57 || left * scale >= x + 57).toBe(true)
+  },
+)
+
 it.each([
   [1280, 720, false],
   [560, 380, false],

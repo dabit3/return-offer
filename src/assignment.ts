@@ -40,6 +40,7 @@ export interface Objective {
   flight?: SprintFlight
   cue?: {
     text: string
+    compact?: string
     warning?: boolean
     footer?: boolean
     caption?: { heading: string, text: string, progress: number }

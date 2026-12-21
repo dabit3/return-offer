@@ -248,6 +248,7 @@ it.each([15, 30, 60])('requires four moving shots, not four taps, at %i fps', fp
   for (let i = 0; i < 4; i++) input(undefined, 2)
   expect(mission.objective?.timing).toBeUndefined()
   expect(mission.objective?.cue?.text).toContain('PAN LEFT')
+  expect(mission.objective?.cue?.compact).toBe('LEFT')
   expect(mission.objective?.progress).toBe(0)
   for (let i = 1; i <= 4; i++) {
     track(i, fps, i % 2 === 0)
