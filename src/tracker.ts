@@ -59,7 +59,7 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
 
 export function trackerPanel(career: Career, current: Place | undefined, hustles: TimedHustle[],
   places: readonly Place[], locked: boolean, travel: (place: Place) => void, visitable: ReadonlySet<string>,
-  stunts: readonly { place: Place, best?: number }[], totalJumps: number) {
+  stunts: readonly { place: Place, best?: number }[], totalJumps: number, driveHint: string) {
   const acts = campaignProgress(career, current)
   const { entries, count } = encounterProgress(places, career.state.discovered)
   const missions = [...acts.values()].flatMap(act => act.missions)
@@ -162,7 +162,7 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
 
   const jumps = tab('Stunt Jumps', stunts.filter(jump => jump.best !== undefined).length + '/' + stunts.length, 'tracker-stunts')
   jumps.append(node('p', 'tracker-note', 'SF Stunt Jumps · ' + totalJumps + (totalJumps === 1 ? ' clean landing' : ' clean landings') +
-    ' · Press F for a car and accelerate through the amber chevrons.'))
+    ' · ' + driveHint + ' for a car and accelerate through the amber chevrons.'))
   if (locked) jumps.append(node('p', 'tracker-note', 'Fast travel unlocks after this story sequence.'))
   const jumpList = node('ul', 'tracker-list tracker-board')
   for (const { place, best } of stunts) {

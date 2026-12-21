@@ -6,6 +6,7 @@ import { SprintFlight } from '../src/sprint-flight'
 import { ClosingWires, wireCols, wireRows } from '../src/closing-wires'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
+import { MeetingDemo } from '../src/meeting-demo'
 import { plans, RunwayForecast } from '../src/runway-forecast'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -111,6 +112,35 @@ function touchHud(width: number, height: number) {
   return { controls, canvas, fillText, hud }
 }
 
+it.each([
+  ['keyboard', 'WASD / Arrows   ·   Slide both bots', 'E   Undo', 'A/D or ←/→   Switch choice'],
+  ['gamepad', 'Left stick   ·   Slide both bots', 'A   Undo', 'X    Switch choice'],
+  ['touch', 'Swipe to slide both bots', 'Undo', 'NEXT    Switch choice'],
+])('keeps the pitch board and bidding hints on the active %s controls', (device, slide, undo, hint) => {
+  const { controls, hud, fillText } = touchHud(390, 600)
+  Object.assign(controls, { gamepad: device === 'gamepad', touch: device === 'touch', actionOnly: true })
+  Object.assign(hud.c, {
+    clearRect: vi.fn(), beginPath: vi.fn(), roundRect: vi.fn(), fill: vi.fn(), rotate: vi.fn(), moveTo: vi.fn(),
+    lineTo: vi.fn(), measureText: (text: string) => ({ width: text.length * 10 }),
+  })
+  const dataset = { state: 'on' }
+  Object.assign(hud, { soundButton: { dataset } })
+  const meeting = new MeetingDemo()
+  hud.draw({ sound: 'on', objective: { title: '', goal: 'Seat both bots', meeting, seconds: 60 } } as Display)
+  expect(dataset).toMatchObject({ meeting: 'true', layout: controls.touch ? 'touch' : 'desktop' })
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
+    slide, undo, '1:00', '0 / 2 seats', 'Walls & bots stop slides.',
+  ]))
+  expect(controls.dragArea).toBeDefined()
+  hud.draw({ sound: 'on', objective: { title: '', goal: '', dialogue: true } } as Display)
+  expect(dataset).not.toHaveProperty('meeting')
+  expect(controls.dragArea).toBeUndefined()
+  fillText.mockClear()
+  controls.choosing = true
+  hud['choiceRow']({ items: ['10%', '20%'], selected: 0, keyboardHint: 'A/D or ←/→   Switch choice' }, 500)
+  expect(fillText.mock.calls[0][0]).toBe(hint)
+})
+
 it.each([[390, 640], [568, 320]])('traces both wires on touch and rejects jumps through blocks at %i×%i', (width, height) => {
   const { controls, canvas, fillText, hud } = touchHud(width, height)
   const wires = new ClosingWires('independent', 'founder')
@@ -183,6 +213,16 @@ it.each([[390, 844], [844, 390], [568, 320]])('keeps the flight stick and action
   pointer('pointerdown', 2, act.x, act.y)
   expect(controls.forward).toBe(1)
   expect(controls.down('KeyE')).toBe(true)
+  expect(fillText.mock.calls.map(([text]) => text)).toContain('LEFT STICK   Fly     ·     ACT   Test')
+  for (const [gamepad, hint] of [
+    [true, 'LEFT STICK   Fly     ·     A   Test'],
+    [false, 'WASD / Arrows   Fly     ·     E   Test'],
+  ] as const) {
+    Object.assign(controls, { touch: false, gamepad })
+    fillText.mockClear()
+    hud['sprintFlight'](run, cam, '17/25')
+    expect(fillText.mock.calls.map(([text]) => text)).toContain(hint)
+  }
 })
 
 it.each([
@@ -323,6 +363,15 @@ function layout(width: number, height: number, touch: boolean) {
 }
 
 it.each([
+  ['keyboard', 'E'], ['gamepad', 'A'], ['touch', 'ACT'],
+] as const)('draws a single mission prompt for %s input', (device, label) => {
+  const { hud, controls, fillText } = layout(960, 540, device === 'touch')
+  controls.gamepad = device === 'gamepad'
+  hud['challenge']({ title: 'Controlled Launch', goal: '', prompt: 'Release batch' }, 400)
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual([label, 'Release batch'])
+})
+
+it.each([
   [240, 135], [320, 180], [320, 350], [384, 216], [480, 176], [480, 288], [667, 300],
 ])('keeps the live cue and meter clear of the tape instructions at %i×%i', (width, height) => {
   const { hud, controls, box, fillText } = layout(width, height, true)
@@ -362,13 +411,19 @@ it.each([
 })
 
 it.each([
-  [1280, 720, false],
-  [560, 380, false],
-  [560, 380, true],
-  [390, 844, true],
-] as const)('wraps full choices without shifting the row at %i×%i (touch: %s)', (width, height, touch) => {
+  [1280, 720, 'keyboard'],
+  [960, 540, 'gamepad'],
+  [768, 432, 'gamepad'],
+  [960, 540, 'touch'],
+  [768, 432, 'touch'],
+  [560, 380, 'keyboard'],
+  [560, 380, 'touch'],
+  [390, 844, 'touch'],
+] as const)('wraps full choices without shifting the row at %i×%i (%s)', (width, height, device) => {
+  const touch = device === 'touch'
   const { hud, controls, box, fillText, measureText } = layout(width, height, touch)
   controls.choosing = true
+  controls.gamepad = device === 'gamepad'
   const items = ['Full-time with “flexibility”', 'Trial week, unpaid', 'Four days, paid']
   const bottom = hud['height'] - (touch && width <= 550 ? 136 / hud['scale'] : 94)
   const draw = (selected: number) => {
@@ -376,10 +431,16 @@ it.each([
     fillText.mockClear()
     hud['challenge']({ title: '', goal: '', choices: { items, selected } }, bottom)
     const [panel, highlight] = box.mock.calls
-    return { panel, highlight, labels: fillText.mock.calls.slice(1) }
+    const [hint, ...labels] = fillText.mock.calls
+    return { panel, highlight, hint, labels }
   }
 
-  const { panel, highlight: [left, top, cell, h], labels } = draw(0)
+  const { panel, highlight: [left, top, cell, h], hint: [hintText, hintX, hintY], labels } = draw(0)
+  expect(hintText).toBe(({ keyboard: 'A / D', gamepad: 'X', touch: 'NEXT' })[device] + '    Switch choice')
+  const halfHint = measureText(hintText).width / 2
+  expect(hintX - halfHint).toBeGreaterThan(panel[0])
+  expect(hintX + halfHint).toBeLessThan(panel[0] + panel[2])
+  expect(hintY).toBeLessThan(top)
   expect(labels.length).toBeGreaterThan(items.length)
   for (const [i, item] of items.entries()) {
     const lines = labels.filter(([, x]) => Math.abs(x - (left + (i + 0.5) * cell)) < 0.01)

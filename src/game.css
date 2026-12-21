@@ -151,9 +151,9 @@ canvas {
 }
 @media (pointer: coarse) {
   :is(#fast-travel, #fundraise):not([hidden]) { min-height: 44px; }
-  #sound:not([hidden]) { top: 17px; right: 72px; }
   :is(#fast-travel, #fundraise) kbd { display: none; }
 }
+#sound[data-layout=touch] { top: 17px; right: 72px; }
 @media (max-width: 492px) {
   #sound:not([hidden]) { top: 67px; right: 20px; }
 }

@@ -100,7 +100,8 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
       text('$30', cx, cy + 26, 20, ink, 'center', mono)
     }
   })
-  const guide = controls.touch ? 'Swipe to slide both bots' : 'WASD / Arrows / Left stick   ·   Slide both bots'
+  const guide = controls.touch ? 'Swipe to slide both bots'
+    : (controls.gamepad ? 'Left stick' : 'WASD / Arrows') + '   ·   Slide both bots'
   text(solved ? 'Meeting in progress' : hint || guide, boardX + boardWidth / 2, 606, 24, hint ? gold : muted, 'center')
 
   const rx = stacked ? 24 : 722, ry = stacked ? 638 : 96, rw = w - rx - 24
@@ -124,7 +125,7 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
     if (!stacked) text('Both seats must be full.', rx + rw / 2, 492, 24, light, 'center')
     const canUndo = game.canUndo && game.seated < 2
     box(rx, buttonY, rw, 74, canUndo ? gold : '#2d435a', 12)
-    text(controls.touch ? 'Undo' : 'E / Pad A   Undo', rx + rw / 2, buttonY + 37, 26,
+    text(controls.touch ? 'Undo' : controls.actionLabel + '   Undo', rx + rw / 2, buttonY + 37, 26,
       canUndo ? navy : muted, 'center')
     controls.dragArea = { x: left + boardX * zoom, y: top + boardY * zoom, width: boardWidth * zoom, height: cell * 5 * zoom }
   } else if (!stacked) {
