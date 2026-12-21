@@ -97,7 +97,7 @@ def song(audio):
     t = np.linspace(0, 1, fade)[:, None]
     out = np.vstack([audio[:end], audio[start:start + pad]])
     out[end - fade:end] = audio[end - fade:end] * (1 - t) + audio[start - fade:start] * t
-    return out, [round(start / RATE, 4), round(end / RATE, 4)]
+    return out, [start / RATE, end / RATE]
 
 
 def build(name, item, sources):
