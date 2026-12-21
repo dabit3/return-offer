@@ -76,11 +76,16 @@ export class BoardBudget extends FounderStation {
     this.credits.fill(minimum)
     this.wave = 0
     this.dispatches = []
-    for (const p of counters) this.block(p, .55, 1.77)
+    // The approach camera starts behind the shutters. Reveal them at the desk.
+    for (const lane of this.windows.lanes) lane.root.visible = false
     this.setStage('fund')
   }
 
   protected open() {
+    for (const [i, lane] of this.windows!.lanes.entries()) {
+      lane.root.visible = true
+      this.block(counters[i], .55, 1.77)
+    }
     this.updateScreen('2 EXTRA  /  1 IN RESERVE')
     this.kit.carry(this.crew.runner, this.kit.tokens)
   }
@@ -140,12 +145,17 @@ export class BoardBudget extends FounderStation {
     const base = { actionOnly: true, feedback: this.hint }
     const footer = controls.touch && controls.compactTouchLayout
     const cue = (text: string, warning = false) => ({ text, warning, footer })
-    if (stage === 'fund') return {
-      ...base, goal: this.left === 2 ? 'Place 2 staffing tokens' : 'Place 1 more token',
-      detail: nearby < 0 ? 'Stack for both waves or split for wave 1. Keep 1 in reserve.' :
-        'Covers ' + teams[nearby].customers[this.credits[nearby] - minimum] + ' · 1 in reserve',
-      prompt: nearby >= 0 ? (this.credits[nearby] > minimum ? 'Stack on ' : 'Fund ') + teams[nearby].name : undefined,
-      cue: nearby < 0 ? cue(controls.touch ? 'DRAG TO A GOLD RING' : 'WASD / ARROWS TO A GOLD RING') : undefined,
+    if (stage === 'fund') {
+      const stickHint = controls.touch && this.left === 2
+      const move = stickHint && !controls.stick ? 'HOLD LEFT SIDE · SLIDE TO MOVE MILES' :
+        controls.touch ? 'WALK TO A GOLD RING' : 'WASD / ARROWS TO A GOLD RING'
+      return {
+        ...base, goal: this.left === 2 ? 'Place 2 staffing tokens' : 'Place 1 more token',
+        detail: nearby < 0 ? 'Stack for both waves or split for wave 1. Keep 1 in reserve.' :
+          'Covers ' + teams[nearby].customers[this.credits[nearby] - minimum] + ' · 1 in reserve',
+        prompt: nearby >= 0 ? (this.credits[nearby] > minimum ? 'Stack on ' : 'Fund ') + teams[nearby].name : undefined,
+        cue: nearby < 0 ? { ...cue(move), stickHint } : undefined,
+      }
     }
     if (stage === 'retry') return {
       ...base, goal: 'Wave ' + (wave + 1) + ' timed out',

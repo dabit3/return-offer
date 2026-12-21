@@ -41,6 +41,7 @@ export interface Objective {
     text: string
     warning?: boolean
     footer?: boolean
+    stickHint?: boolean
     caption?: { heading: string, text: string, progress: number }
   }
   choices?: {

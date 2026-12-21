@@ -1604,7 +1604,8 @@ export class Hud {
     } else if (!data.objective?.dialogue && !data.objective?.flight) {
       if (data.objective) objectiveBottom = this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
-      else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor) this.radar(data)
+      else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor &&
+        !data.objective?.cue?.stickHint) this.radar(data)
     }
     if (data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
         (!data.objective || data.objective.dialogue)) {
@@ -1698,6 +1699,12 @@ export class Hud {
         this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
         this.box(stick.x + stickTravel * stick.dx - thumbRadius, stick.y + stickTravel * stick.dy - thumbRadius,
           2 * thumbRadius, 2 * thumbRadius, '#fffc', thumbRadius)
+      } else if (data.objective?.cue?.stickHint) {
+        const x = 60, y = innerHeight - 70
+        this.box(x - 46, y - 46, 92, 92, '#0007', 46)
+        this.box(x - thumbRadius, y - thumbRadius, 2 * thumbRadius, 2 * thumbRadius, mint, thumbRadius)
+        this.arrow(x, y - 32, 0, 9, mint)
+        this.text('MOVE', x, y + 31, '700 12px ' + sans, white, 'center')
       }
       c.restore()
     }

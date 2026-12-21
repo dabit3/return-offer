@@ -97,8 +97,36 @@ function setup(input = 'keyboard', fps = 30) {
     else runner.travel({ x: rack.x - 4.2, z: rack.z - (lane - 1) * 4.2 }, 0)
     act()
   }
-  return { mission, tick, act, visit, controls, open, sound, collision, runner, move }
+  return { mission, tick, act, visit, controls, open, sound, collision, runner, move, touch }
 }
+
+it('keeps shutters out of the approach camera until Miles opens the workstation on replay', () => {
+  const { mission, runner, act } = setup()
+  const lanes = mission['windows']!.lanes
+  expect(lanes.every(lane => lane.root.visible)).toBe(true)
+  mission.leave()
+  mission.start({ completed: [], discovered: [] })
+  expect(lanes.some(lane => lane.root.visible)).toBe(false)
+  expect(mission.camera(new PerspectiveCamera())).toBe(false)
+  runner.travel(mission.objective!.destination!, mission.spawn.yaw)
+  act()
+  expect(lanes.every(lane => lane.root.visible)).toBe(true)
+  expect(mission.camera(new PerspectiveCamera())).toBe(true)
+})
+
+it('shows the left movement pad before touch, then guides Miles to a ring on a compact phone', () => {
+  const { mission, touch, tick } = setup('touch')
+  expect(mission.objective?.cue).toMatchObject({
+    text: 'HOLD LEFT SIDE · SLIDE TO MOVE MILES', stickHint: true, footer: true,
+  })
+  touch('pointerdown', 60, 192)
+  expect(mission.objective?.cue?.text).toBe('WALK TO A GOLD RING')
+  touch('pointermove', 60, 130)
+  for (let i = 0; i < 20; i++) tick()
+  touch('pointerup', 60, 130)
+  expect(mission.objective?.prompt).toBe('Fund Support')
+  expect(mission.objective?.cue).toBeUndefined()
+})
 
 it.each([
   { fund: [0, 0], help: [1, 1], wait: ['Surf Club', 'Mission Ink'] },
