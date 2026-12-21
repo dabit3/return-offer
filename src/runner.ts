@@ -126,11 +126,15 @@ export class Runner extends Actor {
     }
   }
 
-  move(dt: number, controls: Controls, follow?: Point, sprintMultiplier = 1, matchPace?: number) {
+  move(dt: number, controls: Controls, view?: Point | { fixedYaw: number }, sprintMultiplier = 1, matchPace?: number) {
     const floor = this.position.y - this.lift
-    const { forward, side } = controls
-    if (follow && this.lastLook > 1.2 && forward > 0 && Math.abs(side) < 0.08) {
-      const heading = bearing(this.position, follow)
+    const { forward } = controls
+    let side = controls.side
+    if (view && 'fixedYaw' in view) {
+      this.yawView = view.fixedYaw
+      side = controls.steering
+    } else if (view && this.lastLook > 1.2 && forward > 0 && Math.abs(side) < 0.08) {
+      const heading = bearing(this.position, view)
       if (Math.abs(angleDelta(this.yawView, heading)) < 0.72) this.yawView = turn(this.yawView, heading, 2.7, dt)
     }
     const input = Math.min(1, Math.hypot(forward, side))

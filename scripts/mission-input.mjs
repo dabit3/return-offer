@@ -174,10 +174,10 @@ export function installMissionInput() {
           }
         } else if (labels.includes('Scrub forward  →')) {
           if (time - verified > 0.65) down('KeyD')
-        } else if (labels.includes('Stamp expiry')) {
+        } else if (labels.includes('KEPT FOREVER')) {
           up('KeyD')
           if (!approached) approached = time
-          if (labels.includes('DAY 18')) {
+          if (labels.includes('Stamp expiry')) {
             up('KeyA')
             if (!taken) taken = time
             if (time - taken > 0.7) press('KeyE')
@@ -313,7 +313,7 @@ export function installMissionInput() {
       } else if (action >= 3 && action <= 7) {
         const moving = action % 2 === 1
         const left = action === 3 || action === 4 || action === 7
-        const cue = moving ? (left ? 'LEFT' : 'RIGHT') + '  /  HOLD STEADY'
+        const cue = moving ? (left ? 'LEFT' : 'RIGHT') + '  /  RELEASE NOW'
           : left ? 'LEFT BID  /  SWING RIGHT' : 'RIGHT BID  /  SWING LEFT'
         if (labels.includes(cue)) {
           if (!verified) verified = time

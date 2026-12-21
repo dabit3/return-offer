@@ -156,7 +156,7 @@ try {
        })
        ;({ action, approached, verified, taken } = state)
      }
-     await window.step(1)
+     const screen=await window.step(1)
      if(frames.length && frames[0].labels.every(label=>window.hasHudLabel(labels,label))){
        const frame=frames.shift()
        console.log(frame.name+': '+frame.labels.join(' / '))
@@ -164,9 +164,9 @@ try {
      }
      if(cut==='miss'&&labels.includes('Skip intro'))throw Error('Unexpected first-attempt skip: '+site)
      if(guidance&&guidanceShots<2&&labels.includes(guidance.prompt)&&
-         (guidanceShots===0||window.hasHudLabel(labels,guidance.feedback))){
-       if(!window.hasHudLabel(labels,guidance.goal)||!window.hasHudLabel(labels,guidance.detail))
-         throw Error('missing guidance '+site+' '+labels.join(' '))
+         (guidanceShots===0||screen.includes(guidance.feedback))){
+       if(!screen.includes(guidance.goal)||!screen.includes(guidance.detail))
+         throw Error('missing guidance '+site+' '+screen)
        await window.captureFrame(site+(guidanceShots===0?'-normal':'-rejected'))
        if(guidanceShots===0&&site==='boardbudget')press('KeyE')
        guidanceShots++
@@ -273,12 +273,14 @@ async function checkBranches() {
 async function playCampaign() {
   await sampleMemory('initial')
   const evidence = {
+    boardbudget: ['SELECTED', 'Help Bay Bikes', 'Click or press E to dispatch'],
     morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
     renewal: ['CLOCK PAUSED'],
     secondshift: ['Patch Jobs to Toni'],
     showyourwork: ['H-204', 'Project proof'],
     seriesaroom: ['RIGHT BID  /  SWING LEFT'],
+    acquihirerumor: ['Dev stayed  ·  Toni +6s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
     returnoffer: ['25/25 CAMPAIGN COMPLETE'],
   }
@@ -314,6 +316,10 @@ async function playCampaign() {
       await press('e')
     }
     if (site === 'publicbeta' || site === 'incidentreview') {
+      if (site === 'publicbeta') {
+        assert.ok(start.includes('Use Toni’s Beta Queue terminal. Release three batches.'))
+        await shot('publicbeta-approach')
+      }
       assert.match(await run(site, 'miss'), /Retry mission/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
       assert.match(await press('e'), /Skip intro/)
@@ -321,7 +327,10 @@ async function playCampaign() {
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     if (site === 'paidpilot') {
-      const late = await run(site, 'miss', [{ name: 'signed', labels: ['SIGNED  /  #204'] }])
+      const late = await run(site, 'miss', [
+        { name: 'signing', labels: ['Keep holding', 'SIGNING  /  KEEP WALKING'] },
+        { name: 'signed', labels: ['SIGNED  /  #204'] },
+      ])
       assert.ok(late.includes('Two robots shipped #204. Kim’s signature is safe.'))
       assert.match(late, /Retry return leg/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
@@ -336,7 +345,15 @@ async function playCampaign() {
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
-    const next = await run(site, cut, evidence[site] ? [{ name: site, labels: evidence[site] }] : [])
+    const frames = evidence[site] ? [{ name: site, labels: evidence[site] }] : []
+    if (site === 'showyourwork') frames.push(
+      { name: 'rewind', labels: ['DAY 30', 'KEPT FOREVER', '←  Rewind to the gold ring'] },
+      { name: 'stamp', labels: ['DAY 18', 'Stamp expiry'] },
+    )
+    if (site === 'acquihirerumor') frames.push({
+      name: 'last-shuttle', labels: ['Kim stayed  ·  Toni +6s', '2 / 3 safe   ·   Toni leaves next', 'CATCH TONI NEXT'],
+    })
+    const next = await run(site, cut, frames)
     console.log('next', next)
     await sampleMemory('end:' + site)
     assert.deepEqual((await get()).completed, list.slice(0, i + 1))
@@ -375,8 +392,11 @@ async function playCampaign() {
   const profile = await p.locator('.profile').innerText()
   console.log('profile', profile.slice(0, 240))
   assert.match(profile, /seed-funded founder/i)
+  assert.match(await p.locator('.profile h2').innerText(), /Founder\s*\/\s*Series B/i)
   assert.match(profile, /synchole/i)
-  assert.match(profile, /Independent Series B\s+·\s+You \$500,000\s+·\s+Team \$1,500,000 today/)
+  const receipt = /Independent Series B\s+·\s+You \$500,000\s+·\s+Team \$1,500,000 today/
+  assert.match(profile, receipt)
+  assert.match(await p.locator('.history button').filter({ hasText: 'Term Sheet War' }).innerText(), receipt)
   assert.ok(profile.includes(saved.raised.toLocaleString('en-US')))
   assert.ok(profile.match(/verified best/i))
   const link = await p.locator('.fundraising a').getAttribute('href')

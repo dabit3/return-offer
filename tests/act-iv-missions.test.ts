@@ -1,10 +1,11 @@
-import { Group } from 'three'
+import { Group, Vector2, Vector3 } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
-import { touches } from '../src/collision'
+import { Collision, touches } from '../src/collision'
 import { Controls } from '../src/controls'
 import { offset } from '../src/math'
 import { circuits } from '../src/pager-deck'
+import { Runner } from '../src/runner'
 import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
@@ -78,6 +79,7 @@ it('waits for the hire to be signed and released before counting boost time', ()
   const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
   open()
   mission.step(60, 0)
+  expect(mission.objective?.detail).toBe('At 36 waiting, crews walk.')
   expect(mission.objective?.runway).toMatchObject({ cash: 720, progress: 0, waiting: 0 })
   controls.down.mockReturnValue(true)
   input(0)
@@ -103,6 +105,7 @@ it('restores the sprint after a walkout and clears its backlog with cloud bursts
   mission.leave()
   mission.start(save)
   open()
+  expect(mission.objective?.detail).toBe('Boost early. At 36 waiting, crews walk.')
   input(1)
   mission.step(4, 0)
   expect(mission.objective?.goal).toContain('crews walked')
@@ -150,6 +153,51 @@ function handoff() {
   return { ...drill, post, box, take, patch }
 }
 
+it.each([
+  ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'],
+  ['KeyW', 'KeyS', 'KeyD', 'KeyA'],
+])('walks all three backup routes from spawn using %s and its matching direction keys', (up, down, right, left) => {
+  const { mission, crew, clearDialogue, finish } = handoff()
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('HTMLButtonElement', class {})
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const controls = crew.controls = new Controls(target as HTMLCanvasElement)
+  const city = Object.assign(crew.city, { blocks: new Map(), nearby: () => [], waterLevel: () => 0 })
+  const collision = new Collision(city)
+  collision.objects = crew.collision.objects
+  const { spawn } = mission
+  Object.assign(crew.runner, {
+    move: Runner.prototype.move, locomotion: vi.fn(), city, collision, sound: crew.sound,
+    position: new Vector3(spawn.x, 2, spawn.z), yaw: spawn.yaw, yawView: spawn.yaw,
+    velocity: new Vector2(), lift: 0, ascending: 0, speed: 0,
+  })
+  clearDialogue()
+  mission.step(0.1, 0)
+  function hold(code: string, frames: number) {
+    target.dispatchEvent(Object.assign(new Event('keydown'), { code }))
+    for (let i = 0; i < frames; i++) {
+      mission.step(1 / 30, 0)
+      controls.endFrame()
+    }
+    target.dispatchEvent(Object.assign(new Event('keyup'), { code }))
+  }
+  function use(prompt: string) {
+    expect(mission.objective?.prompt).toBe(prompt)
+    hold('KeyE', 1)
+  }
+  hold(up, 10)
+  for (const [i, { owner, alert }] of circuits.entries()) {
+    use('Unplug ' + owner)
+    hold(down, 18)
+    hold(i === 2 ? left : right, i === 2 ? 50 : 25)
+    use('Take ' + alert + ' lead')
+    hold(up, 18)
+    use('Patch ' + alert + ' to ' + circuits[(i + 1) % 3].owner)
+  }
+  finish()
+})
+
 it('starts the clock at the first unplug, expires before a late patch, and resets the deck on retry', () => {
   const { mission, input, clearDialogue, obstacles, take, patch, post, finish } = handoff()
   mission.step(60, 0)
@@ -191,6 +239,7 @@ it('requires the lost box and a different backup, and lets a player untangle a r
   post(0)
   input()
   box(2)
+  expect(mission.objective?.prompt).toBeUndefined()
   input()
   expect(mission.objective?.cue?.text).toContain('WRONG BOX')
   box(0)
@@ -266,15 +315,28 @@ it('rejects exposed details, requires the surviving backup’s origin, then repl
   mission.step(3, 0)
   controls.steering = 0
   expect(review).toMatchObject({ stage: 'rewind', day: 30 })
+  expect(mission.objective?.prompt).toBeUndefined()
   expect(copies.filter(copy => review.expiry(copy) > review.day)).toEqual([backup])
   input()
   expect(mission.objective?.feedback).toContain('Rewind')
+  expect(review).toMatchObject({ stage: 'rewind', day: 30 })
+  expect(review.expiry(backup)).toBe(Infinity)
   controls.steering = -1
   mission.step(0.85, 0)
   controls.steering = 0
   expect(review.day).toBe(18)
+  expect(mission.objective?.prompt).toBe('Stamp expiry')
+  tap('KeyA')
+  tap('KeyA')
+  expect(review.day).toBeLessThan(backup.start)
+  expect(mission.objective?.prompt).toBeUndefined()
+  input()
+  expect(mission.objective?.feedback).toContain('forward')
+  tap('KeyD')
+  expect(mission.objective?.prompt).toBe('Stamp expiry')
   tap('Enter')
   expect(review.stage).toBe('verify')
+  expect(mission.objective?.prompt).toBeUndefined()
   expect(review.expiry(backup)).toBe(30)
   mission.step(1.3, 0)
   expect(review.day).toBe(30)
@@ -302,6 +364,29 @@ it('keeps pedestrians out of both projector sightlines without blocking the play
   }
   expect(touches(offset(projector, yaw, 2, 5), zone, 0.36)).toBe(false)
   expect(obstacles.has(zone)).toBe(false)
+})
+
+it('calls for release before holding and a short correction after overshooting Margin', () => {
+  const { mission, open, controls } = station(SeriesARoom)
+  open()
+  controls.steering = -1
+  const frames = (count: number) => {
+    for (let i = 0; i < count; i++) mission.step(1 / 60, 0)
+  }
+  frames(18)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
+  frames(21)
+  expect(mission.objective?.cue).toEqual({ text: 'TOO FAR  /  NUDGE RIGHT', warning: true })
+  controls.steering = 1
+  frames(6)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
+  controls.steering = 0
+  frames(1)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  HOLD STEADY')
+  frames(180)
+  expect(mission.objective?.cue?.text).toBe('LEFT BID  /  SWING RIGHT')
+  expect(mission.objective?.goal).toContain('Swing back')
+  expect(mission.objective?.progress).toBe(0.5)
 })
 
 it.each([-1, 1])('needs overlapping $4M bids, starting on side %i', side => {
@@ -344,11 +429,14 @@ it('does not charge wide shots or run the clock during Casey’s briefing; reset
   expect(mission.objective).toMatchObject({ progress: 0, cue: { warning: true } })
   controls.lookX = -0.33
   mission.step(0.1, 0)
+  expect(mission.objective?.cue?.text).toBe('RIGHT  /  RELEASE NOW')
   controls.lookX = 0
+  expect(mission.objective?.cue?.text).toBe('RIGHT  /  HOLD STEADY')
   mission.step(4, 0)
   expect(mission.objective?.progress).toBe(0.5)
   mission.step(24, 0)
   expect(mission.status).toBe('failed')
+  expect(mission.objective?.goal).toContain('swing back to refill the first')
   expect(mission.objective?.prompt).toBe('Retry mission')
   mission.leave()
   expect(obstacles.size).toBe(0)

@@ -232,12 +232,16 @@ export class Career {
   }
 
   profile(locate: (place: Place) => void) {
+    const { outcome, terms, sprint } = this.state
+    const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
+      : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
     const profile = document.createElement('div')
     profile.className = 'profile'
     const subheading = document.createElement('small')
     subheading.textContent = 'Miles Chen  /  San Francisco'
     const title = document.createElement('h2')
-    title.textContent = this.rank
+    title.textContent = outcome
+      ? 'Founder  /  ' + (outcome === 'acquired' ? 'Apex acquisition' : 'Series B') : this.rank
     const details = document.createElement('div')
     details.className = 'stats'
     const count = this.places.filter(place => this.state.discovered.includes(place.id)).length
@@ -273,7 +277,9 @@ export class Career {
       if (button.disabled) label.textContent = complete ? 'Replay locked' : 'Locked'
       else if (complete) {
         button.className = 'complete'
-        const result = job.id === 'notafeature' && this.state.sprint ? sprintResult(this.state.sprint) : job.result
+        let result = job.result
+        if (job.id === 'notafeature' && sprint) result = sprintResult(sprint)
+        if (job.id === 'termsheetwar' && signedDeal) result = signedDeal
         label.textContent = (job.promotion ? this.role(job) : result) + '   ·   Replay'
       } else {
         if (job === next) button.className = 'next'
@@ -292,12 +298,10 @@ export class Career {
       investment.textContent = 'Angel investor    ·    ' + dollars(this.state.angel) + ' invested in Isaac’s pre-seed'
       profile.append(investment)
     }
-    const { outcome, terms } = this.state
-    if (outcome) {
+    if (signedDeal) {
       const deal = document.createElement('p')
       deal.className = 'company'
-      deal.textContent = terms ? dealReceipt(outcome, terms)
-        : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B'
+      deal.textContent = signedDeal
       profile.append(deal)
     }
     if (this.state.company) {

@@ -337,6 +337,41 @@ it.each([
 })
 
 it.each([
+  [320, 176], [360, 176], [430, 260], [451, 273], [452, 260], [480, 176],
+])('reserves space for the walkout warning without the mission header at %i×%i', (width, height) => {
+  const { hud, fillText } = touchHud(width, height)
+  hud['runway'](new RunwayForecast(), 'Start quarter')
+  expect(fillText.mock.calls.map(([text]) => text)).toContain('QUARTER FORECAST')
+  fillText.mockClear()
+  const run = new RunwayForecast({ buyer: true, deferred: 'dispatch', crews: 8 })
+  hud['runway'](run, 'Start quarter')
+  const plan = fillText.mock.calls.map(([text]) => text)
+  expect(plan).toEqual(expect.arrayContaining(['BOOST EARLY · WALKOUT AT 36', 'Start quarter']))
+  expect(plan.join(' ')).toContain('Buyer +$120k · 8 crews waiting on dispatch')
+  run.plan = plans[1]
+  const widths = new Map<string, number>()
+  fillText.mockImplementation(text => {
+    const size = parseFloat(hud.c.font.match(/[\d.]+px/)![0])
+    widths.set(text, hud.c.measureText(text).width)
+    if (text !== 'Walkout at 36') return
+    const [zoom] = vi.mocked(hud.c.scale).mock.lastCall!
+    expect(size * zoom * hud['scale']).toBeGreaterThanOrEqual(12)
+  })
+  for (const boosting of [false, true]) {
+    fillText.mockClear()
+    run.advance(0, boosting)
+    hud['runway'](run, boosting ? 'Release to save' : 'Hold to boost')
+    const calls = fillText.mock.calls
+    const warning = calls.find(([text]) => text === 'Walkout at 36')!
+    expect(warning).toBeDefined()
+    const [left, , right] = calls.filter(([, , y]) => y === warning[2])
+    const space = Math.max(88, widths.get(warning[0])!)
+    expect(left[1] + widths.get(left[0])!).toBeLessThan(warning[1] - space / 2)
+    expect(right[1] - widths.get(right[0])!).toBeGreaterThan(warning[1] + space / 2)
+  }
+})
+
+it.each([
   [480, 176], [480, 320], [667, 300], [844, 390], [390, 844], [1280, 720],
 ])('keeps the live queue and reserve readable above the boost button at %i×%i', (width, height) => {
   const { hud, controls, fillText } = touchHud(width, height)
@@ -532,6 +567,24 @@ it.each([0, 1])('keeps the budget wave, timer and dispatch guidance visible for 
   ]))
 })
 
+it.each([false, true])('distinguishes selection from dispatch on compact boards (touch: %s)', touch => {
+  const { hud, controls, fillText } = touchHud(800, 450)
+  controls.touch = touch
+  const sheet = decisionSheet({
+    title: 'The Board Has Notes', goal: 'Send Miles to one open order', prompt: 'Help Bay Bikes',
+    choices: { selected: 0, items: ['Reliability', 'Growth'], budget: {
+      stage: 'rush', wave: 0, lanes: [
+        { credits: 1, orders: [{ customer: 'Bay Bikes', status: 'open' }] },
+        { credits: 1, orders: [{ customer: 'Surf Club', status: 'open' }] },
+      ],
+    } },
+  })!
+  hud['decision'](sheet, 0)
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
+    'SELECTED', 'OPEN', 'Help Bay Bikes', touch ? 'Tap here to dispatch' : 'Click or press E to dispatch',
+  ]))
+})
+
 it.each([[320, 350], [480, 176], [844, 390]])('preserves tap-to-add and tap-to-ship on the compact sprint board at %i×%i', (w, h) => {
   const { hud, controls, canvas, fillText } = touchHud(w, h)
   controls.choosing = true
@@ -580,6 +633,27 @@ it.each([[480, 176], [390, 844], [380, 176], [320, 176], [240, 135]])('keeps the
   const labels = fillText.mock.calls.map(([s]) => s).join(' ')
   if (w >= 380) expect(labels).toContain('Beat the second dispatch to Carmen.')
   expect(labels).toContain('KIM ' + text + ' ' + cue)
+})
+
+it.each(['SIGNING  /  KEEP WALKING', 'PAUSED  /  MOVE FORWARD'])('shows %s alongside the held action and dialogue', text => {
+  const { hud, controls, fillText } = touchHud(480, 176)
+  controls.onFootMission = true
+  Object.assign(hud, { soundButton: { dataset: { state: 'on' } } })
+  Object.assign(hud.c, { clearRect: vi.fn() })
+  hud.draw({
+    title: '', sound: 'on', line: { speaker: 'Kim', text: 'Walk with me. I’ll sign.' },
+    objective: {
+      title: 'Paid Pilot', goal: 'Walk forward alongside Kim.', detail: 'Signature  ·  15%',
+      progress: .15, prompt: 'Keep holding', cue: { text, warning: text.startsWith('PAUSED') },
+    },
+  } as Display)
+  expect(fillText.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['KIM', 'Keep holding', text]))
+  expect(controls.panel!.hold).toBe(true)
+  const boxes = vi.mocked(hud['box']).mock.calls
+  const [, top, , height] = boxes.find(([, , , h]) => h === hud['cueHeight'])!
+  const [, subtitle] = boxes.findLast(([, , , , color]) => color === 'rgba(10,21,29,0.92)')!
+  expect(top).toBeGreaterThan(hud['missionBottom'])
+  expect(top + height).toBeLessThan(subtitle)
 })
 
 it.each(['pointerup', 'pointercancel'])('holds the inline action alongside movement until %s while Kim speaks', end => {

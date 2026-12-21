@@ -337,11 +337,12 @@ export class Hud {
     const header = short || !!task.runway || innerHeight < 400 && this.layout.narrow
     const stacked = innerWidth <= 492 && !short
     const actions = task.timing || this.controls.actionOnly || this.controls.choosing || this.controls.dialogue || data.line && task.prompt
-    const rail = thumb ? (thumb + 10) * (!touch ? 1 : actions ? 2 : task.locator ? 3 : 4) :
+    const rail = thumb ? (thumb + 10) * (!touch ? 1 : actions ? 2 : task.locator || this.controls.onFootMission ? 3 : 4) :
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
-    const w = Math.min(available, (header ? 415 : 375) * unit)
-    const span = w - 2 * pad
+    const sideClock = tiny && task.choices && task.seconds !== undefined
+    const w = Math.min(available, (sideClock ? 620 : header ? 415 : 375) * unit)
+    const span = w - 2 * pad - (sideClock ? 89 * unit : 0)
     const size = compact ? 18 : 19
     const font = '600 ' + size * unit + 'px ' + sans
     const caption = Math.max((size - 1) * unit, 10 / this.scale)
@@ -355,14 +356,19 @@ export class Hud {
     ]
     const row = (short ? 22 : 25) * unit
     const compactLocator = !!task.locator && tiny
-    const limit = tiny && data.line && task.cue && !task.timing && !task.prompt
-      ? this.subtitleLayout(data.line).y - this.cueHeight - 2 * bannerGap : Infinity
+    let limit = Infinity
+    if (tiny && task.cue && !task.timing) {
+      const below = data.line ? this.subtitleLayout(data.line).y - bannerGap
+        : task.prompt ? this.promptLayout(task.prompt, this.promptY(this.height)).top - 9 * unit
+        : this.bottomLane().bottom
+      limit = below - this.cueHeight - bannerGap
+    }
     const title = (header ? 20 : 54) * unit
     const head = title + (header ? 14 : 22) * unit
     const foot = (header ? 7 : 14) * unit
-    const hideTitle = thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
+    const hideTitle = sideClock || thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
       y + head + lines.length * row + foot > limit
-    const top = hideTitle && !waypoint && task.seconds === undefined ? 6 * unit : head
+    const top = sideClock || hideTitle && !waypoint && task.seconds === undefined ? 6 * unit : head
     const visible = y + top + lines.length * row + foot > limit ? goal : lines
     const h = top + visible.length * row + foot
     if (y + h > limit) return
@@ -593,9 +599,14 @@ export class Hud {
     const count = rows.length
     const maxLines = Math.max(1, ...labels.map(item => item.lines.length + item.below.length))
     c.font = font
-    const showHint = !touch && count > 0 && c.measureText(action).width + 140 < span
-    const captionText = (touch || inactive ? '' : 'E   ') + action
+    const showHint = !touch && !sheet.dispatch && count > 0 && c.measureText(action).width + 140 < span
+    const captionText = (touch || inactive || sheet.dispatch ? '' : 'E   ') + action
     const button = this.lines(captionText, font, span - (showHint ? 100 : 0))
+    if (sheet.dispatch) {
+      const hint = inactive ? (touch ? 'Tap an OPEN row' : 'Click an OPEN row')
+        : (touch ? 'Tap here to dispatch' : 'Click or press E to dispatch')
+      button.unshift(...this.lines(hint, font, span))
+    }
     const space = innerHeight - 2 * edge - top - inset
     const step = Math.max(maxLines * line + (tiny ? 3 : 5), Math.min(49, space / (count + 1)))
     const confirm = Math.max(button.length * line + 5, Math.min(step, space - count * step))
@@ -711,12 +722,15 @@ export class Hud {
         if (status === 'covered') {
           this.box(144, y - 2, 172, 4, mint)
           this.text('✓', 302, y - 13, 'bold 19px sans-serif', mint, 'center')
-        } else if (status === 'miles' || active) {
-          const x = status === 'miles' ? 158 + task.progress! * 144 : 158
+        } else if (status === 'miles') {
+          const x = 158 + task.progress! * 144
           this.box(144, y - 2, x - 144, 4, yellow)
           this.box(x - 14, y - 13, 19, 15, yellow)
           this.box(x + 4, y - 8, 10, 10, yellow)
           for (const wheel of [-8, 8]) this.box(x + wheel - 4, y, 8, 8, ink, 4)
+        } else if (stage === 'rush') {
+          const label = active ? 'SELECTED' : this.controls.touch ? 'TAP TO SELECT' : 'CLICK TO SELECT'
+          this.text(label, 230, y - 15, small, active ? yellow : muted, 'center')
         }
         if (status === 'open') this.box(174 + (1 - (task.progress ?? 1)) * 132, y - 6, 12, 12, orange, 3)
       }
@@ -725,8 +739,19 @@ export class Hud {
     const fill = disabled ? '#354a52' : stage === 'fund' ? yellow : mint
     this.box(12, bottom + 4, w - 24, step - 5, task.prompt ? fill : '#1b3839', 8)
     const y = bottom + 34
-    if (task.prompt) {
-      const color = disabled ? white : ink
+    const color = disabled ? white : ink
+    if (stage === 'rush' && task.prompt) {
+      const touch = this.controls.touch
+      if (!touch) {
+        this.text('A / D   Select row', 27, y - 10, small, color)
+        this.text('Pad: X pick · A send', 27, y + 10, small, color)
+      }
+      const x = touch ? w / 2 : 328
+      const action = disabled ? (touch ? 'Tap an OPEN row' : 'Click an OPEN row')
+        : (touch ? 'Tap here to dispatch' : 'Click or press E to dispatch')
+      this.text(action, x, y - 10, '700 21px ' + sans, color, 'center', touch ? w - 44 : 250)
+      this.text(task.prompt, x, y + 13, '600 17px ' + sans, color, 'center')
+    } else if (task.prompt) {
       if (!this.controls.touch) {
         this.text(stage === 'retry' ? 'Enter / Pad A' : 'A / D   Switch', 27, y - 10, small, color)
         this.text(stage === 'retry' ? 'Try again' : 'Pad: X switch · A act', 27, y + 10, small, color)
@@ -1088,7 +1113,8 @@ export class Hud {
     c.scale(zoom / scale, zoom / scale)
     this.box(0, 0, w, h, '#0c1c23f7', 10)
     this.box(10, 0, 54, 3, run.boosting ? sky : mint)
-    const name = run.plan ? months[run.month].toUpperCase() : 'QUARTER FORECAST'
+    const name = run.plan ? months[run.month].toUpperCase()
+      : !header && run.waiting ? 'BOOST EARLY · WALKOUT AT ' + walkout : 'QUARTER FORECAST'
     const head = tiny ? 12 : 15
     const reserve = run.plan ? (narrow ? 96 : 120) : 50
     this.text(name, 10, head, title, white, 'left', span - reserve)
@@ -1102,9 +1128,19 @@ export class Hud {
         this.text(span >= 290 ? 'Clear queue in ' + time : time + ' left', w - (narrow ? 54 : 64), head, chip, white, 'right')
       }
       const heading = detail ? 56 : tiny ? 26 : 35
-      this.text(demand[run.reading] + ' crews/mo in', 10, heading, chip, white, 'left', span / 2)
-      if (!header && span >= 300) this.text('Walkout at ' + walkout, w / 2, heading, chip, dim, 'center')
-      this.text((run.boosting ? 'BOOST  ' : 'CAPACITY  ') + cap, w - 10, heading, chip, run.boosting ? sky : mint, 'right', span / 2)
+      const warning = 'Walkout at ' + walkout
+      const warningFont = '700 13px ' + sans
+      c.font = warningFont
+      const warningWidth = Math.max(88, c.measureText(warning).width)
+      const side = header ? span / 2 : (span - warningWidth) / 2 - 4
+      c.font = chip
+      const fit = (...labels: string[]) => labels.find(label => c.measureText(label).width <= side) ?? labels.at(-1)!
+      const rate = demand[run.reading]
+      const incoming = fit(rate + ' crews/mo in', rate + '/mo in', rate + '/mo')
+      const capacity = run.boosting ? fit('BOOST  ' + cap, 'Boost ' + cap, '+' + cap) : fit('CAPACITY  ' + cap, 'Cap ' + cap, '' + cap)
+      this.text(incoming, 10, heading, chip, white, 'left', side)
+      if (!header) this.text(warning, w / 2, heading, warningFont, yellow, 'center')
+      this.text(capacity, w - 10, heading, chip, run.boosting ? sky : mint, 'right', side)
       const row = detail ? 34 : tiny ? 22 : 27
       const axis = first - row * 2 - 8
       this.runwayChart(run, cap, 10, axis, span, axis - heading - (tiny ? 10 : 13))
@@ -1557,7 +1593,12 @@ export class Hud {
     return { x: left, w: right - left, bottom }
   }
 
-  private prompt(key: string, message: string, y: number) {
+  private promptY(bannerBottom: number) {
+    const { short, unit } = this.layout
+    return Math.min(bannerBottom - 35 * unit, this.height - (short ? 34 : 67) * unit)
+  }
+
+  private promptLayout(message: string, y: number) {
     const { short, unit } = this.layout
     const lane = this.bottomLane()
     const font = '700 ' + 18 * unit + 'px ' + sans
@@ -1567,6 +1608,12 @@ export class Hud {
     const h = ((short ? 40 : 50) + (lines.length - 1) * 22) * unit
     const x = clamp((this.width - w) / 2, lane.x, lane.x + lane.w - w)
     const top = Math.min(y - h / 2, lane.bottom - h)
+    return { font, cap, lines, x, top, w, h }
+  }
+
+  private prompt(key: string, message: string, y: number) {
+    const { unit } = this.layout
+    const { font, cap, lines, x, top, w, h } = this.promptLayout(message, y)
     const mid = top + h / 2
     this.box(x, top, w, h, black, 8)
     this.box(x + 7 * unit, mid - 15 * unit, cap - 16 * unit, 30 * unit, yellow, 5)
@@ -1949,6 +1996,12 @@ export class Hud {
     const stacked = touch && (compactPanel && innerHeight < 480 && (!!sheet || !!task?.wires) ||
       !!task?.runway && !showRunwayHeader() && (innerWidth < 430 || innerHeight < 176))
     if (stacked !== (button.dataset.stacked === 'true')) button.dataset.stacked = String(stacked)
+    const inline = !result && (short || innerHeight < 400 && this.layout.narrow) &&
+      data.line && !task?.choices && task?.prompt
+    if (inline) {
+      const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
+      this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
+    }
     if (result) this.result(data)
     else if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
@@ -1994,16 +2047,10 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    const inline = !result && (short || innerHeight < 400 && this.layout.narrow) &&
-      data.line && !data.objective?.choices && data.objective?.prompt
-    if (inline) {
-      const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
-      this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
-    }
     if (data.line && !(result && short)) bannerBottom = this.subtitle(data.line) - bannerGap
-    const promptY = Math.min(bannerBottom - 35 * unit, this.height - (short ? 34 : 67) * unit)
+    const promptY = this.promptY(bannerBottom)
     if (result || inline) {
-      // The action is part of the result or the dialogue, not a second prompt.
+      if (inline && task?.cue && !task.timing) this.challenge({ ...task, prompt: undefined }, promptY, bannerBottom)
     } else if (data.objective?.switchboard) {
       this.switchboard(data.objective, data.time)
     } else if (data.objective?.receipt) {

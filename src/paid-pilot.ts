@@ -1,7 +1,7 @@
 import type * as T from 'three'
 import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import type { Job } from './career'
-import { bearing, clamp, distance, mix, offset, type Point } from './math'
+import { angleDelta, bearing, clamp, distance, mix, offset, type Point } from './math'
 import { DispatchSlip, PilotRoute } from './pilot-route'
 import { parkPoint, parkYaw, southPark } from './south-park'
 import { spoken } from './voice'
@@ -22,6 +22,8 @@ const dialogue = [
 
 const pace = 1.65
 const signingDistance = 4
+const signingGap = 1.1
+const minStrideRatio = 0.55
 const downhill = parkYaw + Math.PI
 const along = (p: Point) => (p.x - southPark.x) * Math.sin(parkYaw) - (p.z - southPark.z) * Math.cos(parkYaw)
 type Phase = 'pickup' | 'intercept' | 'signed' | 'return' | 'invoice'
@@ -32,6 +34,7 @@ export class PaidPilot extends Assignment {
   private kimX = 0
   private direction = -1
   private matching = false
+  private pauseHint?: string
   private greeted = false
   private signed = 0
   private meters = 0
@@ -54,6 +57,7 @@ export class PaidPilot extends Assignment {
     this.phase = 'pickup'
     this.meters = this.signed = 0
     this.matching = this.greeted = false
+    this.pauseHint = undefined
     this.checkpoint = undefined
     this.kimX = 14
     this.direction = -1
@@ -73,7 +77,7 @@ export class PaidPilot extends Assignment {
   override show(available: boolean, dt: number) {
     super.show(available, dt)
     if (!this.set.visible) return
-    this.kim.animate(dt, this.crew.sound, this.matching ? this.slip.tip : undefined)
+    this.kim.animate(dt, this.crew.sound, this.matching && !this.pauseHint ? this.slip.tip : undefined)
     this.route.animate(dt, this.elapsed)
     if (this.status === 'failed') this.route.parade(along(this.contact.position), this.clock)
   }
@@ -110,12 +114,16 @@ export class PaidPilot extends Assignment {
         destination: carmen, direct: true,
         prompt: distance(this.crew.runner.position, carmen) < 2.3 ? 'Take dispatch slip' : undefined,
       }
-      case 'intercept': return {
-        title, goal: this.nearKim ? 'Move forward with Kim while she signs.' : 'Catch Kim on her walking meeting.',
-        detail: this.signed ? 'Signature  ·  ' + Math.floor(this.signed * 100) + '%' : 'Dispatch #204  ·  Needs a signature',
-        prompt: this.nearKim ? 'Hold to match stride' : undefined,
-        cue: this.matching ? { text: 'WALK WITH KIM' } : undefined,
-        progress: this.signed, destination: this.kim.position, direct: true,
+      case 'intercept': {
+        const near = this.nearKim
+        const hint = this.pauseHint
+        return {
+          title, goal: near ? 'Walk forward alongside Kim.' : 'Catch Kim on her walking meeting.',
+          detail: this.matching || this.signed ? 'Signature  ·  ' + Math.floor(this.signed * 100) + '%' : 'Dispatch #204  ·  Needs a signature',
+          prompt: near ? this.matching ? 'Keep holding' : 'Hold to match stride' : undefined,
+          cue: hint ? { text: hint, warning: true } : this.matching ? { text: 'SIGNING  /  KEEP WALKING' } : undefined,
+          progress: this.signed, destination: this.kim.position, direct: true,
+        }
       }
       case 'signed': return {
         title, goal: 'Beat the second dispatch to Carmen.', detail: 'Time the gap or go left. Spill costs 2 seconds.',
@@ -132,13 +140,27 @@ export class PaidPilot extends Assignment {
     }
   }
 
+  private strideHint(gap: number) {
+    const { controls, runner } = this.crew
+    if (runner.lift) return 'LAND BESIDE KIM'
+    if (controls.forward <= 0) return 'PAUSED  /  MOVE FORWARD'
+    const heading = runner.yawView + Math.atan2(controls.side, controls.forward)
+    const turn = angleDelta(heading, this.direction > 0 ? parkYaw : downhill)
+    if (Math.cos(turn) < minStrideRatio) return turn < 0 ? 'TURN LEFT WITH KIM' : 'TURN RIGHT WITH KIM'
+    if (controls.forward < minStrideRatio) return 'PUSH FURTHER FORWARD'
+    if (gap > signingGap) return 'CATCH UP TO KIM'
+    if (gap < -signingGap) return 'LET KIM CATCH UP'
+    return 'KEEP WALKING TO MATCH PACE'
+  }
+
   private intercept(dt: number) {
     const { controls, runner, sound } = this.crew
     if (!this.greeted && distance(runner.position, this.kim.position) < 8) {
       this.greeted = true
       this.say(2)
     }
-    const holding = this.nearKim && controls.down('KeyE', 'Enter')
+    const action = controls.down('KeyE', 'Enter')
+    const holding = this.nearKim && action
     if (holding && !this.matching) {
       // Turn onto the longer stretch of the path so there is room to sign.
       this.direction = this.kimX > 10 ? -1 : 1
@@ -155,8 +177,14 @@ export class PaidPilot extends Assignment {
     // Match Kim instead of walking or sprinting, but still require movement input.
     runner.move(dt, controls, undefined, 1, holding ? clamp(pace + gap * 1.7, 0.6, 4) : undefined)
     const stride = (along(runner.position) - before) * this.direction
-    if (!holding || !this.nearKim || controls.forward <= 0 || runner.lift || Math.abs(gap) > 1.1 ||
-      stride < pace * dt * 0.55 || stride > pace * dt * 1.55) return
+    this.pauseHint = undefined
+    if (!holding || !this.nearKim || controls.forward <= 0 || runner.lift || Math.abs(gap) > signingGap ||
+      stride < pace * dt * minStrideRatio || stride > pace * dt * 1.55) {
+      if (!this.nearKim && (this.signed || action && this.greeted)) this.pauseHint = 'GET CLOSER TO KIM'
+      else if (holding) this.pauseHint = this.strideHint(gap)
+      if (holding) this.slip.liftPen()
+      return
+    }
     this.signed = Math.min(1, this.signed + stride / signingDistance)
     this.slip.sign(this.signed)
     if (this.signed < 1) return

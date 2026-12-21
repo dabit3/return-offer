@@ -61,7 +61,7 @@ export class RunwayWeather extends FounderStation {
     const run = this.forecast
     return {
       goal: 'Clear the queue. Keep 12 months of cash.',
-      detail: 'At ' + walkout + ' waiting, the crews walk.',
+      detail: (!run.plan && run.waiting ? 'Boost early. ' : '') + 'At ' + walkout + ' waiting, crews walk.',
       progress: run.progress, runway: run,
       choices: run.plan ? undefined : { items: plans.map(plan => plan.name), selected: this.selected },
       actionOnly: !!run.plan,

@@ -283,6 +283,43 @@ describe('Career saves', () => {
     expect(readProgress('{"completed":["termsheetwar"],"outcome":"invalid"}').outcome).toBeUndefined()
   })
 
+  it('shows the current deal in Career and its replay row without changing the earned promotion', () => {
+    const deal = { ...found, id: 'termsheetwar', promotion: undefined, result: 'Final deal signed' }
+    const load = () => new Career([pitch, deal], [])
+    const profile = () => {
+      const nodes: { tag: string, textContent: string }[] = []
+      vi.stubGlobal('document', { createElement(tag: string) {
+        const node = { tag, textContent: '', append: vi.fn(), appendChild: vi.fn(), addEventListener: vi.fn() }
+        nodes.push(node)
+        return node
+      } })
+      const saved = localStorage.getItem('return-offer.progress.v1')
+      const career = load()
+      career.profile(vi.fn())
+      expect(career.rank).toBe(pitch.promotion)
+      expect(localStorage.getItem('return-offer.progress.v1')).toBe(saved)
+      return nodes.filter(n => n.tag === 'h2' || n.tag === 'span').map(n => n.textContent.replace(/\s+/g, ' '))
+    }
+    load().complete(pitch, position, 0)
+    const seed = 'Seed-funded founder · Replay'
+    expect(profile()).toEqual([pitch.promotion, seed, 'Next mission'])
+    load().complete(deal, position, 0, false, { terms: 'team' })
+    expect(profile()).toEqual(['Founder / Series B', seed,
+      'Independent Series B · You $500,000 · Team $1,500,000 today · Replay'])
+    load().complete(deal, position, 0, false, { terms: 'founder' })
+    expect(profile()).toEqual(['Founder / Series B', seed,
+      'Independent Series B · You $800,000 · Team $1,200,000 in 90 days · Replay'])
+    load().complete(deal, position, 0, true, { terms: 'founder' })
+    expect(profile()).toEqual(['Founder / Apex acquisition', seed,
+      'Apex acquisition · You $3,000,000 · Team $7,000,000 in 90 days · Replay'])
+    load().complete(deal, position, 0, true, { terms: 'team' })
+    expect(profile()).toEqual(['Founder / Apex acquisition', seed,
+      'Apex acquisition · You $2,000,000 · Team $8,000,000 today · Replay'])
+    localStorage.setItem('return-offer.progress.v1', JSON.stringify({ completed: [pitch.id, deal.id], outcome: 'acquired' }))
+    expect(profile()).toEqual(['Founder / Apex acquisition', seed, 'Strategic exit signed · Replay'])
+    expect(load().earnings).toBe(0)
+  })
+
   it('replaces rather than stacks the founder payout on replay and keeps the seed receipt', () => {
     const deal = { ...found, id: 'termsheetwar' }
     const finale = { ...found, id: 'returnoffer' }

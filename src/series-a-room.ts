@@ -53,14 +53,17 @@ export class SeriesARoom extends FounderStation {
   }
 
   protected get work(): Omit<Objective, 'title'> {
+    const { controls } = this.crew
     const target = this.target
     const wide = Math.abs(this.aim) > tableX + aimTolerance
     const other = this.aim < 0 ? 'RIGHT' : 'LEFT'
     let text = 'BOTH PADDLES UP AT ONCE'
-    if (wide) text = 'TOO FAR  /  AIM ' + other
-    if (target) text = target.raised ? target.name + ' BID  /  SWING ' + other : target.name + '  /  HOLD STEADY'
+    if (wide) text = 'TOO FAR  /  NUDGE ' + other
+    if (target?.raised) text = target.name + ' BID  /  SWING ' + other
+    else if (target) text = target.name + (controls.steering || controls.lookX ? '  /  RELEASE NOW' : '  /  HOLD STEADY')
+    const aim = controls.touch ? 'Drag or use the stick.' : 'A/D or stick to aim.'
     return {
-      goal: this.crew.controls.touch ? 'Drag or use the stick. Release to hold.' : 'A/D or stick to aim. Release to hold.',
+      goal: this.tables.some(table => table.raised) ? 'Bids fade. Swing back to refill them.' : aim + ' Release on a table.',
       cue: { text, warning: wide }, seconds: this.remaining, actionOnly: true,
       progress: (this.tables[0].interest + this.tables[1].interest) / 2,
     }
@@ -70,7 +73,7 @@ export class SeriesARoom extends FounderStation {
     this.remaining -= dt
     if (this.remaining <= 0) {
       this.updateScreen('BIDDING CLOSED')
-      return this.fail('Time’s up. Switch tables before the first bid fades.')
+      return this.fail('Time’s up. When the second paddle rises, swing back to refill the first.')
     }
 
     const { controls, sound } = this.crew

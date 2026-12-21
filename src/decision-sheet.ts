@@ -11,6 +11,7 @@ export interface DecisionSheet {
   action: string
   direct?: boolean
   inactive?: boolean
+  dispatch?: boolean
 }
 
 export function waveTitle(wave: number) {
@@ -33,12 +34,19 @@ export function decisionSheet(task: Objective): DecisionSheet | undefined {
       badge: task.seconds === undefined ? undefined : task.seconds.toFixed(1) + 's',
       detail: stage === 'rush' ? [task.goal, '1 IN RESERVE', detail].filter(Boolean).join('\n') : detail,
       rows: lanes.map(({ credits, orders }, i) => {
+        const label = items[i] + '  ·  ' + credits + ' cr'
+        if (stage === 'rush') {
+          const { customer, status } = orders[wave]
+          const note = status === 'open' ? (i === selected ? 'SELECTED' : 'OPEN') : status
+          return { label: label + '  ·  ' + customer, note }
+        }
         const note = (ledger ? orders : [orders[wave]]).map(({ customer, status }, j) =>
           customer + ' ' + (stage === 'fund' && j === credits - 1 && i === selected ? '+ FUND' : status)
         ).join('   /   ')
-        return { label: items[i] + '  ·  ' + credits + ' cr', note }
+        return { label, note }
       }),
       action: action || (stage === 'report' ? 'Budget approved' : 'Dispatched'),
+      dispatch: stage === 'rush',
       inactive: !action || stage === 'rush' && lanes[selected].orders[wave].status === 'covered',
     }
   }

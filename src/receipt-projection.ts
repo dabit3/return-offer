@@ -104,8 +104,10 @@ function trail(c: CanvasRenderingContext2D, review: ReceiptReview) {
   const cursor = at(day)
   const labelX = clamp(cursor, 78, width - 78)
   const rewinding = stage === 'rewind'
-  text(c, rewinding ? 'Rewind to the start of the surviving copy.' : stage === 'verify'
-    ? 'Expiry stamped. Replaying the last 12 days.' : 'Scrub to day 30. Does anything survive?', 24, 122, 21)
+  const instruction = stage === 'trace' ? 'Scrub to day 30. Does anything survive?'
+    : stage === 'verify' ? 'Expiry stamped. Replaying the last 12 days.'
+    : day === backup.start ? 'Backup found. Set it to expire on day 30.' : 'Find the backup’s first day.'
+  text(c, instruction, 24, 122, 21)
   let live = 0
   copies.forEach((copy, i) => {
     const y = 165 + i * 72
@@ -167,7 +169,7 @@ export function drawReceipt(c: CanvasRenderingContext2D, controls: Controls, cam
     masks(c, review)
     summary = (5 - review.exposed.length) + '/5 MASKED   ·   ' + (4 - review.hiddenProof.length) + '/4 PROOF VISIBLE'
   } else summary = trail(c, review)
-  const ready = masking ? !review.exposed.length : stage === 'rewind' && day === backup.start
+  const ready = masking ? !review.exposed.length : !!task.prompt
   const warning = task.feedback || stage === 'rewind' && !ready
   text(c, task.feedback || summary, width / 2, 439, 19, warning ? red : green, 'center', mono)
   box(c, 24, 461, 504, 2, '#abaf9e')
@@ -186,7 +188,9 @@ export function drawReceipt(c: CanvasRenderingContext2D, controls: Controls, cam
     }
     controls.panel = { x: x + 24 * zoom, y: y + 504 * zoom, width: 504 * zoom, step: 62 * zoom, count: 0 }
   }
-  const action = task.prompt || (done ? 'Retention verified' : stage === 'verify' ? 'Replaying…' : 'Scrub forward  →')
+  const action = task.prompt || (done ? 'Retention verified' : stage === 'verify' ? 'Replaying…'
+    : stage === 'trace' ? 'Scrub forward  →'
+    : day > backup.start ? '←  Rewind to the gold ring' : 'Scrub to the gold ring  →')
   text(c, action, width / 2, 535, 23, paper, 'center')
   if (stage !== 'verify') {
     const area = masking ? grid : { x: 36, y: 145, width: 480, height: stage === 'trace' ? 418 : 275 }
