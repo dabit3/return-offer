@@ -23,6 +23,7 @@ import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
 import { drawReceipt, receiptLayout } from './receipt-projection'
+import { drawMeeting } from './meeting-screen'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -1299,7 +1300,7 @@ export class Hud {
     c.restore()
   }
 
-  private choiceRow({ items, selected }: NonNullable<Objective['choices']>, bottom: number) {
+  private choiceRow({ items, selected, keyboardHint }: NonNullable<Objective['choices']>, bottom: number) {
     const rowBottom = bottom - 47
     const radius = this.radarRadius
     const besideRadar = radius && rowBottom > this.height - radarBottom - 2 * radius
@@ -1319,7 +1320,9 @@ export class Hud {
     const height = Math.max(52, Math.max(...labels.map(lines => lines.length)) * lineHeight + 16)
     const y = rowBottom - height
     this.box(edge - 6, y - 31, w + 12, height + 36, black)
-    this.text(this.controls.choiceLabel + '    Switch choice', edge + w / 2, y - 16, '500 13px ' + mono, white, 'center')
+    const hint = keyboardHint && !this.controls.touch && !this.controls.gamepad
+      ? keyboardHint : this.controls.choiceLabel + '    Switch choice'
+    this.text(hint, edge + w / 2, y - 16, '500 13px ' + mono, white, 'center', w)
     for (const [i, lines] of labels.entries()) {
       if (i === selected) this.box(edge + i * cell, y, cell, height, mint)
       const top = y + (height - (lines.length - 1) * lineHeight) / 2
@@ -1716,6 +1719,9 @@ export class Hud {
     if (button.hidden) button.hidden = false
     const layout = this.controls.touch ? 'touch' : 'desktop'
     if (button.dataset.layout !== layout) button.dataset.layout = layout
+    if (data.objective?.meeting) {
+      if (!button.dataset.meeting) button.dataset.meeting = 'true'
+    } else if (button.dataset.meeting) delete button.dataset.meeting
     if (button.dataset.state !== data.sound) {
       const labels = { ready: 'Enable sound', on: 'Mute', muted: 'Unmute', unavailable: 'Audio unavailable' }
       const label = labels[data.sound]
@@ -1733,6 +1739,8 @@ export class Hud {
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.viewerControls('lean'))
+    } else if (data.objective?.meeting) {
+      drawMeeting(c, this.controls, this.scale, data.objective.meeting, data.objective.goal, data.objective.seconds)
     } else if (data.objective?.receipt) {
       if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
         this.mission(data, { ...data.objective, feedback: undefined })
@@ -1799,7 +1807,7 @@ export class Hud {
       this.meetup(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.runway) {
       this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
-    } else if (data.objective) {
+    } else if (data.objective && !data.objective.meeting) {
       this.challenge(data.objective, promptY, objectiveBottom)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',

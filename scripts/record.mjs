@@ -2632,8 +2632,8 @@ await p.addInitScript(
             down('KeyW')
           }
           if (i === Math.round(4.8 * fps)) up('KeyW')
-          if (i === Math.round(2.0 * fps)) down('ArrowRight')
-          if (i === Math.round(2.36 * fps)) up('ArrowRight')
+          if (i === Math.round(2.0 * fps)) down('KeyO')
+          if (i === Math.round(2.36 * fps)) up('KeyO')
         } else if (cut.includes('junction')) {
           if (i === 0) {
             down('KeyX')

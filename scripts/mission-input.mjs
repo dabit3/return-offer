@@ -440,13 +440,13 @@ export function installMissionInput() {
         action++
       } else if ((action === 1 && safe?.startsWith('1')) || (action === 3 && safe?.startsWith('2'))) {
         up('KeyW')
-        down(action === 1 ? 'ArrowRight' : 'ArrowLeft')
+        down(action === 1 ? 'KeyO' : 'KeyI')
         // Match Game.frame's capped simulation step, even in low-fps captures.
         const dt = Math.min(1 / fps, .084)
         verified = i + Math.ceil((action === 1 ? .78 : 1.52) / dt)
         action++
       } else if ((action === 2 || action === 4) && i >= verified) {
-        up(action === 2 ? 'ArrowRight' : 'ArrowLeft')
+        up(action === 2 ? 'KeyO' : 'KeyI')
         down('KeyW')
         action++
       } else if (action === 5 && !safe) {
@@ -522,15 +522,17 @@ export function installMissionInput() {
       } else if (action === 2 && time - approached > 0.33) {
         press('KeyE')
         action++
-      } else if (action === 3 && labels.includes('Share screen')) {
+      } else if (action === 3 && labels.includes('Seat both bots')) {
         approached = time
         action++
-      } else if (action === 4 && time - approached > 0.697 && !cut.includes('late')) {
-        press('KeyE')
-        action++
+      } else if (action === 4 && time - approached > .92 && !cut.includes('late')) {
+        const slides = ['KeyA', 'KeyE', 'ArrowUp', 'KeyD', 'ArrowDown', 'ArrowLeft', 'KeyS', 'KeyA']
+        if (taken < (cut.startsWith('miss-') || cut === 'miss' ? 5 : slides.length)) {
+          press(slides[taken++])
+          approached = time
+        }
+        if (taken === slides.length) action = 11
       }
-      choice('Show traction', 5, 8, !cut.includes('small'))
-      choice('Pitch business model', 8, 11, !cut.includes('miss'))
       choice('Start the bidding', 11, 14, false, 1.55)
       const bids = labels.filter((label) => /^\$[0-9]+[kM] (GPU|in |of |cash|−)/.test(label))
       const cash = (label) => {
@@ -544,7 +546,7 @@ export function installMissionInput() {
           approached = time
           action++
         } else if (action === idx + 1 && time - approached > 0.71 && bids.length === 2) {
-          if (cash(bids[1]) > cash(bids[0])) press('KeyD')
+          if (cash(bids[1]) > cash(bids[0])) press(j % 2 ? 'ArrowLeft' : 'ArrowRight')
           console.log('bid', j, bids)
           action++
         } else if (action === idx + 2 && time - approached > 1.6 + j * 0.21) {
@@ -618,10 +620,10 @@ export function installMissionInput() {
       }
     } else if (site === 'secondshift') {
       const route = [
-        ['Unplug Kim', 'KeyW'], ['Take Jobs lead', 'KeyS', 1],
-        ['Patch Jobs to Toni', 'KeyW'], ['Unplug Toni'],
-        ['Take Audit lead', 'KeyS', 1], ['Patch Audit to Dev', 'KeyW'], ['Unplug Dev'],
-        ['Take Outage lead', 'KeyS', -2], ['Patch Outage to Kim', 'KeyW'],
+        ['Unplug Kim', 'ArrowUp'], ['Take Jobs lead', 'ArrowDown', 1],
+        ['Patch Jobs to Toni', 'ArrowUp'], ['Unplug Toni'],
+        ['Take Audit lead', 'ArrowDown', 1], ['Patch Audit to Dev', 'ArrowUp'], ['Unplug Dev'],
+        ['Take Outage lead', 'ArrowDown', -2], ['Patch Outage to Kim', 'ArrowUp'],
       ]
       const move = route[action]
       if (move && (action || labels.includes('Unplug an amber post.'))) {
@@ -631,10 +633,10 @@ export function installMissionInput() {
           // Cut diagonally across the deck, then finish the run along the rail.
           const crossing = columns && t < Math.abs(columns) * 3.6 / 4.32 + 0.2
           if (!crossing && labels.includes(prompt)) {
-            for (const key of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) up(key)
+            for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) up(key)
             verified = time
           } else {
-            if (columns) down(columns > 0 ? 'KeyD' : 'KeyA', !!crossing)
+            if (columns) down(columns > 0 ? 'ArrowRight' : 'ArrowLeft', !!crossing)
             if (rail) down(rail, !crossing || t < 0.64)
           }
         } else if (verified && time - verified > 0.55) {

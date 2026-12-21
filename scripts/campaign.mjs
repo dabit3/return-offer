@@ -141,11 +141,12 @@ try {
      detail:'1 IN RESERVE', feedback:'Switch to an open order.'
    } : undefined
    let guidanceShots=0
-   const start=performance.now()
+   let bidding, wire
    for(let i=0;i<fps*105;i++){
      const time=i/fps
-     if(site==='pitch'&&time<61){
-       const wait=start+time*1000-performance.now()
+     if(site==='pitch'&&action>=14&&action<26){
+       bidding??=performance.now()-time*1000
+       const wait=bidding+time*1000-performance.now()
        if(wait>0)await new Promise(r=>setTimeout(r,wait))
      }
      if(site==='pitch'&&cut==='ok'&&labels.includes('Skip intro')){
@@ -160,6 +161,18 @@ try {
        ;({ action, approached, verified, taken } = state)
      }
      const screen=await window.step(1)
+     if(site==='pitch' && labels.includes('INVOICE')){
+       const parked=labels.slice(0,labels.indexOf('INVOICE')).filter(label=>label==='$30').length
+       if(!labels.includes(parked+' / 2 seats') || labels.includes('SOLD')!==(parked===2))
+         throw Error('Pitch invoice out of sync with parked bots: '+screen)
+     }
+     if(site==='pitch' && !wire && screen.includes('% retained')){
+       wire=JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+       if(!wire?.receipt || wire.assignment || !wire.completed.includes('pitch') || !(wire.best>=wire.raised))
+         throw Error('Verified pitch not saved at the wire')
+       if(labels.includes('MISSION COMPLETE') || !document.getElementById('fast-travel').hidden)
+         throw Error('Pitch completion appeared before closing dialogue finished')
+     }
      if(frames.length && frames[0].labels.every(label=>labels.includes(label))){
        const frame=frames.shift()
        console.log(frame.name+': '+frame.labels.join(' / '))
@@ -186,7 +199,12 @@ try {
         done=time
         console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
         if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
-        if(site==='pitch'&&cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
+        if(site==='pitch'){
+          if(cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
+          const saved=JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+          if(!wire || wire.receipt!==saved.receipt || wire.raised!==saved.raised || wire.best!==saved.best)
+            throw Error('Pitch changed between wire and completion')
+        }
         if(site==='boardbudget'&&!labels.includes('1 credit saved · Waiting: Fog Cabs & Surf Club'))
           throw Error('Wrong budget outcome: '+labels.join(' '))
         if(site==='incidentreview'){
@@ -325,10 +343,11 @@ async function playCampaign() {
       await sampleMemory('reload:pitch')
       assert.match(prompt, /Resume from mission start/)
       await press('e')
-      const declined = await run('pitch', 'miss')
-      assert.match(declined, /Retry mission/)
-      console.log('pass branch', declined)
-      await shot('declined')
+      const expired = await run('pitch', 'miss', [
+        { name: 'one-seat', labels: ['1 / 2 seats', '$30', '$40', '−$10'] },
+      ])
+      assert.match(expired, /Time’s up.*Retry mission/)
+      await shot('pitch-timeout')
       assert.equal((await get()).round, undefined)
       await press('e')
     }
@@ -367,6 +386,12 @@ async function playCampaign() {
     }
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
     const frames = evidence[site] ? [{ name: site, labels: evidence[site] }] : []
+    if (site === 'pitch') frames.push(
+      { name: 'pitch-undo', labels: ['Move undone', '0 / 2 seats', 'Walls & bots stop slides.'] },
+      { name: 'both-seats', labels: ['Two billable seats. Zero people.', '2 / 2 seats', '$60', '+$20'] },
+      { name: 'pitch-bidding', labels: ['A/D or ←/→   Switch choice', 'Take offer  ·  Speed bonus live'] },
+      { name: 'pitch-terms', labels: ['A/D or ←/→   Switch choice', 'Sign term sheet'] },
+    )
     if (site === 'showyourwork') frames.push(
       { name: 'rewind', labels: ['DAY 30', 'KEPT FOREVER', '←  Rewind to the gold ring'] },
       { name: 'stamp', labels: ['DAY 18', 'Stamp expiry'] },
