@@ -17,7 +17,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 14 · The Morning After | Find the lie in the recovery dashboard. Photograph the dispatch dates, robot job numbers and owner board at Ferry Plaza in any order. |
+| 14 · The Morning After | A customer got yesterday’s lunch, twice, and no reply. Read the boards and robots at Ferry Plaza and photograph what caused each problem, in any order. Photographing something that checks out counts as an error. |
 | 15 · Paid Pilot | Catch Kim in South Park, match her stride while she signs, then beat a duplicate delivery through or around the coffee line. |
 | 16 · The Renewal | Tune one line between three callers. After the first rescue, drop to zero for 30 days. Once the second crew’s red bar fills, it’s 90 days or nothing. |
 | 17 · Not a Feature | Fly Mei’s drone over the bay. Stop a duplicate dispatch, escort a relief boat or stream a $120k buyer demo. Return to the H pad to ship two tests. |

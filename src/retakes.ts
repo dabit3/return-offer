@@ -185,7 +185,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-v3ipfo': ['Service is back. Keep that timeline. Memory gets generous after an outage.', 'We’re back up. Leave the timeline where our next hire can see it.'],
 
   // morningafter
-  'vo-1ydj3li': ['Three photos, any order. Both dates, both robots’ job numbers, and the owner board. No selfies, Miles.', 'Get photos of the dates, the robots and the owner board, in any order. Let’s see what “recovered” means.'],
+  'vo-1benj4m': ['Recovered? A customer got yesterday’s burrito. Then a second one. Then no reply. Three problems, three photos.', 'Someone got yesterday’s lunch twice and can’t reach a human. Find what went wrong and get me three photos.'],
   'vo-nzilgi': ['Good news. We found the missing owner. It’s you. Run Carmen’s dispatch in South Park.', 'Let’s try one intern instead of two robots. Take Carmen’s slip to Kim in South Park and bring it back signed.'],
 
   // paidpilot
