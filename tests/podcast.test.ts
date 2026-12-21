@@ -28,8 +28,9 @@ function recording(fps: number) {
   const mission = new Podcast(crew as unknown as Crew, house as unknown as Residence)
   mission.start({ completed: [], discovered: [] })
   sound.clear()
-  function tick(steering = 0) {
+  function tick(steering = 0, drag = 0) {
     controls.steering = steering
+    controls.lookX = drag
     mission.step(1 / fps, 0)
     sound.update(1 / fps, position, true)
     return mission.objective?.boom
@@ -69,6 +70,17 @@ it('cannot advance by confirming, and leaving the mic on Miles retakes only the 
     number: 6, live: false, target: 'Miles', progress: 0,
     caption: 'Our first customer is Parallax Research.', hint: expect.stringContaining('Name leaked'),
   })
+})
+
+it('rejects a drag onto the grinder half a second into the lead-in', () => {
+  const { mission, sound, tick } = recording(30)
+  for (let i = 0; i < 30 * 30; i++) {
+    const cue = mission.objective?.boom
+    if (!cue || cue.hint || cue.number > 6) break
+    if (sound.line?.audio === 'podcast20' && sound.lineTime >= .5) tick(0, -1)
+    else tick(cue.direction)
+  }
+  expect(mission.objective?.boom).toMatchObject({ number: 6, hint: expect.stringContaining('Too early') })
 })
 
 it.each(['late', 'early release'])('rejects partial masking: %s', mistake => {

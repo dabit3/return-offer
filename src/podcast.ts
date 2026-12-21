@@ -15,8 +15,8 @@ const exchanges = [[5, 9, 10, 11], [5, 6, 7, 8], [12, 16, 17, 18], [12, 13, 14, 
 // The name is the last phrase of podcast20. The return swing catches Toni's reply.
 const nameStart = 1.23
 const nameEnd = 2.52
-const swingAt = nameStart - .55
 const minimumPickup = .62
+const swingAt = nameStart * minimumPickup
 
 export interface BoomCue {
   target: keyof typeof micX
@@ -157,7 +157,7 @@ export class Podcast extends Assignment {
 
     if (sound.speaking && !sound.line) return
     const { duration, speaker } = this.line
-    const until = this.customer ? swingAt : duration
+    const until = this.customer ? nameStart : duration
     const previous = this.time
     this.time = sound.line ? clamp(sound.lineTime, previous, duration) : duration
     // Integrate overlap on the actual take's clock, including frames straddling a word boundary.
