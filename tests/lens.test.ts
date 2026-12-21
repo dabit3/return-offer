@@ -1,6 +1,44 @@
-import { PerspectiveCamera, Vector3 } from 'three'
+import { PerspectiveCamera, Vector3, WebGLRenderTarget, type WebGLRenderer } from 'three'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { expect, it } from 'vitest'
-import { LensHistory } from '../src/lens'
+import { CameraBlend, LensHistory } from '../src/lens'
+
+it('blends driving views on game time and releases snapshots on reversal, completion and pause', () => {
+  const blend = new CameraBlend()
+  const { outgoing, outgoingWeight } = blend.uniforms
+  const screen = new WebGLRenderTarget(1920, 1080)
+  let target = screen
+  let disposed = 0
+  const gl = {
+    properties: { has: () => true },
+    getRenderTarget: () => target,
+    setRenderTarget: (next: WebGLRenderTarget) => { target = next },
+    render() {
+      expect(target.texture).not.toBe(outgoing.value)
+      expect(target.width).toBe(1280)
+      target.addEventListener('dispose', () => disposed++)
+    },
+  } as unknown as WebGLRenderer
+  const capture = (time: number) => blend.capture(gl, screen, new FullScreenQuad(), time)
+  capture(1)
+  expect(target).toBe(screen)
+  expect(outgoingWeight.value).toBe(1)
+  blend.update(1.11)
+  expect(outgoingWeight.value).toBeCloseTo(.5)
+  capture(1.11)
+  expect(disposed).toBe(1)
+  blend.update(1.15)
+  blend.update(1.22)
+  expect(outgoingWeight.value).toBeCloseTo(.5)
+  blend.update(1.34)
+  expect(outgoingWeight.value).toBe(0)
+  expect(outgoing.value).toBeNull()
+  expect(disposed).toBe(2)
+  capture(2)
+  blend.update(2)
+  expect(outgoing.value).toBeNull()
+  expect(disposed).toBe(3)
+})
 
 it('reprojects a view-space sample into the preceding, moving camera', () => {
   const lens = new LensHistory()

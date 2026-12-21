@@ -1068,6 +1068,7 @@ export class Game {
     }
     if (controls.pressed('KeyR')) return void this.restart()
     if (controls.pressed('KeyB') && !this.viewer) {
+      if (!this.locked && (driving.active || this.active?.ride)) this.view.switchCamera()
       runner.firstPerson = !runner.firstPerson
       runner.zoom = 0
       if (driving.active || this.active?.ride || this.railway.aboard) {

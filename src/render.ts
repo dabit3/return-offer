@@ -10,7 +10,7 @@ import { Weather } from './weather'
 import { Skylight } from './skylight'
 import { Lamps } from './lamps'
 import { vaultLight } from './vault-light'
-import { lens, LensHistory, metering } from './lens'
+import { CameraBlend, lens, LensHistory, metering } from './lens'
 import { releaseHiddenImageTextures } from './texture-residency'
 
 function updateDynamicMatrices(scene: T.Scene) {
@@ -156,6 +156,7 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
     col = expose(col) * (1.-0.27*dot(center,center));
     col = mix(col, vec3(1.0,0.92,0.79), flash);
     col = max(vec3(0.),col) * fade;
+    if (outgoingWeight > 0.) col = mix(col,texture2D(outgoing,uv).rgb,outgoingWeight);
     gl_FragColor = vec4(col,1.);
     #include <colorspace_fragment>
     gl_FragColor.rgb += (noise-0.5)*0.011;
@@ -186,6 +187,7 @@ export class View {
   private readonly marine: FullScreenQuad
   private readonly fogHistory = new CoastalFogHistory()
   private readonly lensHistory = new LensHistory()
+  private readonly blend = new CameraBlend()
   private readonly metering: FullScreenQuad
   private readonly meters = [0, 1].map(() => new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType, depthBuffer: false,
@@ -198,6 +200,7 @@ export class View {
   private readonly mist: FullScreenQuad
   private readonly post: FullScreenQuad
   readonly uniforms = {
+    ...this.blend.uniforms,
     ...this.skylight.uniforms,
     ...vaultLight(),
     bounceGain: { value: 1 },
@@ -326,6 +329,7 @@ export class View {
     this.post = pass(finish)
     canvas.addEventListener('webglcontextrestored', () => {
       this.contextRestored = true
+      this.blend.clear()
       this.fogHistory.invalidate()
       this.lensHistory.invalidate()
     })
@@ -334,6 +338,7 @@ export class View {
   }
 
   resize(scale = this.scale) {
+    this.blend.clear()
     this.scale = clamp(scale, 0.5, 1.5)
     const ratio = Math.min(devicePixelRatio, 1.5, 2160 / innerHeight) * this.scale
     const w = Math.max(1, Math.round(innerWidth * ratio))
@@ -411,8 +416,14 @@ export class View {
     updateDynamicMatrices(this.scene)
   }
 
+  switchCamera() {
+    this.blend.capture(this.gl, this.target, this.post, this.uniforms.time.value)
+    this.lensHistory.invalidate()
+  }
+
   render(body?: T.Object3D, output: T.WebGLRenderTarget | null = null) {
     if (this.contextLost) return
+    this.blend.update(this.uniforms.time.value)
     const cam = this.camera
     cam.updateMatrixWorld()
     this.updateMatrices()
