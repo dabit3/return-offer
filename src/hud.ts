@@ -1671,6 +1671,9 @@ export class Hud {
     const c = this.c
     const button = this.soundButton
     if (button.hidden) button.hidden = false
+    if (data.objective?.meeting) {
+      if (!button.dataset.meeting) button.dataset.meeting = 'true'
+    } else if (button.dataset.meeting) delete button.dataset.meeting
     if (button.dataset.state !== data.sound) {
       const labels = { ready: 'Enable sound', on: 'Mute', muted: 'Unmute', unavailable: 'Audio unavailable' }
       const label = labels[data.sound]

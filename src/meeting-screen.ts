@@ -17,8 +17,9 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
   const stacked = innerWidth < innerHeight * 1.16
   const w = stacked ? 716 : 1100, h = stacked ? 930 : 644
   const padding = Math.min(80, innerHeight * .1)
-  const zoom = Math.min((innerWidth - 20) / w, (innerHeight - 2 * padding) / h)
-  const left = (innerWidth - w * zoom) / 2, top = (innerHeight - h * zoom) / 2
+  const toolbar = controls.touch ? 66 : 44
+  const zoom = Math.min((innerWidth - 20) / w, (innerHeight - Math.max(2 * padding, toolbar + 8)) / h)
+  const left = (innerWidth - w * zoom) / 2, top = Math.max(toolbar, (innerHeight - h * zoom) / 2)
   const box = (x: number, y: number, w: number, h: number, fill: string, r = 8) => {
     c.fillStyle = fill
     c.beginPath()
