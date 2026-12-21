@@ -200,15 +200,25 @@ it.each([[320, 180, 66], [320, 180, 143], [480, 176, 165]])(
   },
 )
 
+it('keeps the pager action badge clear of a high portrait grip', () => {
+  const { hud, controls, box, scale } = setup(patchLead, 390, 844)
+  controls.stick = { id: 1, x: 98, y: 705, dx: 1, dy: 0 }
+  hud['challenge']({ ...patchLead, cue: { text: 'PATCH OUTAGE TO TONI', footer: false } }, 708 / scale)
+  const [, [left, , width]] = box.mock.calls
+  expect(left * scale).toBeGreaterThan(98 + 38 + 19)
+  expect((left + width) * scale).toBeLessThanOrEqual(390)
+})
+
 it.each([[480, 176], [667, 262], [320, 180]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
   const { hud, controls, text, box, scale } = setup(patchLead, width, height)
   const act = controls.touchLayout().get('KeyE')!
   const bottom = (height - (width <= 550 ? 136 : 106)) / scale
   for (const [direction, prompt] of [
-    ['JOBS LOST  /  BOTTOM CENTER', undefined],
-    ['JOBS LOST  /  BOTTOM CENTER', 'Take Jobs lead'],
-    ['TOP ROW  /  TONI OR DEV', undefined],
-    ['TOP ROW  /  TONI OR DEV', 'Patch Jobs to Toni'],
+    ['DOWN + RIGHT / TAKE JOBS', undefined],
+    ['NOT OUTAGE / RIGHT TO JOBS', undefined],
+    ['KIM LOST JOBS · TAKE LEAD', 'Take Jobs lead'],
+    ['PATCH / UP TO TONI', undefined],
+    ['PATCH JOBS TO TONI', 'Patch Jobs to Toni'],
     ['FULL  /  TAKE THE OLD LEAD', 'Swap Jobs for Outage'],
   ] as const) {
     box.mockClear()

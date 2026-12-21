@@ -189,6 +189,28 @@ function walkDeck(fps = 30) {
   return { mission, hold, use, finish, position: crew.runner.position }
 }
 
+it('can finish by following only the displayed movement and action cues, including after a mistake', () => {
+  const { mission, hold, finish } = walkDeck()
+  const arrows = { UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight' }
+  let missed = false
+  for (let i = 0; i < 180 && !mission.objective?.dialogue; i++) {
+    const { prompt, cue } = mission.objective!
+    if (prompt) {
+      hold(1 / 30, 'KeyE')
+      if (!missed) {
+        hold(1, 'ArrowDown')
+        hold(1 / 30, 'KeyE')
+        missed = true
+      }
+    } else {
+      const keys = Object.entries(arrows).filter(([word]) => cue!.text.includes(word)).map(([, key]) => key)
+      expect(keys, cue!.text).not.toHaveLength(0)
+      hold(0.2, ...keys)
+    }
+  }
+  finish()
+})
+
 it.each([
   ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'],
   ['KeyW', 'KeyS', 'KeyD', 'KeyA'],
@@ -210,7 +232,8 @@ it.each([15, 30, 60])('slides diagonally along both rows and reverses at the gat
   const { mission, hold, use, finish, position } = walkDeck(fps)
   hold(1, 'KeyW')
   use('Unplug Kim')
-  expect(mission.objective?.cue?.text).toContain('BOTTOM CENTER')
+  expect(mission.objective?.goal).toBe('Take the Jobs lead · bottom center')
+  expect(mission.objective?.cue?.text).toBe('DOWN + RIGHT / TAKE JOBS')
   hold(1.33, 'KeyS', 'KeyD')
   expect(mission.objective?.prompt).toBe('Take Jobs lead')
   const atJobs = position.clone()
@@ -220,19 +243,20 @@ it.each([15, 30, 60])('slides diagonally along both rows and reverses at the gat
   expect(mission.objective?.prompt).toBeUndefined()
   hold(1.67, 'KeyS', 'KeyD')
   use('Take Jobs lead')
-  expect(mission.objective?.cue?.text).toContain('TONI OR DEV')
+  expect(mission.objective?.goal).toContain('Toni or Dev')
+  expect(mission.objective?.cue?.text).toContain('TO TONI')
   hold(2, 'KeyW', 'KeyD')
   expect(mission.objective?.prompt).toBe('Patch Jobs to Dev')
   hold(1.67, 'KeyW', 'KeyA')
   use('Patch Jobs to Toni')
   use('Unplug Toni')
-  expect(mission.objective?.cue?.text).toContain('BOTTOM RIGHT')
+  expect(mission.objective?.goal).toContain('Audit lead · bottom right')
   hold(2.2, 'KeyS', 'KeyD')
   use('Take Audit lead')
   hold(1, 'KeyW')
   use('Patch Audit to Dev')
   use('Unplug Dev')
-  expect(mission.objective?.cue?.text).toContain('BOTTOM LEFT')
+  expect(mission.objective?.goal).toContain('Outage lead · bottom left')
   hold(3.7, 'KeyS', 'KeyA')
   use('Take Outage lead')
   hold(1, 'KeyW')
@@ -246,10 +270,10 @@ it('can press into the gaps beside Jobs and Toni then move sideways without back
   use('Unplug Kim')
   hold(1, 'KeyS')
   hold(1 / 30, 'KeyE')
-  expect(mission.objective?.cue?.text).toContain('WRONG BOX')
+  expect(mission.objective?.cue?.text).toBe('NOT OUTAGE / RIGHT TO JOBS')
   for (const [side, toward] of [['KeyD', 'KeyS'], ['KeyA', 'KeyW']]) {
     hold(0.43, side)
-    expect(mission.objective?.cue?.text).not.toContain('WRONG BOX')
+    expect(mission.objective?.cue?.text).not.toContain('NOT OUTAGE')
     hold(1, toward)
     const gap = position.clone()
     hold(0.43, 'KeyD')
@@ -317,15 +341,21 @@ it('requires the lost box and a different backup, and lets a player untangle a r
   box(2)
   expect(mission.objective?.prompt).toBeUndefined()
   input()
-  expect(mission.objective?.cue?.text).toContain('WRONG BOX')
+  expect(mission.objective?.cue?.text).toBe('NOT OUTAGE / RIGHT TO JOBS')
+  mission.step(2, 0)
+  expect(mission.objective?.cue?.text).toBe('NOT OUTAGE / RIGHT TO JOBS')
+  box(1)
+  input()
+  expect(mission.objective?.cue?.text).toBe('NOT AUDIT / LEFT TO JOBS')
+  expect(mission.objective?.goal).toBe('Take the Jobs lead · bottom center')
   box(0)
   input()
   patch(0)
-  expect(mission.objective?.cue?.text).toContain('DIFFERENT POST')
+  expect(mission.objective?.cue?.text).toBe('KIM OFFLINE / RIGHT TO TONI')
   expect(mission.objective?.progress).toBe(0)
   patch(1)
   patch(0)
-  expect(mission.objective?.cue?.text).toBe('ALREADY COVERED')
+  expect(mission.objective?.cue?.text).toBe('KIM COVERED / RIGHT TO TONI')
   take(1)
   patch(0)
   take(2)
@@ -335,6 +365,10 @@ it('requires the lost box and a different backup, and lets a player untangle a r
   input()
   expect(mission.objective?.progress).toBeCloseTo(2 / 3)
   expect(mission.objective?.goal).toContain('Run Jobs')
+  expect(mission.objective?.prompt).toBeUndefined()
+  expect(mission.objective?.cue?.text).toBe('TONI FULL / RIGHT TO DEV')
+  input()
+  expect(mission.objective?.goal).toBe('Run Jobs to Dev')
   patch(2)
   finish()
 })
@@ -386,7 +420,7 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   controls.pollGamepad(0.1)
   mission.step(0.1, 0)
   controls.endFrame()
-  expect(mission.objective?.cue?.text).toContain('OUTAGE LOST')
+  expect(mission.objective?.cue?.text).toBe('DOWN + LEFT / TAKE OUTAGE')
   expect(mission.objective?.cue?.footer).toBe(false)
   vi.stubGlobal('innerWidth', 480)
   vi.stubGlobal('innerHeight', 176)

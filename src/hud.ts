@@ -1139,7 +1139,7 @@ export class Hud {
       : Math.min(385, this.width - 2 * inset)
     // The pager deck uses the strip below ACT. In range, the action replaces the directions.
     const footer = task.cue?.footer
-    const stick = footer && this.controls.stick
+    const stick = footer !== undefined && this.controls.stick
     // Reserve the full thumb travel so changing direction doesn't move the cue.
     const stickEdge = stick ? (stick.x + stickTravel + thumbRadius + 3) / this.scale : 0
     const unit = footer ? 2 / 3 : betweenButtons ? Math.min(1, this.height / 430) : 1
