@@ -38,7 +38,7 @@ export class Replay {
   private async send(request: Request, build?: string) {
     const worker = this.worker ??= this.spawn()
     // The worker may have loaded a newer build than the one this upload was checked against.
-    if (build && build !== this.hash) throw new Invalid(503)
+    if (build && build !== this.hash) return 'update' as const
     return new Promise<ReplayState | 'restart'>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(limit)

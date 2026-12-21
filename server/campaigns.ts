@@ -174,7 +174,7 @@ export class Campaigns {
   }
 
   private async accept(owner: string, row: Row, batch: Batch, hash: string, now: number, ledger: Ledger,
-    build?: string) {
+    build?: string): Promise<Status> {
     const { id } = row
     if (row.link || batch.sequence !== row.sequence) throw new Invalid(409)
     if (now - row.updated > expiry) throw new Invalid(410)
@@ -185,6 +185,7 @@ export class Campaigns {
     const funding = batch.pitch ? ledger.pitch(owner, batch.pitch) : undefined
     const state: ReplayState = JSON.parse(row.state)
     const result = await this.replay.play({ id, ...state, batch, funding, forgiven: this.interrupted(row) }, build)
+    if (result === 'update') return { ...this.status(row, true), update: true }
     if (result === 'restart') {
       // A page from before builds were named can't be told to reload. Restarting
       // it would replay old rules in a loop, adding an error each time. Refuse, so it

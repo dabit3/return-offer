@@ -238,20 +238,25 @@ it('reproduces the rejection for a page from before this check, and lets a reloa
   expect(fresh.unverified).toBe(3)
   expect(fresh.next).toBe(first)
   expect(fresh.available.map(job => job.id)).toContain('pitch')
+  const ahead = fresh.startAttempt(jobs[3])
+  Object.assign(ahead, { activeMs: 20_000, errors: 1 })
+  fresh.complete(jobs[3], position, 0)
+  expect(fresh.next).toBe(first)
+  expect(fresh.state.runs?.pitch).toEqual({ activeMs: 20_000, errors: 1 })
+  expect(resume().state.runs?.pitch).toEqual({ activeMs: 20_000, errors: 1 })
   await clear(fresh, first)
   expect((await status(fresh)).completed).toBe(1)
   expect(fresh.next).toBe(second)
-  expect(fresh.unverified).toBe(2)
-  expect(fresh.state.completed).toEqual(['localhost', 'whiteboard', 'found'])
+  expect(fresh.unverified).toBe(3)
+  expect(fresh.state.completed).toEqual(['localhost', 'whiteboard', 'found', 'pitch'])
   const later = resume()
   await later.campaign.connect(later)
   expect(later.next).toBe(second)
-  expect(later.unverified).toBe(2)
-  await clear(later, second)
-  await clear(later, third)
+  expect(later.unverified).toBe(3)
+  for (const job of jobs.slice(1)) await clear(later, job)
   expect(later.unverified).toBe(0)
-  expect(later.next?.id).toBe('pitch')
-  expect(await status(later)).toMatchObject({ completed: 3, performance: later.performance })
+  expect(later.next).toBeUndefined()
+  expect(await status(later)).toMatchObject({ completed: 4, performance: later.performance })
 }, 60_000)
 
 it('commits nothing for an outdated page and gives a named build no other power', async () => {
@@ -284,6 +289,30 @@ it('does not replay a page under a worker rebuilt after its upload was checked',
   await play(batchSize)
   expect(career.campaign.notice).toMatchObject({ kind: 'update' })
   expect(await status(career)).toMatchObject({ sequence: 0, completed: 0 })
+}, 30_000)
+
+it.each(['first start', 'restart'])('checks an upload against the worker that loads on its %s', async when => {
+  writeFileSync(updated, readFileSync('.replay/worker.js'))
+  const scores = new Campaigns(key, 'https://scores.example', ':memory:')
+  const ledger = new Ledger(':memory:')
+  scores['replay'] = new Replay(updated)
+  try {
+    const { id, build } = scores.start('owner', now)
+    const frames = Array(60).fill([0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0])
+    let sequence = 0
+    if (when === 'restart') {
+      sequence = (await scores.play('owner', id, { action: 'begin', sequence, frames }, now + 1000, ledger, build)).sequence
+      scores['replay'].close()
+    }
+    changePhysics()
+    const reply = await scores.play('owner', id, { action: 'begin', sequence, frames }, now + 3000, ledger, build)
+    expect(reply).toMatchObject({ update: true, sequence, completed: 0 })
+    expect(reply.build).not.toBe(build)
+    expect(scores.read('owner', id).sequence).toBe(sequence)
+  } finally {
+    scores.close()
+    ledger.close()
+  }
 }, 30_000)
 
 it('forgives only a mission the restart interrupted, and only once', async () => {

@@ -198,6 +198,7 @@ export class Career {
   private readonly version: string | null = null
   private lastSave: string | null = null
   private stale = false
+  private detached?: Progress['attempt']
   readonly jobs: Job[]
   private readonly story: Job[]
   readonly places: Place[]
@@ -351,7 +352,11 @@ export class Career {
 
   // Only the next story mission owns the saved attempt. Practice and gigs are detached.
   startAttempt(job: Job): MissionRun {
-    if (job !== this.next) return { activeMs: 0, errors: 0 }
+    if (job !== this.next) {
+      const run = { id: job.id, activeMs: 0, errors: 0 }
+      this.detached = run
+      return run
+    }
     if (this.state.attempt?.id !== job.id) this.state.attempt = { id: job.id, activeMs: 0, errors: 0 }
     return this.state.attempt
   }
@@ -521,6 +526,11 @@ export class Career {
       const following = this.story[this.story.indexOf(job) + 1]
       this.state.attempt = this.campaign.online && following && this.done(following)
         ? { id: following.id, activeMs: 0, errors: 0 } : undefined
+    } else if (!recorded && job.type === 'story' && this.detached?.id === job.id) {
+      // Finished ahead of the replays. Score it here until its own replay is verified.
+      const { activeMs, errors } = this.detached
+      this.state.runs ??= {}
+      this.state.runs[job.id] = { activeMs: Math.round(activeMs), errors }
     }
     const result: Partial<Progress> = {}
     if (job.alternative) result.alternative = alternate ? job.id : undefined
