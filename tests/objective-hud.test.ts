@@ -218,27 +218,42 @@ it.each([[98, 705], [146, 664]])('keeps the pager action clear of a high portrai
   expect((left + width) * scale).toBeLessThanOrEqual(390)
 })
 
-it.each([
-  ['Take the Audit lead · bottom right', 'DOWN + RIGHT / TAKE AUDIT', undefined],
-  ['Take the Audit lead · bottom right', 'TONI LOST AUDIT · TAKE LEAD', 'Take Audit lead'],
-  ['Run Jobs to Toni or Dev', 'PATCH JOBS TO TONI', 'Patch Jobs to Toni'],
-  ['Run Outage to Kim', 'PATCH OUTAGE TO KIM', 'Patch Outage to Kim'],
-])('keeps the square pager hint above Miles and both rows: %s / %s', (goal, direction, prompt) => {
-  const { hud, controls, box, text, scale } = draw({ ...patchLead, goal, prompt }, 320, 320)
-  controls.stick = { id: 1, x: 130, y: 250, dx: 1, dy: 0 }
-  const cue = { text: direction, footer: controls.compactTouchLayout }
-  box.mockClear()
-  hud['challenge']({ ...patchLead, goal, prompt, cue }, hud['height'])
-  const labels = text.mock.calls.map(([value]) => value).join(' ')
-  expect(labels).toContain('0:24.0')
-  expect(labels).toContain(prompt ? 'ACT ' + prompt : direction)
-  // The first row of posts starts at y=105 in the square overhead view.
-  expect(box.mock.calls).toHaveLength(prompt ? 2 : 1)
-  for (const [x, y, w, h] of box.mock.calls) {
-    expect(x).toBeGreaterThanOrEqual(0)
-    expect((x + w) * scale).toBeLessThanOrEqual(320)
-    expect(y).toBeGreaterThan(hud['missionBottom'])
-    expect((y + h) * scale).toBeLessThan(105)
+it.each([[235, 95, 184], [320, 130, 250]])('keeps both pager rows clear on a %i px square with the stick held', (size, x, y) => {
+  const { hud, controls, box, text, scale } = setup(patchLead, size, size)
+  controls.stick = { id: 1, x, y, dx: 0, dy: -1 }
+  for (const [goal, direction, prompt] of [
+    ['Take the Audit lead · bottom right', 'DOWN + RIGHT / TAKE AUDIT', undefined],
+    ['Take the Audit lead · bottom right', 'TONI LOST AUDIT · TAKE LEAD', 'Take Audit lead'],
+    ['Run Jobs to Toni or Dev', 'PATCH JOBS TO TONI', 'Patch Jobs to Toni'],
+    ['Run Outage to Kim', 'PATCH OUTAGE TO KIM', 'Patch Outage to Kim'],
+  ] as const) {
+    box.mockClear()
+    text.mockClear()
+    const cue = { text: direction, footer: controls.shortScreen }
+    const objective = { ...patchLead, goal, prompt, cue }
+    hud.draw({ title: objective.title, objective, sound: 'on' } as Display)
+    const labels = text.mock.calls.map(([value]) => value).join(' ')
+    expect(labels).toContain('0:24.0')
+    expect(labels).toContain(goal)
+    expect(labels).toContain(prompt ? 'ACT ' + prompt : direction)
+
+    // The labels occupy the middle third of the square overhead camera.
+    expect(hud['missionBottom'] * scale).toBeLessThan(size * .33)
+    const act = controls.touchLayout().get('KeyE')!
+    expect(act.y - act.radius).toBeGreaterThan(size * 2 / 3)
+    const [ring, thumb] = box.mock.calls.slice(-2)
+    const footer = box.mock.calls.slice(0, -2).filter(([, top]) => top >= hud['missionBottom'])
+    expect(footer).toHaveLength(prompt ? 2 : 1)
+    for (const [left, top, w, h] of footer) {
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect((left + w) * scale).toBeLessThanOrEqual(size)
+      expect(top * scale).toBeGreaterThan(act.y + act.radius)
+      expect((top + h) * scale).toBeLessThanOrEqual(size)
+    }
+    for (const [, top, , h] of [ring, thumb]) {
+      expect(top).toBeGreaterThan(size * 2 / 3)
+      expect(top + h).toBeLessThan(footer[0][1] * scale)
+    }
   }
 })
 
@@ -273,15 +288,16 @@ it.each([[480, 176], [667, 262], [320, 180], [320, 176], [240, 135]])('keeps pag
   }
 })
 
-it.each([[480, 176], [320, 176]])('keeps the clock and ACT when a pager caption gives way to the goal at %i×%i', (width, height) => {
+it.each([[480, 176], [320, 176], [235, 235], [320, 320]])('keeps the clock and ACT when a pager caption gives way to the goal at %i×%i', (width, height) => {
   const { hud, controls, text } = setup(patchLead, width, height)
   const original = controls.touchLayout().get('KeyE')!
-  const line = { speaker: 'Priya', text: 'Back up all three.' }
+  const line = { speaker: 'Priya', text: 'All three.' }
   const caption = { heading: 'PATCH', text: line.text, progress: .8 }
   const cue = { ...patchLead.cue, footer: true }
   const display = { title: patchLead.title, sound: 'on' } as Display
   hud.draw({ ...display, line, objective: { ...patchLead, cue: { ...cue, caption } } })
   const act = controls.touchLayout().get('KeyE')!
+  expect(text.mock.calls.map(([label]) => label).join(' ')).toBe('PATCH 0:24.0 All three. ACT Patch Outage to Toni')
   text.mockClear()
   hud.draw({ ...display, objective: { ...patchLead, seconds: 23.6, cue } })
   expect(text.mock.calls.map(([label]) => label).join(' ')).toBe('THE SECOND SHIFT 0:23.6 Run Outage to another post. ACT Patch Outage to Toni')

@@ -1318,9 +1318,8 @@ export class Hud {
   }
 
   private pagerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
-    // Landscape has 20 CSS pixels below ACT. On short square and portrait screens,
-    // keep the same single hint under the objective instead of over the deck.
-    const left = cue.footer ? this.pagerLeft : this.layout.edge
+    // Only landscape sticks can reach the strip below ACT.
+    const left = this.controls.pagerDock ? this.layout.edge : this.pagerLeft
     const available = this.width - this.layout.edge - left
     const cap = prompt ? 34 : 0
     const message = prompt ?? cue.text
@@ -1328,7 +1327,7 @@ export class Hud {
     const natural = this.c.measureText(message).width
     const w = Math.min(available, natural + cap + 16)
     const x = Math.max(left, (this.width - w) / 2)
-    const y = cue.footer ? this.height - 32 : this.missionBottom + bannerGap
+    const y = this.height - 32
     const span = w - cap - 10
     const twoRows = natural * 15 / 21 > span
     const font = (twoRows ? '700 15px ' : '700 21px ') + condensed
@@ -1346,7 +1345,7 @@ export class Hud {
   private challenge(task: Objective, bottom: number, bannerBottom = this.height) {
     const { compact, unit } = this.layout
     const { touch } = this.controls
-    if (task.cue?.footer !== undefined && touch && this.layout.short) return this.pagerStrip(task.cue, task.prompt)
+    if (task.cue?.footer) return this.pagerStrip(task.cue, task.prompt)
     const key = touch ? 'ACT' : 'E'
     if (task.choices?.items.length) {
       this.choiceRow(task.choices, task.prompt ?? 'Confirm', bottom)
@@ -2159,9 +2158,12 @@ export class Hud {
       for (const button of touchButtons.values()) this.touchButton(button)
       const stick = this.controls.stick
       if (stick) {
-        this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
-        this.box(stick.x + stickTravel * stick.dx - thumbRadius, stick.y + stickTravel * stick.dy - thumbRadius,
-          2 * thumbRadius, 2 * thumbRadius, '#fffc', thumbRadius)
+        const dock = this.controls.pagerDock
+        const zoom = dock ? dock.radius / (stickTravel + thumbRadius) : 1
+        const ring = 48 * zoom, travel = stickTravel * zoom, thumb = thumbRadius * zoom
+        const y = dock?.y ?? stick.y
+        this.box(stick.x - ring, y - ring, 2 * ring, 2 * ring, '#0005', ring)
+        this.box(stick.x + travel * stick.dx - thumb, y + travel * stick.dy - thumb, 2 * thumb, 2 * thumb, '#fffc', thumb)
       }
       c.restore()
     }

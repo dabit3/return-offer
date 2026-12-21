@@ -226,8 +226,15 @@ export class Controls {
     }
   }
 
-  get compactTouchLayout() {
-    return innerHeight <= 320 && innerWidth > innerHeight
+  get shortScreen() { return innerHeight <= 320 }
+
+  get compactTouchLayout() { return this.shortScreen && innerWidth > innerHeight }
+
+  get pagerDock() {
+    if (!this.footerCue || this.compactTouchLayout) return
+    // Fit both controls between the bottom row of boxes and the footer.
+    const radius = clamp((innerHeight / 3 - 28) / 2, 12, Math.min(innerWidth / 8, 37))
+    return { x: innerWidth - radius - 8, y: innerHeight - radius - 22, radius }
   }
 
   touchLayout() {
@@ -282,7 +289,11 @@ export class Controls {
       }
     }
     const act = buttons.get('KeyE')
-    if (this.footerCue && act) act.y = Math.min(act.y, y - act.radius - 20)
+    if (this.footerCue && act) {
+      const dock = this.pagerDock
+      if (dock) Object.assign(act, dock)
+      else act.y = Math.min(act.y, y - act.radius - 20)
+    }
     return buttons
   }
 

@@ -155,7 +155,7 @@ export class SecondShift extends Assignment {
         }
       }
     }
-    const footer = controls.touch && controls.compactTouchLayout
+    const footer = controls.touch && controls.shortScreen
     const heading = this.phase === 'test' ? 'UNPLUG' : this.phase === 'trace' ? 'TRACE' : 'PATCH'
     return {
       title, goal, prompt, actionOnly: true, seconds: this.left, progress: this.covered / circuits.length,
