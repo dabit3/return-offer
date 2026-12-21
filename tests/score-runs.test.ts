@@ -329,3 +329,41 @@ it('does not mix the newer receipt with a conflicting replay’s round, cash or 
   expect(localStorage.getItem(original)).toBe(latest)
   expect(load().state).toMatchObject({ ...renewed, best: 4_800_000 })
 })
+
+it('keeps independent rewards after a conflicting story save without importing its clear', () => {
+  const routine = { ...jobs[4], id: 'routine' }
+  const exit = { ...jobs[4], id: 'exit' }
+  const resume = () => new Career([...jobs, routine, exit], [])
+  const stale = resume()
+  resume().checkpoint({ x: 21, z: 4 }, 1)
+  stale.complete(jobs[3], { x: 40, z: 8 }, 2)
+  expect(stale.stored).toBe(false)
+  stale.complete(routine, { x: 41, z: 7 }, 2, true)
+  stale.complete(exit, { x: 42, z: 8 }, 2, true)
+  const receipt = 'c'.repeat(32)
+  stale.complete(jobs[2], { x: 43, z: 9 }, 2, false, { round: 1, receipt })
+  expect(resume().state).toMatchObject({
+    completed: ['localhost', 'found', 'pitch', 'gig', 'routine', 'exit'],
+    position: { x: 21, z: 4 }, outfit: 'saltlake', angel: 2000, receipt,
+  })
+})
+
+it('does not resubmit a saved replay choice after a newer replay restores the original', async () => {
+  await controls().action.onclick!()
+  const gig = { ...jobs[4], id: 'routine' }
+  const resume = () => new Career([...jobs, gig], [])
+  const playing = resume()
+  await playing.campaign.connect(playing)
+  playing.complete(gig, { x: 10, z: 2 }, 1)
+  resume().checkpoint({ x: 14, z: 4 }, 2)
+  playing.complete(gig, { x: 31, z: 4 }, 2, true)
+  expect(resume().state.outfit).toBe('saltlake')
+  resume().complete(gig, { x: 17, z: 5 }, 1)
+  const key = original + '.run.' + localStorage.getItem('return-offer.active-run.v1')
+  const latest = localStorage.getItem(key)
+  playing.checkpoint({ x: 32, z: 4 }, 2)
+  expect(localStorage.getItem(key)).toBe(latest)
+  playing.startAttempt(jobs[0]).activeMs = 10000
+  playing.complete(jobs[0], { x: 42, z: 5 }, 2)
+  expect(resume().state).toMatchObject({ completed: ['routine', 'localhost'], outfit: 'chicago' })
+})

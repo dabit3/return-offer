@@ -20,6 +20,7 @@ export interface Job extends Place {
 }
 
 type Position = Point & { yaw: number, y?: number }
+type Completion = { job: Job, result: Partial<Progress> }
 
 export interface Venture {
   sprint?: Sprint
@@ -311,9 +312,13 @@ export class Career {
       .sort((a, b) => Number(a !== next) - Number(b !== next) || Number(this.done(a)) - Number(this.done(b)))
   }
 
-  checkpoint(p: Point & { y?: number }, yaw: number) {
+  private setPosition(p: Point & { y?: number }, yaw: number) {
     this.state.position = { x: p.x, z: p.z, yaw }
     if (Number.isFinite(p.y)) this.state.position.y = p.y
+  }
+
+  checkpoint(p: Point & { y?: number }, yaw: number) {
+    this.setPosition(p, yaw)
     this.save()
   }
 
@@ -334,22 +339,25 @@ export class Career {
   }
 
   // A stale tab can still earn a gig or replay a result, but not write its story or position.
-  private independentChanges(base: Progress, current: Progress) {
-    const changes = this.sameStory(base, this.state) ? resultChanges(base, this.state, current) : {}
+  private independentChanges(base: Progress, current: Progress, completion?: Completion) {
+    const replay = completion && base.completed.includes(completion.job.id) && current.completed.includes(completion.job.id)
+    const changes = completion && (completion.job.type === 'gig' || replay)
+      ? resultChanges(base, { ...base, ...completion.result }, current) : {}
     const additions = (key: 'completed' | 'discovered' | 'failed') =>
       (this.state[key] ?? []).filter(id => !base[key]?.includes(id) && !current[key]?.includes(id))
     const gigs = additions('completed').filter(id => this.isGig(id))
     const failed = additions('failed')
     const discovered = additions('discovered')
-    const finished = base.assignment && base.assignment === current.assignment && !this.state.assignment &&
-      same(base.position, current.position) && (gigs.includes(base.assignment) || base.completed.includes(base.assignment))
-    return {
+    const finished = base.assignment && base.assignment === completion?.job.id && base.assignment === current.assignment &&
+      same(base.position, current.position) && (gigs.includes(base.assignment) || replay)
+    if (!finished && !gigs.length && !failed.length && !discovered.length && !Object.keys(changes).length) return
+    return (target: Progress) => ({
       ...changes,
-      ...(gigs.length && { completed: [...current.completed, ...gigs] }),
-      ...(failed.length && { failed: [...(current.failed ?? []), ...failed] }),
-      ...(discovered.length && { discovered: [...current.discovered, ...discovered] }),
+      ...(gigs.length && { completed: [...target.completed, ...gigs] }),
+      ...(failed.length && { failed: [...(target.failed ?? []), ...failed] }),
+      ...(discovered.length && { discovered: [...target.discovered, ...discovered] }),
       ...(finished && { assignment: undefined }),
-    }
+    })
   }
 
   private mergeCheckpoint(base: Progress, current: Progress, keepCheckpoint: boolean) {
@@ -369,7 +377,7 @@ export class Career {
     return this.state
   }
 
-  private save(keepCheckpoint = false) {
+  private save(keepCheckpoint = false, completion?: Completion) {
     if (!this.saveKey) return
     try {
       const raw = localStorage.getItem(this.saveKey)
@@ -383,9 +391,11 @@ export class Career {
           this.stale = true
           this.stored = false
           if (compatible && raw && current.campaign === this.state.campaign) {
-            const changes = this.independentChanges(base, current)
-            if (Object.keys(changes).length) {
-              localStorage.setItem(this.saveKey, JSON.stringify({ ...JSON.parse(raw), ...changes }))
+            const apply = this.independentChanges(base, current, completion)
+            if (apply) {
+              localStorage.setItem(this.saveKey, JSON.stringify({ ...JSON.parse(raw), ...apply(current) }))
+              // Acknowledge only our edits. The newer story or checkpoint still belongs to the other tab.
+              this.lastSave = JSON.stringify({ ...base, ...apply(base) })
             }
           }
           return
@@ -424,24 +434,27 @@ export class Career {
       this.state.runs[job.id] = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
       this.state.attempt = undefined
     }
-    if (job.alternative) this.state.alternative = alternate ? job.id : undefined
-    if (job.id === 'routine') this.state.outfit = alternate ? 'saltlake' : 'chicago'
-    if (job.id === 'exit') this.state.angel = alternate ? 2000 : 500
-    if (job.id === 'renewal' && venture.renewal) this.state.renewal = venture.renewal
+    const result: Partial<Progress> = {}
+    if (job.alternative) result.alternative = alternate ? job.id : undefined
+    if (job.id === 'routine') result.outfit = alternate ? 'saltlake' : 'chicago'
+    if (job.id === 'exit') result.angel = alternate ? 2000 : 500
+    if (job.id === 'renewal' && venture.renewal) result.renewal = venture.renewal
     if (job.id === 'termsheetwar') {
-      this.state.outcome = alternate ? 'acquired' : 'independent'
-      this.state.terms = venture.terms
+      result.outcome = alternate ? 'acquired' : 'independent'
+      result.terms = venture.terms
     }
-    if (job.id === 'notafeature' && venture.sprint) this.state.sprint = venture.sprint
-    if (venture.company) this.state.company = venture.company
+    if (job.id === 'notafeature' && venture.sprint) result.sprint = venture.sprint
+    if (venture.company) result.company = venture.company
     if (venture.round !== undefined) {
-      this.state.round = venture.round
-      this.state.raised = venture.raised ?? offers[venture.round].cash
-      this.state.receipt = venture.receipt
-      this.state.best = Math.max(this.state.best ?? 0, this.state.raised)
+      result.round = venture.round
+      result.raised = venture.raised ?? offers[venture.round].cash
+      result.receipt = venture.receipt
+      result.best = Math.max(this.state.best ?? 0, result.raised)
     }
+    Object.assign(this.state, result)
     this.state.assignment = undefined
-    this.checkpoint(p, yaw)
+    this.setPosition(p, yaw)
+    this.save(false, { job, result })
     return first
   }
 
