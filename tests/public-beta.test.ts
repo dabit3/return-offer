@@ -93,14 +93,22 @@ function setup(input = 'keyboard', fps = 30) {
       controls.endFrame()
     }
   }
-  function fire() {
+  function pressAction() {
     if (input === 'touch') {
-      const { x, y } = controls.touchLayout().get('KeyE')!
+      const task = mission.objective!
+      Object.assign(controls, { monitor: task.monitor, actionOnly: !!task.actionOnly, dialogue: !!task.dialogue })
+      const buttons = controls.touchLayout()
+      expect(buttons.get('KeyE')?.text).toBe('ACT')
+      if (task.monitor) expect(buttons.has('Space')).toBe(false)
+      const { x, y } = buttons.get('KeyE')!
       for (const type of ['pointerdown', 'pointerup']) {
         events.dispatchEvent(Object.assign(new Event(type), { pointerId: 2, pointerType: 'touch', clientX: x, clientY: y }))
       }
     } else if (input === 'pad') pad.buttons[0].pressed = true
     else controls['presses'].add('KeyE')
+  }
+  function fire() {
+    pressAction()
     move(0)
     pad.buttons[0].pressed = false
   }
@@ -108,7 +116,7 @@ function setup(input = 'keyboard', fps = 30) {
   runner.position = mission.objective!.destination!
   expect(mission.objective?.prompt).toBe('Use invite launcher')
   fire()
-  return { mission, run: mission['run'], move, fire, progress, crew }
+  return { mission, run: mission['run'], move, fire, pressAction, progress, crew }
 }
 
 it('teaches aim and range in every voiced briefing, even on the first visit', () => {
@@ -166,8 +174,8 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
   },
 )
 
-it('cannot clear by waiting and tapping; the third miss retries only the current cart', () => {
-  const { mission, move, fire, run } = setup()
+it.each(['keyboard', 'touch'])('cannot clear by waiting and tapping; retries only the current cart via %s', input => {
+  const { mission, move, fire, pressAction, run, crew } = setup(input)
   move(10)
   fire()
   move(1)
@@ -184,9 +192,14 @@ it('cannot clear by waiting and tapping; the third miss retries only the current
   }
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry cart 02')
+  pressAction()
+  expect(crew.controls.pressed('KeyE')).toBe(true)
   expect(mission.retryCheckpoint()).toBe(true)
+  crew.controls.endFrame()
   expect(mission.objective).toMatchObject({ progress: 1 / 3, detail: '1 / 3 landed · 0 / 3 misses' })
   expect(mission.retryCheckpoint()).toBe(false)
+  fire()
+  expect(mission.objective?.cue?.text).toBe('INVITES IN FLIGHT')
 })
 
 it('spills tickets toward the open cart and leaves a dent after they disappear', () => {

@@ -52,7 +52,10 @@ it('keeps the aim and pull instructions between the touch controls at 667×262',
   try {
     const { station, controls: input } = workstation(PublicBeta, { run: new InviteLaunch() })
     Object.assign(input, { touch: true })
-    const controls: Controls = Object.assign(Object.create(Controls.prototype), { touch: true, actionOnly: true })
+    const objective = { title: 'Controlled Launch', ...station.work }
+    const controls: Controls = Object.assign(Object.create(Controls.prototype), {
+      touch: true, actionOnly: objective.actionOnly, monitor: objective.monitor,
+    })
     const box = vi.fn<(x: number, y: number, w: number, h: number, color: string) => void>()
     const hud: Hud = Object.assign(Object.create(Hud.prototype), {
       controls, soundButton: { dataset: { state: 'on' } },
@@ -68,12 +71,13 @@ it('keeps the aim and pull instructions between the touch controls at 667×262',
     hud.draw({
       obscura: false, camera: new PerspectiveCamera(), person: { x: 0, z: 0 }, yaw: 0,
       route: [], ready: false, remaining: 0, title: '', street: '', district: '', time: 0,
-      mood: 'golden-hour', sound: 'on', objective: { title: 'Controlled Launch', ...station.work },
+      mood: 'golden-hour', sound: 'on', objective,
     })
     expect(hud['text']).toHaveBeenCalledWith('Stick: aim & pull back   ·   ACT launch', expect.any(Number), expect.any(Number),
       expect.any(String), expect.any(String), 'center', expect.any(Number))
     const [left, top, width] = box.mock.calls.find(([, , , h, color]) => h > 24 && color === '#89f5c7')!
     const act = controls.touchLayout().get('KeyE')!
+    expect(act?.text).toBe('ACT')
     expect((left + width) * hud['scale']).toBeLessThan(act.x - act.radius)
     expect(top * hud['scale']).toBeGreaterThan(innerHeight * .9)
     expect(hud['radar']).not.toHaveBeenCalled()
