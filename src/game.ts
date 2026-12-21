@@ -659,7 +659,7 @@ export class Game {
       const p = mission?.spawn ?? arrival(place, this.city)
       const spot = collision.safePoint(p)
       runner.travel(spot, p.yaw ?? runner.yawView)
-      this.wallet.arrive(spot)
+      this.wallet.arrive(place.id, spot)
       if (place.pitch !== undefined) runner.pitch = place.pitch
       runner.pose('idle')
     }

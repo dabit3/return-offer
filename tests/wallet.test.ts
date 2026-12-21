@@ -66,10 +66,19 @@ it('pays each place once, with a bonus on every tenth', () => {
 it('does not pay for fast travel until the player leaves and returns', () => {
   const wallet = new Wallet(storage())
   const places = [{ id: 'a', x: 0, z: 0 }]
-  wallet.arrive(places[0])
+  wallet.arrive('a', places[0])
   expect(wallet.explore(places, places[0])).toBeUndefined()
   expect(wallet.explore(places, { x: 80, z: 0 })).toBeUndefined()
   expect(wallet.explore(places, places[0])?.pay).toBe(findersFee)
+})
+
+it('pays for a neighbor of the landing spot after walking to it', () => {
+  const wallet = new Wallet(storage())
+  const places = [{ id: 'a', x: 0, z: 0 }, { id: 'b', x: 30, z: 0 }]
+  wallet.arrive('a', places[0])
+  expect(wallet.explore(places, places[0])).toBeUndefined()
+  expect(wallet.explore(places, { x: 28, z: 0 })?.place.id).toBe('b')
+  expect(wallet.explore(places, places[0])).toBeUndefined()
 })
 
 it.each(['nope', '[]', '{"cash":-5,"owned":7,"paint":"paint-gold"}', '{"cash":1e99}'])('starts clean from a damaged save: %s', value => {

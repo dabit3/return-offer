@@ -43,7 +43,7 @@ const amount = (value: unknown) => Number.isSafeInteger(value) && (value as numb
 
 export class Wallet {
   private state: Saved = { cash: 0, rides: 0, owned: [], found: [] }
-  private arrival?: Point
+  private arrival?: { id: string, at: Point }
   private unsaved = false
 
   constructor(private storage?: Pick<Storage, 'getItem' | 'setItem'>) { this.load() }
@@ -116,15 +116,16 @@ export class Wallet {
   }
 
   // Fast travel is free, so the place you land on doesn't pay until you
-  // leave and come back under your own power.
-  arrive(at: Point) { this.arrival = { x: at.x, z: at.z } }
+  // leave and come back. Its neighbors pay once you walk toward them.
+  arrive(id: string, at: Point) { this.arrival = { id, at: { x: at.x, z: at.z } } }
 
   explore<P extends Point & { id: string }>(places: readonly P[], at: Point) {
-    if (this.arrival) {
-      if (distance(this.arrival, at) < walkIn) return
-      this.arrival = undefined
-    }
-    const place = places.find(item => distance(item, at) < reach && !this.state.found.includes(item.id))
+    if (this.arrival && distance(this.arrival.at, at) >= walkIn) this.arrival = undefined
+    const { arrival } = this
+    const place = places.find(item => {
+      if (item.id === arrival?.id || this.state.found.includes(item.id)) return false
+      return distance(item, at) < Math.min(reach, arrival ? distance(item, arrival.at) / 2 : reach)
+    })
     if (!place) return
     let pay = 0
     this.change(state => {
