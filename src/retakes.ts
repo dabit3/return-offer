@@ -177,8 +177,9 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-v0wgjs': ['Three batches in. Someone asked if we can cancel the meeting about it.', 'We’re live. Our first five-star review just says, “Got an hour back.”'],
 
   // boardbudget
-  'vo-yx2ti7': ['You get six credits. I get a board seat. Let’s see who spends theirs first.', 'Six budget credits. Everything else I brought to this meeting is advice.'],
-  'vo-wzylyz': ['You kept a reserve. I’ll leave that out of the exciting part of the minutes.', 'Money left over. I’ll have to take the emergency meeting off my calendar.'],
+  'vo-qxla1e': ['The whole company is about to be you. Serve the first line, then we’ll discuss a budget.', 'Three credits. Two are for hiring. The third is for whatever the internet does at lunch.'],
+  'vo-1tm6scu': ['No notes. I’ve been on nine boards and I’ve never had to say that.', 'Every line, clear. I had criticism prepared. Now I just have a sandwich.'],
+  'vo-6hiua4': ['Some of them left. Next time, put the hire where the line is. That’s the whole board meeting.', 'You lost a few. The good news is they were in the refunds line. I choose to believe that.'],
 
   // incidentreview
   'vo-1okh6v6': ['Fifty tickets, one outage. Let’s get people back online before we discuss the font on the status page.', 'Support says fifty people found the same bug. They’d like us to find it too.'],

@@ -31,14 +31,15 @@ it('keeps the launcher controls and target visible alongside a miss correction',
   expect(station.work).toMatchObject({ goal, cue, detail: '0 / 3 landed · 1 / 3 misses', feedback: 'Short. Pull farther back.' })
 })
 
-it('redirects a covered window to the nearest customer without hiding the timer or reserve', () => {
+it('redirects a staffed window to the nearest line without hiding the timer or reserve', () => {
   const attempt = { activeMs: 0, errors: 0 }
-  const { station } = workstation(BoardBudget, { attempt, stage: 'rush', credits: [3, 1, 1], wave: 0, dispatches: [],
-    crew: { runner: { position: { x: 254.6, z: -4768.3 }, move() {} }, controls: { pressed: () => true }, sound: { play() {} } },
+  const { station } = workstation(BoardBudget, { attempt, stage: 'rush', wave: 2, hired: [0, 1], queue: [5, 4, 8],
+    progress: [0, 0, 0], started: true, remaining: 14, serving: 0, backup: false, kit: { tokens: [0, 0, 0] },
+    crew: { runner: { position: { x: 255.18, z: -4767.5 }, move() {} }, controls: { pressed: () => true }, sound: { play() {} } },
   })
   const guidance = {
-    goal: 'Wave 1/2 · Deliver the headset', prompt: 'Already staffed', seconds: 8,
-    cue: { text: 'RIGHT TO PIER DELI', warning: true }, detail: '1 in reserve · Pier Deli / Surf Club',
+    goal: 'Rush 3/3 · Serve every line', prompt: 'Already staffed', seconds: 14,
+    cue: { text: 'RIGHT TO REFUNDS', warning: true }, detail: '17 customers waiting · 1 credit in reserve',
   }
   expect(station.work).toMatchObject(guidance)
   station.interact(0)
