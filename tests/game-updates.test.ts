@@ -271,6 +271,21 @@ it('commits nothing for an outdated page and gives a named build no other power'
   expect(await status(career)).toMatchObject({ sequence: 0, completed: 0 })
 })
 
+it('does not replay a page under a worker rebuilt after its upload was checked', async () => {
+  const file = resolve('.replay/updated-' + process.pid + '.js')
+  writeFileSync(file, readFileSync('.replay/worker.js'))
+  await release(file)
+  const career = resume()
+  await career.campaign.connect(career)
+  expect(career.campaign.online).toBe(true)
+  changePhysics()
+  const { start, play } = tab(career)
+  start()
+  await play(batchSize)
+  expect(career.campaign.notice).toMatchObject({ kind: 'update' })
+  expect(await status(career)).toMatchObject({ sequence: 0, completed: 0 })
+}, 30_000)
+
 it('forgives only a mission the restart interrupted, and only once', async () => {
   await release()
   const career = resume()

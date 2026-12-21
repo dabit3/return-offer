@@ -27,16 +27,18 @@ export class Replay {
     if (ids.length) void this.queue.then(() => this.worker?.postMessage({ forget: ids }))
   }
 
-  async play(request: Request) {
+  async play(request: Request, build?: string) {
     if (this.pending >= 64) throw new Invalid(503)
     this.pending++
-    const turn = this.queue.then(() => this.send(request))
+    const turn = this.queue.then(() => this.send(request, build))
     this.queue = turn.then(() => {}, () => {})
     try { return await turn } finally { this.pending-- }
   }
 
-  private send(request: Request) {
+  private async send(request: Request, build?: string) {
     const worker = this.worker ??= this.spawn()
+    // The worker may have loaded a newer build than the one this upload was checked against.
+    if (build && build !== this.hash) throw new Invalid(503)
     return new Promise<ReplayState | 'restart'>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(limit)

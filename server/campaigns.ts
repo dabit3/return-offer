@@ -184,7 +184,7 @@ export class Campaigns {
     if (due > now + 750) throw new Invalid(429)
     const funding = batch.pitch ? ledger.pitch(owner, batch.pitch) : undefined
     const state: ReplayState = JSON.parse(row.state)
-    const result = await this.replay.play({ id, ...state, batch, funding, forgiven: this.interrupted(row) })
+    const result = await this.replay.play({ id, ...state, batch, funding, forgiven: this.interrupted(row) }, build)
     if (result === 'restart') {
       // A page from before builds were named can't be told to reload. Restarting
       // it would replay old rules in a loop, adding an error each time. Refuse, so it
