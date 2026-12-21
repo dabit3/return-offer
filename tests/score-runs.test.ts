@@ -118,3 +118,62 @@ it('does not let switching interrupt a live mission in the original career', () 
   expect(action).toBeUndefined()
   expect(notice.textContent).toContain('free roam')
 })
+
+it('preserves a newer original checkpoint and receipt when a stale tab saves after a switch', async () => {
+  const older = load()
+  const newer = load()
+  const receipt = 'c'.repeat(32)
+  newer.complete(jobs[2], { x: 40, z: 42 }, 1, false, { round: 1, receipt })
+  const latest = localStorage.getItem(original)
+  await controls(newer).action.onclick!()
+  older.checkpoint({ x: 2, z: 3 }, 0)
+  older.complete(jobs[3], { x: 1, z: 3 }, 0)
+  controls().action.onclick!()
+  expect(localStorage.getItem(original)).toBe(latest)
+  expect(load().state.receipt).toBe(receipt)
+  expect(older.stored).toBe(false)
+})
+
+it('does not rewind the run after another tab returns to Career and resumes it', async () => {
+  await controls().action.onclick!()
+  const older = load()
+  const tab = load()
+  controls(tab).action.onclick!()
+  controls().runs[0].onclick!()
+  const resumed = load()
+  resumed.startAttempt(jobs[0]).activeMs = 14000
+  resumed.complete(jobs[0], { x: 50, z: 54 }, 1)
+  const latest = load().state
+  older.checkpoint({ x: 0, z: 0 }, 0)
+  older.startAttempt(jobs[0]).activeMs = 30000
+  older.interrupt(jobs[0])
+  expect(load().state).toEqual(latest)
+  expect(older.stored).toBe(false)
+  expect(localStorage.getItem(original)).toBe(legacy)
+})
+
+it('does not let a stale unload replace a newer attempt in the same run', async () => {
+  await controls().action.onclick!()
+  const older = load()
+  const newer = load()
+  newer.startAttempt(jobs[0]).activeMs = 5700
+  newer.interrupt(jobs[0])
+  older.startAttempt(jobs[0]).activeMs = 8000
+  older.interrupt(jobs[0])
+  expect(load().state.attempt).toEqual({ id: jobs[0].id, activeMs: 5700, errors: 1 })
+})
+
+it('merges only a stale skip unlock and lets the newer tab keep saving', () => {
+  const stale = load()
+  const active = load()
+  active.checkpoint({ x: 4, z: 8 }, 1)
+  stale.startAttempt(jobs[3]).activeMs = 9000
+  stale.recordFailure(jobs[3])
+  expect(load().state.attempt).toBeUndefined()
+  active.checkpoint({ x: 5, z: 9 }, 2)
+  expect(active.stored).toBe(true)
+  expect(load().state).toMatchObject({ failed: ['firsthire'], position: { x: 5, z: 9, yaw: 2 } })
+  stale.checkpoint({ x: 6, z: 10 }, 3)
+  expect(controls(stale).notice.textContent).toContain('Reload')
+  expect(load().state.position?.yaw).toBe(2)
+})

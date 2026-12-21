@@ -149,7 +149,7 @@ function savedRun(slot: string | null) {
   const raw = localStorage.getItem(runPrefix + slot)
   if (!raw) return
   const state = readProgress(raw)
-  if (state.campaign) return state
+  if (state.campaign) return { state, raw }
 }
 
 function runSlots() {
@@ -160,7 +160,7 @@ function runSlots() {
   }
   return slots.sort().flatMap(slot => {
     const run = savedRun(slot)
-    return run ? [{ slot, run }] : []
+    return run ? [{ slot, run: run.state }] : []
   })
 }
 
@@ -168,6 +168,8 @@ export class Career {
   readonly campaign = new Campaign()
   // Bind writes once. pagehide can still checkpoint this game after a switch.
   private readonly saveKey?: string
+  private lastSave: string | null = null
+  private stale = false
   readonly jobs: Job[]
   private readonly story: Job[]
   readonly places: Place[]
@@ -181,7 +183,8 @@ export class Career {
     try {
       const slot = localStorage.getItem(activeRun)
       const run = savedRun(slot)
-      this.state = run ?? readProgress(localStorage.getItem(saveName))
+      this.lastSave = run?.raw ?? localStorage.getItem(saveName)
+      this.state = run?.state ?? readProgress(this.lastSave)
       this.saveKey = run ? runPrefix + slot : saveName
     } catch {
       this.stored = false
@@ -298,15 +301,31 @@ export class Career {
     if (job.type !== 'story') return
     this.state.failed ??= []
     if (!this.state.failed.includes(job.id)) this.state.failed.push(job.id)
-    this.save(true)
+    this.save(true, job.id)
   }
 
-  private save(keepCheckpoint = false) {
+  private save(keepCheckpoint = false, failedId?: string) {
     if (!this.saveKey) return
     try {
-      // A failure unlocks a skip, but isn't a new checkpoint. Another tab may have progressed.
-      const checkpoint = keepCheckpoint && localStorage.getItem(this.saveKey)
-      const progress = checkpoint ? readProgress(checkpoint) : this.state
+      const raw = localStorage.getItem(this.saveKey)
+      if (raw !== this.lastSave) {
+        // Skip-intro unlocks are additive. Never rebase an attempt, score or receipt onto a different checkpoint.
+        const current = raw && JSON.parse(raw)
+        const previous = this.lastSave && JSON.parse(this.lastSave)
+        const failed = strings(current?.failed)
+        if (current && previous && failed.length &&
+            JSON.stringify({ ...current, failed: undefined }) === JSON.stringify({ ...previous, failed: undefined })) {
+          this.state.failed = [...new Set([...failed, ...this.state.failed ?? []])]
+        } else {
+          this.stale = true
+          this.stored = false
+          if (failedId && current && current.campaign === this.state.campaign && !failed.includes(failedId)) {
+            localStorage.setItem(this.saveKey, JSON.stringify({ ...current, failed: [...failed, failedId] }))
+          }
+          return
+        }
+      }
+      const progress = keepCheckpoint && raw ? readProgress(raw) : this.state
       if (keepCheckpoint) {
         if (!progress.campaign && this.state.campaign) progress.campaign = this.state.campaign
         const { failed, attempt } = this.state
@@ -316,7 +335,10 @@ export class Career {
           progress.attempt = attempt
         }
       }
-      localStorage.setItem(this.saveKey, JSON.stringify(progress))
+      const saved = JSON.stringify(progress)
+      localStorage.setItem(this.saveKey, saved)
+      this.lastSave = saved
+      this.stale = false
       this.stored = true
     } catch {
       this.stored = false
@@ -376,7 +398,7 @@ export class Career {
     const notice = document.createElement('p')
     notice.ariaLive = 'polite'
     panel.append(notice)
-    const unavailable = 'Couldn’t switch saves. Check device storage and try again.'
+    const unavailable = this.stale ? 'Reload to use the latest save.' : 'Couldn’t switch saves. Check device storage and try again.'
     if (!this.isScoreRun && (!available || inMission)) {
       notice.textContent = available ? 'Finish this mission or enter free roam to switch saves.' : unavailable
       return panel
@@ -469,7 +491,8 @@ export class Career {
       details.append(stat)
     }
     const saved = document.createElement('small')
-    saved.textContent = this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
+    saved.textContent = this.stale ? 'Another tab saved newer progress. This tab won’t overwrite it.' :
+      this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
     details.append(saved)
     const history = document.createElement('div')
     history.className = 'history'
