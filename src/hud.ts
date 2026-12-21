@@ -312,8 +312,10 @@ export class Hud {
     if (task.timing || task.locator) maxWidth = 340
     if (task.monitor) maxWidth = 250
     const available = right - x - 2 * inset
+    const caption = task.cue?.footer && data.line
     // Only put the timer beside the objective if a full line fits next to it.
-    const column = inlineTimer && !dock && raised && promptY - 24 < 79 && available >= 190 + 180 ? 190 : 0
+    const column = caption ? Math.min(190, available / 3) :
+      inlineTimer && !dock && raised && promptY - 24 < 79 && available >= 190 + 180 ? 190 : 0
     const w = short ? Math.min(maxWidth, available - column) : Math.min(365, this.width - 124)
     const rows: { line: string, font: string, color: string }[] = []
     const add = (text: string, font = '600 18px ' + sans, color = white) => {
@@ -321,7 +323,14 @@ export class Hud {
       const lines = task.runway || c.measureText(text).width <= w ? [text] : this.choiceLines(text, w)
       for (const line of lines) rows.push({ line, font, color })
     }
-    if (!short || !repeatedFailure) add(task.goal)
+    if (caption) {
+      // Walking starts before Priya finishes. Keep her full line in the two-row header.
+      const text = caption.speaker + ': ' + caption.text
+      const split = text.lastIndexOf(' ', Math.ceil(text.length / 2))
+      for (const line of [text.slice(0, split), text.slice(split + 1)]) {
+        rows.push({ line, font: '700 18px ' + condensed, color: white })
+      }
+    } else if (!short || !repeatedFailure) add(task.goal)
     if (task.detail) add(task.detail)
     if (task.feedback) add(task.feedback, '700 18px ' + sans, '#ff8469')
     const timerRow = inlineTimer && !column && (dock || w < 2 * timerWidth)
@@ -340,7 +349,7 @@ export class Hud {
     const accent = data.transit ? (data.transit === 'Stop requested' ? yellow : mint) : yellow
     this.box(x, y, 3, height, accent, 1.5)
     const label = (data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase()
-    const title = task.title.toUpperCase()
+    const title = caption ? task.goal : task.title.toUpperCase()
     if (short) {
       const titleFont = 'italic 800 23px ' + condensed
       c.font = titleFont
@@ -357,7 +366,7 @@ export class Hud {
     }
     const firstLine = y + (short ? header + 9 : 82)
     rows.forEach(({ line, font, color }, i) =>
-      this.text(line, x + inset + column, firstLine + i * lineHeight, font, color, 'left', task.runway ? w : undefined))
+      this.text(line, x + inset + column, firstLine + i * lineHeight, font, color, 'left', task.runway || caption ? w : undefined))
     if (task.progress !== undefined) this.box(x, y + height, (w + column) * task.progress, 4, mint)
     if (compact) c.restore()
     const footerY = y + height + (short ? 0 : 12)
@@ -1707,7 +1716,7 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line) bannerBottom = this.subtitle(data.line) - 10
+    if (data.line && !data.objective?.cue?.footer) bannerBottom = this.subtitle(data.line) - 10
     const touch = this.controls.touch
     const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
