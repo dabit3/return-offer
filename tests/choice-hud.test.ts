@@ -18,7 +18,8 @@ it('breaks long words and compound names without dropping characters or overflow
   expect(wrap('', 50, measure)).toEqual([])
 })
 
-it.each([320, 390, 1280])('keeps the projector cue clear of the countdown at %ipx', width => {
+it.each([320, 390, 1280].flatMap(width => ['BOTH IN  /  NOW ASK FOR $8M', 'RIGHT FADING  /  SWING RIGHT']
+  .map(text => [width, text] as const)))('keeps the projector cue clear of the countdown at %ipx: %s', (width, text) => {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', 720)
   vi.stubGlobal('devicePixelRatio', 1)
@@ -32,7 +33,7 @@ it.each([320, 390, 1280])('keeps the projector cue clear of the countdown at %ip
     controls: { touch: false }, box, text: vi.fn(),
   })
   hud['resize']()
-  const task = { title: 'Series A Room', goal: '', seconds: 30, cue: { text: 'BOTH PADDLES UP AT ONCE' } }
+  const task = { title: 'Series A Room', goal: '', seconds: 30, cue: { text } }
   hud['mission']({ title: task.title } as Display, task)
   hud['challenge'](task, hud['height'] - 94)
   const { x, y, w, h } = hud['missionBounds']!

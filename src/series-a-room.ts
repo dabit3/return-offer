@@ -2,20 +2,32 @@ import type * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
 import { clamp, offset, smoothstep } from './math'
-import { seriesAStage, tableX } from './series-a-stage'
+import { seriesAStage, tableX, type Bid } from './series-a-stage'
 
-const limit = 30
-const aimTolerance = 0.8
+// Each round adds one demand: swing, follow a moving frame, then keep both bids alive.
+const rounds = [
+  { bid: 2, seconds: 25, fill: 1.4, drain: 12, reach: 0.8, drift: 0, sign: 0 },
+  { bid: 3, seconds: 30, fill: 2, drain: 9, reach: 0.6, drift: 0.7, sign: 0 },
+  { bid: 4, seconds: 40, fill: 1.5, drain: 4.8, reach: 0.8, drift: 0, sign: 5 },
+]
+const raiseBeat = 1.5
+const fading = 0.45
 const yaw = -1.36
+
+type Table = Bid & { name: 'LEFT' | 'RIGHT', side: number }
 
 export class SeriesARoom extends FounderStation {
   protected override readonly usePrompt = 'Start projector'
   private stage?: ReturnType<typeof seriesAStage>
   private aim = 0
-  private remaining = limit
-  private readonly tables = [
-    { name: 'LEFT', x: -tableX, interest: 0, raised: false },
-    { name: 'RIGHT', x: tableX, interest: 0, raised: false },
+  private index = 0
+  private remaining = rounds[0].seconds
+  private signed = 0
+  private raise = 0
+  private moved = 0
+  private readonly tables: Table[] = [
+    { name: 'LEFT', side: -1, x: -tableX, interest: 0, raised: false },
+    { name: 'RIGHT', side: 1, x: tableX, interest: 0, raised: false },
   ]
 
   protected get intro() {
@@ -32,69 +44,167 @@ export class SeriesARoom extends FounderStation {
 
   protected reset() {
     this.aim = 0
-    this.remaining = limit
+    this.startRound(0)
     this.stage ??= seriesAStage(this.station, this.panel, this.set, this.crew.city, yaw,
       this.character('mei'), this.character('isaac'))
     // Keep the plaza footpath clear of both beams without blocking the player's approach.
     this.closedDriveway = { ...offset(this.station.position, yaw, 2), yaw, radius: tableX + 1.2, halfLength: 3.5 }
     for (const table of this.tables) {
-      table.interest = 0
-      table.raised = false
-      this.block(offset(this.station.position, yaw, 4.65, table.x), 0.74, 1.19, yaw + Math.PI / 2)
+      this.block(offset(this.station.position, yaw, 4.65, table.side * tableX), 0.74, 1.19, yaw + Math.PI / 2)
     }
     this.block(offset(this.station.position, yaw, 5.4), 0.23, 1.1, yaw + Math.PI / 2)
-    this.stage.update(0, this.aim, this.tables, false)
+    this.stage.update(0, this.aim, this.tables, this.round, false)
   }
 
-  protected open() { this.updateScreen('TWO BIDS  /  $8M TARGET') }
+  private get round() { return rounds[this.index] }
+  private get target() { return '$' + this.round.bid * 2 + 'M' }
 
-  private get target() {
-    return this.tables.find(table => Math.abs(this.aim - table.x) <= aimTolerance)
+  private startRound(index: number) {
+    this.index = index
+    this.remaining = this.round.seconds
+    this.signed = this.raise = this.moved = 0
+    for (const table of this.tables) {
+      table.x = table.side * tableX
+      table.interest = 0
+      table.raised = false
+    }
+  }
+
+  protected open() { this.updateScreen('ASK 1/3  /  ' + this.target) }
+
+  override retryCheckpoint() {
+    if (this.status !== 'failed') return false
+    this.status = 'running'
+    this.failure = ''
+    this.aim = 0
+    this.startRound(this.index)
+    this.updateScreen('ASK ' + (this.index + 1) + '/3  /  ' + this.target)
+    this.crew.sound.play('click')
+    return true
+  }
+
+  override get objective() {
+    const objective = super.objective
+    return objective && this.status === 'failed'
+      ? { ...objective, prompt: 'Retry the ' + this.target + ' ask' } : objective
+  }
+
+  private get lit() {
+    return this.tables.find(table => Math.abs(this.aim - table.x) <= this.round.reach)
+  }
+
+  // The table that needs the beam next, so the cue always names one move.
+  private get next() {
+    const [left, right] = this.tables
+    if (left.raised !== right.raised) {
+      const up = left.raised ? left : right
+      // Only the final ask drains fast enough for a lone bid to need saving.
+      return this.round.sign && up.interest < 0.2 ? up : left.raised ? right : left
+    }
+    if (!left.raised) {
+      if (this.lit) return this.lit
+      const { steering } = this.crew.controls
+      const direction = Math.sign(this.aim) || Math.sign(steering)
+      return direction ? direction < 0 ? left : right : undefined
+    }
+    const lit = this.lit
+    if (!lit) return left.interest < right.interest ? left : right
+    const other = lit === left ? right : left
+    return other.interest < fading || lit.interest === 1 ? other : lit
+  }
+
+  private get cue(): NonNullable<Objective['cue']> {
+    if (this.raise > 0) return { text: 'BOTH IN  /  NOW ASK FOR $' + rounds[this.index + 1].bid * 2 + 'M' }
+    const { steering, lookX } = this.crew.controls
+    const moving = steering || lookX
+    const { lit, next } = this
+    if (!next) return { text: 'SWING LEFT OR RIGHT' }
+    if (lit === next) {
+      const text = moving ? 'RELEASE NOW' : this.round.drift ? 'STAY IN THE FRAME' : 'HOLD STEADY'
+      return { text: next.name + '  /  ' + text, warning: false }
+    }
+    const direction = next.x < this.aim ? 'LEFT' : 'RIGHT'
+    const wide = Math.abs(this.aim) > Math.abs(next.x) && this.aim * next.side > 0
+    if (wide || !moving && Math.abs(next.x - this.aim) < 1.6) {
+      return { text: (wide ? 'TOO FAR' : 'ALMOST') + '  /  NUDGE ' + direction, warning: true }
+    }
+    if (next.raised) return { text: next.name + ' FADING  /  SWING ' + direction, warning: next.interest < fading }
+    return { text: (lit?.raised ? lit.name + ' BID  /  ' : '') + 'SWING ' + direction, warning: false }
   }
 
   protected get work(): Omit<Objective, 'title'> {
-    const { controls } = this.crew
-    const target = this.target
-    const wide = Math.abs(this.aim) > tableX + aimTolerance
-    const other = this.aim < 0 ? 'RIGHT' : 'LEFT'
-    let text = 'BOTH PADDLES UP AT ONCE'
-    if (wide) text = 'TOO FAR  /  NUDGE ' + other
-    if (target?.raised) text = target.name + ' BID  /  SWING ' + other
-    else if (target) text = target.name + (controls.steering || controls.lookX ? '  /  RELEASE NOW' : '  /  HOLD STEADY')
-    const aim = controls.touch ? 'Drag or use the stick.' : 'A/D or stick to aim.'
+    const { touch } = this.crew.controls
+    const { sign, fill } = this.round
+    const aim = touch ? 'Drag or use the stick.' : 'A/D, arrows or stick to aim.'
+    const goal = this.raise > 0 ? 'The ask goes up.'
+      : sign ? 'Both paddles up for ' + Math.ceil(sign - this.signed) + ' seconds to sign.'
+        : this.round.drift ? 'The frames move. Follow them.' : aim + ' Release on a table.'
+    const filled = this.tables.reduce((sum, table) => sum + (table.raised ? 1 : table.interest), 0) / 2
+    const part = this.raise > 0 ? 1 : sign ? (filled * fill * 2 + this.signed) / (fill * 2 + sign) : filled
     return {
-      goal: this.tables.some(table => table.raised) ? 'Bids fade. Swing back to refill them.' : aim + ' Release on a table.',
-      cue: { text, warning: wide }, seconds: this.remaining, actionOnly: true,
-      progress: (this.tables[0].interest + this.tables[1].interest) / 2,
+      goal: 'Ask ' + (this.index + 1) + '/3 · ' + this.target + '. ' + goal,
+      cue: this.cue, seconds: this.remaining, actionOnly: true,
+      progress: (this.index + part) / rounds.length,
     }
   }
 
   protected interact(dt: number) {
+    const { controls, sound } = this.crew
+    this.aim = clamp(this.aim + controls.steering * dt * 5.4 + controls.lookX * 4.5, -3.8, 3.8)
+    if (this.raise > 0) {
+      this.raise -= dt
+      if (this.raise > 0) return
+      this.startRound(this.index + 1)
+      return this.updateScreen('ASK ' + (this.index + 1) + '/3  /  ' + this.target)
+    }
+
     this.remaining -= dt
     if (this.remaining <= 0) {
       this.updateScreen('BIDDING CLOSED')
-      return this.fail('Time’s up. When the second paddle rises, swing back to refill the first.')
+      return this.fail(this.round.sign
+        ? 'Time’s up. Swing to a paddle when its bar turns red, before it runs out.'
+        : this.round.drift ? 'Time’s up. Keep the beam inside the moving frame.'
+          : 'Time’s up. Fill one bar, then swing to the other table.')
     }
 
-    const { controls, sound } = this.crew
-    this.aim = clamp(this.aim + controls.steering * dt * 5.4 + controls.lookX * 4.5, -3.8, 3.8)
-    const target = this.target
+    const { bid, fill, drain, drift, sign } = this.round
+    this.moved += dt
+    for (const table of this.tables) table.x = table.side * tableX + Math.sin(this.moved * 1.1) * drift
+    const lit = this.lit
     for (const table of this.tables) {
-      table.interest = clamp(table.interest + (table === target ? dt / 3 : -dt * 0.09), 0, 1)
-      // A full table keeps its paddle up briefly while the beam swings away.
-      const raised = table.raised ? table.interest >= 0.78 : table.interest === 1
+      table.interest = clamp(table.interest + (table === lit ? dt / fill : -dt / drain), 0, 1)
+      const raised = table.raised ? table.interest > 0 : table.interest === 1
       if (raised === table.raised) continue
       if (!raised) this.mistake()
       table.raised = raised
-      if (!this.tables.every(bid => bid.raised)) {
-        this.updateScreen(table.name + (raised ? ' BID  /  $4M' : ' BID DROPPED'))
-        sound.play(raised ? 'ding' : 'decline', 0.6)
-      }
+      this.updateScreen(table.name + (raised ? ' BID  /  $' + bid + 'M' : ' BID DROPPED'))
+      sound.play(raised ? 'ding' : 'decline', 0.6, 1 + this.index * 0.12)
     }
-    if (this.tables.every(table => table.raised)) {
+    if (!this.tables.every(table => table.raised)) return
+    if (sign) {
+      this.signed = Math.min(sign, this.signed + dt)
+      this.updateScreen('SIGNING  /  $8M')
+      if (this.signed < sign) return
       this.clock = 0
-      this.succeed('$8M  /  TERM SHEET SIGNED',
+      return this.succeed('$8M  /  TERM SHEET SIGNED',
         'Eight million for twenty percent. The term sheet is signed, and the roadmap is still yours. Tell the team before you tell the press.')
+    }
+    this.raise = raiseBeat
+    this.updateScreen(this.target + ' IN  /  ASK FOR $' + rounds[this.index + 1].bid * 2 + 'M')
+  }
+
+  protected override drawScreen(ctx: CanvasRenderingContext2D, status: string) {
+    super.drawScreen(ctx, status)
+    if (!this.signed) return
+    ctx.fillStyle = '#34515e'
+    ctx.fillRect(43, 356, 682, 3)
+    ctx.fillStyle = '#61ffbe'
+    const strokes = 480 * this.signed / rounds[2].sign
+    for (let i = 0; i <= strokes; i++) {
+      const t = i / 480
+      const x = 60 + t * 600 + Math.sin(t * 44) * 19
+      const y = 335 - Math.sin(t * 44 + 1.3) * 18 * (1 - t * 0.6)
+      ctx.fillRect(x - 3, y - 3, 6, 6)
     }
   }
 
@@ -102,7 +212,7 @@ export class SeriesARoom extends FounderStation {
     super.show(available, dt)
     if (this.status === 'ready') return
     const on = this.phase === 'work' && this.status === 'running'
-    this.stage?.update(dt, this.aim, this.tables, on, this.target)
+    this.stage?.update(dt, this.aim, this.tables, this.round, on, this.lit, this.phase === 'outro' ? this.clock : undefined)
   }
 
   override camera(cam: T.PerspectiveCamera) {

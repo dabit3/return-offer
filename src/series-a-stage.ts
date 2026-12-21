@@ -11,9 +11,18 @@ const gold = 0xffce66
 const mint = 0x61ffbe
 const navy = 0x142338
 
-interface Bid {
+const coral = 0xff5b46
+
+export interface Bid {
+  x: number
   interest: number
   raised: boolean
+}
+
+interface Ask {
+  bid: number
+  reach: number
+  sign: number
 }
 
 function projector(station: T.Group) {
@@ -60,15 +69,18 @@ function bidPaddle(actor: Actor, side: number) {
   const paddle = parts.build()
   const disc = new T.Mesh(new T.CircleGeometry(0.276, 48), new T.MeshBasicMaterial({ toneMapped: false }))
   disc.position.set(0, 0.4, 0.032)
-  const amount = label(0.43, 0.2, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#101e30'
-    ctx.font = '900 100px sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('$4M', w / 2, h / 2, w)
+  const amounts = [2, 3, 4].map(bid => {
+    const amount = label(0.43, 0.2, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#101e30'
+      ctx.font = '900 100px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('$' + bid + 'M', w / 2, h / 2, w)
+    })
+    amount.position.z = 0.004
+    disc.add(amount)
+    return { bid, amount }
   })
-  amount.position.z = 0.004
-  disc.add(amount)
   paddle.add(disc)
   paddle.position.set(-side * 0.37, 1, -0.22)
   paddle.rotation.y = Math.PI
@@ -76,10 +88,52 @@ function bidPaddle(actor: Actor, side: number) {
   const grip = gripBar(actor.model, side < 0 ? 'Right' : 'Left', new T.Vector3(), true)
   if (side < 0) actor.rightGrip = () => grip(paddle)
   else actor.leftGrip = () => grip(paddle)
-  return (dt: number, raised: boolean) => {
+  return (dt: number, raised: boolean, bid: number, urgent: boolean) => {
     paddle.position.y = dt ? approach(paddle.position.y, raised ? 1.6 : 1, dt * 2.1) : 1
-    disc.material.color.set(raised ? mint : 0x8897a8)
-    amount.visible = raised
+    disc.material.color.set(urgent ? coral : raised ? mint : 0x8897a8)
+    for (const entry of amounts) entry.amount.visible = raised && entry.bid === bid
+  }
+}
+
+function frame(reach: number) {
+  const parts = new Scenery()
+  for (const side of [-1, 1]) {
+    parts.box([side * reach, 0, 0], [0.05, 0.98, 0.02], 0xffffff)
+    for (const end of [-1, 1]) parts.box([side * (reach - 0.1), end * 0.465, 0], [0.2, 0.05, 0.02], 0xffffff)
+  }
+  const group = parts.build()
+  const material = new T.MeshBasicMaterial({ toneMapped: false })
+  group.traverse(node => { if (node instanceof T.Mesh) node.material = material })
+  return { group, material, reach }
+}
+
+const colors = [gold, mint, 0xffffff]
+const pieces = 90
+
+function confetti(station: T.Group) {
+  const paper = new T.InstancedMesh(new T.PlaneGeometry(0.075, 0.12),
+    new T.MeshBasicMaterial({ side: T.DoubleSide, toneMapped: false }), pieces)
+  paper.frustumCulled = false
+  paper.visible = false
+  for (let i = 0; i < pieces; i++) paper.setColorAt(i, new T.Color(colors[i % colors.length]))
+  station.add(paper)
+  const node = new T.Object3D()
+  return (time?: number) => {
+    paper.visible = time !== undefined && time < 5
+    if (time === undefined || !paper.visible) return
+    for (let i = 0; i < pieces; i++) {
+      const side = i % 2 ? 1 : -1
+      const a = i * 2.4, spread = 0.35 + (i * 0.618 % 1) * 1.25
+      const rise = 3.3 + (i * 0.382 % 1) * 1.7
+      const drag = 1 - Math.exp(-time * 1.4)
+      node.position.set(side * tableX + Math.cos(a) * spread * drag,
+        1.15 + rise * drag - time * 0.9, -front - 0.2 + Math.sin(a) * spread * drag)
+      node.rotation.set(a + time * 5, a * 2, time * 3)
+      node.scale.setScalar(node.position.y > -0.1 ? 1 : 0)
+      node.updateMatrix()
+      paper.setMatrixAt(i, node.matrix)
+    }
+    paper.instanceMatrix.needsUpdate = true
   }
 }
 
@@ -108,14 +162,26 @@ function investor(station: T.Group, actor: Actor, side: number, floor: number) {
   const bar = new T.Mesh(new T.BoxGeometry(1, 0.16, 0.025), new T.MeshBasicMaterial({ toneMapped: false }))
   bar.position.set(0, 0.28, 0.03)
   table.add(name, bar)
+  const frames = [0.8, 0.6].map(frame)
+  for (const { group } of frames) {
+    group.position.set(0, 0.42, 0.045)
+    table.add(group)
+  }
   const lift = bidPaddle(actor, side)
-  return (dt: number, bid: Bid, lit: boolean) => {
+  return (dt: number, bid: Bid, ask: Ask, on: boolean, lit: boolean) => {
+    // Only the last ask drains fast enough for a raised bid to need rescuing.
+    const urgent = bid.raised && !lit && !!ask.sign && bid.interest < 0.45
+    for (const { group, material, reach } of frames) {
+      group.visible = on && reach === ask.reach
+      group.position.x = bid.x - side * tableX
+      material.color.set(lit ? mint : urgent ? coral : gold)
+    }
     bar.visible = bid.interest > 0
     bar.scale.x = 2.03 * bid.interest
     bar.position.x = (bar.scale.x - 2.03) / 2
-    bar.material.color.set(bid.raised ? mint : lit ? gold : 0xff8359)
+    bar.material.color.set(urgent ? coral : bid.raised ? mint : lit ? gold : 0xff8359)
     name.material.emissive.set(lit ? mint : 0x788799)
-    lift(dt, bid.raised)
+    lift(dt, bid.raised, ask.bid, urgent)
     actor.pose(bid.raised ? 'talk' : side < 0 ? 'listen' : 'idle')
     actor.animate(dt, undefined, station.position)
   }
@@ -127,6 +193,7 @@ export function seriesAStage(station: T.Group, panel: T.Mesh, set: T.Group, city
   for (const side of [-1, 1]) stand.cylinder([side * 0.9, 0.5, -5.44], 0.04, 1.07, navy)
   station.add(stand.build())
   const project = projector(station)
+  const celebrate = confetti(station)
   const tables = [left, right].map((actor, i) => {
     const side = i ? 1 : -1
     const position = offset(station.position, yaw, 5.1, side * tableX)
@@ -135,9 +202,10 @@ export function seriesAStage(station: T.Group, panel: T.Mesh, set: T.Group, city
     return investor(station, actor, side, city.ground(position))
   })
   return {
-    update(dt: number, aim: number, bids: Bid[], on: boolean, target?: Bid) {
-      tables.forEach((render, i) => render(dt, bids[i], on && bids[i] === target))
-      project(aim, on, !!target)
+    update(dt: number, aim: number, bids: Bid[], ask: Ask, on: boolean, lit?: Bid, celebration?: number) {
+      tables.forEach((render, i) => render(dt, bids[i], ask, on, on && bids[i] === lit))
+      project(aim, on, !!lit)
+      celebrate(celebration)
     },
   }
 }

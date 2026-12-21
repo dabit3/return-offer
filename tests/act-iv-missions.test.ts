@@ -544,53 +544,110 @@ it('keeps pedestrians out of both projector sightlines without blocking the play
   expect(obstacles.has(zone)).toBe(false)
 })
 
-it('calls for release before holding and a short correction after overshooting Margin', () => {
+type Pitch = ReturnType<typeof station>
+
+// Plays from the banner alone, reacting a quarter of a second late.
+function followCues({ mission, controls }: Pitch, until: () => boolean, analog = 1, drag = false) {
+  const seen = new Set<string>()
+  const delayed: number[] = Array(15).fill(0)
+  for (let i = 0; i < 60 * 90 && !until(); i++) {
+    const text = mission.objective?.cue?.text ?? ''
+    seen.add(text)
+    const side = /(?:SWING|NUDGE) (LEFT|RIGHT)/.exec(text)?.[1]
+    delayed.push(side ? side === 'LEFT' ? -1 : 1 : 0)
+    const move = delayed.shift()! * analog
+    controls.steering = drag ? 0 : move
+    controls.lookX = drag ? move * 0.018 : 0
+    mission.step(1 / 60, 0)
+  }
+  controls.steering = controls.lookX = 0
+  return seen
+}
+
+it('names each correction while aiming', () => {
   const { mission, open, controls } = station(SeriesARoom)
   open()
-  controls.steering = -1
-  const frames = (count: number) => {
+  const steer = (direction: number, count: number) => {
+    controls.steering = direction
     for (let i = 0; i < count; i++) mission.step(1 / 60, 0)
   }
-  frames(18)
+  expect(mission.objective?.cue?.text).toBe('SWING LEFT OR RIGHT')
+  steer(-1, 18)
   expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
-  frames(21)
+  steer(-1, 21)
   expect(mission.objective?.cue).toEqual({ text: 'TOO FAR  /  NUDGE RIGHT', warning: true })
-  controls.steering = 1
-  frames(6)
+  steer(1, 6)
   expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
-  controls.steering = 0
-  frames(1)
+  steer(0, 1)
   expect(mission.objective?.cue?.text).toBe('LEFT  /  HOLD STEADY')
-  frames(180)
+  steer(0, 90)
   expect(mission.objective?.cue?.text).toBe('LEFT BID  /  SWING RIGHT')
-  expect(mission.objective?.goal).toContain('Swing back')
-  expect(mission.objective?.progress).toBe(0.5)
 })
 
-it.each([-1, 1])('needs overlapping $4M bids, starting on side %i', side => {
-  const { mission, open, controls, finish, obstacles } = station(SeriesARoom)
-  const steer = (direction: number, frames: number) => {
-    controls.steering = direction
-    for (let i = 0; i < frames; i++) mission.step(1 / 60, 0)
-  }
+it.each([
+  ['full steering', 1, false], ['a half-pushed stick', 0.5, false], ['touch drags', 1, true],
+] as const)('is cleared by following the banner with %s, without an error', (_name, analog, drag) => {
+  const pitch = station(SeriesARoom)
+  const { mission, open, finish, obstacles } = pitch
   open()
-  expect(mission.objective?.choices).toBeUndefined()
-  steer(side, 26)
-  steer(0, 180)
-  expect(mission.objective?.cue?.text).toContain(side < 0 ? 'LEFT BID' : 'RIGHT BID')
-  expect(mission.objective?.progress).toBe(0.5)
-  steer(-side, 52)
-  steer(0, 180)
-  expect(mission.objective?.cue?.text).toContain(side < 0 ? 'RIGHT BID' : 'LEFT BID')
-  expect(mission.objective?.progress).toBeLessThan(1)
-  expect(mission.status).toBe('running')
-  steer(side, 52)
-  steer(0, 90)
+  // The opening cue offers either table, so the player picks one.
+  pitch.controls.steering = -1
+  for (let i = 0; i < 6; i++) mission.step(1 / 60, 0)
+  const seen = [...followCues(pitch, () => !!mission.objective?.dialogue, analog, drag)]
+  expect(seen).toEqual(expect.arrayContaining([
+    'BOTH IN  /  NOW ASK FOR $6M', 'LEFT  /  STAY IN THE FRAME', 'BOTH IN  /  NOW ASK FOR $8M',
+  ]))
+  expect(seen.some(text => text.includes('FADING  /  SWING'))).toBe(true)
+  expect(mission.attempt.errors).toBe(0)
+  expect(mission.attempt.activeMs).toBeLessThan(45_000)
   finish()
   expect(mission.result).toBe('Series A term sheet signed')
   expect(mission.venture).toEqual({})
   mission.leave()
   expect(obstacles.size).toBe(0)
+})
+
+it('slides the second frames off a parked beam and drops a neglected final bid', () => {
+  const pitch = station(SeriesARoom)
+  const { mission, open } = pitch
+  const goal = () => mission.objective?.goal ?? ''
+  open()
+  pitch.controls.steering = 1
+  for (let i = 0; i < 26; i++) mission.step(1 / 60, 0)
+  followCues(pitch, () => goal().startsWith('Ask 2/3'))
+  followCues(pitch, () => !!mission.objective?.cue?.text.includes('STAY IN THE FRAME'))
+  let slipped = false
+  for (let i = 0; i < 180; i++) {
+    mission.step(1 / 60, 0)
+    slipped ||= !!mission.objective?.cue?.text.includes('NUDGE')
+  }
+  expect(slipped).toBe(true)
+  followCues(pitch, () => goal().includes('seconds to sign'))
+  followCues(pitch, () => !!mission.objective?.cue?.text.includes('FADING'))
+  expect(mission.attempt.errors).toBe(0)
+  for (let i = 0; i < 300; i++) mission.step(1 / 60, 0)
+  expect(mission.attempt.errors).toBeGreaterThan(0)
+  expect(mission.status).toBe('running')
+  followCues(pitch, () => !!mission.objective?.dialogue)
+  expect(mission.objective?.dialogue).toBe(true)
+})
+
+it('retries the ask that ran out of time instead of the whole pitch', () => {
+  const pitch = station(SeriesARoom)
+  const { mission, open } = pitch
+  open()
+  expect(mission.retryCheckpoint!()).toBe(false)
+  pitch.controls.steering = -1
+  for (let i = 0; i < 6; i++) mission.step(1 / 60, 0)
+  followCues(pitch, () => !!mission.objective?.goal.startsWith('Ask 2/3'))
+  mission.step(2, 0)
+  mission.step(31, 0)
+  expect(mission.objective).toMatchObject({ prompt: 'Retry the $6M ask' })
+  const { errors, activeMs } = mission.attempt
+  expect(errors).toBe(1)
+  expect(mission.retryCheckpoint!()).toBe(true)
+  expect(mission.objective).toMatchObject({ seconds: 30, progress: 1 / 3 })
+  expect(mission.attempt).toEqual({ errors, activeMs })
 })
 
 it('does not charge wide shots or run the clock during Casey’s briefing; resets on retry', () => {
@@ -599,7 +656,7 @@ it('does not charge wide shots or run the clock during Casey’s briefing; reset
   mission.step(31, 0)
   expect(mission.objective?.dialogue).toBe(true)
   clearDialogue()
-  expect(mission.objective?.seconds).toBe(30)
+  expect(mission.objective?.seconds).toBe(25)
   controls.lookX = 1
   mission.step(0.1, 0)
   controls.lookX = 0
@@ -607,22 +664,17 @@ it('does not charge wide shots or run the clock during Casey’s briefing; reset
   expect(mission.objective).toMatchObject({ progress: 0, cue: { warning: true } })
   controls.lookX = -0.33
   mission.step(0.1, 0)
-  expect(mission.objective?.cue?.text).toBe('RIGHT  /  RELEASE NOW')
   controls.lookX = 0
   expect(mission.objective?.cue?.text).toBe('RIGHT  /  HOLD STEADY')
-  mission.step(4, 0)
-  expect(mission.objective?.progress).toBe(0.5)
-  mission.step(24, 0)
+  expect(mission.attempt.errors).toBe(0)
+  mission.step(25, 0)
   expect(mission.status).toBe('failed')
-  expect(mission.objective?.goal).toContain('swing back to refill the first')
-  expect(mission.objective?.prompt).toBe('Retry mission')
+  expect(mission.objective).toMatchObject({ prompt: 'Retry the $4M ask', goal: expect.stringContaining('swing to the other table') })
   mission.leave()
   expect(obstacles.size).toBe(0)
   start(['seriesaroom'])
   expect(mission.objective?.prompt).toBe('Skip intro')
   input()
   open(false)
-  expect(mission.objective).toMatchObject({ progress: 0, seconds: 30, cue: { warning: false } })
-  mission.step(2, 0)
-  expect(mission.objective?.progress).toBe(0)
+  expect(mission.objective).toMatchObject({ progress: 0, seconds: 25 })
 })

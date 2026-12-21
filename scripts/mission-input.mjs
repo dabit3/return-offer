@@ -385,13 +385,21 @@ export function installMissionInput() {
       }
     } else if (site === 'seriesaroom') {
       const touch = cut.includes('thumb')
-      const swing = (left) => touch ? window.thumb(left ? 'left' : 'right') : down(left ? 'KeyA' : 'KeyD')
+      const pad = cut.includes('gamepad') && (window.pad ??= {
+        connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+      })
+      if (pad) navigator.getGamepads = () => [pad]
       if (!action) {
         if (touch) await window.thumb('run')
+        else if (pad) pad.axes[1] = -1
         else down('KeyW')
         action++
       } else if (action === 1 && labels.includes('Start projector')) {
-        if (touch) {
+        if (pad) {
+          pad.axes[1] = 0
+          pad.buttons[0].pressed = true
+        } else if (touch) {
           await window.thumb('stop')
           await window.thumb('act')
         } else {
@@ -399,24 +407,26 @@ export function installMissionInput() {
           press('KeyE')
         }
         action++
-      } else if (action === 2 && labels.includes('BOTH PADDLES UP AT ONCE')) {
-        await swing(true)
-        action++
-      } else if (action >= 3 && action <= 7) {
-        const moving = action % 2 === 1
-        const left = action === 3 || action === 4 || action === 7
-        const cue = moving ? (left ? 'LEFT' : 'RIGHT') + '  /  RELEASE NOW'
-          : left ? 'LEFT BID  /  SWING RIGHT' : 'RIGHT BID  /  SWING LEFT'
-        if (labels.includes(cue)) {
-          if (!verified) verified = time
-          if (time - verified >= (moving ? 0.11 : 0.4)) {
-            if (!moving) await swing(!left)
-            else if (touch) await window.thumb('stop')
-            else up(left ? 'KeyA' : 'KeyD')
-            approached = time
-            verified = 0
-            action++
+      } else if (action > 1) {
+        if (pad) pad.buttons[0].pressed = false
+        // Follow only what the banner says, a fifth of a second late like a person.
+        const cue = labels.join(' ').match(/(?:SWING|NUDGE) (LEFT|RIGHT)/)?.[1] ?? ''
+        if (cue !== taken) {
+          taken = cue
+          verified = time
+        }
+        if (approached !== taken && time - verified >= (cue ? 0.2 : 0.08)) {
+          if (touch) {
+            if (approached) await window.thumb('stop')
+            if (cue) await window.thumb(cue.toLowerCase())
+          } else if (pad) {
+            pad.axes[0] = cue ? cue === 'LEFT' ? -1 : 1 : 0
+          } else {
+            const key = side => cut.includes('arrows') ? side === 'LEFT' ? 'ArrowLeft' : 'ArrowRight' : side === 'LEFT' ? 'KeyA' : 'KeyD'
+            if (approached) up(key(approached))
+            if (cue) down(key(cue))
           }
+          approached = cue
         }
       }
     } else if (site === 'incidentreview') {
