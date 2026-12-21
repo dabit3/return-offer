@@ -35,7 +35,7 @@ export interface Objective {
   seconds?: number
   wires?: ClosingWires
   switchboard?: Switchboard
-  timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
+  timing?: { cursor: number, center: number, tolerance: number }
   runway?: Readonly<RunwayForecast>
   flight?: SprintFlight
   cue?: {
@@ -60,7 +60,7 @@ export interface Objective {
   viewfinder?: boolean | 'aim' | 'locked'
   snapshot?: HTMLCanvasElement
   receipt?: { review: ReceiptReview, lens: T.Vector3 }
-  monitor?: boolean
+  monitor?: Controls['monitor']
   dialogue?: boolean
   actionOnly?: boolean
   flash?: number

@@ -147,18 +147,22 @@ it.each([[320, 180], [390, 844], [852, 393]])('offers a separate one-shot tape b
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   const controls = new Controls(surface as unknown as HTMLCanvasElement)
   controls.actionOnly = true
-  controls.secondary = 'TAPE'
+  controls.monitor = 'ready'
   const layout = controls.touchLayout()
   const tape = layout.get('Space')!
   expect(tape.text).toBe('TAPE')
-  const live = layout.get('KeyE')!
-  expect(Math.hypot(tape.x - live.x, tape.y - live.y)).toBeGreaterThan((tape.radius + live.radius) * 1.25)
+  expect(layout.has('KeyE')).toBe(false)
+  expect(tape.x - tape.radius).toBeGreaterThan(width * .45)
   surface.dispatchEvent(Object.assign(new Event('pointerdown'), {
     pointerType: 'touch', pointerId: 1, clientX: tape.x, clientY: tape.y,
   }))
   expect(controls.pressed('Space')).toBe(true)
   expect(controls.pressed('KeyE')).toBe(false)
-  controls.secondary = undefined
+  controls.monitor = 'playing'
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  controls.monitor = 'spent'
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  controls.monitor = undefined
   expect([...controls.touchLayout().keys()]).toEqual(['KeyE', 'KeyM'])
 })
 

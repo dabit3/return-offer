@@ -30,7 +30,9 @@ vi.mock('../src/actors', () => ({
 
 beforeEach(() => {
   vi.stubGlobal('document', {
-    createElement: () => ({ getContext: () => ({ fillRect: vi.fn(), fillText: vi.fn() }) }),
+    createElement: () => ({ getContext: () => ({
+      fillRect() {}, fillText() {}, drawImage() {}, save() {}, restore() {}, translate() {}, scale() {},
+    }) }),
   })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -49,7 +51,7 @@ function station(Mission: new (crew: Crew) => Assignment, progress: Progress = {
     travel: vi.fn((point) => { runner.position = point }),
     pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
   }
-  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false) }
+  const controls = { steering: 0, lookX: 0, choice: undefined as number | undefined, pressed: vi.fn(() => false) }
   const obstacles = new Set()
   const road = { length: 200, sample: (s: number) => ({ x: -s, z: 0 }) }
   const crew = {
@@ -79,7 +81,7 @@ function station(Mission: new (crew: Crew) => Assignment, progress: Progress = {
     expect(mission.objective).toBeUndefined()
   }
   start()
-  return { mission, runner, sound, start, open, input, finish, obstacles, clearDialogue }
+  return { mission, runner, sound, controls, start, open, input, finish, obstacles, clearDialogue }
 }
 
 it('starts the shuttle clocks after the briefing and only lets a failed player skip it', () => {
@@ -209,42 +211,83 @@ it.each([
   expect(mission.failure).toBe(failure)
 })
 
-const liveTargets = [0.36 * 2.6, 0.66 * 2.25, 0.45 * 1.95, 0.58 * 1.7]
-
-it('runs The Keynote through four escalating timed windows and crashes after three misses', () => {
-  const { mission, start, open, input, finish } = station(TheKeynote)
-  open()
-  // Trigger three misses at cursor = 0 (outside green window 0.36 ± 0.125)
-  input(undefined, 0.01)
-  expect(mission.objective?.feedback).toContain('2 misses left')
-  input(undefined, 0.01)
-  expect(mission.objective?.feedback).toContain('1 miss left')
-  input(undefined, 0.01)
-  expect(mission.status).toBe('failed')
-  expect(mission.objective?.prompt).toBe('Retry mission')
-
-  start()
-  open()
-  for (const [i, t] of liveTargets.entries()) {
-    mission.step(t, 0)
-    expect(mission.objective?.cue).toEqual({ text: 'SHIP LIVE', warning: false })
-    expect(mission.objective?.progress).toBeCloseTo(i / 4)
-    input(undefined, 0.01)
+function keynote() {
+  const station23 = station(TheKeynote)
+  const { mission, controls, input } = station23
+  const tape = () => input(undefined, .01, 'Space')
+  const cue = () => mission.objective?.cue?.text ?? ''
+  const pan = (amount: number, dt = .05) => {
+    controls.steering = amount
+    mission.step(dt, 0)
+    controls.steering = 0
   }
+  function loseShot() {
+    const direction = cue().endsWith('LEFT') ? -1 : 1
+    for (let i = 0; i < 15; i++) pan(direction)
+    expect(cue()).toContain('ON TARGET')
+    for (let i = 0; i < 90; i++) pan(0)
+  }
+  function track(number: number, fps = 30, drag = false) {
+    const label = 'SHOT ' + number + '/4'
+    expect(cue()).toContain(label)
+    for (let i = 0; i < fps * 6 && cue().startsWith(label); i++) {
+      const direction = cue().endsWith('LEFT') ? -1 : cue().endsWith('RIGHT') ? 1 : 0
+      if (drag) controls.lookX = direction * 1.45 / fps
+      pan(drag ? 0 : direction, 1 / fps)
+      controls.lookX = 0
+    }
+    expect(cue()).not.toContain(label)
+    expect(mission.status).toBe('running')
+  }
+  return { ...station23, tape, loseShot, track }
+}
+
+it.each([15, 30, 60])('requires four moving shots, not four taps, at %i fps', fps => {
+  const { mission, sound, open, input, track, finish } = keynote()
+  open()
+  for (let i = 0; i < 4; i++) input(undefined, 2)
+  expect(mission.objective?.timing).toBeUndefined()
+  expect(mission.objective?.cue?.text).toContain('PAN LEFT')
+  expect(mission.objective?.progress).toBe(0)
+  for (let i = 1; i <= 4; i++) {
+    track(i, fps, i % 2 === 0)
+    if (i < 4) expect(mission.objective).toMatchObject({ monitor: 'ready', progress: i / 4 })
+  }
+  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('Two offers') }))
   finish()
   expect(mission.result).toBe('Flagship keynote shipped')
 })
 
-it('covers just the last stutter, locks input during the tape and restores it on retry', () => {
-  const { mission, open, input, start, obstacles } = station(TheKeynote)
+it('retries only the blown shot, drops the feed at three misses, and resets on restart', () => {
+  const { mission, start, open, track, loseShot, obstacles } = keynote()
   const camera = new PerspectiveCamera()
-  const tape = () => input(undefined, 0.01, 'Space')
   expect(mission.camera(camera)).toBe(false)
   open()
   expect(mission.camera(camera)).toBe(true)
-  input()
-  input()
-  expect(mission.objective?.detail).toContain('Erase miss')
+  track(1)
+  loseShot()
+  expect(mission.objective).toMatchObject({ feedback: 'Gold cut off · 2 misses left', progress: .25 })
+  mission.step(30, 0)
+  expect(mission.objective?.cue?.text).toContain('SHOT 2/4')
+  loseShot()
+  expect(mission.objective?.feedback).toContain('1 miss left')
+  loseShot()
+  expect(mission.status).toBe('failed')
+  expect(mission.objective?.prompt).toBe('Retry mission')
+  expect(mission.camera(camera)).toBe(false)
+  mission.leave()
+  expect(obstacles.size).toBe(0)
+  start()
+  open()
+  expect(mission.objective).toMatchObject({ progress: 0, monitor: 'ready' })
+})
+
+it('covers just the latest miss on this shot and ignores controls during the dated tape', () => {
+  const { mission, open, tape, input, loseShot, controls } = keynote()
+  open()
+  loseShot()
+  loseShot()
+  expect(mission.objective?.detail).toContain('erase a miss')
   vi.useFakeTimers()
   try {
     vi.setSystemTime(new Date(2027, 0, 1, 0, 15))
@@ -253,48 +296,39 @@ it('covers just the last stutter, locks input during the tape and restores it on
   } finally {
     vi.useRealTimers()
   }
-  expect(mission.objective?.timing).toBeUndefined()
   expect(mission.objective?.goal).toContain('One miss erased')
+  controls.steering = 1
   input()
   tape()
-  mission.step(2.7, 0)
-  expect(mission.objective).toMatchObject({ progress: 0.25, timing: { cursor: 0 } })
-  expect(mission.objective?.timing?.secondary).toBeUndefined()
+  expect(mission.objective?.monitor).toBe('playing')
+  mission.step(3.2, 0)
+  controls.steering = 0
+  expect(mission.objective).toMatchObject({ progress: .25, monitor: 'spent' })
   tape()
-  expect(mission.objective?.progress).toBe(0.25)
-  input()
+  expect(mission.objective?.progress).toBe(.25)
+  loseShot()
   expect(mission.objective?.feedback).toContain('1 miss left')
-  input()
+  loseShot()
   expect(mission.status).toBe('failed')
-  expect(mission.camera(camera)).toBe(false)
-  mission.leave()
-  expect(obstacles.size).toBe(0)
-  start()
-  open()
-  expect(mission.objective).toMatchObject({ progress: 0, timing: { secondary: 'TAPE' } })
 })
 
-it('can retry live and save the only tape for launch, even outside green', () => {
-  const { mission, open, input, clearDialogue, finish, start } = station(TheKeynote)
+it('can recover live, save the tape for dropoff and replay with a fresh tape', () => {
+  const { mission, open, tape, clearDialogue, loseShot, track, finish, start } = keynote()
   open(false)
-  input(undefined, 0.01, 'Space')
+  tape()
   clearDialogue()
-  input()
-  for (const t of liveTargets.slice(0, 3)) {
-    mission.step(t, 0)
-    input()
-  }
-  expect(mission.objective).toMatchObject({ progress: 0.75, cue: { warning: true }, timing: { secondary: 'TAPE' } })
-  input(undefined, 0.01, 'Space')
-  expect(mission.objective?.goal).toContain('Cue covered')
-  expect(mission.objective?.dialogue).toBeFalsy()
-  mission.step(3, 0)
+  mission.step(.1, 0)
+  loseShot()
+  for (const i of [1, 2, 3]) track(i)
+  expect(mission.objective).toMatchObject({ progress: .75, monitor: 'ready' })
+  tape()
+  expect(mission.objective?.goal).toContain('Shot covered')
+  mission.step(3.2, 0)
   finish()
-  expect(mission.result).toBe('Flagship keynote shipped')
   mission.leave()
   start({ completed: [mission.job.id], discovered: [] })
   open()
-  expect(mission.objective?.timing?.secondary).toBe('TAPE')
+  expect(mission.objective?.monitor).toBe('ready')
 })
 
 function dealStation() {

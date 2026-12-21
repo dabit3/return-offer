@@ -231,7 +231,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-vvhd3h': ['All three of us are staying. Parallax can leave a message. Civic Center, ten minutes to showtime.', 'Nobody took the bait. Get to Civic Center. We’re on in ten.'],
 
   // thekeynote
-  'vo-1q4l6o7': ['Forty thousand viewers. No reliable Wi-Fi. Parallax in the second row. Watch the green windows, they’re getting shorter.', 'The live demo starts now. Forty thousand people and two paid hecklers. Hit green on every cue as it speeds up.'],
+  'vo-ur4lt2': ['Same job number, two robots. Keep the gold package in frame. Forty thousand people only need to see one.', 'Miles, pan with the gold package. Crop out its twin. If the shot goes bad, we’ve got one backup tape.'],
   'vo-uysyj2': ['That was fast. Redwood and Harbor just offered a joint Series B. Apex offered to buy us.', 'Check your inbox, Miles. Two offers. One to grow the company. One to stop owning it.'],
 
   // termsheetwar

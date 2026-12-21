@@ -1133,7 +1133,7 @@ export class Hud {
     const inset = 33
     // On short screens, fit the badge and meter between the thumb buttons.
     const betweenButtons = this.controls.touch && task.monitor && this.height < 700
-    const act = betweenButtons && this.controls.touchLayout().get('KeyE')
+    const act = betweenButtons && this.controls.touchLayout().get('Space')
     const w = act
       ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
       : Math.min(385, this.width - 2 * inset)

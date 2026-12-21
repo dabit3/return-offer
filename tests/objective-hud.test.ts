@@ -12,7 +12,7 @@ function setup(task: Objective, width: number, height: number) {
   const box = vi.fn<Hud['box']>()
   const controls: Controls = Object.assign(Object.create(Controls.prototype), {
     touch: true, onFootMission: true, choosing: !!task.choices, actionOnly: !!(task.actionOnly || task.timing),
-    secondary: task.timing?.secondary,
+    monitor: task.monitor,
   })
   const c = {
     font: '', setTransform: vi.fn(), clearRect: vi.fn(), fillRect: vi.fn<CanvasRenderingContext2D['fillRect']>(),
@@ -286,13 +286,13 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
-    { title: 'The Keynote', goal: 'Wi-Fi dropped. Switch to cellular.', detail: 'TAPE · Erase miss & skip',
-      monitor: true, timing: { ...timing, secondary: 'TAPE' }, progress: 0, feedback: 'Stutter · 2 misses left',
-      cue: { text: 'HOLD STREAM' }, prompt: 'Tap in green' },
-    { title: 'The Keynote', goal: 'Stutter covered. One miss erased.', detail: '40,000 people saw that timestamp.',
-      monitor: true, actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026' }, progress: 0.1 },
-    { title: 'The Keynote', goal: 'Stream stuttered. 2 misses left before the feed drops.',
-      timing, progress: 0.25, cue: { text: 'HOLD STREAM' }, prompt: 'Trigger cue' },
+    { title: 'The Keynote', goal: 'Drag or steer to follow gold.', detail: 'Gold alone for 3s. TAPE: erase a miss.',
+      monitor: 'ready', actionOnly: true, progress: 0, feedback: 'Gold cut off · 2 misses left',
+      cue: { text: 'SHOT 2/4 · PAN RIGHT', footer: true } },
+    { title: 'The Keynote', goal: 'Backup rolling. One miss erased.', detail: '40,000 people saw that.',
+      monitor: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026', footer: true }, progress: 0.1 },
+    { title: 'The Keynote', goal: 'Drag or steer to follow gold.', detail: 'Gold alone for 3s. Tape spent.',
+      monitor: 'spent', actionOnly: true, progress: .25, cue: { text: 'SHOT 2/4 · TWO ROBOTS · PAN RIGHT', footer: true } },
     { title: 'Controlled Launch', goal: 'Release 3 batches. Wait for green.', detail: '0 / 3 batches released',
       feedback: 'Last release missed green · 2 misses left until shutdown', timing, progress: 0.5,
       cue: { text: 'HOLD' }, prompt: 'Release batch' },

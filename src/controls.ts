@@ -31,7 +31,7 @@ export class Controls {
   choosing = false
   switchboard = false
   actionOnly = false
-  secondary?: string
+  monitor?: 'ready' | 'playing' | 'spent'
   passenger = false
   choice?: number
   panel?: {
@@ -226,10 +226,9 @@ export class Controls {
     const x = innerWidth, y = innerHeight
     const short = this.compactTouchLayout
     const stackedView = !short && x <= 492
-    const secondary = this.choosing ? 'NEXT' : this.secondary
     const buttons = new Map([
       [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? 52 : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
-      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: secondary ?? (this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP') }],
+      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP' }],
       ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
       ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
       ['KeyB', { x: x - (stackedView ? 103 : 149), y: stackedView ? 89 : 39, radius: 22, text: 'VIEW' }],
@@ -237,7 +236,16 @@ export class Controls {
     if (this.riding) buttons.set('KeyH', {
       x: x - (short ? 274 : 138), y: y - (short ? 52 : 188), radius: 26, text: 'BELL',
     })
-    if (this.switchboard) {
+    if (this.monitor) {
+      const action = buttons.get('KeyE')!
+      buttons.delete('KeyE')
+      buttons.delete('KeyB')
+      buttons.delete('KeyF')
+      if (this.monitor === 'ready') buttons.set('Space', short
+        ? { x: x - 34, y: y - 34, radius: 26, text: 'TAPE' }
+        : { ...action, text: 'TAPE' })
+      else buttons.delete('Space')
+    } else if (this.switchboard) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
       const action = buttons.get('KeyE')!
@@ -248,11 +256,8 @@ export class Controls {
     } else if (this.choosing || this.actionOnly) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
-      if (!secondary) buttons.delete('Space')
-      else if (x <= 550 && short && !this.choosing) {
-        const radius = Math.min(30, y * 0.17)
-        buttons.set('Space', { x: 48, y: y - radius - 8, radius, text: secondary })
-      } else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: secondary })
+      if (!this.choosing) buttons.delete('Space')
+      else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
     } else if (this.passenger) {
       buttons.delete('KeyF')
       buttons.delete('Space')

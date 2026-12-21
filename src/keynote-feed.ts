@@ -1,65 +1,123 @@
+import { airTarget, cropHalf, robotHalf, routeWidth, shotLimit, shots, type KeynoteShot } from './keynote-shot'
 import { smoothstep } from './math'
 
 const ink = '#101828'
 const white = '#fffdf4'
 const mint = '#79f7c4'
 const gold = '#ffca54'
+const coral = '#ff7559'
+const sky = '#94b5d1'
 
-function rect(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number) {
+type Screen = CanvasRenderingContext2D
+
+function rect(ctx: Screen, color: string, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = color
   ctx.fillRect(x, y, w, h)
 }
 
-function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color = white) {
+function label(ctx: Screen, text: string, x: number, y: number, size: number, color = white) {
   ctx.fillStyle = color
   ctx.font = 'bold ' + size + 'px monospace'
   ctx.fillText(text, x, y)
 }
 
-function broadcast(ctx: CanvasRenderingContext2D) {
-  rect(ctx, ink, 0, 0, 768, 384)
-  rect(ctx, '#ec394b', 30, 25, 116, 50)
-  label(ctx, 'LIVE', 47, 61, 34)
-  label(ctx, '40K WATCHING', 166, 60, 29)
+function broadcast(ctx: Screen, live: boolean) {
+  rect(ctx, ink, 0, 0, routeWidth, 384)
+  rect(ctx, live ? '#e32c46' : '#3e5062', 0, 0, 106, 42)
+  label(ctx, live ? 'LIVE' : 'CUE', 20, 31, 27)
+  label(ctx, '40K WATCHING', 124, 30, 24)
 }
 
-export function liveCue(ctx: CanvasRenderingContext2D, cue: string, title: string, misses: number, tape: boolean) {
-  broadcast(ctx)
-  label(ctx, cue, 539, 60, 31, mint)
-  rect(ctx, '#1c3044', 0, 100, 768, 176)
-  label(ctx, title, 108, 222, 96, title === 'BUFFERING' ? gold : white)
-  label(ctx, tape ? 'TAPE 1/1' : 'TAPE 0/1', 186, 346, 40, tape ? gold : '#94a6b5')
-  label(ctx, 'SIGNAL', 407, 344, 34)
-  for (let i = 0; i < 3; i++) rect(ctx, i < 3 - misses ? mint : '#435162', 560 + i * 62, 317, 52, 28)
-}
-
-export function tapedDemo(ctx: CanvasRenderingContext2D, date: string, progress: number) {
-  broadcast(ctx)
-  label(ctx, 'AUTO DISPATCH', 482, 60, 31, mint)
-  rect(ctx, '#8dd8ec', 0, 100, 768, 179)
-  const skyline = [61, 89, 52, 111, 69, 42, 80, 124, 54, 65, 99, 46, 75, 90, 47, 111]
+function street(ctx: Screen) {
+  rect(ctx, '#9de3f7', 0, 0, routeWidth, 104)
+  rect(ctx, '#ffe0a8', 0, 41, routeWidth, 35)
+  for (const [x, y] of [[62, 17], [295, 27], [474, 12], [661, 18]]) {
+    rect(ctx, white, x, y, 52, 4)
+    rect(ctx, white, x + 8, y - 4, 29, 4)
+  }
+  const skyline = [27, 41, 55, 36, 24, 16, 19, 12, 13, 21, 18, 28, 39, 32, 48, 41]
   for (const [i, h] of skyline.entries()) {
-    rect(ctx, '#4f92b0', i * 48, 269 - h, 44, h)
-    rect(ctx, '#386881', i * 48 + 29, 269 - h, 15, h)
+    rect(ctx, '#5796b2', i * 48, 75 - h, 45, h)
+    rect(ctx, '#427492', i * 48 + 31, 75 - h, 14, h)
+    for (let dy = 6; dy < h; dy += 9) rect(ctx, '#9fd6de', i * 48 + 5, 75 - h + dy, 18, 3)
   }
-  rect(ctx, '#465363', 0, 270, 768, 34)
-  for (let x = 0; x < 768; x += 85) rect(ctx, white, x, 285, 43, 4)
-
-  // The demo claims a single dispatch, but both couriers have the same order.
-  for (const delay of [0, 0.33]) {
-    const t = progress - delay
-    if (t < 0) continue
-    const x = Math.round(-155 + 900 * smoothstep(0, 0.83, t))
-    rect(ctx, gold, x + 27, 158, 95, 48)
-    rect(ctx, '#ba7327', x + 65, 158, 18, 21)
-    rect(ctx, white, x, 206, 157, 60)
-    label(ctx, 'H-204', x + 9, 245, 28, ink)
-    rect(ctx, ink, x + 102, 213, 55, 38)
-    for (const dx of [114, 139]) rect(ctx, mint, x + dx, 223, 8, 16)
-    for (const dx of [17, 109]) rect(ctx, ink, x + dx, 258, 31, 22)
+  for (const x of [240, 528]) {
+    for (const dx of [-12, 6]) rect(ctx, '#c34a38', x + dx, 6, 6, 69)
+    for (const y of [12, 27, 42]) rect(ctx, '#c34a38', x - 12, y, 24, 4)
+    for (let dx = -144; dx < 144; dx += 8) {
+      const y = 51 - 42 * (1 - Math.abs(dx) / 144) ** 2
+      rect(ctx, '#c34a38', x + dx, y, 8, 3)
+      if (dx % 24 === 0) rect(ctx, '#c34a38', x + dx, y, 2, 55 - y)
+    }
   }
+  rect(ctx, '#9d4238', 96, 54, 576, 5)
+  rect(ctx, '#316a81', 0, 70, routeWidth, 6)
+  rect(ctx, '#445364', 0, 76, routeWidth, 28)
+  for (let x = 0; x < routeWidth; x += 62) rect(ctx, white, x, 96, 31, 3)
+}
 
-  label(ctx, date, 108, 358, 41, gold)
-  label(ctx, '09:41:0' + (3 + Math.floor(progress * 3)), 536, 356, 39)
-  rect(ctx, gold, 0, 376, 768 * progress, 8)
+function courier(ctx: Screen, center: number, assigned: boolean, time: number) {
+  const x = center - robotHalf
+  const lift = Math.round(Math.sin(time * 12))
+  rect(ctx, ink, x + 18, 18 + lift, 52, 32)
+  rect(ctx, assigned ? gold : '#c8b5ff', x + 21, 21 + lift, 46, 27)
+  rect(ctx, assigned ? '#bd7025' : '#7853ac', x + 39, 21 + lift, 10, 13)
+  rect(ctx, white, x + 25, 36 + lift, 10, 7)
+  rect(ctx, ink, x, 46, robotHalf * 2, 34)
+  rect(ctx, white, x + 2, 49, robotHalf * 2 - 4, 27)
+  label(ctx, 'H-204', x + 4, 68, 16, ink)
+  rect(ctx, ink, x + 54, 52, 29, 21)
+  for (const dx of [60, 72]) rect(ctx, mint, x + dx, 58, 5, time % 2 > 1.87 ? 2 : 10)
+  for (const dx of [9, 62]) {
+    rect(ctx, ink, x + dx, 78, 17, 12)
+    rect(ctx, sky, x + dx + 4, 81, 9, 5)
+  }
+}
+
+export function liveFeed(ctx: Screen, shot: KeynoteShot, misses: number, tape: boolean) {
+  broadcast(ctx, shot.live)
+  const left = shot.pan - cropHalf
+  const color = !shot.live ? gold : shot.issue ? coral : mint
+  const previewY = 280
+  ctx.save()
+  ctx.translate(0, previewY)
+  street(ctx)
+  courier(ctx, shot.gold, true, shot.seconds)
+  courier(ctx, shot.copy, false, shot.seconds)
+  ctx.restore()
+
+  // Copy the clean preview before drawing the operator's matte and brackets.
+  ctx.drawImage(ctx.canvas, left, previewY, cropHalf * 2, 104, 0, 44, cropHalf * 4, 208)
+  rect(ctx, '#08183085', 0, previewY, left, 104)
+  rect(ctx, '#08183085', left + 2 * cropHalf, previewY, routeWidth - left - 2 * cropHalf, 104)
+  for (const x of [left, left + 2 * cropHalf - 4]) rect(ctx, color, x, previewY, 4, 104)
+  for (const y of [previewY, 380]) rect(ctx, color, left, y, cropHalf * 2, 4)
+  rect(ctx, gold, shot.gold - 11, previewY + 7, 22, 4)
+  rect(ctx, gold, shot.gold - 6, previewY + 11, 12, 4)
+
+  label(ctx, 'CAM 0' + (shot.index + 1) + '  /  ' + shots[shot.index].name, 481, 30, 22, sky)
+  rect(ctx, '#1b2d41', 469, 44, 299, 208)
+  label(ctx, !shot.live ? 'FIND GOLD' : shot.issue.toUpperCase() || 'CLEAN AIR', 490, 79, 26, color)
+  label(ctx, shot.air.toFixed(1) + ' / ' + airTarget + 's', 487, 126, 43)
+  label(ctx, shot.live ? 'CUT IN ' + (shotLimit - shot.seconds).toFixed(1) + 's' : 'PAN TO START', 490, 162, 26, sky)
+  label(ctx, 'MISSES ' + misses + '/3', 490, 209, 25, misses ? coral : white)
+  label(ctx, tape ? 'TAPE 1/1' : 'TAPE 0/1', 490, 238, 23, tape ? gold : sky)
+  label(ctx, 'WIDE  /  KEEP ONLY GOLD IN THE BOX', 12, 274, 19, white)
+}
+
+export function tapedDemo(ctx: Screen, date: string, progress: number) {
+  broadcast(ctx, true)
+  label(ctx, 'ONE ORDER. ONE ROBOT.', 359, 31, 30, white)
+  ctx.save()
+  ctx.translate(0, 44)
+  ctx.scale(2.6, 2.6)
+  const center = routeWidth / 5.2
+  ctx.translate(center - routeWidth / 2, 0)
+  street(ctx)
+  const gap = 98 - 47 * smoothstep(0, .65, progress)
+  for (const side of [-1, 1]) courier(ctx, routeWidth / 2 + side * gap, true, progress * 3)
+  ctx.restore()
+  label(ctx, 'YESTERDAY · ' + date, 16, 359, 33, gold)
+  label(ctx, '09:41:0' + (3 + Math.floor(progress * 3)), 564, 359, 34)
+  rect(ctx, gold, 0, 376, routeWidth * progress, 8)
 }
