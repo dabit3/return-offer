@@ -22,6 +22,7 @@ import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
+import { compactFeed } from './keynote-feed'
 import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { drawMeeting } from './meeting-screen'
@@ -1660,8 +1661,10 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.controls.panel = undefined
-    this.controls.dragArea = data.objective?.tape && data.objective.tape !== 'playing'
+    const strip = data.objective?.tape && data.objective.tape !== 'playing'
       ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
+    this.controls.dragArea = strip
+    if (strip && data.objective?.keynote) compactFeed(c, this.scale, strip, data.objective.keynote)
     let objectiveBottom: number | undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {

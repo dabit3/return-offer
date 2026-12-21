@@ -364,7 +364,7 @@ it('lets a finger reverse across WIDE without driving the stick or accumulating 
   expect(controls.steering).toBe(1)
 })
 
-it.each([[240, 135], [240, 223], [240, 350], [320, 180], [320, 320], [390, 360], [480, 360], [600, 440], [956, 440]])(
+it.each([[240, 135], [240, 223], [240, 350], [320, 176], [320, 180], [320, 320], [390, 360], [480, 360], [600, 440], [956, 440]])(
   'keeps the entire WIDE strip clear of TAPE at %ix%i', (width, height) => {
     const { surface, controls } = touchSurface(width, height)
     const area = controls.dragArea!
