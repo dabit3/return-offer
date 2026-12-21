@@ -1313,9 +1313,9 @@ export class Hud {
     let y = this.height - (k > 1 ? 31 * k + 10 : 32)
     if (this.controls.touch) {
       const button = this.controls.touchLayout().get(this.controls.tape ? 'Space' : 'KeyE')
-      // On a narrow portrait phone the stick and ACT leave no room between them.
-      if (k > 1 && button && innerWidth <= 550 && innerHeight > innerWidth) {
-        y = (button.y - button.radius) / this.scale - 31 * k - 12
+      // On a narrow portrait phone only the space under the mission panel is clear of the board and both thumbs.
+      if (k > 1 && this.missionBounds && innerWidth <= 550 && innerHeight > innerWidth) {
+        y = this.missionBounds.y + this.missionBounds.h + 8
         left = this.layout.edge
       }
       else if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
