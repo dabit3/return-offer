@@ -25,10 +25,6 @@ export function installMissionInput() {
     const apex = cut.includes('acquired')
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
-      boardbudget: [
-        ['Place 2 extra credits', 'KeyD'], ['Place 1 more credit', cut.includes('split') ? 'KeyD' : null],
-        ['DEMAND SPIKE  /  1 OF 2', cut.includes('split') ? 'KeyD' : 'KeyA'], ['DEMAND SPIKE  /  2 OF 2', 'KeyA'],
-      ],
       runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
       termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
@@ -190,7 +186,7 @@ export function installMissionInput() {
           if (at(12.6)) press('KeyE')
         }
       }
-    } else if (site in founderChoices || site === 'renewal' || site === 'showyourwork') {
+    } else if (site in founderChoices || site === 'renewal' || site === 'showyourwork' || site === 'boardbudget') {
       if (action === 0) {
         if (!taken) {
           down('KeyW')
@@ -201,6 +197,30 @@ export function installMissionInput() {
           press('KeyE')
           action = 1
           taken = 0
+        }
+      } else if (site === 'boardbudget') {
+        const split = cut.includes('split')
+        const route = [
+          ['Place 2 staffing tokens', 'Fund Support', 'W'],
+          ['Place 1 more token', split ? 'Fund Growth' : 'Stack on Support', split ? 'D' : ''],
+          ['Wave 1/2 · Get the spare headset', 'Take headset', split ? 'SA' : 'S'],
+          ['Wave 1/2 · Deliver the headset', 'Already staffed', 'W'],
+          ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes', 'A'],
+          ['Wave 2/2 · Get the spare headset', 'Take headset', 'SD'],
+          ['Wave 2/2 · Deliver the headset', 'Help Mission Ink', 'WD'],
+        ]
+        const step = route[action - 1]
+        if (step && labels.includes(step[0])) {
+          if (labels.includes(step[1]) && !verified) verified = time
+          for (const key of step[2]) {
+            if (!verified || time - verified < .16) down('Key' + key)
+            else up('Key' + key)
+          }
+          if (verified && time - verified >= .55) {
+            press('KeyE')
+            verified = 0
+            action++
+          }
         }
       } else if (site === 'termsheetwar' && action >= 3) {
         if (labels.includes('WIRE 1 / 2') || labels.includes('WIRE 2 / 2')) {
@@ -302,7 +322,7 @@ export function installMissionInput() {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
-              if (site === 'boardbudget' || site === 'termsheetwar' || site === 'runwayweather') verified = time
+              if (site === 'termsheetwar' || site === 'runwayweather') verified = time
             } else {
               press('KeyE')
               action++
