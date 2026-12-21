@@ -38,7 +38,12 @@ export interface Objective {
   timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
   runway?: Readonly<RunwayForecast>
   flight?: SprintFlight
-  cue?: { text: string, warning?: boolean }
+  cue?: {
+    text: string
+    warning?: boolean
+    footer?: boolean
+    caption?: { heading: string, text: string, progress: number }
+  }
   choices?: {
     items: string[]
     selected: number

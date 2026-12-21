@@ -105,7 +105,7 @@ await p.exposeFunction('buttons', async () => {
   }
 })
 await p.addInitScript(installMissionInput)
-if (twinDrift || stunt) {
+if (twinDrift || stunt || cut.endsWith('lombardtrial')) {
   if (twinDrift) await p.addInitScript(installTwinDriftPilot)
   await p.route('**/src/main.ts*', async (route) => {
     const response = await route.fetch()
@@ -836,6 +836,7 @@ await p.addInitScript(
       const shorelinePair = cut === 'shorelinepair' || cut === 'checkshorelinepair'
       const clarionGloveTour = cut === 'clarionglove' || cut === 'checkclarionglove'
       const lombardYachtTour = cut === 'lombardyacht' || cut === 'checklombardyacht'
+      const hairpins = cut.endsWith('lombardtrial')
       const castroSlalomTour = cut === 'castroslalom' || cut === 'checkcastroslalom'
       const parkHaightTour = cut === 'parkhaight' || cut === 'checkparkhaight'
       const dragonTeaTour = cut === 'dragontea' || cut === 'checkdragontea'
@@ -913,7 +914,7 @@ await p.addInitScript(
         press('KeyB')
       }
       if (clarionGloveTour) await travelEncounter('Mission Dolores & Clarion Alley Murals')
-      if (lombardYachtTour) await atlas('lombard-trial')
+      if (lombardYachtTour || hairpins) await atlas('lombard-trial')
       if (stunt) {
         press('KeyJ')
         runframe()
@@ -948,7 +949,7 @@ await p.addInitScript(
       let arrPitch = false
       const landmarkPitches = new Set()
       let demoFinished = false
-      if ((twinDrift || stunt) && !window.captureGame) throw Error('Launch the Vite dev server to record ' + cut)
+      if ((twinDrift || stunt || hairpins) && !window.captureGame) throw Error('Launch the Vite dev server to record ' + cut)
       const driftPilot = twinDrift ? window.makeTwinDriftPilot(window.captureGame) : undefined
       const drift = window.captureGame?.world.twinPeaksDrift
       const driving = stunt ? window.captureGame.driving : undefined
@@ -2136,6 +2137,23 @@ await p.addInitScript(
             await travelEncounter('Japanese Tea Garden · Mindfulness SaaS')
             arcX = arcY = 0
           }
+        } else if (hairpins) {
+          if (i === Math.round(.3 * fps)) press('KeyF')
+          if (i === Math.round(.9 * fps)) press('KeyE')
+          if (time >= 1.1) {
+            const { city, driving, world } = window.captureGame
+            const car = driving.active
+            if (!car || driving.bumped) throw Error('Lombard drive obstructed at ' + time)
+            const road = city.streets.get('8448000')
+            const aim = road.sample(road.closest(car).s + 7)
+            const angle = Math.atan2(aim.x - car.x, car.z - aim.z) - car.yaw
+            const error = Math.atan2(Math.sin(angle), Math.cos(angle))
+            const finished = world.lombardTrial.best !== undefined
+            down('KeyW', !finished && car.speed < 6.35)
+            down('KeyA', !finished && error < -.045)
+            down('KeyD', !finished && error > .045)
+            down('Space', finished)
+          }
         } else if (lombardYachtTour) {
           const at = (t) => i === Math.round(t * fps)
           if (at(0.3)) press('KeyF')
@@ -2918,6 +2936,7 @@ await p.addInitScript(
         throw Error('South Park capture missed a conversation: ' + [...parkLines].join(', '))
       if (zeroDemo && duration >= 24 && !demoFinished) throw Error('Capture did not finish the demo run')
       if (twinDrift && duration >= 34 && !driftFinished) throw Error('Capture did not finish Sunset Drift')
+      if (hairpins && !window.captureGame.world.lombardTrial.best) throw Error('Capture did not finish Lombard')
       if (stunt && (!stuntAir || !stuntDone)) throw Error('Capture did not finish ' + stuntHill)
       if (bayTour && duration >= 11 && !bayPitch) throw Error('Bay capture missed the swimmer’s pitch')
       if (overlookTour && duration >= 12 && overlookLines !== 3) throw Error('Overlook capture missed a founder pitch')

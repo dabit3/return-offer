@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { crookedBlock, flights, hill } from './lombard-block'
 import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import { crowd } from './assets'
@@ -91,6 +92,11 @@ export class Pedestrians {
     // Reuse the sidewalk follower without adding the paths to the car network.
     this.footpaths = city.sites.flatMap(site => (site.paths ?? []).map((path, i) =>
       new Street([site.name + i, site.name, site.name, 7, 12, 14, 0, ...path])))
+    for (const { start, end, d } of flights) {
+      const a = hill(start, d), b = hill(end, d)
+      this.footpaths.push(new Street(['steps-' + d + '-' + start, 'Lombard St', 'Russian Hill', 7, 0, 16, 0,
+        a.x * 4, a.z * 4, b.x * 4, b.z * 4]))
+    }
     for (let i = 0; i < 24; i++) {
       const name = i < promenade.length ? promenade[i][0] : crowd[i % crowd.length]
       const actor = new Actor(assets, name, streetwear[i - crowd.length])
@@ -690,7 +696,7 @@ export class Pedestrians {
     const initial = !Number.isFinite(this.last.x)
     if (distance(this.last, player) > 34) {
       this.last = { x: player.x, z: player.z }
-      this.streets = streetSet(this.city, player, 94).filter(r => r.grade !== 1 && r.grade !== 6 && r.sidewalk > 0.62)
+      this.streets = streetSet(this.city, player, 94).filter(r => r.grade !== 1 && r.grade !== 6 && r.sidewalk > 0.62 && !crookedBlock(r.id))
       const paths = this.footpaths.filter(path => path.closest(player).distance < 78)
       if (paths.length) this.streets = paths.concat(this.streets)
     }
