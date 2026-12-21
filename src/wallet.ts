@@ -1,6 +1,5 @@
 import { distance, type Point } from './math'
-
-const saveKey = 'return-offer.wallet.v1'
+import { walletKey } from './player-history'
 
 // Spending money for free roam. It never touches career earnings, mission
 // points or the verified score, so editing it can't change a shared result.
@@ -57,7 +56,7 @@ export class Wallet {
 
   private load() {
     try {
-      const saved = JSON.parse(this.storage?.getItem(saveKey) ?? 'null')
+      const saved = JSON.parse(this.storage?.getItem(walletKey) ?? 'null')
       if (!saved || typeof saved !== 'object') return
       const owned = texts(saved.owned)
       this.state = {
@@ -74,7 +73,7 @@ export class Wallet {
     this.load()
     edit(this.state)
     try {
-      this.storage?.setItem(saveKey, JSON.stringify(this.state))
+      this.storage?.setItem(walletKey, JSON.stringify(this.state))
     } catch {
       // The in-memory balance still works for this session.
     }
