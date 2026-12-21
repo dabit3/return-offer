@@ -277,7 +277,7 @@ export class Hud {
     const panel = this.missionBounds
     const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
     const y = Math.max(safe, off ? this.height * 0.5 : (0.5 - screen.y / 2) * this.height)
-    if (this.layout.short && (y > this.height - 90 || data.drive)) return
+    if (this.layout.short && y > this.height - 90) return
     const text = metric(data.remaining || d)
     const w = text.length * 9.5 + 19
     c.save()
@@ -326,7 +326,8 @@ export class Hud {
     }
     const { short, tiny, compact, edge, unit, thumb } = this.layout
     const { touch } = this.controls
-    if (thumb && data.line && !task.locator && !task.timing) return
+    const waypoint = short && data.drive && !task.prompt && task.destination
+    if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
     if (thumb && task.choices && innerHeight < 160) return
     const x = edge, y = edge
     const label = (data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase()
@@ -354,17 +355,30 @@ export class Hud {
     const compactLocator = !!task.locator && tiny
     const hideTitle = thumb && (task.timing || !actions || compactLocator || innerHeight < 160)
     const title = (header ? 20 : 54) * unit
-    const top = hideTitle && task.seconds === undefined ? 6 * unit : title + (header ? 14 : 22) * unit
+    const top = hideTitle && !waypoint && task.seconds === undefined ? 6 * unit : title + (header ? 14 : 22) * unit
     const h = top + lines.length * row + (header ? 7 : 14) * unit
     this.missionBounds = { x, y, w, h }
     this.box(x, y, w, h, black, 9)
     const left = x + pad, right = x + w - pad
     const timed = task.seconds !== undefined
     if (!header) this.routeLabel(label, left, y + 21 * unit, unit, accent)
-    const inline = !hideTitle && header && !timed && span > 330 * unit && label.length <= 18
+    const inline = !waypoint && !hideTitle && header && !timed && span > 330 * unit && label.length <= 18
     if (inline) this.text(label, right, y + title, '500 ' + 15 * unit + 'px ' + mono, muted, 'right')
-    const titleWidth = span - (inline ? label.length * 9.1 + 10 : header && timed ? 89 : 0) * unit
-    if (!hideTitle && !compactLocator) this.text(task.title.toUpperCase(), left, y + title, 'italic 800 ' + (header ? 25 : 34) * unit + 'px ' + condensed,
+    let titleWidth = span - (inline ? label.length * 9.1 + 10 : header && timed ? 89 : 0) * unit
+    // Short driving layouts have no radar. Keep the next maneuver in the card, away from the pedals.
+    if (waypoint) {
+      const angle = data.turn?.angle ?? bearing(data.person, waypoint) - data.yaw
+      const meters = metric(data.turn?.at ?? (data.remaining || distance(data.person, waypoint)))
+      c.font = '700 ' + caption + 'px ' + sans
+      const width = c.measureText(meters).width
+      if (titleWidth >= width + 32 * unit) {
+        this.text(meters, left + titleWidth, y + title, c.font, yellow, 'right')
+        titleWidth -= width + 6 * unit
+      }
+      this.arrow(left + titleWidth - 10 * unit, y + title, angle, 10 * unit, yellow)
+      titleWidth -= 27 * unit
+    }
+    if (!hideTitle && !compactLocator && titleWidth > 80 * unit) this.text(task.title.toUpperCase(), left, y + title, 'italic 800 ' + (header ? 25 : 34) * unit + 'px ' + condensed,
       header ? accent : white, 'left', titleWidth)
     lines.forEach(({ text, font, color }, i) =>
       this.text(text, left, y + top + row * (i + .5), font, color))
@@ -377,7 +391,7 @@ export class Hud {
       const time = Math.floor(tenths / 600) + ':' + (tenths % 600 / 10).toFixed(1).padStart(4, '0')
       this.text(time, right, y + 21 * unit, '500 ' + 20 * unit + 'px ' + mono, tenths < 50 ? coral : mint, 'right')
     }
-    if (task.destination && !(tiny && data.line)) this.marker(data, task.destination, task.lift ?? 2)
+    if (task.destination && !waypoint && !(tiny && data.line)) this.marker(data, task.destination, task.lift ?? 2)
     if (task.locator) {
       const { point, pulse } = task.locator
       const d = distance(data.person, point)

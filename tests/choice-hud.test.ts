@@ -118,6 +118,28 @@ function touchHud(width: number, height: number) {
   return { controls, canvas, fillText, hud }
 }
 
+it.each([[240, 135], [320, 176], [480, 176], [568, 320]])('keeps driving directions inside the card without radar at %i×%i', (w, h) => {
+  const { hud, controls, fillText } = touchHud(w, h)
+  controls.driving = true
+  const arrow = vi.fn<Hud['arrow']>()
+  hud['arrow'] = arrow
+  const task = { title: 'The Second Shift', goal: 'Follow the route to Torpedo Wharf.', destination: { x: 0, z: -93 } }
+  const data = { title: task.title, person: { x: 0, z: 0 }, yaw: 0, drive: {}, remaining: 162 } as Display
+  expect(hud['radarRadius']).toBe(0)
+  hud['mission']({ ...data, turn: { angle: 1.3, at: 67, name: 'Marine Dr' } }, task)
+  hud['mission'](data, task)
+  hud['mission']({ ...data, remaining: 0 }, { ...task, direct: true, seconds: 13 })
+  const { x, y, w: width, h: height } = hud['missionBounds']!
+  expect(arrow.mock.calls.map(call => call[2])).toEqual([1.3, 0, 0])
+  for (const [ax, ay, , radius] of arrow.mock.calls) {
+    expect(ax - radius).toBeGreaterThanOrEqual(x)
+    expect(ax + radius).toBeLessThanOrEqual(x + width)
+    expect(ay - radius).toBeGreaterThanOrEqual(y)
+    expect(ay + radius).toBeLessThan(y + height)
+  }
+  expect(fillText.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['67 m', '162 m', '0:13.0']))
+})
+
 it.each([[240, 135], [480, 176], [320, 640]])('keeps the podcast edit window above its own tap target at %i×%i', (w, h) => {
   const { controls, canvas, fillText, hud } = touchHud(w, h)
   controls.choosing = true
