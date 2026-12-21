@@ -117,7 +117,7 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
     text(value, stacked ? col : rx + rw - 20, stacked ? row + 38 : row, 39, color, stacked ? 'left' : 'right', title)
   })
   if (!stacked) for (let i = 0; i < 3; i++) box(rx + 20, ry + 65 + i * 69, rw - 40, 2, '#d1d6d3')
-  const tip = seated ? 'Keep one bot parked.' : 'Walls stop a slide.'
+  const tip = seated ? 'Keep one bot parked.' : 'Walls & bots stop slides.'
   const buttonY = h - 96
   if (!solved) {
     text(tip, rx + rw / 2, stacked ? 816 : 452, 26, mint, 'center')

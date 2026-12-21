@@ -2,7 +2,7 @@
 
 Play as Miles, a software engineering intern in San Francisco. Follow 25 story missions from the first interview to ringing the ceremonial bell at the Golden Gate, or open the map to explore the city.
 
-**Act I (1–9)** ends at The Lead Investor. Slide both meeting bots together with WASD, arrows, the left stick or a swipe. Use walls to park one bot while seating the other. Undo with E, gamepad A or the Undo button. Bid bonuses start only when you open the bidding.
+**Act I (1–9)** ends at The Lead Investor. Slide both meeting bots together with WASD, arrows, the left stick or a swipe. Each bot stops at a wall or the other bot. Undo with E, gamepad A or the Undo button. Bid bonuses start only when you open the bidding. Switch offers with A/D or Left/Right.
 
 **Act II (10–13)** starts after the raise:
 

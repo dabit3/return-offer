@@ -1263,7 +1263,7 @@ export class Hud {
     c.restore()
   }
 
-  private choiceRow({ items, selected }: NonNullable<Objective['choices']>, bottom: number) {
+  private choiceRow({ items, selected, keyboardHint }: NonNullable<Objective['choices']>, bottom: number) {
     const rowBottom = bottom - 47
     const radius = this.radarRadius
     const besideRadar = radius && rowBottom > this.height - radarBottom - 2 * radius
@@ -1283,7 +1283,8 @@ export class Hud {
     const height = Math.max(52, Math.max(...labels.map(lines => lines.length)) * lineHeight + 16)
     const y = rowBottom - height
     this.box(edge - 6, y - 31, w + 12, height + 36, black)
-    this.text(this.controls.touch ? 'NEXT  to switch' : 'A  /  D    Switch choice', edge + w / 2, y - 16, '500 13px ' + mono, white, 'center')
+    const hint = this.controls.touch ? 'NEXT  to switch' : keyboardHint ?? 'A  /  D    Switch choice'
+    this.text(hint, edge + w / 2, y - 16, '500 13px ' + mono, white, 'center', w)
     for (const [i, lines] of labels.entries()) {
       if (i === selected) this.box(edge + i * cell, y, cell, height, mint)
       const top = y + (height - (lines.length - 1) * lineHeight) / 2

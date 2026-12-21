@@ -13,6 +13,7 @@ import { MeetingAgent } from './meeting-agent'
 import { MeetingDemo } from './meeting-demo'
 
 const title = 'The Lead Investor'
+const keyboardHint = 'A/D or ←/→   Switch choice'
 const limit = 60
 
 type Phase = 'approach' | 'intro' | 'demo' | 'marketplace' | 'invitation' | 'waiting' |
@@ -97,14 +98,14 @@ export class Pitch extends Assignment {
         task.title = 'FOMO round   ' + (bid.index + 1) + ' / ' + funds.length
         task.goal = 'Take the most cash after fees.'
         task.progress = speedBonus(this.raise.elapsed) / maxBonus
-        task.choices = { items: bid.quotes.map(quote => quote.label), selected: this.selected }
+        task.choices = { items: bid.quotes.map(quote => quote.label), selected: this.selected, keyboardHint }
         task.prompt = task.progress ? 'Take offer  ·  Speed bonus live' : 'Take offer'
         break
       }
       case 'quote': task.goal = 'Compare the final terms.'; break
       case 'terms':
         task.goal = 'Dollars raised = your score.'
-        task.choices = { items: this.terms, selected: this.selected }
+        task.choices = { items: this.terms, selected: this.selected, keyboardHint }
         task.prompt = 'Sign term sheet'
         break
       case 'seat': task.goal = 'Meet your lead investor.'; break

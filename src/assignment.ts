@@ -49,6 +49,7 @@ export interface Objective {
   choices?: {
     items: string[]
     selected: number
+    keyboardHint?: string
     budget?: BudgetBoard
     deal?: { terms: DealTerms, locked: boolean }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }

@@ -520,7 +520,7 @@ export function installMissionInput() {
           approached = time
           action++
         } else if (action === idx + 1 && time - approached > 0.71 && bids.length === 2) {
-          if (cash(bids[1]) > cash(bids[0])) press('KeyD')
+          if (cash(bids[1]) > cash(bids[0])) press(j % 2 ? 'ArrowLeft' : 'ArrowRight')
           console.log('bid', j, bids)
           action++
         } else if (action === idx + 2 && time - approached > 1.6 + j * 0.21) {

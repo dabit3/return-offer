@@ -370,8 +370,10 @@ async function playCampaign() {
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
     const frames = evidence[site] ? [{ name: site, labels: evidence[site] }] : []
     if (site === 'pitch') frames.push(
-      { name: 'pitch-undo', labels: ['Move undone', '0 / 2 seats'] },
+      { name: 'pitch-undo', labels: ['Move undone', '0 / 2 seats', 'Walls & bots stop slides.'] },
       { name: 'both-seats', labels: ['Two billable seats. Zero people.', '2 / 2 seats', '$60', '+$20'] },
+      { name: 'pitch-bidding', labels: ['A/D or ←/→   Switch choice', 'Take offer  ·  Speed bonus live'] },
+      { name: 'pitch-terms', labels: ['A/D or ←/→   Switch choice', 'Sign term sheet'] },
     )
     if (site === 'showyourwork') frames.push(
       { name: 'rewind', labels: ['DAY 30', 'KEPT FOREVER', '←  Rewind to the gold ring'] },
