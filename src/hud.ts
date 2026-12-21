@@ -1736,6 +1736,47 @@ export class Hud {
     return y
   }
 
+  private streetCaption(heading: string, text: string, accent: string, anchor: number) {
+    const { controls, scale, c } = this
+    const { edge, thumb } = this.layout
+    const gap = 4 / scale
+    let top = this.missionBottom, bottom = this.height
+    for (const [key, { y, radius }] of controls.touchLayout()) {
+      if (key === 'KeyM' || key === 'KeyB') top = Math.max(top, (y + radius) / scale)
+      else bottom = Math.min(bottom, (y - radius) / scale)
+    }
+    const label = '500 16px ' + mono
+    const font = '700 ' + (thumb ? 18 : 20) + 'px ' + condensed
+    const row = thumb ? 20 : 22
+    c.font = label
+    const inset = c.measureText(heading).width + 24
+    const fit = (left: number, right: number, y: number, limit: number) => {
+      const stick = controls.stick
+      const reach = stickTravel + thumbRadius
+      if (stick && (stick.y + reach) / scale > y && (stick.y - reach) / scale < limit) {
+        left = Math.max(left, (stick.x + reach) / scale + gap)
+      }
+      const span = Math.min(450, right - left - inset - 12)
+      if (span < 80) return
+      const lines = this.lines(text, font, span)
+      const h = (thumb ? 4 : 10) + lines.length * row
+      if (y + h > limit) return
+      const w = inset + Math.max(...lines.map(s => c.measureText(s).width)) + 12
+      const x = clamp(anchor - w / 2, left, right - w)
+      this.box(x, y, w, h, black, 7)
+      this.text(heading, x + 12, y + h / 2, label, accent)
+      lines.forEach((s, i) => this.text(s, x + inset, y + h / 2 + (i - (lines.length - 1) / 2) * row, font))
+      return { x, y, w, h }
+    }
+    // Between the two control rows, leave Fast travel and the route marker uncovered.
+    const left = thumb ? edge : (controls.driving ? 174 : 114) / scale
+    const right = this.width - (controls.driving ? 104 / scale : thumb ? edge : 60 / scale)
+    const caption = fit(left, right, top + gap, bottom - gap)
+    if (caption || thumb) return caption
+    const lane = this.bottomLane()
+    return fit(lane.x, lane.x + lane.w, this.missionBottom + 56 / scale, lane.bottom)
+  }
+
   private streetBubble(camera: T.PerspectiveCamera, line: StreetLine) {
     const { at, kind, reaction } = line
     const head = kind === 'driver' ? 1.62 : kind === 'cyclist' ? 1.91 : kind === 'scooter' ? 2.21 : 1.97
@@ -1743,23 +1784,20 @@ export class Hud {
     const visible = Math.abs(screen.x) < 0.94 && Math.abs(screen.y) < 0.9 &&
       screen.z > (camera.reversedDepth ? 0 : -1) && screen.z < 1
     if (!visible && !reaction) return
+    const heading = reaction ? { pedestrian: 'PEDESTRIAN', driver: 'DRIVER', scooter: 'SCOOTER RIDER', cyclist: 'CYCLIST' }[kind] : 'OVERHEARD'
+    const accent = reaction ? yellow : mint
+    const anchorX = (0.5 + screen.x * 0.5) * this.width
+    if (this.controls.touch && this.controls.compactTouchLayout) {
+      return this.streetCaption(heading, line.text, accent, visible ? anchorX : this.width / 2)
+    }
     const c = this.c
     const max = Math.min(352, this.width - 42)
     const font = '650 24px ' + sans
-    c.font = font
-    const lines = ['']
-    for (const word of line.text.split(' ')) {
-      const last = lines.at(-1)!
-      const text = last ? last + ' ' + word : word
-      if (c.measureText(text).width > max && last) lines.push(word)
-      else lines[lines.length - 1] = text
-    }
+    const lines = this.lines(line.text, font, max)
     const width = Math.max(134, ...lines.map(s => c.measureText(s).width)) + 34
     const height = 33 + lines.length * 28
-    const anchorX = (0.5 + screen.x * 0.5) * this.width
     const x = visible ? clamp(anchorX, width / 2 + 12, this.width - width / 2 - 12) : this.width / 2
     const y = visible ? Math.max(107, (0.5 - screen.y * 0.5) * this.height - height - 12) : this.height * 0.19
-    const accent = reaction ? yellow : mint
     if (visible) {
       c.fillStyle = black
       const tail = clamp(anchorX, x - width / 2 + 14, x + width / 2 - 14)
@@ -1770,8 +1808,7 @@ export class Hud {
       c.fill()
     }
     this.box(x - width / 2, y, width, height, black, 7)
-    this.text(reaction ? { pedestrian: 'PEDESTRIAN', driver: 'DRIVER', scooter: 'SCOOTER RIDER', cyclist: 'CYCLIST' }[kind] : 'OVERHEARD',
-      x, y + 17, '700 15px ' + mono, accent, 'center')
+    this.text(heading, x, y + 17, '700 15px ' + mono, accent, 'center')
     lines.forEach((text, i) => this.text(text, x, y + 42 + i * 28, font, white, 'center'))
     return { x: x - width / 2, y, w: width, h: height + 10 }
   }
