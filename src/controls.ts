@@ -42,6 +42,7 @@ export class Controls {
   actionOnly = false
   result = false
   footerCue?: 'pager' | 'standard'
+  compactFlight = false
   tape?: 'ready' | 'playing' | 'spent'
   passenger = false
   choice?: number
@@ -316,6 +317,13 @@ export class Controls {
 
   touchLayout() {
     const x = innerWidth, y = innerHeight
+    if (this.compactFlight) {
+      const radius = clamp((y - 88) / 2, 16, 32)
+      return new Map([
+        ['KeyE', { x: x - radius - 16, y: y - radius - 20, radius, text: 'ACT' }],
+        ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
+      ])
+    }
     const thumb = thumbSize(x, y)
     const short = this.compactTouchLayout || (x <= 492 && y < 430 && !this.actionOnly && !this.choosing)
     const stackedView = !this.compactTouchLayout && x <= 492

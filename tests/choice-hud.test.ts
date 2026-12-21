@@ -2,7 +2,7 @@ import { Group, PerspectiveCamera } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Assets } from '../src/assets'
 import { SprintFleet } from '../src/sprint-fleet'
-import { SprintFlight } from '../src/sprint-flight'
+import { launch, SprintFlight } from '../src/sprint-flight'
 import { ClosingWires, wireCols, wireRows } from '../src/closing-wires'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
@@ -276,21 +276,21 @@ it('moves on standard pad stick input, respects repeat delay and undoes with A',
   expect(wires.active?.path).toEqual([6])
 })
 
-it.each([[390, 844], [844, 390], [568, 320], [320, 350], [480, 176]])('keeps the flight stick and action live at %i×%i', (width, height) => {
+it.each([[390, 844], [844, 390], [568, 320], [320, 350], [480, 176], [320, 176]])('keeps the flight stick and action live at %i×%i', (width, height) => {
   const { controls, canvas, fillText, hud } = touchHud(width, height)
   controls.actionOnly = true
   Object.assign(hud, { soundButton: { dataset: { state: 'on' } } })
-  Object.assign(hud.c, { clearRect() {}, beginPath() {}, ellipse() {}, stroke() {} })
+  Object.assign(hud.c, { clearRect() {}, beginPath() {}, ellipse() {}, moveTo() {}, lineTo() {}, stroke() {} })
   const cam = new PerspectiveCamera(54, width / height)
   const run = new SprintFlight({ days: 30, first: 'dispatch' })
   const fleet = new SprintFleet({ object: () => new Group() } as unknown as Assets)
-  fleet.camera(cam, run)
+  fleet.camera(cam, run, controls)
   cam.updateMatrixWorld()
   const objective = { title: 'Not a Feature', goal: run.hint, flight: run, actionOnly: true }
   hud.draw({ objective, camera: cam, missionLabel: '17/25', sound: 'on' } as Display)
   expect(hud['missionBounds']).toBeUndefined()
   expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
-    '8 crews', '28 crews', '+$120k', '0 / 2 SLOTS', run.hint, 'ACT',
+    '8 crews', '28 crews', '+$120k', controls.compactTouchLayout && width < 380 ? '0/2' : '0 / 2 SLOTS', run.hint, 'ACT',
   ]))
   expect(controls.panel).toBeUndefined()
   const pointer = (type: string, id: number, x: number, y: number) =>
@@ -303,16 +303,124 @@ it.each([[390, 844], [844, 390], [568, 320], [320, 350], [480, 176]])('keeps the
   pointer('pointerdown', 2, act.x, act.y)
   expect(controls.forward).toBe(1)
   expect(controls.down('KeyE')).toBe(true)
-  expect(fillText.mock.calls.map(([text]) => text)).toContain('LEFT STICK   Fly     ·     ACT   Test')
-  for (const [gamepad, hint] of [
-    [true, 'LEFT STICK   Fly     ·     A   Test'],
-    [false, 'WASD / Arrows   Fly     ·     E   Test'],
+  const touchHints = controls.compactTouchLayout ? ['STICK Fly', 'ACT Test'] : ['LEFT STICK   Fly     ·     ACT   Test']
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining(touchHints))
+  if (controls.compactTouchLayout) {
+    const actColor = () => {
+      const box = vi.mocked(hud['box'])
+      box.mockClear()
+      hud.draw({ objective, camera: cam, missionLabel: '17/25', sound: 'on' } as Display)
+      return box.mock.calls.find(([x, y]) => x === act.x - act.radius && y === act.y - act.radius)?.[4]
+    }
+    expect(actColor()).toBe('#89f5c7')
+    pointer('pointerup', 2, act.x, act.y)
+    expect(actColor()).toBe('#ffc34f')
+    expect(controls.forward).toBe(1)
+  }
+  for (const [gamepad, fly, key] of [
+    [true, 'LEFT STICK', 'A'],
+    [false, 'WASD / Arrows', 'E'],
   ] as const) {
+    controls.reset()
     Object.assign(controls, { touch: false, gamepad })
     fillText.mockClear()
+    vi.mocked(hud['box']).mockClear()
+    fleet.camera(cam, run, controls)
+    cam.updateMatrixWorld()
     hud['sprintFlight'](run, cam, '17/25')
-    expect(fillText.mock.calls.map(([text]) => text)).toContain(hint)
+    const labels = fillText.mock.calls.map(([text]) => text)
+    if (!controls.compactTouchLayout) {
+      expect(labels).toContain(fly + '   Fly     ·     ' + key + '   Test')
+      continue
+    }
+    expect(labels).toEqual(expect.arrayContaining(['BUYER DEMO', fly, key + ' Test']))
+    expect(labels).not.toContain('ACT Test')
+    const boxes = vi.mocked(hud['box']).mock.calls
+    const [header, footer] = boxes.slice(-2)
+    const [dispatch, shift, buyer] = boxes
+    expect(header[1] + header[3]).toBeLessThan(buyer[1])
+    expect(dispatch[0] + dispatch[2]).toBeLessThan(buyer[0])
+    expect(buyer[0] + buyer[2]).toBeLessThan(shift[0])
+    expect((shift[0] + shift[2]) * hud['scale']).toBeLessThan(width - 116)
+    expect(buyer[1] + buyer[3]).toBeLessThan(footer[1])
+    run.slots.add('shift').add('buyer')
+    controls.held.add(gamepad ? 'KeyE' : 'Enter')
+    fillText.mockClear()
+    hud['sprintFlight'](run, cam, '17/25')
+    expect(fillText.mock.calls.map(([text]) => text)).toContain('Release, then tap ' + key + ' to ship')
+    run.slots.clear()
   }
+})
+
+it.each([320, 480])('keeps the escort and return readable with both thumbs down at %i×176', width => {
+  const height = 176
+  const { controls, hud } = touchHud(width, height)
+  const box = vi.fn<Hud['box']>(), text = vi.fn<Hud['text']>()
+  const ellipse = vi.fn<CanvasRenderingContext2D['ellipse']>()
+  Object.assign(hud, { box, text, soundButton: { dataset: { state: 'on' } } })
+  Object.assign(hud.c, { clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, ellipse })
+  const camera = new PerspectiveCamera(54, width / height)
+  const fleet = new SprintFleet({ object: () => new Group() } as unknown as Assets)
+  const flight = new SprintFlight()
+  const scale = hud['scale']
+  controls.actionOnly = true
+  controls.held.add('KeyE')
+
+  function draw(dy: number) {
+    box.mockClear()
+    text.mockClear()
+    ellipse.mockClear()
+    controls.stick = { id: 1, x: width * .19, y: height - 50, dx: 0, dy }
+    fleet.camera(camera, flight, controls)
+    camera.updateMatrixWorld()
+    hud.draw({ camera, objective: { flight }, sound: 'on' } as Display)
+    // Touch controls are drawn last, in CSS pixels rather than scaled HUD units.
+    const [, , act, , , base, thumb] = box.mock.calls.slice(-7)
+    const [[dispatchX, , dispatchRadius], [shiftX, , shiftRadius]] = ellipse.mock.calls
+    expect((shiftX + shiftRadius) * scale + 2).toBeLessThan(act[0])
+    expect((dispatchX - dispatchRadius) * scale - 2).toBeGreaterThan(Math.max(base[0] + base[2], thumb[0] + thumb[2]))
+  }
+
+  function checkLayout(hint: string) {
+    const [header, footer, act, map, , base, thumb] = box.mock.calls.slice(-7)
+    const cards = box.mock.calls.slice(0, -7).filter(([, , w, h]) => w > 50 && h > 10).sort(([a], [b]) => a - b)
+    expect(cards).toHaveLength(3)
+    expect((header[1] + header[3]) * scale).toBeLessThan(map[1])
+    let edge = 0
+    for (const [x, y, w, h] of cards) {
+      expect(x).toBeGreaterThanOrEqual(edge)
+      edge = x + w
+      expect(y).toBeGreaterThan(header[1] + header[3])
+      expect((y + h) * scale).toBeLessThan(Math.min(base[1], thumb[1]))
+    }
+    expect(edge * scale).toBeLessThan(width - 116) // Sound button
+    for (const [, y, , h] of [act, base, thumb]) expect(y + h).toBeLessThan(footer[1] * scale)
+    const [, x, y, font, , , room] = text.mock.calls.find(([line]) => line === hint)!
+    expect(parseFloat(font.split(' ')[1]) * scale).toBeGreaterThanOrEqual(12)
+    expect(room).toBeGreaterThanOrEqual(hint.length * 8)
+    expect((x + room!) * scale).toBeLessThanOrEqual(width)
+    expect(y).toBeGreaterThan(footer[1])
+  }
+
+  draw(0)
+  Object.assign(flight.drone, flight.dispatch)
+  expect(flight.advance(1 / 15, 0, 0, true, true)).toBe('scan')
+  draw(0)
+  Object.assign(flight.drone, { x: -12, z: 0 }) // Full pan away from Shift
+  draw(-1)
+  Object.assign(flight.drone, flight.shift)
+  for (let i = 0; i < 40; i++) {
+    flight.advance(1 / 15, 0, 1, true, false)
+    draw(-1)
+    if (i === 20) checkLayout('Hold Test and fly forward with the shift boat')
+  }
+  expect(flight.slots.has('shift')).toBe(true)
+  flight.slots.add('buyer')
+  Object.assign(flight.drone, launch)
+  draw(1)
+  checkLayout('Release, then tap ACT to ship')
+  const [, y, , radius] = ellipse.mock.calls[3]
+  expect(y + radius).toBeLessThan(box.mock.calls.at(-6)![1])
 })
 
 it.each([[240, 135], [320, 176]])('keeps both plans, their prices and a separate boost target at %i×%i', (width, height) => {

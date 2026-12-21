@@ -244,6 +244,7 @@ canvas {
   :is(#fast-travel, #fundraise):not([hidden]) { font-size: 10px; gap: 2px; }
 }
 #sound[data-meeting]:not([hidden]) { top: 0; right: 72px; }
+#sound[data-flight=true]:not([hidden]) { top: 17px; right: 72px; }
 #transit:not([hidden]) {
   position: absolute;
   inset: 0;

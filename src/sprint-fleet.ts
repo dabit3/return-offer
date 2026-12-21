@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import { frameShot } from './assignment'
 import { hull, wake } from './bay-traffic'
+import type { Controls } from './controls'
 import { offset, type Point } from './math'
 import { Scenery } from './scenery'
 import { buyer, launch, receipt, type SprintFlight, type Trial } from './sprint-flight'
@@ -94,8 +95,13 @@ export class SprintFleet {
     this.beam.material.color.set(run.target || run.near(launch) ? 0x8affdf : 0xffce46)
   }
 
-  camera(cam: T.PerspectiveCamera, run: SprintFlight) {
-    const distance = Math.max(1, 1.55 / cam.aspect)
+  camera(cam: T.PerspectiveCamera, run: SprintFlight, controls: Controls) {
+    let distance = Math.max(1, 1.55 / cam.aspect)
+    if (controls.touch && controls.compactTouchLayout) {
+      // At full pan the rings need 1.35 screen heights of width between the two 80px thumb gutters.
+      const span = Math.max(innerWidth / 2, innerWidth - 160)
+      distance = Math.max(distance, 1.35 * innerHeight / span)
+    }
     const x = run.drone.x * .19, z = Math.max(0, run.drone.z) * .46
     return frameShot(cam, flightPoint({ x, z: z + 20 * distance }), 10.5 * distance,
       flightPoint({ x, z }), 4.1, 57)
