@@ -14,7 +14,7 @@ export function interruptionText({ kind, completed, forgiven }: Interruption, fi
     title: kind === 'update' ? 'The game just got an update' : 'Lost touch with the score server',
     body: safe + reload + (finished
       ? 'This finish is saved on this device, but it still needs one more play to be verified.'
-      : 'You’ll start this mission again.' + (forgiven ? ' The restart won’t count as an error.' : '')),
+      : 'You’ll start this mission again with the time already on its clock.' + (forgiven ? ' The restart won’t count as an error.' : '')),
     later: 'Prefer to keep playing? Your progress still saves here. After a reload, you can replay those missions to verify them.',
   }
 }
