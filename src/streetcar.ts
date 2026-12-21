@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { Actor, contact } from './actors'
 import type { Assets, Character } from './assets'
+import { streetcarLights } from './lamps'
 import { gripBar } from './reach'
 import type { Sound } from './sound'
 import { label, ModelBatch, Scenery } from './scenery'
@@ -39,7 +40,7 @@ function interior(assets: Assets) {
     pane.position.set(sign * 1.094, 2.244, 0.075)
     pane.rotation.y = -sign * Math.PI / 2
     root.add(pane)
-    for (const z of [-4.39, -2.32, -0.38, 2.89, 5.35]) {
+    for (const z of streetcarLights) {
       metal.cylinder([sign * 0.345, 1.93, z], 0.017, 1.84, nickel)
       metal.cylinder([sign * 0.345, floor + 0.03, z], 0.044, 0.064, nickel)
       metal.cylinder([sign * 0.345, 2.967, z], 0.026, 0.319, nickel)

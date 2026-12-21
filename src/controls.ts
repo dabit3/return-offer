@@ -2,7 +2,14 @@ import { clamp } from './math'
 
 type Finger = { id: number, x: number, y: number, dx: number, dy: number }
 
-const padButtons = [[0, 'KeyE'], [1, 'KeyB'], [2, 'Space'], [3, 'KeyF'], [4, 'KeyH'], [5, 'ShiftLeft'], [9, 'KeyM']] as const
+const padButtons = [
+  [0, 'KeyE', 'A'], [1, 'KeyB', 'B'], [2, 'Space', 'X'], [3, 'KeyF', 'Y'],
+  [4, 'KeyH', 'LB'], [5, 'ShiftLeft', 'RB'], [9, 'KeyM', 'Menu'],
+] as const
+
+type InputDevice = 'keyboard' | 'gamepad' | 'touch'
+const atlasButtons = [[14, 'previousTab'], [15, 'nextTab'], [0, 'travel'], [12, 'previous'], [13, 'next']] as const
+export type AtlasInput = typeof atlasButtons[number][1]
 
 export function isTyping(target: EventTarget | null) {
   return typeof HTMLElement !== 'undefined' && target instanceof HTMLElement
@@ -23,6 +30,7 @@ export class Controls {
   lookY = 0
   zoom = 0
   touch = false
+  gamepad = false
   phoneOpen = false
   driving = false
   onFootMission = false
@@ -50,8 +58,13 @@ export class Controls {
   private padPaused = false
   private padForward = 0
   private padSide = 0
+  private padAnalog = [0, 0, 0, 0, 0, 0]
   private gamepadAllowed = true
   gamepadMenu = false
+  gamepadAtlasInput?: AtlasInput
+  gamepadAction = false
+  private padAtlasHeld = new Set<number>()
+  private padActionNeedsRelease = false
   private drag = false
   onAction?: (code?: string) => void
   onBlur?: () => void
@@ -64,6 +77,7 @@ export class Controls {
       if (e.target instanceof HTMLButtonElement && (e.code === 'Enter' || e.code === 'Space')) return
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
       if (e.repeat) return
+      this.setDevice('keyboard')
       this.onAction?.(e.code)
       this.held.add(e.code)
       this.presses.add(e.code)
@@ -82,14 +96,16 @@ export class Controls {
     canvas.addEventListener('wheel', e => {
       e.preventDefault()
       if (this.phoneOpen) return
+      this.setDevice('keyboard')
       this.zoom += Math.sign(e.deltaY)
     }, { passive: false })
     canvas.addEventListener('pointerdown', e => {
       if (this.phoneOpen) return
+      const touchButtonsVisible = this.touch
+      this.setDevice(e.pointerType === 'mouse' ? 'keyboard' : 'touch')
       this.onAction?.()
       canvas.setPointerCapture(e.pointerId)
       const { clientX: x, clientY: y, pointerId: id } = e
-      if (e.pointerType !== 'mouse') this.touch = true
       const panel = this.panel
       if (panel && x >= panel.x && x <= panel.x + panel.width) {
         const row = Math.floor((y - panel.y) / panel.step)
@@ -108,7 +124,7 @@ export class Controls {
       // The keynote strip slides edge to edge, except under the TAPE and MAP buttons.
       const sliding = area && y >= area.y && y <= area.y + area.height &&
         (this.tape || x >= area.x && x <= area.x + area.width)
-      if (e.pointerType !== 'mouse' && (!sliding || this.tape)) {
+      if (touchButtonsVisible && e.pointerType !== 'mouse' && (!sliding || this.tape)) {
         for (const [code, button] of this.touchLayout()) {
           // Don't spend a tape on a drag starting just outside its circle.
           const hit = this.tape && code === 'Space' ? button.radius : button.radius * 1.25
@@ -144,16 +160,19 @@ export class Controls {
       if (slide(e)) return
       if (e.pointerType === 'mouse') {
         if (this.drag || document.pointerLockElement === canvas) {
+          if (e.movementX || e.movementY) this.setDevice('keyboard')
           this.lookX += e.movementX * 0.0032
           this.lookY += e.movementY * 0.0029
         }
       } else if (e.pointerId === this.stick?.id) {
+        this.setDevice('touch')
         this.stick.dx = clamp((e.clientX - this.stick.x) / 49, -1, 1)
         this.stick.dy = clamp((e.clientY - this.stick.y) / 49, -1, 1)
       } else if (this.eye && this.pinch) {
         // Keep the steering thumb independent of the two camera touches.
         const a = this.eye, b = this.pinch
         if (e.pointerId !== a.id && e.pointerId !== b.id) return
+        this.setDevice('touch')
         const finger = e.pointerId === a.id ? a : b
         const start = Math.hypot(a.x - b.x, a.y - b.y)
         finger.x = e.clientX
@@ -161,6 +180,7 @@ export class Controls {
         const end = Math.hypot(a.x - b.x, a.y - b.y)
         this.zoom += (start - end) / clamp(Math.min(innerWidth, innerHeight) * .031, 9, 21)
       } else if (e.pointerId === this.eye?.id) {
+        this.setDevice('touch')
         this.lookX += (e.clientX - this.eye.x) * 0.005
         this.lookY += (e.clientY - this.eye.y) * 0.004
         this.eye.x = e.clientX
@@ -187,12 +207,16 @@ export class Controls {
     canvas.addEventListener('pointercancel', end)
   }
 
-  pollGamepad(dt: number, paused = false) {
+  pollGamepad(dt: number, paused = false, atlas = false) {
     const held = this.padHeld
+    const atlasHeld = this.padAtlasHeld
+    this.padAtlasHeld = new Set()
     this.padHeld = new Set()
     this.padPaused = paused
     this.padForward = this.padSide = 0
     this.gamepadMenu = false
+    this.gamepadAtlasInput = undefined
+    this.gamepadAction = false
     let pad: Gamepad | null | undefined
     if (this.gamepadAllowed) {
       try {
@@ -203,14 +227,35 @@ export class Controls {
         this.gamepadAllowed = false
       }
     }
-    if (!pad) return
+    if (!pad) {
+      this.padAnalog.fill(0)
+      this.padActionNeedsRelease = false
+      return
+    }
+    if (!pad.buttons[0]?.pressed) this.padActionNeedsRelease = false
+    else if (paused) this.padActionNeedsRelease = true
+    for (const [index, action] of atlasButtons) {
+      if (!pad.buttons[index]?.pressed) continue
+      this.padAtlasHeld.add(index)
+      if (atlas && !atlasHeld.has(index) && !this.gamepadAtlasInput) {
+        this.gamepadAtlasInput = action
+        this.setDevice('gamepad')
+      }
+    }
+    const [side, forward] = stickInput(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), 0.16)
+    const [lookX, lookY] = stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2)
+    const trigger = (index: number) => clamp(((pad.buttons[index]?.value ?? 0) - 0.05) / 0.95, 0, 1)
+    const accelerator = this.driving ? trigger(7) : 0, brake = this.driving ? trigger(6) : 0
+    const analog = [side, forward, lookX, lookY, accelerator, brake]
+    if (!paused && analog.some((value, i) => value !== 0 && Math.abs(value - this.padAnalog[i]) >= 0.08)) {
+      this.setDevice('gamepad')
+      this.padAnalog = analog
+    } else {
+      this.padAnalog = analog.map((value, i) => paused || value === 0 ? value : this.padAnalog[i])
+    }
     if (!paused) {
-      const [side, forward] = stickInput(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), 0.16)
-      const trigger = (index: number) => clamp(((pad.buttons[index]?.value ?? 0) - 0.05) / 0.95, 0, 1)
-      const accelerator = trigger(7), brake = trigger(6)
       this.padForward = this.driving && (accelerator || brake) ? accelerator - brake : forward
       this.padSide = side
-      const [lookX, lookY] = stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2)
       this.lookX += lookX * dt * 2.2
       this.lookY += lookY * dt * 1.8
     }
@@ -219,11 +264,29 @@ export class Controls {
       const fresh = !held.has(code)
       this.padHeld.add(code)
       if (fresh && code === 'KeyM') this.gamepadMenu = true
+      if (fresh && (!paused || code === 'KeyM')) this.setDevice('gamepad')
       if (paused || !fresh) continue
+      if (code === 'KeyE') this.gamepadAction = true
       this.presses.add(code)
       this.onAction?.(code)
     }
   }
+
+  private setDevice(device: InputDevice) {
+    this.touch = device === 'touch'
+    this.gamepad = device === 'gamepad'
+  }
+
+  label(code: string, touchLabel?: string) {
+    const key = code.replace(/^Key/, '').replace(/^ShiftLeft$/, 'Shift')
+    if (this.gamepad) return padButtons.find(([, binding]) => binding === code)?.[2] ?? key
+    if (this.touch) return touchLabel ?? this.touchLayout().get(code)?.text ?? key
+    return key
+  }
+
+  get actionLabel() { return this.label('KeyE', this.driving ? 'HORN' : 'ACT') }
+
+  get choiceLabel() { return this.gamepad || this.touch ? this.label('Space', 'NEXT') : 'A / D' }
 
   get compactTouchLayout() {
     return innerHeight <= 320 && innerWidth > innerHeight
@@ -276,7 +339,8 @@ export class Controls {
   }
 
   down(...codes: string[]) {
-    return codes.some(code => this.held.has(code) || this.touchKeys.has(code) || (!this.padPaused && this.padHeld.has(code)))
+    return codes.some(code => this.held.has(code) || this.touchKeys.has(code) ||
+      (!this.padPaused && this.padHeld.has(code) && (code !== 'KeyE' || !this.padActionNeedsRelease)))
   }
 
   pressed(...codes: string[]) {
@@ -319,6 +383,7 @@ export class Controls {
   }
 
   reset() {
+    if (this.padHeld.has('KeyE')) this.padActionNeedsRelease = true
     this.panel = undefined
     this.dragArea = this.swipe = undefined
     this.held.clear()

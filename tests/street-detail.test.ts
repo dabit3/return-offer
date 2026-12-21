@@ -13,9 +13,11 @@ import { neighborhoods } from '../src/locations'
 import { distance, type Point } from '../src/math'
 import { Scenery } from '../src/scenery'
 import { ShopSigns, shopStreet } from '../src/shop-signs'
+import { streetDecor } from '../src/streets'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
+  contactTexture: () => null,
   paintedSurface: () => new MeshStandardMaterial(),
 }))
 
@@ -133,6 +135,30 @@ it('connects both widened Castro sidewalks to four clear crossings at 18th, and 
     }
   }
   expect(count).toBe(4)
+})
+
+it('streams one light over each Castro sidewalk at every trolley support', () => {
+  const materials = { markings: new MeshStandardMaterial(), hardware: new MeshStandardMaterial() }
+  const lamps: Vector3[] = []
+  for (const block of city.blocks.values()) {
+    const sections = block.sections.filter(({ road }) => castroPromenade(road.id))
+    if (sections.length) streetDecor(city, sections, materials, lamps)
+  }
+  let count = 0
+  for (const road of city.streets.values()) {
+    if (!castroPromenade(road.id)) continue
+    for (const s of road.supports) {
+      for (const side of [-1, 1]) {
+        const pole = roadPose(road, s, side * (road.halfWidth + .49))
+        const bulb = roadPose(road, s, side * (road.halfWidth + 1.51))
+        const center = new Vector3(bulb.x, city.ground(pole) + 3.88, bulb.z)
+        expect(lamps.filter(lamp => lamp.distanceTo(center) < .001)).toHaveLength(1)
+        count++
+      }
+    }
+  }
+  expect(count).toBeGreaterThan(0)
+  expect(lamps).toHaveLength(count)
 })
 
 it('streams each Honor Walk inlay once, flush with a walkable Castro sidewalk', () => {

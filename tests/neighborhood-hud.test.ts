@@ -51,3 +51,17 @@ it('omits the banner if neither touch placement can fit', () => {
   hud.draw(data)
   expect(hud['bannerBounds']).toBeUndefined()
 })
+
+it('moves the sound button with the active input even when playback has not changed', () => {
+  const { controls, hud, data } = transitHud(1016, 645)
+  controls.touch = false
+  hud.draw(data)
+  expect(hud.soundButton.dataset.layout).toBe('desktop')
+  controls.touch = true
+  hud.draw(data)
+  expect(hud.soundButton.dataset.layout).toBe('touch')
+  controls.touch = false
+  hud.draw(data)
+  expect(hud.soundButton.dataset.layout).toBe('desktop')
+  expect(hud.soundButton.dataset.state).toBe('on')
+})

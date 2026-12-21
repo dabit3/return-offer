@@ -42,7 +42,10 @@ export class PublicBeta extends FounderStation {
   override get objective() {
     const task = super.objective
     if (this.status !== 'failed' || !task) return task
-    return { ...task, goal: this.run.feedback, prompt: 'Retry cart 0' + (this.run.landed + 1), actionOnly: true, monitor: true }
+    return {
+      ...task, goal: this.run.feedback, prompt: 'Retry cart 0' + (this.run.landed + 1), actionOnly: true, monitor: true,
+      cue: { text: this.run.feedback, footer: true },
+    }
   }
 
   override retryCheckpoint() {
@@ -58,9 +61,11 @@ export class PublicBeta extends FounderStation {
   protected get work(): Omit<Objective, 'title'> {
     if (this.phase === 'brief') return { goal: '', dialogue: true }
     const { landed, misses, feedback, flight, complete } = this.run
-    const help = this.crew.controls.touch
-      ? 'Stick: aim & pull back   ·   ACT launch'
-      : 'A/D aim   ·   S pull back   ·   W ease   ·   E launch'
+    const { controls } = this.crew
+    const aim = controls.touch ? 'Stick: aim & pull back'
+      : controls.gamepad ? 'Stick: aim, pull back & ease forward'
+        : 'A/D aim   ·   S pull back   ·   W ease'
+    const help = aim + '   ·   ' + controls.actionLabel + ' launch'
     return {
       goal: complete ? 'Beta live!' : 'Aim ahead of green cart 0' + (landed + 1) + '.',
       detail: landed + ' / ' + lanes.length + ' landed · ' + misses + ' / ' + missLimit + ' misses',
@@ -82,9 +87,7 @@ export class PublicBeta extends FounderStation {
       this.updateScreen('BATCH 0' + (run.landed + 1) + '  /  03')
     }
     if (!run.dent || run.time - run.dent.time < .75) return
-    if (run.failed) return this.fail(controls.touch
-      ? 'Three misses. Tap ACT to retry cart 0' + (run.landed + 1) + '.'
-      : 'Three misses. The queue fell over.')
+    if (run.failed) return this.fail('Three misses. The queue fell over.')
     if (!run.complete) return
     this.stage!.root.visible = false
     this.succeed('BETA LIVE', 'Three carts loaded. The server’s still up. I just lost twenty bucks.')

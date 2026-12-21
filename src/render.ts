@@ -2,11 +2,15 @@ import * as T from 'three'
 import { SunLight } from 'three/addons/lights/SunLight.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { SUN } from './sky'
-import type { WindowReflection } from './reflection'
+import { surfaceFilm, type WindowReflection } from './reflection'
 import { clamp } from './math'
-import { screenSpace, indirect, atmosphere, marineLayer } from './light'
+import { screenSpace, direct, indirect, atmosphere, marineLayer } from './light'
 import { CoastalFogHistory, coastalAir } from './coastal-air'
 import { Weather } from './weather'
+import { Skylight } from './skylight'
+import { Lamps } from './lamps'
+import { vaultLight } from './vault-light'
+import { CameraBlend, lens, LensHistory, metering } from './lens'
 import { releaseHiddenImageTextures } from './texture-residency'
 
 function updateDynamicMatrices(scene: T.Scene) {
@@ -15,26 +19,26 @@ function updateDynamicMatrices(scene: T.Scene) {
   }
 }
 
-  // The scene is lit in linear space. Apply contact shading and distance haze before
+// The scene is lit in linear space. Apply contact shading and distance haze before
 // compressing the highlights, so the skyline fades into the same sky as the bay.
-const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragment + `
+const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragment + lens + `
   uniform sampler2D bounce;
   uniform sampler2D scatter;
   uniform sampler2D stratus;
   uniform bool coastal;
   uniform bool detailed;
+  uniform bool localLights;
   uniform mat3 viewToWorld;
   uniform vec3 sun;
   uniform vec3 eye;
-  uniform float speed;
   uniform float fade;
   uniform float flash;
   uniform float focus;
   uniform float dusk;
   uniform float fog;
+  ${surfaceFilm}
 
-  vec3 antialias(vec2 uv) {
-    vec3 center = texture2D(frame,uv).rgb;
+  vec3 antialias(vec2 uv, vec3 center) {
     vec3 a = texture2D(frame,uv + pixel*vec2(-0.6,-0.6)).rgb;
     vec3 b = texture2D(frame,uv + pixel*vec2( 0.6,-0.6)).rgb;
     vec3 c = texture2D(frame,uv + pixel*vec2(-0.6, 0.6)).rgb;
@@ -89,24 +93,23 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
       }
     }
     vec4 incoming = sum / max(weights,0.001);
-    vec3 reflectance = min(vec3(0.82),color*3.5);
-    vec3 shaded = color * incoming.a + incoming.rgb * reflectance;
+    float ambient = 1.-smoothstep(.18,.66,luma(color));
+    vec3 shaded = color * mix(1.,incoming.a,ambient) + incoming.rgb * reflectance(color,dusk);
     return mix(color,shaded,smoothstep(0.,0.35,weights)*(1.-smoothstep(65.,100.,z)));
   }
 
   vec4 haze(vec2 uv) {
-    vec4 sum = texture2D(scatter,uv) * 4.;
+    vec4 sum = textureLod(scatter,uv,0.) * 4.;
     for (int i=0; i<8; i++) {
       float angle = float(i)*0.785398;
       vec2 offset = vec2(cos(angle),sin(angle))*pixel;
-      sum += 2.*texture2D(scatter,uv+offset*4.6);
-      sum += texture2D(scatter,uv+offset*12.8);
+      sum += 2.*textureLod(scatter,uv+offset*4.6,0.);
+      sum += textureLod(scatter,uv+offset*12.8,1.);
     }
-    return sum/28.;
-  }
-
-  vec3 expose(vec3 x) {
-    return AgXToneMapping(max(vec3(0.),x)*1.12);
+    sum /= 28.;
+    vec3 halo = textureLod(scatter,uv,3.4).rgb;
+    sum.rgb = mix(sum.rgb,halo,.27);
+    return sum;
   }
 
   void main() {
@@ -116,47 +119,44 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
     float depthZ = viewDepth(uv);
     vec3 pos = viewRay(uv) * depthZ;
     vec3 ray = normalize(viewToWorld * pos);
-    vec3 col = antialias(uv);
+    vec4 sampleColor = texture2D(frame,uv);
+    vec3 col = antialias(uv,sampleColor.rgb);
+    vec3 surface = cross(dFdx(pos),dFdy(pos));
+    if (detailed && sampleColor.a < 0. && depthZ < 38.)
+      col = reflectedFilm(col,pos,normalize(surface),-sampleColor.a);
     if (detailed && focus > 0.0 && focus < 4.0) col = defocus(uv, depthZ, col);
-    if (detailed && depthZ < 100.) col = shade(uv,depthZ,col);
-    if (speed > 0.01) {
-      vec2 drift = center * dot(center,center) * 0.035 * speed;
-      vec3 smear = texture2D(frame, uv+drift).rgb + texture2D(frame,uv+drift*0.55).rgb;
-      col = mix(col, smear*0.5, 0.37);
-    }
+    if (shutter > .001 && depthZ > 1.8) col = movingView(col,uv,pos);
+    if ((detailed || localLights) && depthZ < 100.) col = shade(uv,depthZ,col);
     float dist = length(pos);
     float toward = max(dot(ray,sun),0.0);
     float forward = aerosolPhase(toward);
-    vec3 gauze = horizonLight(forward);
-    gauze = mix(gauze, gauze * vec3(.25,.28,.43) + vec3(.016,.02,.042), dusk);
     vec4 air = detailed ? haze(uv) : vec4(0.,0.,0.,0.68);
     if (depthZ < .999 / depthRange.y) {
-      col = mix(gauze,col,airTransmission(ray,dist,eye.y));
+      col = throughAir(col,ray,dist,eye.y,forward,dusk,fog);
     }
     float sunPath = air.a * min(dist,108.);
-    col += (1.-.91*dusk) * vec3(1.,0.65,0.34) * (sunPath * (0.00010+0.00178*forward) + pow(toward,28.) * 0.022);
-    col += air.rgb*0.072;
+    col += (1.-.95*dusk) * (1.-.91*fog) * vec3(1.,.64,.32)
+      * sunPath * (.000093+.00207*forward+.00036*pow(toward,28.));
+    col += air.rgb * (.085+.058*dusk) * (1.-.77*fog);
     if (coastal && dist > 5.) {
-      vec4 cloud = texture2D(stratus,uv);
+      // Average the jittered rays before depth testing the cloud against
+      // the full-resolution outline of the bridge and its cables.
+      vec2 dr = .62 / vec2(textureSize(stratus,0));
+      vec4 cloud = .25 * (texture2D(stratus,uv+dr) + texture2D(stratus,uv-dr)
+                        + texture2D(stratus,uv+vec2(dr.x,-dr.y)) + texture2D(stratus,uv+vec2(-dr.x,dr.y)));
+      cloud.rgb /= max(.001,cloud.a);
       float reach = cloud.g * 16000.;
       float width = max(42.,cloud.b * 8000.);
       float veil = cloud.a * smoothstep(reach-width,reach+width,dist);
       vec3 shadow = vec3(0.25,0.33,0.43) + vec3(0.23,0.135,0.09)*forward;
       vec3 lit = vec3(0.85,0.9,0.98) + vec3(1.58,0.92,0.46)*forward;
-      vec3 mist = mix(shadow,lit,smoothstep(0.31,1.,cloud.r));
-      col = mix(col,mix(mist * (1.-.8*dusk),gauze,0.4*smoothstep(300.,3400.,reach)),veil);
-    }
-    if (fog > .001) {
-      float bank = smoothstep(18., 270., dist - 26. * ray.x);
-      float low = 1. - smoothstep(.02, .43, ray.y);
-      float veil = fog * bank * (.46 + .51 * low);
-      vec3 marine = mix(vec3(.47,.58,.64), vec3(.81,.87,.90), low);
-      col = mix(col, vec3(luma(col)), fog * .43);
-      col = mix(col, marine, veil);
+      vec3 mist = mix(shadow,lit,smoothstep(0.31,1.,cloud.r)) * (1.-.8*dusk);
+      col = mix(col,throughAir(mist,ray,reach,eye.y,forward,dusk,fog),veil);
     }
     col = expose(col) * (1.-0.27*dot(center,center));
     col = mix(col, vec3(1.0,0.92,0.79), flash);
     col = max(vec3(0.),col) * fade;
+    if (outgoingWeight > 0.) col = mix(col,texture2D(outgoing,uv).rgb,outgoingWeight);
     gl_FragColor = vec4(col,1.);
     #include <colorspace_fragment>
     gl_FragColor.rgb += (noise-0.5)*0.011;
@@ -172,23 +172,49 @@ export class View {
   readonly camera = new T.PerspectiveCamera(55, 1, 0.12, 36000)
   readonly gl: T.WebGLRenderer
   windows?: WindowReflection
-  readonly sun = new SunLight(0xffc886, 6.55)
-  readonly ambient = new T.HemisphereLight(0xc7deff, 0xc3a47b, 0.93)
+  readonly sun = new SunLight()
+  readonly ambient = new T.HemisphereLight()
   readonly weather = new Weather()
-  private litDusk = 0
+  private litDusk = -1
+  private litFog = -1
+  private readonly skylight = new Skylight()
+  readonly lamps = new Lamps()
   readonly target: T.WebGLRenderTarget
+  private readonly incident: T.WebGLRenderTarget
   private readonly diffuse: T.WebGLRenderTarget
   private readonly air: T.WebGLRenderTarget
   private readonly clouds: T.WebGLRenderTarget
   private readonly marine: FullScreenQuad
   private readonly fogHistory = new CoastalFogHistory()
+  private readonly lensHistory = new LensHistory()
+  private readonly blend = new CameraBlend()
+  private readonly metering: FullScreenQuad
+  private readonly meters = [0, 1].map(() => new T.WebGLRenderTarget(1, 1, {
+    type: T.HalfFloatType, depthBuffer: false,
+  }))
   private readonly channel = new T.Box3(new T.Vector3(-5740, 0, -8500), new T.Vector3(-490, 217, -5450))
   private readonly frustum = new T.Frustum()
   private readonly projection = new T.Matrix4()
+  private readonly fixtures: FullScreenQuad
   private readonly lighting: FullScreenQuad
   private readonly mist: FullScreenQuad
   private readonly post: FullScreenQuad
   readonly uniforms = {
+    ...this.blend.uniforms,
+    ...this.skylight.uniforms,
+    ...vaultLight(),
+    bounceGain: { value: 1 },
+    previousClip: this.lensHistory.previousClip,
+    shutter: this.lensHistory.shutter,
+    elapsed: this.lensHistory.elapsed,
+    adapt: { value: false },
+    meter: { value: null as T.Texture | null },
+    lampCount: this.lamps.count,
+    lampPoints: this.lamps.points,
+    beamSpace: this.lamps.beamSpace,
+    beamSpan: this.lamps.beamSpan,
+    localLights: { value: false },
+    incident: { value: null as T.Texture | null },
     frame: { value: null as T.Texture | null },
     depth: { value: null as T.DepthTexture | null },
     reversed: { value: false },
@@ -235,12 +261,18 @@ export class View {
 
   updateDusk(dt: number) {
     this.weather.update(dt)
-    const amount = this.uniforms.dusk.value
-    if (amount === this.litDusk) return
-    this.litDusk = amount
-    this.sun.intensity = 6.55 * (1 - .968 * amount)
-    this.ambient.intensity = .93 * (1 - .69 * amount)
-    this.scene.environmentIntensity = .27 * (1 - .75 * amount)
+    const dusk = this.uniforms.dusk.value
+    const fog = this.uniforms.fog.value
+    if (dusk === this.litDusk && fog === this.litFog) return
+    this.litDusk = dusk
+    this.litFog = fog
+    // The marine layer trades directional irradiance for diffuse sky.
+    this.sun.color.setRGB(1, .59 + .31*fog - .24*dusk, .27 + .59*fog - .12*dusk)
+    this.sun.intensity = 7.6 * (1 - .966*dusk) * (1 - .87*fog)
+    this.ambient.color.setRGB(.5 + .25*fog - .16*dusk, .72 + .12*fog - .18*dusk, 1)
+    this.ambient.groundColor.setRGB(.56 - .15*dusk, .31 + .14*fog, .18 + .24*fog + .14*dusk)
+    this.ambient.intensity = 1.04 + .49*fog - .53*dusk
+    this.scene.environmentIntensity = .21 - .12*dusk
   }
 
   constructor(canvas: HTMLCanvasElement) {
@@ -271,10 +303,14 @@ export class View {
     this.uniforms.depth.value = this.target.depthTexture
     this.uniforms.reversed.value = reversed
     const options = { type: this.target.texture.type, depthBuffer: false }
+    this.incident = new T.WebGLRenderTarget(1, 1, options)
     this.diffuse = new T.WebGLRenderTarget(1, 1, options)
-    this.air = new T.WebGLRenderTarget(1, 1, options)
+    this.air = new T.WebGLRenderTarget(1, 1, {
+      ...options, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter,
+    })
     this.clouds = new T.WebGLRenderTarget(1, 1, options)
     this.uniforms.stratus.value = this.clouds.texture
+    this.uniforms.incident.value = this.incident.texture
     this.uniforms.bounce.value = this.diffuse.texture
     this.uniforms.scatter.value = this.air.texture
     const pass = (fragmentShader: string) => new FullScreenQuad(new T.ShaderMaterial({
@@ -285,19 +321,24 @@ export class View {
         void main(){ uvScreen=uv; gl_Position=vec4(position.xy,0.0,1.0); }`,
       fragmentShader,
     }))
-    this.lighting = pass(indirect)
+    this.fixtures = pass(direct)
+    this.lighting = pass(indirect(hdr))
     this.mist = pass(atmosphere)
     this.marine = pass(marineLayer)
+    this.metering = pass(metering)
     this.post = pass(finish)
     canvas.addEventListener('webglcontextrestored', () => {
       this.contextRestored = true
+      this.blend.clear()
       this.fogHistory.invalidate()
+      this.lensHistory.invalidate()
     })
     window.addEventListener('resize', () => this.resize())
     this.resize()
   }
 
   resize(scale = this.scale) {
+    this.blend.clear()
     this.scale = clamp(scale, 0.5, 1.5)
     const ratio = Math.min(devicePixelRatio, 1.5, 2160 / innerHeight) * this.scale
     const w = Math.max(1, Math.round(innerWidth * ratio))
@@ -305,7 +346,10 @@ export class View {
     this.gl.setSize(w, h, false)
     this.target.setSize(w, h)
     this.uniforms.detailed.value = scale >= 1
+    this.uniforms.adapt.value = this.uniforms.detailed.value && this.target.texture.type === T.HalfFloatType
+    this.lensHistory.invalidate()
     this.diffuse.setSize(Math.ceil(w / 2), Math.ceil(h / 2))
+    this.incident.setSize(this.diffuse.width, this.diffuse.height)
     this.air.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     this.clouds.setSize(Math.ceil(w / 5), Math.ceil(h / 5))
     this.fogHistory.invalidate()
@@ -372,8 +416,14 @@ export class View {
     updateDynamicMatrices(this.scene)
   }
 
+  switchCamera() {
+    this.blend.capture(this.gl, this.target, this.post, this.uniforms.time.value)
+    this.lensHistory.invalidate()
+  }
+
   render(body?: T.Object3D, output: T.WebGLRenderTarget | null = null) {
     if (this.contextLost) return
+    this.blend.update(this.uniforms.time.value)
     const cam = this.camera
     cam.updateMatrixWorld()
     this.updateMatrices()
@@ -381,6 +431,7 @@ export class View {
     const sy = Math.tan(cam.fov * Math.PI / 360)
     this.uniforms.projectionScale.value.set(sy * cam.aspect, sy)
     this.gl.info.reset()
+    if (this.uniforms.detailed.value) this.skylight.update(this.gl, this.scene, cam.position)
     this.gl.setRenderTarget(this.target)
     // The main view allocates the sun's comparison sampler on its first
     // render. Secondary views reuse that atlas with shadow updates disabled.
@@ -400,7 +451,24 @@ export class View {
       for (const [mesh, material] of this.hidden) mesh.material = material
       this.hidden.clear()
     }
+    this.lensHistory.update(cam, this.uniforms.time.value, this.uniforms.speed.value)
+    if (this.uniforms.adapt.value) {
+      const target = this.uniforms.meter.value === this.meters[0].texture ? this.meters[1] : this.meters[0]
+      this.gl.setRenderTarget(target)
+      this.metering.render(this.gl)
+      this.uniforms.meter.value = target.texture
+    }
+    // On compact graphics keep the short-range fixture pass but skip
+    // screen-space integration, the roof map and the sun ray march.
+    this.lamps.update(cam.position, this.weather.dusk.value)
+    this.uniforms.localLights.value = this.lamps.count.value > 0 || this.lamps.beamSpan.value > 0
+    if (this.uniforms.localLights.value) {
+      this.gl.setRenderTarget(this.uniforms.detailed.value ? this.incident : this.diffuse)
+      this.fixtures.render(this.gl)
+    }
     if (this.uniforms.detailed.value) {
+      this.gl.setRenderTarget(this.diffuse)
+      this.lighting.render(this.gl)
       const shadow = this.sun.shadow
       this.uniforms.shadowAtlas.value = shadow.map!.depthTexture
       this.uniforms.nearShadow.value.multiplyMatrices(shadow.getMatrix(0), cam.matrixWorld)
@@ -408,8 +476,6 @@ export class View {
       // Match SunLightShadow's equal blend of logarithmic and uniform splits.
       const far = Math.min(cam.far, shadow.camera.far)
       this.uniforms.splitDepth.value = (cam.near + far) / 4 + Math.sqrt(cam.near * far) / 2
-      this.gl.setRenderTarget(this.diffuse)
-      this.lighting.render(this.gl)
       this.gl.setRenderTarget(this.air)
       this.mist.render(this.gl)
     }

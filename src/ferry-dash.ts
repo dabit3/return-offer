@@ -145,7 +145,7 @@ export class FerryDash {
     return { kind: 'finish', elapsed, clean, score, record } as const
   }
 
-  objective(point: Point, driving: boolean, touch: boolean): Objective | undefined {
+  objective(point: Point, driving: boolean, touch: boolean, driveLabel = 'F'): Objective | undefined {
     if (this.seconds !== undefined) return {
       title: ferryDashTitle,
       goal: 'Coral arch ' + (this.checkpoint + 1) + '/' + ferryDashGates.length + ' · ' +
@@ -156,7 +156,7 @@ export class FerryDash {
     if (distance(point, ferryDashStart) < startRadius) return {
       title: ferryDashTitle,
       goal: '28s · 7 arches · ' + this.standing +
-        (!driving ? (touch ? ' · Tap Car to drive' : ' · F to drive') : touch ? ' · Tap Horn to start' : ''),
+        (!driving ? (touch ? ' · Tap Car to drive' : ' · ' + driveLabel + ' to drive') : touch ? ' · Tap Horn to start' : ''),
       prompt: driving && !touch ? 'Start Ferry Dash' : undefined,
     }
   }

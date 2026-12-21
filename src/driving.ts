@@ -54,6 +54,8 @@ export class Driving {
   private lastShift = 0
   private reverseTime = 0
   private cameraLift = 0
+  private compression = 0
+  private roll = 0
   private cabinFocus = 0
   private stuntFlight?: StuntFlight
   stuntLanding?: JumpTelemetry
@@ -141,6 +143,7 @@ export class Driving {
     this.exit = false
     this.manual = this.reverseTime = this.steer = this.rpm = this.jolt = this.cameraLift = this.cabinFocus = 0
     this.acceleration = 0
+    this.compression = this.roll = 0
     this.gear = 1
     this.motion = car.yaw
     this.runner.root.visible = false
@@ -334,6 +337,7 @@ export class Driving {
     const steer = passenger ? car.steering : this.steer
     const shock = passenger ? 0 : this.jolt
     if (runner.firstPerson) {
+      this.compression = this.roll = 0
       this.cabinFocus = 0
       this.cockpit.camera(camera, car, runner, dt, steer, passenger ? 1 : this.gear,
         passenger ? 0.6 + car.speed * 0.027 : this.rpm, shock, passenger)
@@ -346,7 +350,13 @@ export class Driving {
     if (runner.lastLook > 1 && v > 0.5) {
       const follow = car.yaw + (reverse ? Math.PI : 0)
       runner.yawView = turn(runner.yawView, follow, reverse ? 4 : 5.6, dt)
-      runner.pitch = damp(runner.pitch, -0.213 + rate * 0.089 + car.root.rotation.x * (reverse ? -0.66 : 0.66), 4.4, dt)
+      // Follow the road over a crest, not the pitch of an airborne car.
+      const reach = 7 + rate * 13
+      const ground = this.city.ground(offset(car, follow, reach), car.root.position.y)
+      const slope = clamp(Math.atan2(ground - car.root.position.y, reach), -.42, .42)
+      const chassis = car.root.rotation.x * (reverse ? -1 : 1)
+      const grade = mix(chassis, slope, this.stuntFlight?.airborne ? .91 : .65 * rate)
+      runner.pitch = damp(runner.pitch, -.196 + .063 * rate + .68 * grade, 4.4, dt)
     }
     const yaw = runner.yawView
     // Zooming in brings the chase camera down to the beltline. Pull
@@ -357,7 +367,12 @@ export class Driving {
     const detail = smoothstep(1.8, 3.56, -runner.zoom) * (1 - smoothstep(2, 11, v))
     this.cabinFocus = damp(this.cabinFocus, detail, 6.8, dt)
     const focus = this.cabinFocus
-    const chase = 7.62 + Math.max(-1.76, runner.zoom) + car.halfLength - 2 + rate * .97
+    // The mount trails under acceleration and compresses briefly on
+    // touchdown. Apply both offsets before collision checks.
+    if (!passenger && this.touchedDown) this.compression = 1
+    this.compression = damp(this.compression, 0, 8.2, dt)
+    const load = clamp(car.body.rotation.x * 8, -.31, .31) * rate
+    const chase = 7.62 + Math.max(-1.76, runner.zoom) + car.halfLength - 2 + rate * .81 + load
     const alignment = Math.abs(Math.cos(yaw - car.yaw))
     const radius = mix(chase, 3.42 + alignment * (car.halfLength - 1.1), focus) * clamp(1.2 / camera.aspect, 1, 1.58)
     const ahead = (1.12 + rate * 0.92) * (1 - close * (1 - alignment * alignment))
@@ -366,7 +381,8 @@ export class Driving {
     const occupant = offset(car, car.yaw, .09 - seatZ, passenger ? -seatX : seatX)
     anchor.x = mix(anchor.x, occupant.x, focus)
     anchor.z = mix(anchor.z, occupant.z, focus)
-    const y = car.root.position.y + mix((car.kind === 'van' ? 1.96 : 1.41) - close * .47, seatY + .546, focus)
+    const mount = (car.kind === 'van' ? 1.96 : 1.41) - close * .47 - .14 * this.compression
+    const y = car.root.position.y + mix(mount, seatY + .546, focus)
     const pitch = clamp(runner.pitch, -0.97, 0.29)
     let end = radius
     let lift = 0
@@ -390,9 +406,10 @@ export class Driving {
     const height = Math.max(y + end * (this.cameraLift - Math.sin(pitch)), this.city.ground(eye) + 0.47, y + (radius - end) * 0.68)
     camera.position.set(eye.x, height, eye.z)
     const jolt = shock * Math.sin(113 * shock) * 0.014
-    camera.rotation.set(Math.atan2(y - height, end * Math.cos(pitch)) + jolt, -yaw, steer * rate * 0.082 + jolt, 'YXZ')
+    this.roll = damp(this.roll, steer * rate * .05 - car.body.rotation.z * .22, 6, dt)
+    camera.rotation.set(Math.atan2(y - height, end * Math.cos(pitch)) + jolt, -yaw, this.roll + jolt, 'YXZ')
     const zoom = (21 * close + 23 * focus) * Math.min(1, end / radius)
-    camera.fov = damp(camera.fov, 56 + 12 * rate - zoom, 5.8, dt)
+    camera.fov = damp(camera.fov, 56 + 9 * rate + 3 * load - zoom, 5.8, dt)
     camera.updateProjectionMatrix()
   }
 }
