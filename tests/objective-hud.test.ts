@@ -98,13 +98,11 @@ it('leaves the walkout reason to the failure banner and keeps retry at 430×260'
   expect(other.text.mock.calls.map(([label]) => label).join(' ')).toContain(goal)
 })
 
-it('fits the sprint, briefing and next route between radar, turn and buttons at 480×176', () => {
-  const sprint = { note: '30-day bridge', crews: [20, 16] as [number, number], slots: [2, 1] }
+it('fits the drone briefing, forecast and next route between radar, turn and buttons at 480×176', () => {
   const destination = { x: 170, z: 0 }
   const turn = { at: 36, name: 'Marine Dr', angle: 1 }
   const tasks: Objective[] = [
-    { title: 'Not a Feature', goal: 'Ship or remove a card to swap it.', detail: '20 crews waiting on dispatch · +$120k',
-      progress: 1, choices: { items: ['Dispatch receipts', 'Shift backup', 'Buyer dashboard', 'Ship sprint'], selected: 3, sprint } },
+    { title: 'Not a Feature', goal: 'Pilot Mei’s drone. Test two fixes or sell a slot for $120k.', destination, direct: true },
     { title: 'Runway Weather', goal: 'Run a quarter of live demand with Mei.', destination, direct: true },
     { title: 'The Second Shift', goal: 'Follow the route to Torpedo Wharf.', destination },
   ]
@@ -211,14 +209,24 @@ it.each([[320, 180, 66], [320, 180, 143], [480, 176, 165]])(
   },
 )
 
+it.each([[98, 705], [146, 664]])('keeps the pager action clear of a high portrait grip at %i,%i', (x, y) => {
+  const { hud, controls, box, scale } = setup(patchLead, 390, 844)
+  controls.stick = { id: 1, x, y, dx: 1, dy: 0 }
+  hud['challenge']({ ...patchLead, cue: { text: 'PATCH OUTAGE TO TONI', footer: false } }, 708 / scale)
+  const [left, , width] = box.mock.calls[0]
+  expect(left * scale).toBeGreaterThan(x + 38 + 19)
+  expect((left + width) * scale).toBeLessThanOrEqual(390)
+})
+
 it.each([[480, 176], [667, 262], [320, 180], [320, 176], [240, 135]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
   const { hud, controls, text, box, scale } = setup(patchLead, width, height)
   const line = { speaker: 'Priya', text: 'Follow the pulse.' }
   for (const [direction, prompt] of [
-    ['JOBS LOST  /  BOTTOM CENTER', undefined],
-    ['JOBS LOST  /  BOTTOM CENTER', 'Take Jobs lead'],
-    ['TOP ROW  /  TONI OR DEV', undefined],
-    ['TOP ROW  /  TONI OR DEV', 'Patch Jobs to Toni'],
+    ['DOWN + RIGHT / TAKE JOBS', undefined],
+    ['NOT OUTAGE / RIGHT TO JOBS', undefined],
+    ['KIM LOST JOBS · TAKE LEAD', 'Take Jobs lead'],
+    ['PATCH / UP TO TONI', undefined],
+    ['PATCH JOBS TO TONI', 'Patch Jobs to Toni'],
     ['FULL  /  TAKE THE OLD LEAD', 'Swap Jobs for Outage'],
   ] as const) {
     box.mockClear()

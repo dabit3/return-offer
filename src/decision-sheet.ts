@@ -7,9 +7,8 @@ export interface DecisionSheet {
   badge?: string
   detail?: string
   waveform?: NonNullable<NonNullable<Objective['choices']>['recording']>['waveform']
-  rows: { label: string, note?: string, checked?: boolean }[]
+  rows: { label: string, note?: string }[]
   action: string
-  direct?: boolean
   inactive?: boolean
   dispatch?: boolean
 }
@@ -22,7 +21,7 @@ export function waveTitle(wave: number) {
 // whole desktop dashboard (including its touch targets) to fit.
 export function decisionSheet(task: Objective): DecisionSheet | undefined {
   if (!task.choices) return
-  const { items, selected, budget, deal, sprint, devin, sheet, meetup, recording } = task.choices
+  const { items, selected, budget, deal, devin, sheet, meetup, recording } = task.choices
   const action = task.prompt ?? ''
   const rows = items.map(label => ({ label }))
   if (budget) {
@@ -48,17 +47,6 @@ export function decisionSheet(task: Objective): DecisionSheet | undefined {
       action: action || (stage === 'report' ? 'Budget approved' : 'Dispatched'),
       dispatch: stage === 'rush',
       inactive: !action || stage === 'rush' && lanes[selected].orders[wave].status === 'covered',
-    }
-  }
-  if (sprint) {
-    const { slots, crews } = sprint
-    return {
-      heading: 'SPRINT BOARD', badge: slots.length + ' / 2 SLOTS',
-      detail: task.feedback || task.detail || sprint.note,
-      rows: items.slice(0, -1).map((label, i) => ({
-        label, note: i < crews.length ? crews[i] + ' crews' : '+$120k', checked: slots.includes(i),
-      })),
-      action: items.at(-1)!, direct: true,
     }
   }
   if (deal) {

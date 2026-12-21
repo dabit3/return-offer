@@ -17,14 +17,14 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 14 · The Morning After | Find the lie in the recovery dashboard. Photograph the dispatch dates, robot job numbers and owner board at Ferry Plaza in any order. |
 | 15 · Paid Pilot | Catch Kim in South Park, match her stride while she signs, then beat a duplicate delivery through or around the coffee line. |
-| 16 · The Renewal | Tune a single line between three callers. Save a crew and sign for 30 days, or risk the deal for a quarter. |
-| 17 · Not a Feature | Fill two sprint slots at Crissy Field. Ship both fixes or take the buyer’s $120k and leave one queue waiting. |
+| 16 · The Renewal | Tune one line between three callers. After the first rescue, drop to zero for 30 days. Once the second crew’s red bar fills, it’s 90 days or nothing. |
+| 17 · Not a Feature | Fly Mei’s drone over the bay. Stop a duplicate dispatch, escort a relief boat or stream a $120k buyer demo. Return to the H pad to ship two tests. |
 
 **Act IV: Grow without breaking it (18–21)** follows the sprint at Crissy Field:
 
 | Mission | What you do |
 | --- | --- |
-| 18 · Runway Weather | Hire or use flexible cloud capacity. If the sprint left a backlog, hold to boost early. Crews walk at 36 waiting. Release to keep a year of runway. |
+| 18 · Runway Weather | Hire or use flexible cloud capacity. If the sprint left a backlog, hold to boost early. Crews walk at 36 waiting. Boost through demand spikes and the outage caused by a deferred fix. Release to keep a year of runway. |
 | 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
 | 20 · Show Your Work | Slide masks over a projected receipt, scrub forward 30 days and trace the backup that outlived the original. |
 | 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Hold the beam on each table and get both $4M paddles up at once. |
@@ -155,7 +155,8 @@ npm run record -- jam-incidentreview 30 1280 28 3000
 npm run record -- actiii 30 1280 130 3000
 npm run record -- mission-paidpilot 30 1280 23 3000
 npm run record -- retry-paidpilot 30 1280 32 3000
-npm run record -- mission-notafeature 30 1280 26 3000
+npm run record -- mission-notafeature 30 1280 30 3000
+npm run record -- relay-notafeature 30 1280 30 3000
 
 # Mission 16: the same switchboard, three different outcomes
 npm run record -- mission-renewal 30 1280 28 3000
@@ -208,7 +209,7 @@ npm run test:campaign
 npm run test:campaign -- --branches
 ```
 
-The branch check starts both renewal routes from the same test progress, defers shift coverage, then reloads the sprint before playing Runway Weather. It also signs both deals and reloads each before ringing the bell. The screenshots go in `shots/branches`.
+The branch check captures both sides of the renewal decision, defers shift coverage on each route and reloads the sprint before playing Runway Weather. It also tests the dispatch outage after a shift escort, then signs both deals and reloads each before ringing the bell. The screenshots go in `shots/branches`.
 
 For walking routes, collision tests and screenshots, run the development server on port 5181. Run these commands in another terminal.
 

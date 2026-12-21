@@ -4,7 +4,7 @@ import { FounderStation } from './founder-station'
 import { clamp, offset, smoothstep } from './math'
 import { spoken } from './voice'
 
-const terms = ['Lock in 30 days', 'Risk it for 90 days']
+const lockSeconds = .95
 
 function caller(id: 'dispatch' | 'shift' | 'billing', label: string, fixed: string,
   band: number, seconds: number, work: number) {
@@ -23,6 +23,7 @@ export class Switchboard {
   phase: 'ready' | 'live' | 'offer' | 'risk' = 'ready'
   signal = 0
   holdUsed = false
+  private lockTime = 0
   first?: 'dispatch' | 'shift'
 
   get connected() {
@@ -34,8 +35,9 @@ export class Switchboard {
     return this.calls[this.first === 'dispatch' ? 1 : 0]
   }
 
+  get lock() { return this.lockTime / lockSeconds }
+
   tune(dt: number, raise: boolean, hold: boolean) {
-    if (this.phase === 'offer') return
     if (this.phase === 'ready') {
       if (!raise) return
       this.phase = 'live'
@@ -47,10 +49,15 @@ export class Switchboard {
     }
     this.signal = clamp(this.signal + (raise ? 1 : -1) * dt * .37, 0, 1)
     const active = this.connected
+    const committing = this.phase === 'offer' && active === this.pending
+    if (this.phase === 'offer') {
+      this.lockTime = committing || !this.signal ? Math.min(lockSeconds, this.lockTime + dt) : 0
+      if (!this.signal && this.lock === 1) return 'bridge'
+    }
     let dropped = false
     for (const call of this.calls) {
       if (call.seconds <= 0 || call.progress === 1) continue
-      if (call === active) {
+      if (call === active && !committing) {
         const available = Math.min(dt, call.seconds + call.hold)
         call.progress = Math.min(1, call.progress + available / call.work)
       }
@@ -59,6 +66,14 @@ export class Switchboard {
       if (!call.seconds && call.progress < 1) dropped = true
     }
 
+    if (this.phase === 'offer') {
+      if (!this.pending.seconds) return 'bridge'
+      if (committing && this.lock === 1) {
+        this.phase = 'risk'
+        this.pending.progress = Math.min(1, this.pending.progress + this.lockTime / this.pending.work)
+        return this.pending.progress === 1 ? 'quarter' : 'risk'
+      }
+    }
     if (active?.progress === 1 && active.id !== 'billing') {
       if (this.first) return 'quarter'
       this.first = active.id
@@ -86,14 +101,16 @@ export class Renewal extends FounderStation {
     return this.venture.renewal.days === 90 ? 'Quarterly renewal agreed' : '30-day bridge agreed'
   }
   protected override get approach() { return offset(this.consolePoint, this.job.yaw!, -1.5, -.1) }
-  protected override get stationPose() { return this.board.phase === 'offer' ? 'text' : 'phone' }
+  protected override get stationPose() { return 'phone' }
 
   override get objective() {
     const task = super.objective
     if (this.status !== 'failed' || !task) return task
-    const goal = this.board.first ? 'The second crew hung up.' : 'Both crews hung up.'
-    const detail = this.board.holdUsed ? 'Sign for 30 days if time is tight.' : 'Use the courtesy hold to buy time.'
-    return { ...task, goal, detail }
+    if (this.board.first) return {
+      ...task, goal: 'The second crew hung up.', detail: 'The red bar filled. No 30-day fallback.',
+    }
+    const detail = this.board.holdUsed ? 'Next try, stay on one crew until it’s fixed.' : 'Use the courtesy hold to buy time.'
+    return { ...task, goal: 'Both crews hung up.', detail }
   }
 
   constructor(crew: Crew) {
@@ -161,15 +178,14 @@ export class Renewal extends FounderStation {
   protected get work(): Omit<Objective, 'title'> {
     const board = this.board
     if (board.phase === 'offer') return {
-      goal: 'One crew saved. The clock is paused.',
-      detail: 'Take the month or gamble on both crews.',
-      choices: { items: terms, selected: this.selected }, switchboard: board,
-      prompt: this.selected ? 'Give up the guarantee' : 'Sign for 30 days',
+      goal: 'One crew saved. Drop to zero for 30 days.',
+      detail: 'Stay on the other crew to fill the red bar.',
+      prompt: 'Raise signal', switchboard: board, actionOnly: true,
     }
     const risk = board.phase === 'risk'
     return {
       goal: risk ? 'Save the other crew or lose the deal.' : 'Keep the signal on either crew.',
-      detail: risk ? 'No 30-day fallback.' : 'Fill one crew’s bar to secure 30 days.',
+      detail: risk ? 'The 30-day offer is gone.' : 'Fill one crew’s bar to unlock 30 days.',
       prompt: 'Raise signal', switchboard: board, actionOnly: true,
     }
   }
@@ -182,21 +198,15 @@ export class Renewal extends FounderStation {
 
   protected interact(dt: number) {
     const { controls, sound } = this.crew
-    if (this.board.phase === 'offer') {
-      if (!this.select(2) || this.clock < .4) return
-      if (!this.selected) return this.sign(30)
-      this.board.phase = 'risk'
-      this.updateScreen('90 DAYS OR NOTHING')
-      sound.play('pager')
-      return
-    }
-
     const event = this.board.tune(dt, controls.down('KeyE', 'Enter'), controls.pressed('Space'))
     switch (event) {
       case 'offer':
-        this.clock = 0
-        this.updateScreen('30 DAYS  /  GUARANTEED')
+        this.updateScreen('ZERO  /  BANK 30 DAYS')
         sound.play('ding')
+        break
+      case 'risk':
+        this.updateScreen('90 DAYS OR NOTHING')
+        sound.play('pager')
         break
       case 'bridge': return this.sign(30)
       case 'quarter': return this.sign(90)

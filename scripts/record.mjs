@@ -2944,9 +2944,10 @@ await p.addInitScript(
       if (site === 'coffeerun' && duration >= 16 && !verified) throw Error('Coffee run did not reach the handoff')
       if (cut.endsWith('-notafeature') && duration >= 26) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+        const relay = cut.endsWith('relay-notafeature')
         if (!saved.completed.includes('notafeature') || !saved.sprint?.buyer ||
-            saved.sprint.deferred !== 'shift' || saved.sprint.crews !== 16)
-          throw Error('Sprint capture did not save the buyer and deferred shift backup')
+            saved.sprint.deferred !== (relay ? 'dispatch' : 'shift') || saved.sprint.crews !== (relay ? 8 : 16))
+          throw Error('Sprint capture did not save the buyer and expected backlog')
       }
       if (cut === 'mission-firsthire' && duration >= 30 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('firsthire'))
         throw Error('Meeting bots did not reach the conference room')

@@ -1,4 +1,8 @@
+import { Group, PerspectiveCamera } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { Assets } from '../src/assets'
+import { SprintFleet } from '../src/sprint-fleet'
+import { SprintFlight } from '../src/sprint-flight'
 import { ClosingWires, wireCols, wireRows } from '../src/closing-wires'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
@@ -219,28 +223,33 @@ it('moves on standard pad stick input, respects repeat delay and undoes with A',
   expect(wires.active?.path).toEqual([6])
 })
 
-it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i×%i', (width, height) => {
+it.each([[390, 844], [844, 390], [568, 320], [320, 350], [480, 176]])('keeps the flight stick and action live at %i×%i', (width, height) => {
   const { controls, canvas, fillText, hud } = touchHud(width, height)
-  hud['sprintBoard']({
-    items: ['Dispatch receipts', 'Shift backup', 'Buyer dashboard', 'Ship sprint'],
-    selected: 3, sprint: { note: '30-day bridge', slots: [0, 2], crews: [8, 28] },
-  }, 'Ship sprint')
+  controls.actionOnly = true
+  Object.assign(hud, { soundButton: { dataset: { state: 'on' } } })
+  Object.assign(hud.c, { clearRect() {}, beginPath() {}, ellipse() {}, stroke() {} })
+  const cam = new PerspectiveCamera(54, width / height)
+  const run = new SprintFlight({ days: 30, first: 'dispatch' })
+  const fleet = new SprintFleet({ object: () => new Group() } as unknown as Assets)
+  fleet.camera(cam, run)
+  cam.updateMatrixWorld()
+  const objective = { title: 'Not a Feature', goal: run.hint, flight: run, actionOnly: true }
+  hud.draw({ objective, camera: cam, missionLabel: '17/25', sound: 'on' } as Display)
+  expect(hud['missionBounds']).toBeUndefined()
   expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
-    '8 crews covered', '28 waiting', '+$120k', 'DEFERRED', 'Ship sprint',
+    '8 crews', '28 crews', '+$120k', '0 / 2 SLOTS', run.hint, 'ACT',
   ]))
-  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
-  const panel = controls.panel!
-  expect(panel.x).toBeGreaterThan(0)
-  expect(panel.x + panel.width).toBeLessThan(width)
-  expect(panel.y + 4 * panel.step).toBeLessThan(height)
-  for (const row of [0, 1, 2, 3]) {
-    canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
-      pointerType: 'touch', pointerId: 1, clientX: panel.x + panel.width / 2, clientY: panel.y + (row + 0.5) * panel.step,
+  expect(controls.panel).toBeUndefined()
+  const pointer = (type: string, id: number, x: number, y: number) =>
+    canvas.dispatchEvent(Object.assign(new Event(type), {
+      pointerType: 'touch', pointerId: id, clientX: x, clientY: y,
     }))
-    expect(controls.choice).toBe(row)
-    expect(controls.pressed('KeyE')).toBe(true)
-    controls.endFrame()
-  }
+  pointer('pointerdown', 1, 64, height - 68)
+  pointer('pointermove', 1, 64, height - 125)
+  const act = controls.touchLayout().get('KeyE')!
+  pointer('pointerdown', 2, act.x, act.y)
+  expect(controls.forward).toBe(1)
+  expect(controls.down('KeyE')).toBe(true)
 })
 
 it.each([[240, 135], [320, 176]])('keeps both plans, their prices and a separate boost target at %i×%i', (width, height) => {
@@ -583,32 +592,6 @@ it.each([false, true])('distinguishes selection from dispatch on compact boards 
   expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
     'SELECTED', 'OPEN', 'Help Bay Bikes', touch ? 'Tap here to dispatch' : 'Click or press E to dispatch',
   ]))
-})
-
-it.each([[320, 350], [480, 176], [844, 390]])('preserves tap-to-add and tap-to-ship on the compact sprint board at %i×%i', (w, h) => {
-  const { hud, controls, canvas, fillText } = touchHud(w, h)
-  controls.choosing = true
-  const items = ['Dispatch receipts', 'Shift backup', 'Buyer dashboard', 'Ship sprint']
-  const sheet = decisionSheet({
-    title: 'Not a Feature', goal: 'Fill two slots.', detail: 'Build two fixes or sell one slot.',
-    choices: { selected: 1, items, sprint: { crews: [8, 28], note: '30-day bridge', slots: [1] } },
-    prompt: 'Remove card',
-  })!
-  hud['decision'](sheet, 1)
-  const { x, y, width, step } = controls.panel!
-  expect(y).toBeGreaterThan(0)
-  expect(y + step * 4).toBeLessThan(h)
-  expect(x + width).toBeLessThan(w - 54)
-  expect(fillText.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['SPRINT BOARD', '1 / 2 SLOTS']))
-  expect(fillText.mock.calls.map(([s]) => s).join(' ')).toContain('✓   Shift backup')
-  for (let i = 0; i < items.length; i++) {
-    canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
-      pointerType: 'touch', pointerId: 1, clientX: x + width / 2, clientY: y + (i + .5) * step,
-    }))
-    expect(controls.choice).toBe(i)
-    expect(controls.pressed('KeyE')).toBe(true)
-    controls.endFrame()
-  }
 })
 
 it.each([[480, 176], [390, 844], [380, 176], [320, 176], [240, 135]])('keeps the signed slip above Kim’s subtitle at %i×%i', (w, h) => {

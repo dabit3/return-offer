@@ -250,8 +250,8 @@ export class Controls {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
       const action = buttons.get('KeyE')!
-      action.text = this.choosing ? 'ACT' : 'RAISE'
-      buttons.set('Space', { ...action, x: x - action.x, text: this.choosing ? 'NEXT' : 'FREEZE' })
+      action.text = 'RAISE'
+      buttons.set('Space', { ...action, x: x - action.x, text: 'FREEZE' })
     } else if (this.result || this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {
