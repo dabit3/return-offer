@@ -639,8 +639,14 @@ export class Sound {
       ? this.context.currentTime - this.voiceStart : this.clock - this.lineStart
   }
 
-  setVoicePickup(level: number) {
-    if (this.voice && this.context) this.voice.gain.gain.setTargetAtTime(voiceGain * level, this.context.currentTime, .035)
+  setVoicePickup(level: number, muteAt?: number) {
+    if (!this.voice || !this.context) return
+    const gain = this.voice.gain.gain
+    const now = this.context.currentTime
+    // Cut on the audio clock even if the word starts between frames.
+    gain.cancelScheduledValues(now)
+    gain.setTargetAtTime(voiceGain * level, now, .035)
+    if (muteAt !== undefined) gain.setValueAtTime(0, Math.max(now, this.voiceStart + muteAt))
   }
 
   get mouthShape() {

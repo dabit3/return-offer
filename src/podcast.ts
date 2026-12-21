@@ -13,8 +13,8 @@ type Phase = 'approach' | 'cue' | 'live' | 'playback' | 'reply'
 const exchanges = [[5, 9, 10, 11], [5, 6, 7, 8], [12, 16, 17, 18], [12, 13, 14, 15]]
 
 // The name is the last phrase of podcast20. The return swing catches Toni's reply.
-const nameStart = 1.23
-const nameEnd = 2.52
+const nameStart = 1.3
+const nameEnd = 2.6
 const minimumPickup = .62
 const swingAt = nameStart * minimumPickup
 
@@ -163,14 +163,13 @@ export class Podcast extends Assignment {
     // Integrate overlap on the actual take's clock, including frames straddling a word boundary.
     const heard = Math.abs(this.aim - (speaker === 'Miles' ? micX.Miles : micX.Toni)) <= pickupRadius
     if (heard) this.voice += Math.min(this.time, until) - Math.min(previous, until)
-    // Start the gain fade before the first syllable. A late arrival or a gap
-    // anywhere in the name cannot be made up by holding through the rest.
-    const covering = this.customer && this.time >= nameStart - .15 && this.time < nameEnd &&
+    // Lock before the first syllable and stay on the grinder through both words.
+    const grinding = this.customer && this.time < nameEnd &&
       Math.abs(this.aim - micX.Grinder) <= pickupRadius
-    if (this.time < nameStart) this.masked = covering
-    else if (this.time < nameEnd && !covering) this.masked = false
-    sound.loop('blend', covering ? .58 : 0, 1.23, -.4)
-    sound.setVoicePickup(covering ? 0 : heard ? 1 : .5)
+    if (this.time < nameStart) this.masked = grinding
+    else if (this.time < nameEnd && !grinding) this.masked = false
+    sound.loop('blend', grinding && this.time >= nameStart ? .58 : 0, 1.23, -.4)
+    sound.setVoicePickup(heard ? 1 : .5, grinding ? nameStart : undefined)
     this.pointMic()
     if (sound.speaking) return
 

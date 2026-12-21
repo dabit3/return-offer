@@ -83,6 +83,20 @@ it('rejects a drag onto the grinder half a second into the lead-in', () => {
   expect(mission.objective?.boom).toMatchObject({ number: 6, hint: expect.stringContaining('Too early') })
 })
 
+it('keeps “is” audible until the break before the name', () => {
+  const { mission, sound, tick } = recording(30)
+  const loop = vi.spyOn(sound, 'loop')
+  const pickup = vi.spyOn(sound, 'setVoicePickup')
+  for (let i = 0; i < 30 * 30; i++) {
+    const cue = mission.objective!.boom!
+    if (sound.line?.audio === 'podcast20' && sound.lineTime > 1.2) break
+    tick(cue.direction)
+  }
+  expect(mission.objective?.boom).toMatchObject({ target: 'Grinder', direction: 0 })
+  expect(loop.mock.calls.some(([sample, gain]) => sample === 'blend' && gain > 0)).toBe(false)
+  expect(pickup).toHaveBeenLastCalledWith(.5, 1.3)
+})
+
 it.each(['late', 'early release'])('rejects partial masking: %s', mistake => {
   const { mission, sound, tick } = recording(30)
   for (let i = 0; i < 30 * 30; i++) {
