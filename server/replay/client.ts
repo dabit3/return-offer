@@ -10,6 +10,11 @@ export class Replay {
   private pending = 0
   private queue = Promise.resolve()
 
+  forget(ids: string[]) {
+    // Evict after any accepted batches, without interrupting other players.
+    if (ids.length) void this.queue.then(() => this.worker?.postMessage({ forget: ids }))
+  }
+
   async play(request: Request) {
     if (this.pending >= 64) throw new Invalid(503)
     this.pending++

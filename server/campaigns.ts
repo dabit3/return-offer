@@ -80,6 +80,11 @@ export class Campaigns {
     this.db.close()
   }
 
+  erase(owner: string) {
+    const removed = this.db.prepare('DELETE FROM campaigns WHERE owner = ? RETURNING id').all(owner)
+    this.replay.forget(removed.map(row => String(row.id)))
+  }
+
   start(owner: string, now: number) {
     this.db.prepare('DELETE FROM campaigns WHERE link IS NULL AND updated < ?').run(now - expiry)
     const total = this.db.prepare('SELECT COUNT(*) AS n FROM campaigns WHERE owner = ? AND updated >= ?')

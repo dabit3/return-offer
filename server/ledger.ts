@@ -73,6 +73,10 @@ export class Ledger {
 
   close() { this.db.close() }
 
+  erase(owner: string) {
+    this.db.prepare('DELETE FROM raises WHERE owner = ?').run(owner)
+  }
+
   start(owner: string, company: unknown, now: number) {
     if (typeof company !== 'string' || !companies.includes(company)) throw new Invalid(400)
     this.db.prepare('DELETE FROM raises WHERE cash IS NULL AND updated < ?').run(now - expiry)

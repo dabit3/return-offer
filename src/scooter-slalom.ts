@@ -1,10 +1,11 @@
+import { recordKeys } from './player-history'
 import type { Objective } from './assignment'
 import { roadPose, type City } from './city'
 import type { Place } from './locations'
 import { distance, type Point } from './math'
 
 export const slalomLimit = 20
-export const slalomKey = 'return-offer.scooter-slalom.v1'
+export const slalomKey = recordKeys.slalom
 const title = 'E-Scooter Slalom'
 const startRadius = 2.1
 const gateRadius = 1.05

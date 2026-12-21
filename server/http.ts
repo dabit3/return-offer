@@ -24,6 +24,7 @@ async function body(req: IncomingMessage, limit = 1024) {
 
 const api = '/api/fundraises'
 const campaignApi = '/api/campaigns'
+const eraseApi = '/api/history/erase'
 
 export function fundraises(template: Page = () => readFile('dist/receipt.html', 'utf8'),
   ledger = new Ledger(), campaigns = Campaigns.configured()) {
@@ -35,7 +36,7 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
       return res.end()
     }
     const campaign = path.startsWith(campaignApi)
-    if (!path.startsWith(api) && !path.startsWith('/raise/') && !campaign) return next()
+    if (!path.startsWith(api) && !path.startsWith('/raise/') && !campaign && path !== eraseApi) return next()
     const cookie = req.headers.cookie?.match(/(?:^|;\s*)ro_founder=([a-f0-9]{64})(?:;|$)/)?.[1]
     const owner = cookie ? digest(cookie) : ''
     const json = (data: object, status = 200) => {
@@ -64,6 +65,21 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
       }
       if (req.method !== 'POST') throw new Invalid(405)
       const payload = await body(req, campaignId ? 64 * 1024 : 1024)
+      if (path === eraseApi) {
+        const site = req.headers['sec-fetch-site']
+        if (site && site !== 'same-origin') throw new Invalid(403)
+        if (!site && req.headers.origin) {
+          const protocol = 'encrypted' in req.socket || req.headers['x-forwarded-proto'] === 'https' ? 'https:' : 'http:'
+          if (req.headers.origin !== protocol + '//' + req.headers.host) throw new Invalid(403)
+        }
+        if (url.search || Object.keys(payload).length !== 1 || payload.confirm !== 'erase') throw new Invalid(400)
+        // No account IDs from the client. A local-only player may have no cookie.
+        if (owner) {
+          campaigns?.erase(owner)
+          ledger.erase(owner)
+        }
+        return json({ erased: true, scope: owner ? 'player' : 'local' })
+      }
       const now = Date.now()
       if (campaign && !campaigns) return json({ enabled: false })
       if (campaignId) return json(await campaigns!.play(owner, campaignId, payload, now, ledger))
