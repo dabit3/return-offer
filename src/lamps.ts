@@ -16,6 +16,7 @@ class CabinLight extends Vector3 {
 export class Lamps {
   blocks?: ReadonlyMap<number, { lamps?: Vector3[] }>
   interior: Vector3[] = []
+  fixtures: Vector3[] = []
   headlights?: Object3D
   readonly beamSpace = { value: new Matrix4() }
   readonly beamSpan = { value: 0 }
@@ -45,6 +46,7 @@ export class Lamps {
         for (const lamp of lamps) if (eye.distanceToSquared(lamp) < 72 ** 2) nearby.push(lamp)
       }
     }
+    if (dusk > .001) for (const lamp of this.fixtures) if (eye.distanceToSquared(lamp) < 72 ** 2) nearby.push(lamp)
     for (const lamp of this.interior) if (eye.distanceToSquared(lamp) < 36 ** 2) nearby.push(lamp)
     for (const lamp of this.cabins) {
       if (!lamp.car.visible) continue

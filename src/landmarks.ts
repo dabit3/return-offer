@@ -78,7 +78,30 @@ export interface Site extends Point {
   fort?: FortPlan
 }
 
-function architecture(assets: Assets, site: Site) {
+// The cast-iron posts on Post Street and Civic Center Plaza carry opal glass
+// globes. Light the pale, unsaturated texels of the scan once the sun is down.
+const globeHeight = .88
+function opalGlobes(model: T.Object3D, dusk: { value: number }) {
+  model.traverse(node => {
+    if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return
+    const material = node.material
+    if (material.userData.opalGlobes) return
+    material.userData.opalGlobes = true
+    material.customProgramCacheKey = () => 'opal-globes'
+    material.onBeforeCompile = shader => {
+      shader.uniforms.dusk = dusk
+      shader.fragmentShader = 'uniform float dusk;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        vec3 opal = diffuseColor.rgb;
+        float lowest = min(opal.r,min(opal.g,opal.b));
+        float glass = smoothstep(.42,.62,lowest) * (1.-smoothstep(.1,.24,max(opal.r,max(opal.g,opal.b))-lowest));
+        totalEmissiveRadiance += vec3(4.6,3.05,1.62) * glass * dusk;
+      `)
+    }
+  })
+}
+
+function architecture(assets: Assets, site: Site, dusk: { value: number }) {
   const group = new T.Group()
   const batches = new Map<Prop, T.Matrix4[]>()
   const node = new T.Object3D()
@@ -96,6 +119,7 @@ function architecture(assets: Assets, site: Site) {
     const size = new T.Box3().setFromObject(model).getSize(new T.Vector3())
     model.scale.set(1 / size.x, 1, 1 / size.z)
     if (site.name === 'Mission Dolores' && name === 'mission') warmMissionFacade(model)
+    if (name === 'pavementlamp') opalGlobes(model, dusk)
     placeBatch(group, model, transforms, true)
   }
   group.traverse(node => { if (node instanceof T.Mesh) node.layers.enable(roofLayer) })
@@ -113,6 +137,7 @@ interface District {
 
 export class Landmarks {
   readonly course: Collision
+  readonly lamps: T.Vector3[]
   private districts: District[]
   private city: City
   private assets: Assets
@@ -137,6 +162,8 @@ export class Landmarks {
     this.missionDistrict = missionDistrict
     this.neighborhoodSatire = neighborhoodSatire
     this.palaceLongevity = protocol
+    this.lamps = city.sites.flatMap(site => site.models.filter(([name]) => name === 'pavementlamp')
+      .map(([, x, y, z, , height]) => new T.Vector3(x, y + height * globeHeight, z)))
     cliffWalk(city, collision)
     this.course = storyCourse(city, collision)
     collision.interiors.push(...this.course.interiors)
@@ -219,7 +246,7 @@ export class Landmarks {
     if (site === doloresPark || site === valenciaStreet) for (const name of missionModels) models.add(name)
     if (site === marinaRunClub || site === hayesCafe) for (const name of neighborhoodSatireModels) models.add(name)
     district.loading = runPool(Array.from(models), 3, name => this.assets.loadModel(name)).then(async () => {
-      const group = procedural ? new T.Group() : architecture(this.assets, site)
+      const group = procedural ? new T.Group() : architecture(this.assets, site, this.dusk)
       if (isConservatory(site)) district.animate = buildConservatory(group, this.assets, this.city, this.optionalEncounters.verticalFarming, this.dusk)
       if (site === oceanBonfire) district.animate = buildOceanBonfire(group, this.assets, this.city, this.optionalEncounters.coldPlunge, this.dusk)
       if (isDutchWindmill(site)) district.animate = buildDutchWindmill(group, this.assets, this.city, this.optionalEncounters.windToken, this.dusk)
