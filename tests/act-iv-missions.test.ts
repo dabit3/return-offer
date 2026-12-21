@@ -1,10 +1,11 @@
-import { Group } from 'three'
+import { Group, Vector2, Vector3 } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
-import { touches } from '../src/collision'
+import { Collision, touches } from '../src/collision'
 import { Controls } from '../src/controls'
 import { offset } from '../src/math'
 import { circuits } from '../src/pager-deck'
+import { Runner } from '../src/runner'
 import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
@@ -150,6 +151,51 @@ function handoff() {
   return { ...drill, post, box, take, patch }
 }
 
+it.each([
+  ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'],
+  ['KeyW', 'KeyS', 'KeyD', 'KeyA'],
+])('walks all three backup routes from spawn using %s and its matching direction keys', (up, down, right, left) => {
+  const { mission, crew, clearDialogue, finish } = handoff()
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('HTMLButtonElement', class {})
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const controls = crew.controls = new Controls(target as HTMLCanvasElement)
+  const city = Object.assign(crew.city, { blocks: new Map(), nearby: () => [], waterLevel: () => 0 })
+  const collision = new Collision(city)
+  collision.objects = crew.collision.objects
+  const { spawn } = mission
+  Object.assign(crew.runner, {
+    move: Runner.prototype.move, locomotion: vi.fn(), city, collision, sound: crew.sound,
+    position: new Vector3(spawn.x, 2, spawn.z), yaw: spawn.yaw, yawView: spawn.yaw,
+    velocity: new Vector2(), lift: 0, ascending: 0, speed: 0,
+  })
+  clearDialogue()
+  mission.step(0.1, 0)
+  function hold(code: string, frames: number) {
+    target.dispatchEvent(Object.assign(new Event('keydown'), { code }))
+    for (let i = 0; i < frames; i++) {
+      mission.step(1 / 30, 0)
+      controls.endFrame()
+    }
+    target.dispatchEvent(Object.assign(new Event('keyup'), { code }))
+  }
+  function use(prompt: string) {
+    expect(mission.objective?.prompt).toBe(prompt)
+    hold('KeyE', 1)
+  }
+  hold(up, 10)
+  for (const [i, { owner, alert }] of circuits.entries()) {
+    use('Unplug ' + owner)
+    hold(down, 18)
+    hold(i === 2 ? left : right, i === 2 ? 50 : 25)
+    use('Take ' + alert + ' lead')
+    hold(up, 18)
+    use('Patch ' + alert + ' to ' + circuits[(i + 1) % 3].owner)
+  }
+  finish()
+})
+
 it('starts the clock at the first unplug, expires before a late patch, and resets the deck on retry', () => {
   const { mission, input, clearDialogue, obstacles, take, patch, post, finish } = handoff()
   mission.step(60, 0)
@@ -191,6 +237,7 @@ it('requires the lost box and a different backup, and lets a player untangle a r
   post(0)
   input()
   box(2)
+  expect(mission.objective?.prompt).toBeUndefined()
   input()
   expect(mission.objective?.cue?.text).toContain('WRONG BOX')
   box(0)

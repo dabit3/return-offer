@@ -7,6 +7,7 @@ import { spoken } from './voice'
 const wharf = { x: -1801.76, z: -5417.05, yaw: 0.481 }
 const center = offset(wharf, wharf.yaw, 6, -1)
 const across = wharf.yaw - Math.PI / 2
+const deckView = { fixedYaw: across }
 const point = (x: number, z: number) => offset(center, across, -z, x)
 const posts = circuits.map(line => point(line.post, -rail))
 const boxes = circuits.map(line => point(line.box, rail))
@@ -79,7 +80,7 @@ export class SecondShift extends Assignment {
     } else if (this.phase === 'trace') {
       goal = 'Trace the red pulse to its box.'
       cue = source.alert.toUpperCase() + ' LOST  /  ' + source.owner.toUpperCase() + ' OFFLINE'
-      if (target) prompt = 'Take ' + target.alert + ' lead'
+      if (near === this.lost) prompt = 'Take ' + source.alert + ' lead'
     } else {
       goal = 'Run ' + source.alert + ' to another post.'
       if (this.covered === 2 && !this.backups.includes(this.lost)) cue = 'SWAP A LEAD TO MAKE ROOM'
@@ -118,9 +119,7 @@ export class SecondShift extends Assignment {
       return
     }
 
-    // Both rails stay aligned with the controls as Miles turns to run a cable.
-    runner.yawView = across
-    runner.move(dt, controls)
+    runner.move(dt, controls, deckView)
     if (this.clock > 1.4) this.warning = ''
     if (this.lost >= 0 || this.covered) this.left -= dt
     if (this.left <= 0) return this.fail('Shift ended. ' + this.covered + ' of 3 alerts had a backup.')
