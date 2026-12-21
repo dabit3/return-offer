@@ -366,6 +366,23 @@ it('keeps the 235px square pager action below the deck when switching away from 
   }
 })
 
+it.each([[320, 176], [320, 180]])('clears the lower pager boxes and pulsing arrows with both thumbs down at %i×%i', (width, height) => {
+  const { hud, controls, box } = setup(patchLead, width, height)
+  const objective = { ...patchLead, prompt: 'Take Audit lead', cue: { text: 'TAKE AUDIT', footer: true } }
+  controls.stick = { id: 1, x: 54, y: 124, dx: 1, dy: 1 }
+  hud.draw({ title: objective.title, objective, sound: 'on' } as Display)
+  const buttons = controls.touchLayout()
+  const act = buttons.get('KeyE')!, map = buttons.get('KeyM')!
+  // The near row starts just below 5/8 of the overhead view.
+  const row = height * 5 / 8
+  expect(act.radius).toBe(map.radius)
+  expect(act.y - 30).toBeGreaterThan(map.y + map.radius)
+  expect(act.y + 30).toBeLessThan(row)
+  for (const [, top, , h] of box.mock.calls.slice(-2)) {
+    expect(top + h).toBeLessThan(row)
+  }
+})
+
 it.each([[235, 95, 184], [320, 130, 250]])('keeps both pager rows clear on a %i px square with the stick held', (size, x, y) => {
   const { hud, controls, box, text, scale } = setup(patchLead, size, size)
   controls.stick = { id: 1, x, y, dx: 0, dy: -1 }

@@ -41,7 +41,7 @@ export class Controls {
   switchboard = false
   actionOnly = false
   result = false
-  footerCue = false
+  footerCue?: 'pager' | 'monitor'
   secondary?: string
   passenger = false
   choice?: number
@@ -296,7 +296,14 @@ export class Controls {
   get compactTouchLayout() { return this.shortScreen && innerWidth > innerHeight }
 
   get pagerDock() {
-    if (!this.footerCue || !this.shortScreen || this.compactTouchLayout) return
+    if (this.footerCue !== 'pager' || !this.shortScreen) return
+    if (this.compactTouchLayout) {
+      // Use the gap between rows, at least one button pitch below MAP.
+      const thumb = thumbSize(innerWidth, innerHeight)
+      const pitch = thumb + 10
+      if (!thumb || innerHeight < 3 * pitch) return
+      return { y: Math.max(1.5 * pitch, innerHeight * .45), radius: Math.min(thumb, 39) / 2 }
+    }
     // Fit both controls between the bottom row of boxes and the footer.
     const radius = clamp((innerHeight / 3 - 28) / 2, 12, Math.min(innerWidth / 8, 37))
     return { x: innerWidth - radius - 8, y: innerHeight - radius - 22, radius }

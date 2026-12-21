@@ -1332,8 +1332,8 @@ export class Hud {
   }
 
   private pagerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
-    // Docked sticks sit entirely above the strip.
-    const left = this.controls.pagerDock ? this.layout.edge : this.pagerLeft
+    // A landscape grip can still reach the strip even when the stick is docked.
+    const left = this.controls.compactTouchLayout || !this.controls.pagerDock ? this.pagerLeft : this.layout.edge
     const available = this.width - this.layout.edge - left
     const cap = prompt ? 34 : 0
     const message = prompt ?? cue.text
@@ -2130,7 +2130,7 @@ export class Hud {
     // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
     const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
     this.controls.result = result && this.controls.onFootMission && !retryWithAct
-    this.controls.footerCue = !!task?.cue?.footer || retryWithAct
+    this.controls.footerCue = task?.cue?.footer || retryWithAct ? (task?.monitor ? 'monitor' : 'pager') : undefined
     const compactPanel = (innerHeight < 480 || innerWidth < 375 || innerWidth < 780 && innerHeight < 630) &&
       !!(task?.wires || task?.choices && !task.runway && !task.switchboard)
     const sheet = compactPanel && task ? decisionSheet(task) : undefined
