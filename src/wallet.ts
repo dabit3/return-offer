@@ -44,6 +44,7 @@ const amount = (value: unknown) => Number.isSafeInteger(value) && (value as numb
 export class Wallet {
   private state: Saved = { cash: 0, rides: 0, owned: [], found: [] }
   private arrival?: Point
+  private unsaved = false
 
   constructor(private storage?: Pick<Storage, 'getItem' | 'setItem'>) { this.load() }
 
@@ -68,13 +69,16 @@ export class Wallet {
     }
   }
 
-  // Read first so a second tab's earnings and purchases aren't overwritten.
+  // Read first so a second tab's earnings and purchases aren't overwritten,
+  // unless the last write failed and only memory has the latest balance.
   private change(edit: (state: Saved) => void) {
-    this.load()
+    if (!this.unsaved) this.load()
     edit(this.state)
     try {
       this.storage?.setItem(walletKey, JSON.stringify(this.state))
+      this.unsaved = false
     } catch {
+      this.unsaved = true
       // The in-memory balance still works for this session.
     }
   }

@@ -38,6 +38,14 @@ it('keeps earnings made in another tab', () => {
   expect([b.cash, b.rides]).toEqual([150, 1])
 })
 
+it('keeps every payout while storage rejects writes', () => {
+  const saved = storage('{"cash":100}')
+  const wallet = new Wallet({ ...saved, setItem: () => { throw new Error('full') } })
+  wallet.earn(50)
+  wallet.earn(25)
+  expect(wallet.cash).toBe(175)
+})
+
 it('writes only its own save, never the campaign or score records', () => {
   const saved = storage()
   const wallet = new Wallet(saved)
