@@ -31,6 +31,7 @@ export class ReceiptReview {
   stage: 'mask' | 'trace' | 'rewind' | 'verify' = 'mask'
   private cursor = 0
   private repeat = 0
+  get repeating() { return this.repeat > 0 }
   private grab?: { swipe: NonNullable<Controls['swipe']>, x: number, y: number }
 
   private maskAt(x: number, y: number) {

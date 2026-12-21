@@ -355,6 +355,8 @@ it('rejects direct payroll on premium terms and lets Miles backtrack into escrow
   trace('DSDDWDD')
   trace('WDDDDDS')
   expect(mission.objective?.feedback).toBe('Route through Escrow first')
+  trace('S')
+  expect(mission.attempt.errors).toBe(2)
   expect(mission.venture).toEqual({})
   trace('AAASDWDDS')
   settle()
