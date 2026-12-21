@@ -4,6 +4,7 @@ import type { Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
 import { cartX, InviteLaunch, lanes, tray } from '../src/invite-launch'
 import { PublicBeta } from '../src/public-beta'
+import { mouthTracks, VoiceDirector } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -110,6 +111,20 @@ function setup(input = 'keyboard', fps = 30) {
   return { mission, run: mission['run'], move, fire, progress, crew }
 }
 
+it('teaches aim and range in every voiced briefing, even on the first visit', () => {
+  const { crew } = setup()
+  const [intro] = vi.mocked(crew.sound.say).mock.calls[0]
+  const director = new VoiceDirector()
+  const takes = Array.from({ length: 3 }, () => director.cast([intro])[0])
+  expect(new Set(takes.map(take => take.sample)).size).toBe(3)
+  for (const { line, sample } of takes) {
+    expect(line.speaker).toBe('Toni')
+    expect(line.text).toMatch(/aim .*green cart/i)
+    expect(line.text).toMatch(/pull back/i)
+    expect(mouthTracks[sample]).toBeTruthy()
+  }
+})
+
 it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
   'lands all three with %s aim, pull and launch, then clears the range on replay', (input, fps) => {
     const { mission, move, fire, crew, progress } = setup(input, fps)
@@ -139,6 +154,9 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
     expect(mission.objective?.progress).toBe(1)
     move(1)
     expect(mission.status).toBe('done')
+    const [outro] = vi.mocked(crew.sound.say).mock.calls[1]
+    expect(outro.text).toContain('Three carts loaded')
+    expect(mouthTracks[outro.audio]).toBeTruthy()
     expect(stage.root.visible).toBe(false)
     mission.leave()
     expect(crew.collision.objects.size).toBe(0)

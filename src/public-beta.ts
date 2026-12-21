@@ -10,7 +10,7 @@ export class PublicBeta extends FounderStation {
   private run!: InviteLaunch
   private stage?: InviteStage
 
-  protected get intro() { return 'Three batches, one tired server. Open the queue in green, unless you want your launch party to become an incident review.' }
+  protected get intro() { return 'One batch per cart. Aim ahead of the green cart and pull back to launch farther.' }
 
   constructor(crew: Crew) {
     super(crew, {
@@ -85,6 +85,6 @@ export class PublicBeta extends FounderStation {
     if (run.failed) return this.fail('Three misses. The queue fell over.')
     if (!run.complete) return
     this.stage!.root.visible = false
-    this.succeed('BETA LIVE', 'Three green lights. The first support ticket says it works better than doing the meeting.')
+    this.succeed('BETA LIVE', 'Three carts loaded. The server’s still up. I just lost twenty bucks.')
   }
 }
