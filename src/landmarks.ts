@@ -50,6 +50,8 @@ import { seaLionDocks } from './pier-sea-lions'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
 import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
+import { lombardWalk } from './lombard-block'
+import { lombardGardens } from './lombard-gardens'
 import { buildFerryDash, ferryDashSite } from './ferry-dash'
 import { buildMatchaCart, matchaCarts, registerMatchaCarts } from './matcha-carts'
 import { buildTwinPeaksDrift, twinPeaksDriftSite, type TwinPeaksDrift } from './twin-peaks-drift'
@@ -156,6 +158,7 @@ export class Landmarks {
     this.optionalEncounters.biotechLongevity.obstacle(collision)
     this.optionalEncounters.courtside.obstacle(collision)
     dragonGateObstacles(collision)
+    lombardWalk(city, collision)
     bonfireObstacle(collision)
     literaryCornerObstacles(collision)
     registerMatchaCarts(collision)
@@ -257,7 +260,10 @@ export class Landmarks {
       if (site === tunnelTops) district.animate = buildTunnelTops(group, this.assets, this.city, this.optionalEncounters.hardware)
       if (site === coitParrots) district.animate = buildCoitParrots(group, this.assets, this.city, this.collision, this.optionalEncounters.coit)
       if (site === founderYachtSite) district.animate = buildFounderYacht(group, this.assets, this.city, this.collision, this.optionalEncounters.yacht)
-      if (site === lombardTrialSite) district.animate = buildLombardTrial(group, this.city, this.lombardTrial)
+      if (site === lombardTrialSite) {
+        group.add(lombardGardens(this.city, this.assets))
+        district.animate = buildLombardTrial(group, this.city, this.lombardTrial)
+      }
       if (site === ferryDashSite) buildFerryDash(group, this.city)
       const cart = matchaCarts.find(cart => cart === site)
       if (cart) buildMatchaCart(group, this.city, cart)

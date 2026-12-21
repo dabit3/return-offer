@@ -6,6 +6,8 @@ import { distance, offset, randomSource } from './math'
 import { contactTexture, ModelBatch, Scenery } from './scenery'
 import { trolleybus, Wires } from './overhead'
 import { materialScan, pavement, relief } from './patina'
+import { atEighteenth, castroPromenade } from './castro-block'
+import { honorWalk } from './honor-walk'
 
 // The stickers on long poles sit at reach height. Use the bare part of
 // the same galvanized sheet on the upper shafts and the overhead fittings.
@@ -123,6 +125,7 @@ const yellow = new T.Color(0xe2ac44)
 const white = new T.Color(0xe6e3cf)
 const green = new T.Color(0x449773)
 const decal = new T.Color(0xffffff)
+const flag = [0xe53538, 0xff842c, 0xffce32, 0x189958, 0x2169c0, 0x8a459e].map(c => new T.Color(c))
 
 export { roadPose }
 
@@ -202,6 +205,29 @@ class Paint {
     }
   }
 
+  // Run the stripes all the way across the street, sampling the grade
+  // across both lanes. The white edges share the ordinary zebra footprint.
+  rainbow(road: Street, at: number, end: number) {
+    const steps = Math.ceil(road.halfWidth * 3)
+    const direction = end ? -1 : 1
+    for (const [j, color] of [white, ...flag, white].entries()) {
+      const edge = color === white
+      const center = edge ? (j ? 1.31 : -1.31) : (j - 3.5) * .376
+      const half = edge ? .095 : .188
+      for (let i = 0; i <= steps; i++) {
+        const side = (road.halfWidth - .13) * (i / steps * 2 - 1)
+        const n = this.vertices.length / 3
+        for (const sign of [-1, 1]) {
+          const p = road.sample(at + direction * (center + sign * half), side)
+          this.vertices.push(p.x, this.city.ground(p) + .023, p.z)
+          this.colors.push(color.r, color.g, color.b)
+          this.stamps.push((1 + sign) / 2, i / steps, -1)
+        }
+        if (i) this.indices.push(n - 2, n - 1, n, n, n - 1, n + 1)
+      }
+    }
+  }
+
   utilities(section: StreetSection, first: number, last: number) {
     const { road } = section
     const rand = randomSource(Number(road.id) ^ 13759)
@@ -238,6 +264,37 @@ class Paint {
     const mesh = new T.Mesh(geometry, material)
     mesh.receiveShadow = true
     return mesh
+  }
+}
+
+// The same trolley poles that carry the contact wires support the
+// pedestrian fixtures and paired flag brackets above the widened walk.
+function castroLights(city: City, { road, start, end }: StreetSection, props: Scenery) {
+  const metal = 0x39423e
+  for (const s of road.supports) {
+    if (s < start || s >= end) continue
+    for (const side of [-1, 1]) {
+      const pole = roadPose(road, s, side * (road.halfWidth + .49))
+      const ground = city.ground(pole)
+      const at = (d: number, h: number, fold = 0): [number, number, number] => {
+        const p = offset(pole, pole.yaw, fold, side * d)
+        return [p.x, ground + h, p.z]
+      }
+      props.tube(at(0, 4.05), at(1.15, 4.05), .048, metal)
+      props.tube(at(0, 3.56), at(.81, 4.04), .034, metal)
+      props.cylinder(at(1.02, 3.96), .24, .14, metal)
+      props.sphere(at(1.02, 3.88), [.187, .114, .187], lampGlass)
+      for (const h of [4.39, 6.17]) {
+        props.cylinder(at(0, h), .142, .098, metal)
+        props.tube(at(0, h), at(1.39, h), .023, metal)
+        props.sphere(at(1.39, h), [.046, .046, .046], 0xb69555)
+      }
+      for (const [j, color] of flag.entries()) {
+        const h = 6.02 - j * .296
+        props.beam(at(.15, h), at(.71, h, .06), .018, color, .297)
+        props.beam(at(.71, h, .06), at(1.33, h), .018, color, .297)
+      }
+    }
   }
 }
 
@@ -310,7 +367,8 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
       const setback = control?.setback ?? buffer
       const at = road.crosswalk(i)
       if (at < section.start || at >= section.end) continue
-      for (let side = -width + 0.65; side < width; side += 1.12) {
+      if (atEighteenth(road.id, i)) lines.rainbow(road, at, i)
+      else for (let side = -width + 0.65; side < width; side += 1.12) {
         const stripe = Math.min(0.53, 2 * (width - side - 0.17))
         if (stripe >= 0.24) lines.line(road, at - 1.38, at + 1.38, side, stripe, white)
       }
@@ -319,6 +377,11 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
         const span = road.oneWay ? 2 * width : width
         lines.line(road, bar - 0.16, bar + 0.16, road.oneWay ? 0 : (i ? 1 : -1) * width / 2, span - 0.32, white)
       }
+    }
+    if (castroPromenade(road.id)) {
+      honorWalk(city, section, area)
+      castroLights(city, section, props)
+      continue
     }
     const rng = randomSource(Number(road.id))
     const park = road.area === 'Presidio' || road.area === 'Golden Gate Park'

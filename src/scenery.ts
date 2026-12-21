@@ -223,6 +223,38 @@ export function freezeScenery(root: T.Object3D) {
   })
 }
 
+// Lettered faces share a texture across streamed blocks. Each block owns
+// its geometry, with a small inset to avoid bleeding from adjacent cells.
+export class SignBatch {
+  private positions: number[] = []
+  private uvs: number[] = []
+  private indices: number[] = []
+
+  constructor(private columns: number, private rows: number) {}
+
+  face(tile: number, corner: (x: number, y: number) => XYZ) {
+    const n = this.positions.length / 3
+    for (const y of [0, 1]) for (const x of [0, 1]) {
+      this.positions.push(...corner(x, y))
+      this.uvs.push((tile % this.columns + .01 + x * .98) / this.columns,
+        1 - (Math.floor(tile / this.columns) + .99 - y * .98) / this.rows)
+    }
+    this.indices.push(n, n + 1, n + 2, n + 2, n + 1, n + 3)
+  }
+
+  build(group: T.Group, material: () => T.Material) {
+    if (!this.indices.length) return
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3))
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(this.uvs, 2))
+    geometry.setIndex(this.indices)
+    geometry.computeVertexNormals()
+    const mesh = new T.Mesh(geometry, material())
+    mesh.receiveShadow = true
+    group.add(mesh)
+  }
+}
+
 export function paintedSurface(
   width: number, height: number, paint: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
 ) {
