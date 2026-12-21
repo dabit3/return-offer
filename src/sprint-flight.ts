@@ -47,6 +47,14 @@ export class SprintFlight {
     return 'Sell the last slot? ' + this.demand.crews[fix] + ' crews would wait on ' + fix + '.'
   }
 
+  // The boat or pad that would respond to the action button.
+  get locked(): Point | undefined {
+    if (this.full && this.near(launch)) return launch
+    const { target } = this
+    if (!target || (this.full && !this.slots.has(target))) return
+    return target === 'buyer' ? buyer : this[target]
+  }
+
   near(point: Point) { return distance(this.drone, point) <= radius }
 
   get target(): Trial | undefined {
@@ -77,10 +85,10 @@ export class SprintFlight {
   advance(dt: number, right: number, forward: number, held: boolean, pressed: boolean) {
     const { drone, velocity, slots } = this
     this.timer = Math.max(0, this.timer - dt)
-    if (this.chase > 0) {
+    const chasing = this.chase > 0
+    if (chasing) {
       this.duplicate.z -= 1.2 * dt
       this.chase = Math.max(0, this.chase - dt)
-      if (!this.chase) this.notify('Duplicate shipped. Rescan the first boat.')
     }
     const escort = held && this.near(this.shift) && !slots.has('shift') && !this.full
     const speed = (escort ? relaySpeed : 9) / Math.max(1, Math.hypot(right, forward))
@@ -88,6 +96,16 @@ export class SprintFlight {
     velocity.z = damp(velocity.z, -speed * forward, 9, dt)
     drone.x = clamp(drone.x + velocity.x * dt, -12, 12)
     drone.z = clamp(drone.z + velocity.z * dt, -9, 7)
+    if (chasing && !this.chase) {
+      this.notify('Duplicate shipped: +1 error. Rescan the first boat.')
+      return 'missed'
+    }
+    // Settle over a boat when the stick is released. The handoff still has to be flown.
+    const { locked } = this
+    if (locked && !escort && !right && !forward) {
+      drone.x = damp(drone.x, locked.x, 3, dt)
+      drone.z = damp(drone.z, locked.z, 3, dt)
+    }
 
     const target = this.target
     if (target !== 'buyer' || !held || !this.stable) this.feed = 0

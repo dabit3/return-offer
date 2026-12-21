@@ -1,4 +1,4 @@
-import { Group } from 'three'
+import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Crew } from '../src/assignment'
 import type { Point } from '../src/math'
@@ -6,6 +6,7 @@ import type { RenewalDeal } from '../src/sprint'
 import { buyer, launch, receipt } from '../src/sprint-flight'
 import { Controls } from '../src/controls'
 import { NotAFeature } from '../src/not-a-feature'
+import { aimHeight, flightPoint } from '../src/sprint-fleet'
 import { retakes } from '../src/retakes'
 import type { Line } from '../src/sound'
 
@@ -38,6 +39,7 @@ function station(fps: number, renewal?: RenewalDeal) {
   }
   const listener = new EventTarget()
   vi.stubGlobal('window', listener)
+  vi.stubGlobal('HTMLButtonElement', class {})
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   const pad = { mapping: 'standard', connected: true, axes: [0, 0], buttons: [{ pressed: false }] }
   vi.stubGlobal('navigator', { getGamepads: () => [pad] })
@@ -112,7 +114,7 @@ function station(fps: number, renewal?: RenewalDeal) {
     expect(mission.status).toBe('done')
     for (const [line] of sound.say.mock.calls) expect(retakes[line.audio]).toHaveLength(2)
   }
-  return { mission, run, fly, go, tap, start, dispatch, shift, demo, ship }
+  return { mission, listener, run, fly, go, tap, start, dispatch, shift, demo, ship }
 }
 
 it.each([15, 30, 60])('flies both fixes by gamepad, undoes the demo and resets at %i fps', fps => {
@@ -175,4 +177,62 @@ it('requires motion for a handoff, stability for a demo and a fresh scan after t
   expect(run.result).toEqual({ buyer: false })
   mission.leave()
   expect(mission.venture.sprint).toBeUndefined()
+})
+
+it('counts each shipped duplicate once, but not one that was stopped', () => {
+  const { mission, go, fly, tap, dispatch } = station(30)
+  dispatch()
+  fly(0, 0, 6)
+  expect(mission.attempt.errors).toBe(0)
+  tap() // Undo, then let the next copy ship.
+  go(receipt)
+  tap()
+  fly(0, 0, 6)
+  expect(mission.attempt.errors).toBe(1)
+  fly(0, 0, 3)
+  expect(mission.attempt.errors).toBe(1)
+})
+
+it('settles over the boat in range and lets go when the stick moves', () => {
+  const { run, fly } = station(30)
+  Object.assign(run.drone, { x: receipt.x + 2, z: receipt.z + 1 })
+  fly(0, 0, 1.5)
+  expect(Math.hypot(run.drone.x - receipt.x, run.drone.z - receipt.z)).toBeLessThan(.1)
+  fly(1, 0, .5)
+  expect(run.locked).toBeUndefined()
+  const { x } = run.drone
+  fly(0, 0, 1)
+  expect(run.drone.x).toBeGreaterThan(x)
+})
+
+it.each([[16 / 9, 0, 0], [16 / 9, -9, -9], [9 / 16, 9, 7]])('draws the drone over its aim point at aspect %f', (aspect, x, z) => {
+  const { mission, run } = station(30)
+  Object.assign(run.drone, { x, z })
+  const cam = new PerspectiveCamera(54, aspect)
+  expect(mission.camera(cam)).toBe(true)
+  cam.updateMatrixWorld()
+  const fleet = mission['fleet']!
+  const { root } = fleet, drone = fleet['drone']
+  root.updateMatrixWorld(true)
+  const seen = drone.getWorldPosition(new Vector3()).project(cam)
+  const aim = flightPoint(run.drone)
+  const hit = new Vector3(aim.x, aimHeight, aim.z).project(cam)
+  expect(seen.x).toBeCloseTo(hit.x)
+  expect(seen.y).toBeCloseTo(hit.y)
+})
+
+it.each([
+  ['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight'], ['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown'],
+])('flies the same path with %s and %s', (...keys) => {
+  const paths = keys.map(code => {
+    const { listener, run, fly } = station(30)
+    Object.assign(run.drone, { x: 4, z: -1 })
+    listener.dispatchEvent(Object.assign(new Event('keydown'), { code }))
+    fly(0, 0, .4)
+    listener.dispatchEvent(Object.assign(new Event('keyup'), { code }))
+    fly(0, 0, .2)
+    return { ...run.drone }
+  })
+  expect(paths[0]).not.toEqual({ x: 4, z: -1 })
+  expect(paths[1]).toEqual(paths[0])
 })

@@ -56,6 +56,11 @@ export class NotAFeature extends FounderStation {
     const event = this.flight.advance(dt, controls.steering, controls.forward, controls.down('KeyE', 'Enter'), this.use)
     this.fleet!.update(this.flight, this.clock)
     if (!event) return
+    if (event === 'missed') {
+      this.mistake()
+      sound.play('decline', .68)
+      return
+    }
     if (event !== 'ship') {
       sound.play(event === 'tested' ? 'ding' : 'click')
       return
