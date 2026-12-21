@@ -447,13 +447,13 @@ export function installMissionInput() {
         action++
       } else if ((action === 1 && safe?.startsWith('1')) || (action === 3 && safe?.startsWith('2'))) {
         up('KeyW')
-        down(action === 1 ? 'ArrowRight' : 'ArrowLeft')
+        down(action === 1 ? 'KeyO' : 'KeyI')
         // Match Game.frame's capped simulation step, even in low-fps captures.
         const dt = Math.min(1 / fps, .084)
         verified = i + Math.ceil((action === 1 ? .78 : 1.52) / dt)
         action++
       } else if ((action === 2 || action === 4) && i >= verified) {
-        up(action === 2 ? 'ArrowRight' : 'ArrowLeft')
+        up(action === 2 ? 'KeyO' : 'KeyI')
         down('KeyW')
         action++
       } else if (action === 5 && !safe) {
@@ -625,10 +625,10 @@ export function installMissionInput() {
       }
     } else if (site === 'secondshift') {
       const route = [
-        ['Unplug Kim', 'KeyW'], ['Take Jobs lead', 'KeyS', 1],
-        ['Patch Jobs to Toni', 'KeyW'], ['Unplug Toni'],
-        ['Take Audit lead', 'KeyS', 1], ['Patch Audit to Dev', 'KeyW'], ['Unplug Dev'],
-        ['Take Outage lead', 'KeyS', -2], ['Patch Outage to Kim', 'KeyW'],
+        ['Unplug Kim', 'ArrowUp'], ['Take Jobs lead', 'ArrowDown', 1],
+        ['Patch Jobs to Toni', 'ArrowUp'], ['Unplug Toni'],
+        ['Take Audit lead', 'ArrowDown', 1], ['Patch Audit to Dev', 'ArrowUp'], ['Unplug Dev'],
+        ['Take Outage lead', 'ArrowDown', -2], ['Patch Outage to Kim', 'ArrowUp'],
       ]
       const move = route[action]
       if (move && (action || labels.includes('Unplug an amber post.'))) {
@@ -638,10 +638,10 @@ export function installMissionInput() {
           // Cut diagonally across the deck, then finish the run along the rail.
           const crossing = columns && t < Math.abs(columns) * 3.6 / 4.32 + 0.2
           if (!crossing && labels.includes(prompt)) {
-            for (const key of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) up(key)
+            for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) up(key)
             verified = time
           } else {
-            if (columns) down(columns > 0 ? 'KeyD' : 'KeyA', !!crossing)
+            if (columns) down(columns > 0 ? 'ArrowRight' : 'ArrowLeft', !!crossing)
             if (rail) down(rail, !crossing || t < 0.64)
           }
         } else if (verified && time - verified > 0.55) {
