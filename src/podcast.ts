@@ -15,6 +15,7 @@ const exchanges = [[5, 9, 10, 11], [5, 6, 7, 8], [12, 16, 17, 18], [12, 13, 14, 
 // The name is the last phrase of podcast20. The return swing catches Toni's reply.
 const nameStart = 1.23
 const nameEnd = 2.52
+const swingAt = nameStart - .55
 const minimumPickup = .62
 
 export interface BoomCue {
@@ -41,7 +42,7 @@ export class Podcast extends Assignment {
   private aim = 0
   private time = 0
   private voice = 0
-  private mask = 0
+  private masked = false
   private hint = ''
   private aisle
 
@@ -77,8 +78,7 @@ export class Podcast extends Assignment {
   private get customer() { return this.line.audio === 'podcast20' }
 
   private get target(): BoomCue['target'] {
-    // Lead the cut by the time it takes to swing out of Miles's pickup zone.
-    if (this.customer && this.time >= nameStart - .25) return this.time < nameEnd ? 'Grinder' : 'Toni'
+    if (this.customer && this.time >= swingAt) return this.time < nameEnd ? 'Grinder' : 'Toni'
     return this.line.speaker === 'Miles' ? 'Miles' : 'Toni'
   }
 
@@ -131,7 +131,8 @@ export class Podcast extends Assignment {
   private prepareLine(hint = '') {
     this.phase = 'cue'
     this.hint = hint
-    this.clock = this.time = this.voice = this.mask = 0
+    this.clock = this.time = this.voice = 0
+    this.masked = false
     this.pointMic()
   }
 
@@ -156,22 +157,25 @@ export class Podcast extends Assignment {
 
     if (sound.speaking && !sound.line) return
     const { duration, speaker } = this.line
-    const until = this.customer ? nameStart : duration
+    const until = this.customer ? swingAt : duration
     const previous = this.time
     this.time = sound.line ? clamp(sound.lineTime, previous, duration) : duration
     // Integrate overlap on the actual take's clock, including frames straddling a word boundary.
     const heard = Math.abs(this.aim - (speaker === 'Miles' ? micX.Miles : micX.Toni)) <= pickupRadius
     if (heard) this.voice += Math.min(this.time, until) - Math.min(previous, until)
-    const grinding = this.customer && Math.abs(this.aim - micX.Grinder) <= pickupRadius
-    if (grinding) this.mask += clamp(this.time, nameStart, nameEnd) - clamp(previous, nameStart, nameEnd)
-    const covering = grinding && this.time >= nameStart && this.time < nameEnd
+    // Start the gain fade before the first syllable. A late arrival or a gap
+    // anywhere in the name cannot be made up by holding through the rest.
+    const covering = this.customer && this.time >= nameStart - .15 && this.time < nameEnd &&
+      Math.abs(this.aim - micX.Grinder) <= pickupRadius
+    if (this.time < nameStart) this.masked = covering
+    else if (this.time < nameEnd && !covering) this.masked = false
     sound.loop('blend', covering ? .58 : 0, 1.23, -.4)
     sound.setVoicePickup(covering ? 0 : heard ? 1 : .5)
     this.pointMic()
     if (sound.speaking) return
 
     const missed = this.voice < until * minimumPickup
-    if (missed || (this.customer && this.mask < (nameEnd - nameStart) * minimumPickup)) {
+    if (missed || (this.customer && !this.masked)) {
       sound.play('decline', .56)
       this.prepareLine(!this.customer ? 'Missed ' + speaker + '. Keep the cone on the speaker.'
         : missed ? 'Too early. Keep “Our first customer is”.'

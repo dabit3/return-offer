@@ -70,3 +70,15 @@ it('cannot advance by confirming, and leaving the mic on Miles retakes only the 
     caption: 'Our first customer is Parallax Research.', hint: expect.stringContaining('Name leaked'),
   })
 })
+
+it.each(['late', 'early release'])('rejects partial masking: %s', mistake => {
+  const { mission, sound, tick } = recording(30)
+  for (let i = 0; i < 30 * 30; i++) {
+    const cue = mission.objective!.boom!
+    if (cue.hint) break
+    if (cue.target === 'Grinder' && mistake === 'late' && sound.lineTime < 1.32) tick()
+    else if (cue.target === 'Grinder' && mistake === 'early release' && sound.lineTime > 2.2) tick(1)
+    else tick(cue.direction)
+  }
+  expect(mission.objective?.boom).toMatchObject({ number: 6, hint: expect.stringContaining('Name leaked') })
+})
