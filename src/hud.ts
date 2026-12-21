@@ -1083,9 +1083,9 @@ export class Hud {
       const bar = 6 + 16 * Math.abs(Math.cos(i * .9 + time * 6))
       this.box(23 + 6 * i, 34 - bar / 2, 4, bar, accent)
     }
-    const title = offer ? 'STAY LIVE' : risk ? 'SAVE BOTH' : 'SAVE A CREW'
+    const title = offer ? 'STAY LIVE' : risk ? 'NO FALLBACK' : 'SAVE A CREW'
     this.text(compact ? title : 'PILOT SUPPORT', 64, 34, 'italic 800 29px ' + condensed)
-    const status = offer ? '30 DAYS SECURED' : risk ? '90 DAYS OR NOTHING' : line.phase === 'ready' ? 'STANDBY' : 'LIVE  /  1 LINE'
+    const status = offer ? '30 DAYS AVAILABLE' : risk ? '90 DAYS OR NOTHING' : line.phase === 'ready' ? 'STANDBY' : 'LIVE  /  1 LINE'
     this.text(status, w - 24, 34, (compact ? '600 24px ' : '600 17px ') + mono, accent, 'right', 237)
     this.box(22, 61, w - 44, 1, '#38515e')
 
@@ -1125,10 +1125,13 @@ export class Hud {
     this.text((touch ? '' : '/ PAD A   ') + tune, touch ? 107 : 63, 390, help, white, 'left', touch ? 260 : 300)
     if (offer) {
       const bank = line.signal === 0
-      const hint = bank ? 'Banking 30 days…' : line.lock ? 'Risking the deal for 90 days…' :
-        'Drop to 0 for 30 days · Stay on crew to risk 90'
+      const hint = bank ? 'Banking 30 days…' : line.lock ? 'When this bar fills: 90 days or nothing' :
+        'Drop to 0 for 30 days · Fill red bar to risk 90'
       this.text(hint, 22, 425, help, bank || !line.lock ? mint : red, 'left', w - 44)
-      if (line.lock) this.box(22, 443, (w - 44) * line.lock, 6, bank ? mint : red)
+      if (line.lock) {
+        this.box(22, 443, w - 44, 6, '#38515e')
+        this.box(22, 443, (w - 44) * line.lock, 6, bank ? mint : red)
+      }
     } else {
       const pause = compact ? 'Freeze a timer' : 'Pause the lit timer'
       this.text(line.holdUsed ? 'Courtesy hold used' :

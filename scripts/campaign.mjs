@@ -237,7 +237,10 @@ async function checkBranches() {
   }
   for (const [days, crews] of [[90, 16], [30, 28]]) {
     await resume('renewal', true)
-    await run('renewal', days === 90 ? 'ok' : 'bridge')
+    await run('renewal', days === 90 ? 'ok' : 'bridge', days === 90 ? [
+      { name: 'renewal-before', labels: ['30 DAYS AVAILABLE', 'When this bar fills: 90 days or nothing'] },
+      { name: 'renewal-after', labels: ['90 DAYS OR NOTHING', 'The 30-day offer is gone.'] },
+    ] : [{ name: 'renewal-bridge', labels: ['30 DAYS AVAILABLE', 'Banking 30 days…'] }])
     assert.deepEqual((await get()).renewal, { days, first: 'dispatch' })
     await press('Enter')
     const result = 'Buyer +$120k · ' + crews + ' crews waiting on shift coverage'
@@ -284,7 +287,7 @@ async function playCampaign() {
   const evidence = {
     morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
-    renewal: ['30 DAYS SECURED'],
+    renewal: ['30 DAYS AVAILABLE'],
     notafeature: ['SHIFT BACKUP', 'Hold Test and fly forward with the shift boat'],
     secondshift: ['Patch Jobs to Toni'],
     showyourwork: ['H-204', 'Project proof'],

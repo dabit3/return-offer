@@ -177,13 +177,13 @@ export class Renewal extends FounderStation {
     const board = this.board
     if (board.phase === 'offer') return {
       goal: 'One crew saved. Drop to zero for 30 days.',
-      detail: 'Stay on the other crew to risk it for 90.',
+      detail: 'Stay on the other crew to fill the red bar.',
       prompt: 'Raise signal', switchboard: board, actionOnly: true,
     }
     const risk = board.phase === 'risk'
     return {
       goal: risk ? 'Save the other crew or lose the deal.' : 'Keep the signal on either crew.',
-      detail: risk ? 'No 30-day fallback.' : 'Fill one crew’s bar to secure 30 days.',
+      detail: risk ? 'The 30-day offer is gone.' : 'Fill one crew’s bar to unlock 30 days.',
       prompt: 'Raise signal', switchboard: board, actionOnly: true,
     }
   }

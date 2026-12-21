@@ -234,7 +234,7 @@ export function installMissionInput() {
           const level = Number(signal.slice(7))
           const invoiced = labels.some(text => text.startsWith('Invoice sent'))
           const risk = labels.includes('90 DAYS OR NOTHING')
-          const saved = risk || labels.includes('30 DAYS SECURED')
+          const saved = risk || labels.includes('30 DAYS AVAILABLE')
           const release = cut.includes('bridge') || risk && cut.split('-')[0].endsWith('miss')
           const target = saved ? (release ? 0 : 50) : invoiced ? 18 : 82
           if (level >= 12 && !approached) {

@@ -185,12 +185,23 @@ it.each([[390, 844], [384, 216], [568, 320], [844, 390]])('keeps the tuner live 
   }
   for (let i = 0; i < 120 && board.phase !== 'offer'; i++) tick(board.signal < .5)
   expect(board.first).toBe('shift')
-  hud['switchboard'](mission.objective!, 0)
-  expect(text.mock.calls.map(([label]) => label)).toContain('30 DAYS SECURED')
+  function labels() {
+    text.mockClear()
+    hud['switchboard'](mission.objective!, 0)
+    return text.mock.calls.map(([label]) => label)
+  }
+  expect(labels()).toContain('30 DAYS AVAILABLE')
   expect(controls.panel).toBeUndefined()
   expect(controls.touchLayout().get('KeyE')?.text).toBe('RAISE')
+  for (let i = 0; i < 60 && board.lock < .9; i++) tick(board.signal < board.pending.band)
+  expect(board.phase).toBe('offer')
+  expect(labels()).toEqual(expect.arrayContaining(['30 DAYS AVAILABLE', 'When this bar fills: 90 days or nothing']))
   for (let i = 0; i < 60 && board.phase === 'offer'; i++) tick(board.signal < board.pending.band)
   expect(board.phase).toBe('risk')
+  const committed = labels()
+  expect(committed).toContain('90 DAYS OR NOTHING')
+  expect(committed).not.toContain('30 DAYS AVAILABLE')
+  expect(mission.objective?.detail).toBe('The 30-day offer is gone.')
 })
 
 it('can drop from shift through dispatch to bank 30 days without committing to a second call', () => {
