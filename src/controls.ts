@@ -283,7 +283,7 @@ export class Controls {
   }
 
   get turn() {
-    return this.driving ? 0 : Number(this.down('Period')) - Number(this.down('Comma'))
+    return this.driving ? 0 : Number(this.down('KeyO')) - Number(this.down('KeyI'))
   }
 
   get sprint() {

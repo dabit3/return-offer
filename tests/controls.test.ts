@@ -36,7 +36,7 @@ it('cancels opposite keys across layouts without affecting forward movement', ()
   expect(controls.side).toBe(-1)
 })
 
-it.each([['Comma', -1], ['Period', 1]] as const)('turns in place with %s on foot only', (key, direction) => {
+it.each([['KeyI', -1], ['KeyO', 1]] as const)('turns in place with %s on foot only', (key, direction) => {
   const controls = input()
   controls.held.add(key)
   expect(controls.turn).toBe(direction)

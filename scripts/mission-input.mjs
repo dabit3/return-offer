@@ -414,13 +414,13 @@ export function installMissionInput() {
         action++
       } else if ((action === 1 && safe?.startsWith('1')) || (action === 3 && safe?.startsWith('2'))) {
         up('KeyW')
-        down(action === 1 ? 'Period' : 'Comma')
+        down(action === 1 ? 'KeyO' : 'KeyI')
         // Match Game.frame's capped simulation step, even in low-fps captures.
         const dt = Math.min(1 / fps, .084)
         verified = i + Math.ceil((action === 1 ? .78 : 1.52) / dt)
         action++
       } else if ((action === 2 || action === 4) && i >= verified) {
-        up(action === 2 ? 'Period' : 'Comma')
+        up(action === 2 ? 'KeyO' : 'KeyI')
         down('KeyW')
         action++
       } else if (action === 5 && !safe) {
