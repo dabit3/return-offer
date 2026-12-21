@@ -1133,7 +1133,7 @@ export class Hud {
     const x = this.width / 2
     const inset = 33
     // On short screens, fit the badge and meter between the thumb buttons.
-    const betweenButtons = this.controls.touch && task.monitor && this.height < 700
+    const betweenButtons = this.controls.touch && task.monitor && (this.height < 700 || !!task.tape)
     const act = betweenButtons && this.controls.touchLayout().get(task.tape ? 'Space' : 'KeyE')
     const w = act
       ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
@@ -1702,7 +1702,7 @@ export class Hud {
     this.stuntBounds = undefined
     this.controls.panel = undefined
     this.controls.dragArea = data.objective?.tape && data.objective.tape !== 'playing'
-      ? keynoteStrip(innerWidth, innerHeight, this.controls.touch && this.controls.compactTouchLayout) : undefined
+      ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
     let objectiveBottom: number | undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {

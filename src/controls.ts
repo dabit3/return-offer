@@ -248,10 +248,13 @@ export class Controls {
       buttons.delete('KeyE')
       buttons.delete('KeyB')
       buttons.delete('KeyF')
-      if (this.tape === 'ready') buttons.set('Space', short || y < 500 && x < 580
-        ? { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' }
-        : { ...action, text: 'TAPE' })
-      else buttons.delete('Space')
+      if (this.tape === 'ready') {
+        const strip = this.dragArea
+        const fits = strip && (action.x - action.radius > strip.x + strip.width ||
+          action.y - action.radius > strip.y + strip.height)
+        buttons.set('Space', !short && fits ? { ...action, text: 'TAPE' }
+          : { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' })
+      } else buttons.delete('Space')
     } else if (this.switchboard) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')

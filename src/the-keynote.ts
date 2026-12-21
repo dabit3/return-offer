@@ -38,8 +38,7 @@ export class TheKeynote extends FounderStation {
   override camera(camera: PerspectiveCamera) {
     if (this.status !== 'running' || this.phase !== 'work') return false
     const point = this.consolePoint
-    const compact = this.crew.controls.touch && this.crew.controls.compactTouchLayout
-    const { rise, halfHeight } = keynoteFrame(camera.aspect, compact)
+    const { rise, halfHeight } = keynoteFrame(camera.aspect, this.crew.controls)
     const y = this.crew.city.ground(point) + this.panel.position.y + rise
     const eye = offset(point, this.job.yaw!, -.96)
     return frameShot(camera, eye, y, point, y, 360 / Math.PI * Math.atan(halfHeight / (.96 - this.panel.position.z)))

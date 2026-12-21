@@ -149,7 +149,7 @@ function touchSurface(width: number, height: number) {
   const controls = new Controls(surface as unknown as HTMLCanvasElement)
   controls.actionOnly = true
   controls.tape = 'ready'
-  controls.dragArea = keynoteStrip(width, height, controls.compactTouchLayout)
+  controls.dragArea = keynoteStrip(width, height, controls)
   return { surface, controls }
 }
 
@@ -178,18 +178,20 @@ it('lets a finger reverse across WIDE without driving the stick or accumulating 
   expect(controls.steering).toBe(1)
 })
 
-it.each([[240, 135], [240, 223], [240, 350], [320, 180], [320, 320], [390, 360], [480, 360], [956, 440]])(
-  'starts a return trip on gold without spending TAPE at %ix%i', (width, height) => {
+it.each([[240, 135], [240, 223], [240, 350], [320, 180], [320, 320], [390, 360], [480, 360], [600, 440], [956, 440]])(
+  'keeps the entire WIDE strip clear of TAPE at %ix%i', (width, height) => {
     const { surface, controls } = touchSurface(width, height)
     const area = controls.dragArea!
     const shot = new KeynoteShot(1)
     surface.dispatchEvent(Object.assign(new Event('pointerdown'), {
-      pointerType: 'touch', pointerId: 1, clientX: area.x + area.width * shot.gold / routeWidth,
-      clientY: area.y + area.height / 2,
+      pointerType: 'touch', pointerId: 1, clientX: area.x + area.width * (shot.gold + 36) / routeWidth,
+      clientY: area.y + area.height * .6,
     }))
     expect(controls.pressed('Space')).toBe(false)
     shot.step(0, controls.steering, controls.lookX, controls.swipe?.x)
     expect(shot.live).toBe(true)
+    const tape = controls.touchLayout().get('Space')!
+    expect(tape.x - tape.radius > area.x + area.width || tape.y - tape.radius > area.y + area.height).toBe(true)
   },
 )
 

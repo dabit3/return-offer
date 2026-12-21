@@ -1,3 +1,4 @@
+import type { Controls } from './controls'
 import { clamp, mix } from './math'
 import { inFrame } from './viewfinder'
 
@@ -9,19 +10,26 @@ export const robotHalf = 44
 export const airTarget = 3
 export const shotLimit = 4.5
 
-export function keynoteFrame(aspect: number, compact: boolean) {
-  return { rise: compact ? .23 : .10, halfHeight: Math.max(compact ? 1.08 : .82, 1.16 / aspect) }
+type Layout = Pick<Controls, 'touch' | 'compactTouchLayout'>
+
+export function keynoteFrame(aspect: number, controls: Layout, touchHeight = controls.touch ? innerHeight : 0) {
+  const compact = controls.touch && controls.compactTouchLayout
+  const rise = compact ? .23 : .10
+  // Leave a 54px corner for TAPE, either beside WIDE or below it.
+  const beside = 1.1 * touchHeight / Math.max(1, aspect * touchHeight - 2 * 54)
+  const below = (rise + .55) * touchHeight / Math.max(1, touchHeight - 2 * 54)
+  return { rise, halfHeight: Math.max(compact ? 1.08 : .82, 1.16 / aspect, Math.min(beside, below)) }
 }
 
 // The 2.2 × 1.1 monitor faces the lens squarely. Match its WIDE strip in CSS pixels.
-export function keynoteStrip(width: number, height: number, compact: boolean) {
-  const { rise, halfHeight } = keynoteFrame(width / height, compact)
+export function keynoteStrip(width: number, height: number, controls: Layout) {
+  const { rise, halfHeight } = keynoteFrame(width / height, controls, controls.touch ? height : 0)
   const scale = height / (2 * halfHeight)
   const span = 2.2 * scale
   const strip = span * previewHeight / routeWidth
-  const center = height / 2 + (rise + .55) * scale - strip / 2
+  const bottom = height / 2 + (rise + .55) * scale
   const hit = Math.max(44, strip)
-  return { x: (width - span) / 2, y: center - hit / 2, width: span, height: hit }
+  return { x: (width - span) / 2, y: bottom - hit, width: span, height: hit }
 }
 
 // One position per second, mirrored on the return trips. The second courier
