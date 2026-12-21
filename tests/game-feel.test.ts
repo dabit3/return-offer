@@ -172,6 +172,12 @@ it('swings the camera toward a diagonal run without bending its path', async () 
   controls.lookX = 0
   step(.8)
   expect(Math.abs(yaw())).toBeLessThan(.1)
+  step(2)
+  expect(Math.abs(yaw())).toBeGreaterThan(.3)
+  controls.keys.add('KeyC')
+  step(1 / 60)
+  controls.keys.clear()
+  expect(yaw()).toBeCloseTo(runner.yawView)
 })
 
 it('jumps on landing when Space came just before, and drops a press made too early', async () => {

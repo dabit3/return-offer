@@ -142,6 +142,7 @@ export class Runner extends Actor {
     this.zoom = clamp(this.zoom + controls.zoom * 0.36, riding ? -3.56 : -1.76, 3.2)
     if (controls.pressed('KeyC')) {
       this.yawView = this.yaw
+      this.lead = this.lastLook = 0
       this.pitch = shoulderPitch
       this.zoom = 0
     }
