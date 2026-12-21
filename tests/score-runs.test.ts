@@ -367,3 +367,20 @@ it('does not resubmit a saved replay choice after a newer replay restores the or
   playing.complete(jobs[0], { x: 42, z: 5 }, 2)
   expect(resume().state).toMatchObject({ completed: ['routine', 'localhost'], outfit: 'chicago' })
 })
+
+it('merges independent progress from two initially empty local careers, but not between campaigns', () => {
+  localStorage.removeItem(original)
+  const first = load()
+  const second = load()
+  const unrelated = load()
+  first.checkpoint({ x: 3, z: 5 }, 1)
+  second.complete(jobs[4], { x: 5, z: 8 }, 2)
+  second.recordFailure(jobs[0])
+  expect(load().state).toMatchObject({ completed: ['gig'], failed: ['localhost'], position: { x: 3, z: 5 } })
+  first.state.campaign = fresh.id
+  first.checkpoint({ x: 4, z: 6 }, 1)
+  const latest = localStorage.getItem(original)
+  unrelated.recordFailure(jobs[1])
+  expect(localStorage.getItem(original)).toBe(latest)
+  expect(load().state).toMatchObject({ campaign: fresh.id, completed: ['gig'], failed: ['localhost'] })
+})

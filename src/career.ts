@@ -384,8 +384,8 @@ export class Career {
       const current = raw ? readProgress(raw) : undefined
       let progress = keepCheckpoint && current ? current : this.state
       if (raw !== this.lastSave) {
-        const base = this.lastSave ? readProgress(this.lastSave) : undefined
-        const compatible = base && current && base.campaign === current.campaign
+        const base = readProgress(this.lastSave)
+        const compatible = current && base.campaign === current.campaign
         const merged = compatible && this.mergeCheckpoint(base, current, keepCheckpoint)
         if (!merged) {
           this.stale = true
