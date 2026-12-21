@@ -108,6 +108,28 @@ it('cycles tabs in atlas order and does not confirm travel outside Map', () => {
   expect(selectAction).toHaveBeenCalledExactlyOnceWith('travel')
 })
 
+it('keeps controller input inside the history warning and never confirms on a direction alone', () => {
+  const doc = { activeElement: null as object | null }
+  vi.stubGlobal('document', doc)
+  const buttons = ['cancel', 'erase'].map(() => ({
+    focus() { doc.activeElement = this }, click: vi.fn(),
+  }))
+  const dialog = { querySelectorAll: () => buttons }
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    page: 'career', setGamepadHint: vi.fn(), show: vi.fn(),
+    menu: { querySelectorAll: () => [dialog] },
+  })
+  buttons[0].focus()
+  atlas.gamepadInput('travel')
+  expect(buttons[0].click).toHaveBeenCalledOnce()
+  atlas.gamepadInput('nextTab')
+  expect(atlas.show).not.toHaveBeenCalled()
+  expect(doc.activeElement).toBe(buttons[1])
+  expect(buttons[1].click).not.toHaveBeenCalled()
+  atlas.gamepadInput('travel')
+  expect(buttons[1].click).toHaveBeenCalledOnce()
+})
+
 it('focuses save actions on D-pad input, confirms only visible selections and still scrolls history', () => {
   const page = { scrollTop: 0, scrollBy: vi.fn(), getBoundingClientRect: () => ({ top: 20, bottom: 140 }) }
   const doc = { activeElement: null as object | null, querySelector: () => page }

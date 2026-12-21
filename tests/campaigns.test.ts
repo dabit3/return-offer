@@ -5,7 +5,7 @@ import { createServer } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Campaigns } from '../server/campaigns'
 import { fundraises } from '../server/http'
-import { Invalid, Ledger } from '../server/ledger'
+import { digest, Invalid, Ledger } from '../server/ledger'
 import { Replay } from '../server/replay/client'
 import { Career, type Job } from '../src/career'
 import { City } from '../src/city'
@@ -281,6 +281,76 @@ describe('campaign verification', () => {
     expect(validFrame([...idle, 0, 0, 0, Infinity, 1, 640, 360])).toBe(false)
   })
 
+  it('erases campaigns and pitches only for the confirming browser cookie', async () => {
+    const { scores, ledger } = setup()
+    const api = fundraises(undefined, ledger, scores)
+    const server = createServer((req, res) => { void api.handle(req, res, () => res.end()) })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    dispose.push(() => server.close())
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Missing listener')
+    const url = 'http://127.0.0.1:' + address.port + '/api/history/erase'
+    const cookie = 'ro_founder=' + '1'.repeat(64)
+    const owner = digest('1'.repeat(64))
+    const other = digest('2'.repeat(64))
+    const run = scores.start(owner, now)
+    const second = scores.start(owner, now)
+    const otherRun = scores.start(other, now)
+    const pitch = ledger.start(owner, 'SyncHole', now)
+    const otherPitch = ledger.start(other, 'SyncHole', now)
+    const post = (data: object, headers: Record<string, string> = {}) => fetch(url, {
+      method: 'POST', headers: { cookie, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(data),
+    })
+    const confirmed = { confirm: 'erase' }
+    expect((await fetch(url, { headers: { cookie } })).status).toBe(405)
+    expect((await post({})).status).toBe(400)
+    expect((await post({ ...confirmed, owner: other })).status).toBe(400)
+    expect((await post(confirmed, { 'Content-Type': 'text/plain' })).status).toBe(415)
+    expect((await post(confirmed, { 'Sec-Fetch-Site': 'same-site' })).status).toBe(403)
+    expect((await post(confirmed, { Origin: 'https://another.example' })).status).toBe(403)
+    expect(await (await post(confirmed, { cookie: '' })).json()).toEqual({ erased: true, scope: 'local' })
+    expect(scores.read(owner, run.id)).toEqual(run)
+    expect(ledger.pitch(owner, pitch.id).id).toBe(pitch.id)
+    const response = await post(confirmed)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    expect(await response.json()).toEqual({ erased: true, scope: 'player' })
+    expect(() => scores.read(owner, run.id)).toThrow(Invalid)
+    expect(() => scores.read(owner, second.id)).toThrow(Invalid)
+    expect(() => ledger.pitch(owner, pitch.id)).toThrow(Invalid)
+    expect((await post(confirmed)).status).toBe(200)
+    expect(scores.read(other, otherRun.id)).toEqual(otherRun)
+    expect(ledger.pitch(other, otherPitch.id).id).toBe(otherPitch.id)
+    expect(scores.start(owner, now).id).not.toBe(run.id)
+  })
+
+  it('rolls back campaign removal if deleting the player’s raises fails', () => {
+    const { scores, ledger } = setup()
+    const run = scores.start('owner', now)
+    const pitch = ledger.start('owner', 'SyncHole', now)
+    ledger['db'].exec("CREATE TRIGGER stop BEFORE DELETE ON raises BEGIN SELECT RAISE(ABORT, 'blocked'); END")
+    const forget = vi.spyOn(Replay.prototype, 'forget')
+    expect(() => scores.erase('owner', ledger)).toThrow('blocked')
+    expect(scores.read('owner', run.id)).toEqual(run)
+    expect(ledger.pitch('owner', pitch.id).id).toBe(pitch.id)
+    expect(forget).not.toHaveBeenCalled()
+    ledger['db'].exec('DROP TRIGGER stop')
+    scores.erase('owner', ledger)
+    expect(forget).toHaveBeenCalledWith([run.id])
+  })
+
+  it('cannot restore a deleted campaign from an in-flight replay', async () => {
+    const { scores, ledger } = setup()
+    const { id } = scores.start('owner', now)
+    vi.spyOn(Replay.prototype, 'play').mockResolvedValueOnce({
+      phase: 'running', progress: { completed: [], discovered: [] },
+    })
+    const upload = scores.play('owner', id, begin, now, ledger)
+    scores.erase('owner', ledger)
+    await expect(upload).rejects.toMatchObject({ status: 409 })
+    await expect(scores.resume('owner', id)).rejects.toMatchObject({ status: 404 })
+  })
+
   it('replays the actual opening at 60 Hz, retaining interrupted time and charging a restart', async () => {
     const { scores, ledger } = setup()
     const { id } = scores.start('owner', now)
@@ -398,5 +468,8 @@ describe('campaign verification', () => {
     expect(() => scores.read('someone else', id)).toThrow(Invalid)
     const another = scores.start('owner', now)
     expect((await scores.play('owner', another.id, begin, now, ledger)).link).not.toBe(issued.link)
+    scores.erase('owner', ledger)
+    expect(() => scores.read('owner', id)).toThrow(Invalid)
+    expect(authentic(payload)).toBe(true)
   })
 })

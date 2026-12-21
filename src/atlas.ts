@@ -146,6 +146,7 @@ export class Atlas {
       if (!this.visible) return
       e.stopImmediatePropagation()
       this.setGamepadHint(false)
+      if (this.confirmation) return
       if (e.key === 'Tab') return
       if (e.target === this.boarding && e.key !== 'Escape') return
       if (e.target === this.search) {
@@ -194,6 +195,7 @@ export class Atlas {
   }
 
   get visible() { return !this.menu.hidden }
+  get confirmation() { return this.menu.querySelectorAll<HTMLDialogElement>('#career dialog[open]')[0] }
 
   setGamepadHint(gamepad: boolean) {
     const hint = element('[data-action="travel"] kbd')
@@ -207,6 +209,16 @@ export class Atlas {
 
   gamepadInput(action: AtlasInput) {
     this.setGamepadHint(true)
+    const dialog = this.confirmation
+    if (dialog) {
+      const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
+      if (action === 'travel') {
+        for (const button of buttons) {
+          if (button === document.activeElement) button.click()
+        }
+      } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
+      return
+    }
     if (action === 'previousTab' || action === 'nextTab') {
       const tabs = [...this.menu.querySelectorAll<HTMLElement>('[data-page]')].map(tab => tab.dataset.page as Page)
       const delta = action === 'nextTab' ? 1 : -1

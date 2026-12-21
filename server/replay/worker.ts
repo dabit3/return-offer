@@ -105,7 +105,11 @@ export function replay({ id, batch, progress, phase, playing, funding }: Request
   return { progress: state, phase, playing: assignment ? assignment.playing : !opening!.locked }
 }
 
-parentPort?.on('message', (request: Request) => {
+parentPort?.on('message', (request: Request | { forget: string[] }) => {
+  if ('forget' in request) {
+    for (const id of request.forget) live.delete(id)
+    return
+  }
   try {
     parentPort!.postMessage(replay(request))
   } catch (error) {
