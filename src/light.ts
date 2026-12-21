@@ -26,6 +26,7 @@ export const screenSpace = `
 `
 
 const surface = screenSpace + vaultLighting + `
+  const float lightRange = 100.;
   uniform mat3 viewToWorld;
   uniform vec3 eye;
   uniform bool detailed;
@@ -48,7 +49,7 @@ export const direct = surface + poolLighting + `
   void main() {
     vec2 uv = (floor(uvScreen/pixel)+.5)*pixel;
     vec3 pos = positionAt(uv);
-    if (pos.z < -100.) {
+    if (pos.z < -lightRange) {
       gl_FragColor = vec4(0.,0.,0.,1.);
       return;
     }
@@ -56,7 +57,7 @@ export const direct = surface + poolLighting + `
     vec3 light = lampCount > 0 ? fixtures(pos,normal) : vec3(0.);
     if (beamSpan > 0.) light += headlights(pos,normal,max(dusk,fog));
     if (detailed) {
-      gl_FragColor = vec4(light,-pos.z*.01);
+      gl_FragColor = vec4(light,-pos.z/lightRange);
     } else {
       // Compact graphics bypass the gather, but can still use the bake.
       float cover = 0.;
@@ -68,9 +69,11 @@ export const direct = surface + poolLighting + `
 
 // Estimate a diffuse bounce from the radiance of nearby visible surfaces.
 // Keep visibility in alpha so a dark surface can occlude without spilling light.
-export const indirect = surface + skyVisibility + `
+export const indirect = (hdr: boolean) => surface + skyVisibility + `
   uniform bool localLights;
   uniform sampler2D incident;
+  // RGBA8 rounds depth in alpha by up to half a step (~20 cm).
+  const float depthError = ${hdr ? '0.' : '.5 * lightRange / 255.'};
 
   vec4 screenBounce(vec2 uv, vec3 pos, vec3 normal) {
     float radius = clamp(-pos.z*0.42,1.05,4.8);
@@ -96,7 +99,7 @@ export const indirect = surface + skyVisibility + `
       vec3 radiance = min(texture2D(frame,tap).rgb,vec3(2.));
       if (localLights && weight > .001) {
         vec4 patchLight = texture2D(incident,tap);
-        float gap = abs(patchLight.a * 100. + pos.z + delta.z);
+        float gap = abs(patchLight.a * lightRange + pos.z + delta.z) - depthError;
         // Check the midpoint of the path for a nearer blocker.
         vec3 mid = pos + .5*delta;
         vec2 check = .5 - .5*mid.xy/(projectionScale*mid.z);
@@ -112,7 +115,7 @@ export const indirect = surface + skyVisibility + `
   void main() {
     vec2 uv = (floor(uvScreen/pixel)+0.5)*pixel;
     vec3 pos = positionAt(uv);
-    if (pos.z < -100.) {
+    if (pos.z < -lightRange) {
       gl_FragColor = vec4(0.,0.,0.,1.);
       return;
     }

@@ -319,7 +319,7 @@ export class View {
       fragmentShader,
     }))
     this.fixtures = pass(direct)
-    this.lighting = pass(indirect)
+    this.lighting = pass(indirect(hdr))
     this.mist = pass(atmosphere)
     this.marine = pass(marineLayer)
     this.metering = pass(metering)
