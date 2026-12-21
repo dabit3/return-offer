@@ -82,6 +82,18 @@ it('keeps details and bold feedback between the countdown and progress bar', () 
   expect(timer[2]).toBeLessThan(lines[0][2] - 18)
 })
 
+it.each([[480, 176], [320, 176], [667, 262], [800, 450], [1280, 720]])(
+  'keeps the launcher readout outside the moving carts and aim ring at %i×%i', (width, height) => {
+    const task = { title: 'Controlled Launch', goal: 'Aim ahead of green cart 03.',
+      detail: '2 / 3 landed · 1 / 3 misses', feedback: 'Overload! Aim for the next cart.',
+      monitor: true, actionOnly: true, progress: 2 / 3, cue: { footer: true, text: 'Stick: aim & pull back   ·   ACT launch' } }
+    const { panel, scale, text } = draw(task, width, height)
+    expect(text.mock.calls.map(([s]) => s).join(' ')).toContain([task.goal, task.detail, task.feedback].join(' '))
+    expect((panel[0] + panel[2]) * scale).toBeLessThanOrEqual((width - height) / 2 + .01)
+    expect((panel[1] + panel[3] + 32) * scale).toBeLessThan(height)
+  },
+)
+
 it.each([[480, 176], [320, 176], [390, 844], [844, 390]])('keeps ACT in place for a cart retry at %i×%i', (width, height) => {
   const task = { title: 'Controlled Launch', goal: 'Aim ahead of green cart 02.', actionOnly: true, monitor: true }
   const cue = { text: 'Stick: aim & pull back   ·   ACT launch', footer: true }

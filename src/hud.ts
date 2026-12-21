@@ -363,7 +363,6 @@ export class Hud {
     const x = edge, y = edge
     const label = (data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase()
     const accent = data.transit && data.transit !== 'Stop requested' ? mint : yellow
-    const pad = (thumb ? 8 : compact ? 12 : 18) * unit
     const header = short || !!task.runway || innerHeight < 400 && this.layout.narrow
     const stacked = innerWidth <= 492 && !short
     const actions = task.timing || this.controls.actionOnly || this.controls.choosing || this.controls.dialogue || data.line && task.prompt
@@ -375,13 +374,19 @@ export class Hud {
     if (thumb && task.choices && innerHeight < 160) return
     const compactStats = tiny && task.cue && task.prompt && task.seconds !== undefined
     const sideClock = compactStats || tiny && task.choices && task.seconds !== undefined
-    const w = Math.min(available, (sideClock ? 620 : header ? 415 : 375) * unit)
+    // In landscape the carts and the full sweep of the reticle fit inside the center square.
+    const launcher = task.monitor && task.cue?.footer
+    const margin = (this.width - this.height) / 2 - edge
+    const column = launcher && margin >= 80 ? margin : available
+    const w = Math.min(column, (sideClock ? 620 : header ? 415 : 375) * unit)
+    const dense = launcher && (w < 200 * unit || margin < 80 && innerHeight < 480)
+    const pad = (dense ? 5 : thumb ? 8 : compact ? 12 : 18) * unit
     const span = w - 2 * pad - (sideClock ? 89 * unit : 0)
     const size = compact ? 18 : 19
-    const font = '600 ' + size * unit + 'px ' + sans
+    const font = dense ? '700 18px ' + condensed : '600 ' + size * unit + 'px ' + sans
     const caption = Math.max((size - 1) * unit, 10 / this.scale)
-    const detail = '500 ' + caption + 'px ' + sans
-    const feedback = '700 ' + caption + 'px ' + sans
+    const detail = dense ? font : '500 ' + caption + 'px ' + sans
+    const feedback = dense ? font : '700 ' + caption + 'px ' + sans
     // Stack the verified gate counters as complete labels beside the clock.
     const fields = compactStats ? task.goal.split('·').map(s => s.trim().replace(/ +/g, ' ')) : [task.goal]
     const goal = fields.flatMap(field => this.lines(field, font, span))
@@ -391,10 +396,10 @@ export class Hud {
       ...this.lines(task.detail ?? '', detail, span).map(text => ({ text, font: detail, color: muted })),
       ...this.lines(task.feedback ?? '', feedback, span).map(text => ({ text, font: feedback, color: coral })),
     ]
-    const row = (compactStats ? 20 : short ? 22 : 25) * unit
+    const row = dense ? 20 : (compactStats ? 20 : short ? 22 : 25) * unit
     const compactLocator = !!task.locator && tiny
     let limit = Infinity
-    if (tiny && task.cue && !task.timing) {
+    if (tiny && task.cue && !task.cue.footer && !task.timing) {
       const below = data.line ? this.subtitleLayout(data.line).y - bannerGap
         : task.prompt ? this.promptLayout(task.prompt, this.promptY(this.height)).top - 9 * unit
         : this.bottomLane().bottom
@@ -403,7 +408,7 @@ export class Hud {
     const title = (header ? 20 : 54) * unit
     const head = title + (header ? 14 : 22) * unit
     const foot = (header ? 7 : 14) * unit
-    const hideTitle = sideClock || thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
+    const hideTitle = dense || sideClock || thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
       y + head + lines.length * row + foot > limit
     const top = sideClock || hideTitle && !waypoint && task.seconds === undefined ? 6 * unit : head
     const visible = y + top + lines.length * row + foot > limit ? goal : lines
@@ -413,7 +418,7 @@ export class Hud {
     this.box(x, y, w, h, black, 9)
     const left = x + pad, right = x + w - pad
     const timed = task.seconds !== undefined
-    if (!header) this.routeLabel(label, left, y + 21 * unit, unit, accent)
+    if (!header && !hideTitle) this.routeLabel(label, left, y + 21 * unit, unit, accent)
     const inline = !waypoint && !hideTitle && header && !timed && span > 330 * unit && label.length <= 18
     if (inline) this.text(label, right, y + title, '500 ' + 15 * unit + 'px ' + mono, muted, 'right')
     let titleWidth = span - (inline ? label.length * 9.1 + 10 : header && timed ? 89 : 0) * unit
