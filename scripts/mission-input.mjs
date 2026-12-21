@@ -658,22 +658,43 @@ export function installMissionInput() {
         }
       }
     } else if (site === 'alignment') {
-      if (i === Math.round(8.1 * fps)) down('KeyW')
-      if (labels.includes('Connect relay') && action % 2 === 0) {
-        press('KeyE')
-        action++
+      const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+      const hold = (...held) => keys.forEach(key => (held.includes(key) ? down : up)(key))
+      const catching = instruction('Catch the blue weights. Dodge the red NaNs.')
+      const stage = catching ? 1 : labels.includes('Take photo') ? 3
+        : instruction('Sneak to the photo spot. Stop while the eye is open.') ? 2
+        : instruction('Grab the cable at the yellow plug.') ? 4
+        : /^Pull the cable to relay \d\.$/.test(labels.find(label => label.startsWith('Pull the cable')) ?? '')
+          ? 4 + Number(labels.find(label => label.startsWith('Pull the cable')).at(-2)) : 0
+      if (stage && stage !== taken) {
+        taken = stage
         approached = time
-      } else if (
-        labels.includes('Sync') &&
-        action % 2 === 1 &&
-        time - approached > [0.67, 0.75, 0.425][(action - 1) / 2]
-      ) {
-        press('KeyE')
-        action++
-        if (action === 6) up('KeyW')
+      }
+      const t = time - approached
+      if (stage === 1) {
+        // Walk under each blue plate as soon as the previous one lands.
+        const stops = [0.1, -1, 1.3, -0.9, 1.8, 0]
+        const n = Math.max(0, Math.min(4, Math.floor((t - 0.45) / 1.7)))
+        const step = stops[n + 1] - stops[n], since = t - 0.45 - 1.7 * n
+        const moving = cut !== 'miss' && since >= 0 && since < Math.abs(step) / 4.32
+        hold(moving && (step > 0 ? 'ArrowRight' : 'ArrowLeft'))
+      } else if (stage === 2) hold(labels.includes('GO') && 'ArrowUp')
+      else if (stage === 3) {
+        hold()
+        if (labels.includes('CHEATING') && t > 0.5 && time - verified > 0.5) {
+          press('KeyE')
+          verified = time
+        }
+      } else if (stage === 4 || stage === 5) hold('ArrowUp')
+      // Round relay 1, then pass behind the plug to keep the cable clear.
+      else if (stage === 6) hold(t < 0.35 ? 'ArrowUp' : t < 0.76 ? 'ArrowLeft' : 'ArrowDown')
+      else if (stage === 7) hold(t < 0.85 ? 'ArrowDown' : t < 1.66 ? 'ArrowRight' : 'ArrowUp')
+      else if (!labels.includes('Confirm decision')) {
+        hold()
+        verified = 0
       } else if (labels.includes('Confirm decision')) {
         if (!verified) verified = time
-        if (cut.includes('safe') && action === 6 && time - verified > 0.65) {
+        if (cut.includes('safe') && !action && time - verified > 0.65) {
           press('KeyD')
           action++
         }
