@@ -32,7 +32,8 @@ it('keeps the launcher controls and target visible alongside a miss correction',
 })
 
 it('redirects a covered window to the nearest customer without hiding the timer or reserve', () => {
-  const { station } = workstation(BoardBudget, { stage: 'rush', credits: [3, 1, 1], wave: 0, dispatches: [],
+  const attempt = { activeMs: 0, errors: 0 }
+  const { station } = workstation(BoardBudget, { attempt, stage: 'rush', credits: [3, 1, 1], wave: 0, dispatches: [],
     crew: { runner: { position: { x: 254.6, z: -4768.3 }, move() {} }, controls: { pressed: () => true }, sound: { play() {} } },
   })
   const guidance = {
@@ -41,6 +42,7 @@ it('redirects a covered window to the nearest customer without hiding the timer 
   }
   expect(station.work).toMatchObject(guidance)
   station.interact(0)
+  expect(attempt.errors).toBe(1)
   expect(station.work).toMatchObject({ ...guidance, feedback: 'Staffed. Follow the gold rings.' })
 })
 
