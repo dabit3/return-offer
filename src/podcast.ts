@@ -95,7 +95,7 @@ export class Podcast extends Assignment {
       target, direction: this.direction, caption: line.text, hint: this.hint,
       next: line.audio === 'podcast19' ? 'Miles  /  Our first customer is… → grinder on the name → Toni'
         : next ? next.speaker + '  /  ' + next.text : 'Playback  /  Send the cut to Mei',
-      live: this.phase === 'live', progress: this.time / line.duration,
+      live: this.onAir, progress: this.time / line.duration,
       number: this.index + 1, total: this.script.length,
       waveform: this.customer ? { peaks: this.peaks, start: nameStart / line.duration, end: nameEnd / line.duration } : undefined,
     }
@@ -105,9 +105,13 @@ export class Podcast extends Assignment {
     return this.phase === 'brief' || this.phase === 'approach'
   }
 
+  private get onAir() {
+    return this.phase === 'live' && !!this.crew.sound.line
+  }
+
   protected override get interactive() {
     return (this.phase === 'brief' && !this.near) || this.phase === 'approach' ||
-      this.phase === 'cue' || this.phase === 'live'
+      this.phase === 'cue' || this.onAir
   }
 
   protected get task(): Objective {
@@ -151,13 +155,18 @@ export class Podcast extends Assignment {
     this.house.studio.pointMic(this.aim, micX[this.target], !this.direction, this.elapsed)
   }
 
-  private operate(dt: number) {
-    const { controls, sound } = this.crew
+  private steer(dt: number) {
+    const { controls } = this.crew
     // Brake on Miles, but make the short throw to the grinder fast enough
     // to leave time to react without shortening the recorded lead-in.
     const speed = this.target === 'Grinder' && controls.steering < 0 ? 13.5
       : this.target === 'Miles' && !this.direction ? 1.6 : 3.8
     this.aim = clamp(this.aim + controls.steering * dt * speed + controls.lookX * 2.5, micX.Grinder, micX.Toni)
+  }
+
+  private operate(dt: number) {
+    const { sound } = this.crew
+    if (this.interactive) this.steer(dt)
     if (this.phase === 'cue') {
       this.pointMic()
       const delay = this.hint ? 1.35 : this.line.audio === 'podcast21' ? .2 : .72
