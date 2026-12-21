@@ -17,7 +17,7 @@ export function acquiHireJob(city: City): Job {
   return {
     id: 'acquihirerumor', name: 'Acqui-Hire Rumor', area: 'Dolores Park', type: 'story',
     ...start, yaw: start.yaw - Math.PI / 2, payout: 0, result: 'Core team retained',
-    brief: 'Catch Dev, Toni and Kim before they board the Parallax shuttles. Each teammate can stall another driver.',
+    brief: `Catch Dev, Toni and Kim in any order. Each save delays the next Parallax shuttle by ${stall}s. The marker tracks who leaves soonest.`,
   }
 }
 
@@ -142,12 +142,13 @@ export class AcquiHireRumor extends Assignment {
     }
     const next = this.next
     const saved = this.team.filter(p => p.saved).length
+    const recap = this.clock < 2.2 && this.message
     return {
-      title, goal: 'Run to your teammates before they board',
-      detail: `${saved} / 3 safe   ·   Next shuttle: ${next.name}`,
+      title, goal: recap || 'Run to your teammates in any order',
+      detail: `${saved} / 3 safe   ·   ${next.name} leaves next`,
       destination: next.actor.position, lift: 3.4, direct: true,
       seconds: next.remaining, progress: saved / this.team.length,
-      cue: this.message && this.clock < 2.2 ? { text: this.message } : undefined,
+      cue: recap ? { text: 'CATCH ' + next.name.toUpperCase() + ' NEXT' } : undefined,
     }
   }
 
@@ -157,16 +158,24 @@ export class AcquiHireRumor extends Assignment {
     p.actor.pose(p.actor.name === 'dev' ? 'phone' : 'text')
     this.crew.sound.play('ding')
     this.clock = 0
-    const next = this.next
-    if (next) {
-      next.hold += stall
-      next.remaining += stall
-      this.message = `${p.name} stayed  ·  ${next.name} +${stall}s`
+    const delayed = this.next
+    if (delayed) {
+      delayed.hold += stall
+      delayed.remaining += stall
+      this.message = `${p.name} stayed  ·  ${delayed.name} +${stall}s`
     } else {
       this.phase = 'outro'
       this.contact.pose('talk')
       this.say(2)
     }
+  }
+
+  private retryTip(missed: Pickup) {
+    const saved = this.team.find(p => p.saved)
+    if (!saved) return 'Sprint toward the shortest timer.'
+    const other = this.team.find(p => !p.saved && p !== missed)
+    if (!other) return 'Sprint to the last marker.'
+    return `After ${saved.name}, try ${missed.name} before ${other.name}.`
   }
 
   private chase(dt: number) {
@@ -205,7 +214,7 @@ export class AcquiHireRumor extends Assignment {
     } else if (this.phase === 'miss') {
       const missed = this.next
       this.drive(missed, 2.5 * this.clock ** 2)
-      if (this.clock >= 2) this.fail(`${missed.name} left with Parallax. Catch the earliest shuttle first.`)
+      if (this.clock >= 2) this.fail(`${missed.name} left with Parallax. ${this.retryTip(missed)}`)
     } else {
       this.face(dt, this.contact.position, 'idle')
       if (this.overview) {

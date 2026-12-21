@@ -248,7 +248,7 @@ export class Hud {
     c.restore()
   }
 
-  private mission(data: Display, task: Objective) {
+  private mission(data: Display, task: Objective): number | undefined {
     if (task.switchboard && this.controls.compactTouchLayout) return
     if (task.runway && !showRunwayHeader()) return
     const c = this.c
@@ -279,39 +279,107 @@ export class Hud {
       c.save()
       c.scale(zoom, zoom)
     }
-    const x = missionLeft, y = 36
-    const w = Math.min(365, this.width - 124)
-    const height = 103 + (task.detail ? 23 : 0) + (task.feedback ? 23 : 0)
-    const fade = c.createLinearGradient(x, 0, x + w + 55, 0)
+    const repeatedFailure = !!data.failure && data.failure === task.goal
+    const short = this.controls.touch && this.controls.compactTouchLayout && !task.runway
+    const inlineTimer = short && !task.locator && task.seconds !== undefined
+    // Reserve a three-line picker or the timing meter even before feedback arrives.
+    const raised = innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
+    const promptY = this.height - (raised ? 136 : 106) / this.scale
+    const picker = task.choices && !task.choices.sprint && !task.choices.deal
+    const challengeTop = picker ? promptY - 160 : task.timing ? promptY - 76 : Infinity
+    const dock = short && !task.monitor && challengeTop < 38 + (picker ? 3 : 4) * 21
+    const lineHeight = dock ? 19 : short ? 20 : 23
+    let x = short ? 8 : missionLeft
+    // The sound button is a separate 44px control 72px from the right edge.
+    let right = short && !dock ? (innerWidth - 72 - 44) / this.scale - 5 : this.width
+    if (short) {
+      // The turn card extends beyond both sides of the radar.
+      if (this.radarRadius && (dock || (data.turn && data.remaining > 40))) {
+        x = radarLeft + 2 * this.radarRadius + 28
+      }
+      for (const [key, button] of this.controls.touchLayout()) {
+        if ((button.y > innerHeight / 2) !== dock) continue
+        // VIEW stays in the right-hand group even when it crosses the midpoint.
+        if (key !== 'KeyB' && button.x < innerWidth / 2) x = Math.max(x, (button.x + button.radius) / this.scale + 8)
+        else right = Math.min(right, (button.x - button.radius) / this.scale - 5)
+      }
+    }
+    const narrowLocator = short && task.locator && right - x < 195
+    const inset = dock || narrowLocator ? 6 : short ? 10 : 20
+    // Keep the avatar and workstation in view between the radar and the action button.
+    if (dock) x = Math.max(x, Math.min(this.width / 2 + 80, right - 180 - 2 * inset))
+    let maxWidth = inlineTimer || task.choices?.sprint ? 440 : 365
+    if (task.timing || task.locator) maxWidth = 340
+    if (task.monitor) maxWidth = 250
+    const available = right - x - 2 * inset
+    // Only put the timer beside the objective if a full line fits next to it.
+    const column = inlineTimer && !dock && raised && promptY - 24 < 79 && available >= 190 + 180 ? 190 : 0
+    const w = short ? Math.min(maxWidth, available - column) : Math.min(365, this.width - 124)
+    const rows: { line: string, font: string, color: string }[] = []
+    const add = (text: string, font = '600 18px ' + sans, color = white) => {
+      c.font = font
+      const lines = task.runway || c.measureText(text).width <= w ? [text] : this.choiceLines(text, w)
+      for (const line of lines) rows.push({ line, font, color })
+    }
+    if (!short || !repeatedFailure) add(task.goal)
+    if (task.detail) add(task.detail)
+    if (task.feedback) add(task.feedback, '700 18px ' + sans, '#ff8469')
+    const timerRow = inlineTimer && !column && (dock || w < 2 * timerWidth)
+    const timerHeight = narrowLocator || timerRow ? 24 : !inlineTimer ? 43 : column ? 20 : 30
+    const heading = !short ? 80 : column ? 20 : inlineTimer && !timerRow ? 30 : 23
+    const header = column ? 0 : heading + (timerRow ? timerHeight : 0)
+    const height = Math.max(column ? 40 : 0, header + rows.length * lineHeight)
+    const y = dock ? this.height - height - 8 : column ? 0 : short ? 3 : 36
+    const width = column + w + (short ? 2 * inset : 55)
+    const fade = c.createLinearGradient(x, 0, x + width, 0)
     fade.addColorStop(0, '#111716e0')
-    fade.addColorStop(0.63, '#161b19ba')
-    fade.addColorStop(1, '#13161600')
+    fade.addColorStop(task.runway ? 0.63 : 0.91, '#161b19ba')
+    fade.addColorStop(1, short ? '#131616ba' : '#13161600')
     c.fillStyle = fade
-    c.fillRect(x, y, w + 55, height)
+    c.fillRect(x, y, width, height)
     const accent = data.transit ? (data.transit === 'Stop requested' ? yellow : mint) : yellow
     this.box(x, y, 3, height, accent, 1.5)
-    this.text((data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase(),
-      x + 20, y + 20, '500 14px ' + mono, accent)
-    this.text(task.title.toUpperCase(), x + 19, y + 49, 'italic 800 35px ' + condensed, white, 'left', w)
-    this.text(task.goal, x + 20, y + 82, '600 18px ' + sans, white, 'left', w)
-    if (task.detail) this.text(task.detail, x + 20, y + 105, '600 18px ' + sans, white, 'left', w)
-    if (task.feedback) this.text(task.feedback, x + 20, y + (task.detail ? 128 : 105),
-      '700 18px ' + sans, '#ff8469', 'left', w)
-    if (task.progress !== undefined) this.box(x, y + height, w * task.progress, 4, mint)
+    const label = (data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase()
+    const title = task.title.toUpperCase()
+    if (short) {
+      const titleFont = 'italic 800 23px ' + condensed
+      c.font = titleFont
+      const next = c.measureText(title).width + 14
+      const room = column || w - (inlineTimer && !timerRow ? timerWidth : 0)
+      this.text(title, x + inset, y + heading / 2, titleFont, white, 'left', room)
+      c.font = '500 14px ' + mono
+      if (next + c.measureText(label).width <= room) {
+        this.text(label, x + inset + next, y + heading / 2, c.font, accent)
+      }
+    } else {
+      this.text(label, x + 20, y + 20, '500 14px ' + mono, accent)
+      this.text(title, x + 19, y + 49, 'italic 800 35px ' + condensed, white, 'left', w)
+    }
+    const firstLine = y + (short ? header + 9 : 82)
+    rows.forEach(({ line, font, color }, i) =>
+      this.text(line, x + inset + column, firstLine + i * lineHeight, font, color, 'left', task.runway ? w : undefined))
+    if (task.progress !== undefined) this.box(x, y + height, (w + column) * task.progress, 4, mint)
     if (compact) c.restore()
+    const footerY = y + height + (short ? 0 : 12)
     if (task.seconds !== undefined) {
       const left = Math.max(0, task.seconds)
       const time = Math.floor(left / 60) + ':' + (left % 60).toFixed(1).padStart(4, '0')
-      this.box(x, y + 115, timerWidth, 43, black)
-      this.text(time, x + timerWidth / 2, y + 136, '500 23px ' + mono, left < 5 ? '#ff8469' : white, 'center')
+      const span = column || (timerRow || narrowLocator ? width : timerWidth)
+      const tx = inlineTimer && !column ? x + width - span : x
+      const ty = column ? y + heading : inlineTimer ? y + header - timerHeight : footerY
+      this.box(tx, ty, span, timerHeight, black)
+      this.text(time, tx + span / 2, ty + Math.floor(timerHeight / 2), '500 23px ' + mono, left < 5 ? '#ff8469' : white, 'center')
     }
     if (task.destination) this.marker(data, task.destination, task.lift ?? 2)
     if (task.locator) {
       const { point, pulse } = task.locator
       const d = distance(data.person, point)
       const angle = bearing(data.person, point) - data.yaw
-      const left = x + 126, top = y + 115
-      this.box(left, top, 223, 43, '#101b1bf2', 5)
+      const span = narrowLocator ? width : short ? 195 : 223
+      const stacked = short && right - x < timerWidth + 10 + span
+      const left = stacked ? x : x + timerWidth + 10
+      const top = stacked ? footerY + timerHeight : footerY
+      this.box(left, top, span, 43, '#101b1bf2', 5)
       this.arrow(left + 24, top + 21.5, angle, 10, mint)
       c.save()
       c.globalAlpha = clamp(1 - pulse, 0, 1)
@@ -321,9 +389,21 @@ export class Hud {
       c.arc(left + 24, top + 21.5, 10 + 10 * pulse, 0, Math.PI * 2)
       c.stroke()
       c.restore()
-      this.box(left + 50, top + 9, 58, 25, '#bc4119', 3)
-      this.text('PROD', left + 79, top + 22, '700 15px ' + sans, white, 'center')
-      this.text(d < 2.2 ? 'HERE' : Math.round(d) + ' m', left + 208, top + 22, '700 19px ' + mono, white, 'right', 83)
+      const reading = d < 2.2 ? 'HERE' : Math.round(d) + ' m'
+      if (narrowLocator) {
+        const center = left + (span + 44) / 2
+        this.box(center - 29, top, 58, 20, '#bc4119', 3)
+        this.text('PROD', center, top + 10, '700 15px ' + sans, white, 'center')
+        this.text(reading, center, top + 32, '700 19px ' + mono, white, 'center', span - 44)
+      } else {
+        this.box(left + 50, top + 9, 58, 25, '#bc4119', 3)
+        this.text('PROD', left + 79, top + 22, '700 15px ' + sans, white, 'center')
+        this.text(reading, left + span - 15, top + 22, '700 19px ' + mono, white, 'right', short ? 68 : 83)
+      }
+      if (short && task.prompt) return top + 43
+    }
+    if (inlineTimer && task.actionOnly && task.prompt && !dock) {
+      return y + height + (task.progress === undefined ? 0 : 4)
     }
   }
 
@@ -515,12 +595,15 @@ export class Hud {
         if (status === 'covered') {
           this.box(144, y - 2, 172, 4, mint)
           this.text('✓', 302, y - 13, 'bold 19px sans-serif', mint, 'center')
-        } else if (status === 'miles' || active) {
-          const x = status === 'miles' ? 158 + task.progress! * 144 : 158
+        } else if (status === 'miles') {
+          const x = 158 + task.progress! * 144
           this.box(144, y - 2, x - 144, 4, yellow)
           this.box(x - 14, y - 13, 19, 15, yellow)
           this.box(x + 4, y - 8, 10, 10, yellow)
           for (const wheel of [-8, 8]) this.box(x + wheel - 4, y, 8, 8, ink, 4)
+        } else if (stage === 'rush') {
+          const label = active ? 'SELECTED' : this.controls.touch ? 'TAP TO SELECT' : 'CLICK TO SELECT'
+          this.text(label, 230, y - 15, small, active ? yellow : muted, 'center')
         }
         if (status === 'open') this.box(174 + (1 - (task.progress ?? 1)) * 132, y - 6, 12, 12, orange, 3)
       }
@@ -529,8 +612,19 @@ export class Hud {
     const fill = disabled ? '#354a52' : stage === 'fund' ? yellow : mint
     this.box(12, bottom + 4, w - 24, step - 5, task.prompt ? fill : '#1b3839', 8)
     const y = bottom + 34
-    if (task.prompt) {
-      const color = disabled ? white : ink
+    const color = disabled ? white : ink
+    if (stage === 'rush' && task.prompt) {
+      const touch = this.controls.touch
+      if (!touch) {
+        this.text('A / D   Select row', 27, y - 10, small, color)
+        this.text('Pad: X pick · A send', 27, y + 10, small, color)
+      }
+      const x = touch ? w / 2 : 328
+      const action = disabled ? (touch ? 'Tap an OPEN row' : 'Click an OPEN row')
+        : (touch ? 'Tap here to dispatch' : 'Click or press E to dispatch')
+      this.text(action, x, y - 10, '700 21px ' + sans, color, 'center', touch ? w - 44 : 250)
+      this.text(task.prompt, x, y + 13, '600 17px ' + sans, color, 'center')
+    } else if (task.prompt) {
       if (!this.controls.touch) {
         this.text(stage === 'retry' ? 'Enter / Pad A' : 'A / D   Switch', 27, y - 10, small, color)
         this.text(stage === 'retry' ? 'Try again' : 'Pad: X switch · A act', 27, y + 10, small, color)
@@ -876,7 +970,8 @@ export class Hud {
     c.scale(zoom / scale, zoom / scale)
     this.box(0, 0, w, h, '#0c1c23f7', 10)
     this.box(10, 0, 54, 3, run.boosting ? sky : mint)
-    const name = run.plan ? months[run.month].toUpperCase() : 'QUARTER FORECAST'
+    const name = run.plan ? months[run.month].toUpperCase()
+      : !header && run.waiting ? 'BOOST EARLY · WALKOUT AT ' + walkout : 'QUARTER FORECAST'
     this.text(name, 10, 15, title, white, 'left', span - (run.plan ? 120 : 50))
     this.text('$' + run.cashK + 'k', w - 10, 15, title, mint, 'right')
     if (run.plan) {
@@ -888,9 +983,14 @@ export class Hud {
         this.text(span >= 290 ? 'Clear queue in ' + time : time + ' left', w - 64, 15, chip, white, 'right')
       }
       const heading = detail ? 56 : 35
-      this.text(demand[run.reading] + ' crews/mo in', 10, heading, chip, white, 'left', span / 2)
-      if (!header && span >= 300) this.text('Walkout at ' + walkout, w / 2, heading, chip, dim, 'center')
-      this.text((run.boosting ? 'BOOST  ' : 'CAPACITY  ') + cap, w - 10, heading, chip, run.boosting ? sky : mint, 'right', span / 2)
+      const warningWidth = 88
+      const side = header ? span / 2 : (span - warningWidth) / 2 - 4
+      const narrow = side < 90
+      const rate = demand[run.reading] + (narrow ? '/mo in' : ' crews/mo in')
+      const capacity = narrow ? (run.boosting ? 'Boost ' : 'Cap ') : (run.boosting ? 'BOOST  ' : 'CAPACITY  ')
+      this.text(rate, 10, heading, chip, white, 'left', side)
+      if (!header) this.text('Walkout at ' + walkout, w / 2, heading, '700 13px ' + sans, yellow, 'center', warningWidth)
+      this.text(capacity + cap, w - 10, heading, chip, run.boosting ? sky : mint, 'right', side)
       const row = detail ? 34 : 27
       const axis = first - row * 2 - 8
       this.runwayChart(run, cap, 10, axis, span, axis - heading - 13)
@@ -994,7 +1094,7 @@ export class Hud {
     c.restore()
   }
 
-  private challenge(task: Objective, bottom: number) {
+  private challenge(task: Objective, bottom: number, objectiveBottom?: number) {
     const x = this.width / 2
     const inset = 33
     // On short screens, fit the badge and meter between the thumb buttons.
@@ -1029,7 +1129,7 @@ export class Hud {
       this.box(left + cursor * w - 3, y - 6 * unit, 6, 32 * unit, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
-    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom)
+    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom, objectiveBottom)
   }
 
   private switchboard(task: Objective, time: number) {
@@ -1266,13 +1366,16 @@ export class Hud {
     c.restore()
   }
 
-  private prompt(key: string, message: string, y: number) {
+  private prompt(key: string, message: string, y: number, objectiveBottom?: number) {
     const c = this.c
     c.font = '700 18px ' + sans
+    // The strip below ACT and JUMP has 20 CSS pixels and the full screen width.
+    const below = objectiveBottom !== undefined && y - 24 < objectiveBottom
     const w = Math.min(this.width - 40, c.measureText(message).width + 90)
     const x = (this.width - w) / 2
-    this.box(x, y - 24, w, 48, black, 5)
-    this.box(x + 10, y - 15, 42, 30, yellow, 4)
+    if (below) y = this.height - 14
+    this.box(x, y - (below ? 13 : 24), w, below ? 26 : 48, black, 5)
+    this.box(x + 10, y - (below ? 11 : 15), 42, below ? 22 : 30, yellow, 4)
     this.text(key, x + 31, y + 1, '700 16px ' + sans, '#141611', 'center')
     this.text(message, x + 65, y + 1, '700 18px ' + sans, white, 'left', w - 79)
   }
@@ -1558,6 +1661,7 @@ export class Hud {
     this.stuntBounds = undefined
     this.controls.panel = undefined
     this.controls.dragArea = undefined
+    let objectiveBottom: number | undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.controls.touch ? 'Drag to pan   ·   Left stick to lean   ·   ACT to exit'
@@ -1567,7 +1671,7 @@ export class Hud {
         this.mission(data, { ...data.objective, feedback: undefined })
       }
     } else if (!data.objective?.dialogue) {
-      if (data.objective) this.mission(data, data.objective)
+      if (data.objective) objectiveBottom = this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
       else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor) this.radar(data)
     }
@@ -1629,7 +1733,7 @@ export class Hud {
     } else if (data.objective?.runway) {
       this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
     } else if (data.objective) {
-      this.challenge(data.objective, promptY)
+      this.challenge(data.objective, promptY, objectiveBottom)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)
     if (data.tip && !touch && this.width > 900) {

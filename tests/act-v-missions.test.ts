@@ -106,7 +106,9 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
   mission.step(2, 0)
   expect(parked.distanceTo(van.position)).toBeGreaterThan(5)
   expect(mission.status).toBe('failed')
-  expect(mission.objective).toMatchObject({ prompt: 'Retry mission', goal: expect.stringContaining('Dev') })
+  expect(mission.objective).toMatchObject({
+    prompt: 'Retry mission', goal: 'Dev left with Parallax. Sprint toward the shortest timer.',
+  })
   mission.leave()
   expect(obstacles.size).toBe(0)
 
@@ -132,8 +134,10 @@ it('lets the player cut across the park and stall a more urgent shuttle by inter
   }
   intercept(toni)
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  expect(mission.objective?.cue?.text).toBe('Toni stayed  ·  Dev +6s')
-  expect(mission.objective?.detail).toContain('Kim')
+  expect(mission.objective?.goal).toBe('Toni stayed  ·  Dev +6s')
+  expect(mission.objective?.cue?.text).toBe('CATCH KIM NEXT')
+  expect(mission.objective?.detail).toContain('Kim leaves next')
+  expect(mission.objective?.destination).toBe(mission.site.getObjectByName('kim')!.position)
   const waiting = dev.z
   mission.step(5, 0)
   expect(dev.z).toBeCloseTo(waiting)
@@ -142,7 +146,9 @@ it('lets the player cut across the park and stall a more urgent shuttle by inter
   expect(dev.z).toBeGreaterThan(waiting)
   expect(mission.status).toBe('running')
   intercept(mission.objective!.destination!)
-  expect(mission.objective?.cue?.text).toBe('Kim stayed  ·  Dev +6s')
+  expect(mission.objective?.goal).toBe('Kim stayed  ·  Dev +6s')
+  expect(mission.objective?.cue?.text).toBe('CATCH DEV NEXT')
+  expect(mission.objective?.detail).toContain('Dev leaves next')
   expect(mission.objective?.seconds).toBeCloseTo(11.8)
   expect(mission.objective?.progress).toBeCloseTo(2 / 3)
   intercept(dev)
@@ -158,18 +164,49 @@ it('does not count a late intercept or carry any saved teammates into a retry', 
   mission.step(.1, 0)
   runner.position = { ...mission.objective!.destination! }
   mission.step(.1, 0)
-  expect(mission.objective?.cue?.text).toBe('Dev stayed  ·  Toni +6s')
+  expect(mission.objective?.goal).toBe('Dev stayed  ·  Toni +6s')
+  expect(mission.objective?.cue?.text).toBe('CATCH KIM NEXT')
+  expect(mission.objective?.detail).toContain('Kim leaves next')
+  expect(mission.objective?.destination).toBe(mission.site.getObjectByName('kim')!.position)
+  expect(mission.objective?.seconds).toBeCloseTo(16.9)
   mission.step(16.8, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  expect(mission.objective?.goal).toContain('in any order')
+  expect(mission.objective?.detail).toContain('Kim leaves next')
   runner.position = { ...mission.objective!.destination! }
   mission.step(.1, 0)
   mission.step(2, 0)
-  expect(mission.failure).toContain('Kim')
+  expect(mission.failure).toBe('Kim left with Parallax. After Dev, try Kim before Toni.')
   mission.leave()
   start()
   clearDialogue()
   mission.step(.1, 0)
   expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
-  expect(mission.objective?.detail).toContain('Dev')
+  expect(mission.objective?.detail).toContain('Dev leaves next')
+  expect(mission.objective?.cue).toBeUndefined()
+})
+
+it.each([
+  { saved: 1, failure: 'Toni left with Parallax. After Kim, try Toni before Dev.' },
+  { saved: 2, failure: 'Dev left with Parallax. Sprint to the last marker.' },
+])('adapts retry advice after starting with Kim and saving $saved', ({ saved, failure }) => {
+  const { mission, runner, clearDialogue } = station(AcquiHireRumor)
+  clearDialogue()
+  mission.step(.1, 0)
+  runner.position = { ...mission.site.getObjectByName('kim')!.position }
+  mission.step(.1, 0)
+  expect(mission.objective?.goal).toBe('Kim stayed  ·  Dev +6s')
+  expect(mission.objective?.cue?.text).toBe('CATCH TONI NEXT')
+  expect(mission.objective?.seconds).toBeCloseTo(13.9)
+  if (saved === 2) {
+    runner.position = { ...mission.objective!.destination! }
+    mission.step(.1, 0)
+    expect(mission.objective?.cue?.text).toBe('CATCH DEV NEXT')
+    expect(mission.objective?.seconds).toBeCloseTo(23.8)
+  }
+  mission.step(mission.objective!.seconds!, 0)
+  mission.step(2, 0)
+  expect(mission.failure).toBe(failure)
 })
 
 const liveTargets = [0.36 * 2.6, 0.66 * 2.25, 0.45 * 1.95, 0.58 * 1.7]

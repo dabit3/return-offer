@@ -51,12 +51,13 @@ export class ShowYourWork extends FounderStation {
   protected get work(): Omit<Objective, 'title'> {
     const review = this.review!
     const { stage, day } = review
+    const canStamp = stage === 'rewind' && day === backup.start
     return {
-      goal: goals[stage], actionOnly: true, feedback: this.hint,
+      goal: canStamp ? 'Set the backup to expire on day 30.' : goals[stage], actionOnly: true, feedback: this.hint,
       progress: stage === 'mask' ? 0 : stage === 'trace' ? 0.5 + 0.25 * day / deadline
         : stage === 'rewind' ? 0.75 : 0.75 + 0.25 * (day - backup.start) / (deadline - backup.start),
       receipt: { review, lens: this.lens },
-      prompt: stage === 'mask' ? 'Project proof' : stage === 'rewind' ? 'Stamp expiry' : undefined,
+      prompt: stage === 'mask' ? 'Project proof' : canStamp ? 'Stamp expiry' : undefined,
     }
   }
 
@@ -99,7 +100,8 @@ export class ShowYourWork extends FounderStation {
     }
     if (!this.use) return
     if (review.stage === 'trace') return this.reject('Check day 30 first')
-    if (review.day !== backup.start) return this.reject('Rewind to the backup’s first day')
+    if (review.day !== backup.start) return this.reject(review.day > backup.start
+      ? 'Rewind to the backup’s first day' : 'Scrub forward to the backup’s first day')
     this.hint = ''
     this.clock = 0
     review.verify(0)
