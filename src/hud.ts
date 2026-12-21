@@ -26,6 +26,7 @@ import { compactFeed } from './keynote-feed'
 import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
+import type { Scorecard } from './career'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
 import { drawMeeting } from './meeting-screen'
 
@@ -51,7 +52,7 @@ export interface Display {
   missionLabel?: string
   actComplete?: string
   campaignComplete?: string
-  scorecard?: { heading: string, detail: string }
+  scorecard?: Scorecard
   street: string
   district: string
   mood: Mood
@@ -2035,12 +2036,22 @@ export class Hud {
       this.lines(dense ? text.replace(/ +/g, ' ') : text, font, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font, color })))
     const header = (dense ? 36 : this.layout.thumb ? 42 : short ? 56 : 90) * unit
+    const better = card ? card.better : []
+    const best = better.at(-1)
+    if (dense && best) {
+      lines.push(...this.lines(best.label + ': ' + best.gain.replace(/ +/g, ' '), meta, w - 20 * unit)
+        .map(text => ({ text, font: meta, color: yellow })))
+    }
     const pad = (dense ? 7 : 14) * unit
     const gap = (dense ? 6 : 10) * unit
     const actions = actionRail ? 0 : (this.layout.thumb || 44) / this.scale + gap
     const available = this.height - 2 * edge - header - pad - actions
     const row = dense ? Math.min(24 * unit, available / lines.length) : (this.layout.thumb ? 21 : short ? 24 : 31) * unit
-    const height = header + lines.length * row + pad
+    const inner = w - 48 * unit
+    this.c.font = meta
+    const split = better.some(({ label, gain }) => this.c.measureText(label + '    ' + gain).width > inner)
+    const comparison = dense || !best ? 0 : (better.length * (split ? 2 : 1) + 1 + Number(!!card && !!card.outlook)) * row + 12 * unit
+    const height = header + lines.length * row + comparison + pad
     const top = short ? edge : Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
     this.box(left, top, w, height, black, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
@@ -2050,6 +2061,19 @@ export class Hud {
     for (const line of lines) {
       this.text(line.text, x, y, line.font, line.color, 'center')
       y += row
+    }
+    if (comparison && card) {
+      this.box(x - inner / 2, y - row / 2 + 4 * unit, inner, 1, '#425462')
+      y += 12 * unit
+      this.text('A BETTER RUN WOULD HAVE PAID', x, y, meta, muted, 'center', inner)
+      y += row
+      for (const { label, gain } of better) {
+        this.text(label, split ? x : x - inner / 2, y, meta, white, split ? 'center' : 'left')
+        if (split) y += row
+        this.text(gain, split ? x : x + inner / 2, y, meta, yellow, split ? 'center' : 'right')
+        y += row
+      }
+      if (card.outlook) this.text(card.outlook, x, y, meta, mint, 'center', inner)
     }
     const next = top + height + gap
     if (retry && !retryWithAct) {
