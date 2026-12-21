@@ -3,12 +3,13 @@ import { laptop, Vehicle } from './actors'
 import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import type { Job, Progress } from './career'
 import { roadPose, type City } from './city'
-import { dealSplit } from './deal'
+import { dealSplit, type DealTerms } from './deal'
 import { finale } from './dialogue'
 import { dollars } from './fundraising'
 import { Liftgate } from './liftgate'
 import { bearing, distance, offset, smoothstep, turn } from './math'
 import { gripBar, supportLaptop } from './reach'
+import { Reception } from './reception'
 import { Scenery, label } from './scenery'
 
 type Phase = 'chase' | 'stop' | 'dance' | 'trunk' | 'take' | 'return' | 'offer' | 'bell' | 'ring'
@@ -18,6 +19,12 @@ const escape = startAt + 80
 const speed = 5.1
 const bellAt = 59
 
+// How far the last shot pulls back, slides right and climbs in each ending.
+const closing = {
+  independent: { team: [1.5, 0, .5], founder: [.75, .35, .15] },
+  acquired: { team: [1.9, .2, 1], founder: [2.3, 0, 1.1] },
+}
+
 export function returnOfferRoute(city: City) {
   const road = city.streets.get('19507000')!
   const job: Job = {
@@ -25,7 +32,10 @@ export function returnOfferRoute(city: City) {
     ...roadPose(road, bellAt, 4.35), payout: 0, result: 'Return offer delivered',
     brief: 'Cut off the runaway robotaxi and give the next intern a different first day.',
   }
-  return { job, road, pier: roadPose(road, bellAt, 6.15), spawn: roadPose(road, startAt, 4.15), escape }
+  const spawn = roadPose(road, startAt, 4.15)
+  // Start turned toward the road, so Miles doesn't cover the cab.
+  spawn.yaw -= .24
+  return { job, road, pier: roadPose(road, bellAt, 6.15), spawn, escape }
 }
 
 function ceremony() {
@@ -85,7 +95,13 @@ export class ReturnOffer extends Assignment {
   private device = laptop()
   private nearEdge = new T.Group()
   private support = supportLaptop(this.intern.model)
+  private shoulder = this.intern.model.getObjectByName('RightArm')!
+  private armpit = new T.Vector3()
   private bell = ceremony()
+  private guests = {
+    Dev: this.character('dev'), Kim: this.character('kim'), Toni: this.character('toni'), Mei: this.character('mei'),
+  }
+  private reception: Reception
   private scanner = new T.Mesh(new T.RingGeometry(.82, .88, 64), new T.MeshBasicMaterial({
     color: 0x68ffe0, transparent: true, opacity: .83, side: T.DoubleSide, depthWrite: false,
   }))
@@ -94,7 +110,9 @@ export class ReturnOffer extends Assignment {
   private internAt = 0
   private hits = 0
   private missed = 0
+  private afterRing = 0
   private acquired = false
+  private terms?: DealTerms
   private ending = ''
   private payout?: string
 
@@ -109,7 +127,12 @@ export class ReturnOffer extends Assignment {
     this.scanner.rotation.x = -Math.PI / 2
     this.bell.stand.position.set(pier.x, crew.city.ground(pier), pier.z)
     this.bell.stand.rotation.y = -pier.yaw
-    this.set.add(this.taxi.root, this.intern.root, this.scanner, this.bell.stand)
+    this.reception = new Reception(crew.assets, this.guests)
+    this.bell.stand.add(this.reception.decor)
+    this.set.add(this.taxi.root, this.intern.root, this.scanner, this.bell.stand,
+      ...Object.values(this.guests).map(guest => guest.root))
+    // Keep passers-by out of the ceremony and its camera.
+    this.closedDriveway = { ...offset(pier, pier.yaw, 1), yaw: pier.yaw, radius: 5, halfLength: 13 }
     this.intern.root.add(this.device)
     this.nearEdge.rotation.y = Math.PI
     this.device.add(this.nearEdge)
@@ -122,7 +145,8 @@ export class ReturnOffer extends Assignment {
     this.clock = 0
   }
 
-  protected begin({ outcome, terms }: Progress) {
+  protected begin({ outcome, terms, company }: Progress) {
+    this.terms = terms
     this.acquired = outcome === 'acquired'
     this.ending = this.acquired ? 'Apex acquisition' : 'Independent Series B'
     this.payout = undefined
@@ -139,6 +163,8 @@ export class ReturnOffer extends Assignment {
     this.contact.pose('wave')
     this.bell.swing(0)
     this.block(this.bell.stand.position, 1, .14, this.job.yaw)
+    this.reception.set(this.crew.city, this.bell.stand.position, this.route.pier.yaw,
+      this.acquired ? 'acquired' : 'independent', terms ?? 'team', company ?? 'SyncHole')
     this.crew.collision.objects.add(this.taxi)
     this.gate.reset()
     this.drive(0)
@@ -168,6 +194,11 @@ export class ReturnOffer extends Assignment {
     return distance(p, this.taxi) < 6.5 && this.route.road.closest(p).s > this.at + .5
   }
 
+  private get sprintHint() {
+    const { controls } = this.crew
+    return controls.touch ? 'Push the stick all the way to sprint' : 'Hold ' + controls.label('ShiftLeft') + ' to sprint'
+  }
+
   private get trunk() { return offset(this.taxi, this.taxi.yaw, -this.taxi.halfLength) }
 
   private timing(time: number) {
@@ -190,7 +221,7 @@ export class ReturnOffer extends Assignment {
     switch (this.phase) {
       case 'chase': return {
         title, goal: 'Sprint past the cab to flag it down.', destination: this.cutoff, direct: true,
-        seconds: (escape - this.at) / speed,
+        seconds: (escape - this.at) / speed, detail: this.sprintHint,
         prompt: this.canFlag ? 'Flag down robotaxi' : distance(reach, this.taxi) < 6.5 ? 'Hold to flag as you pass' : undefined,
       }
       case 'stop': return { title, goal: 'Robotaxi stopped.', dialogue: true }
@@ -201,7 +232,7 @@ export class ReturnOffer extends Assignment {
         prompt: this.onBeat(this.clock) ? 'Dance now' : 'Wait for green',
       }
       case 'trunk': return {
-        title, goal: 'Recover the demo laptop.', destination: this.trunk, direct: true, lift: 1.65,
+        title, goal: 'Recover the demo laptop.', destination: this.trunk, direct: true, lift: 1.65, pinned: true,
         prompt: this.clock >= 1.1 && distance(reach, this.trunk) < 1.55 ? 'Take laptop' : undefined,
       }
       case 'take': return { title, goal: 'Laptop recovered.', dialogue: true }
@@ -241,7 +272,7 @@ export class ReturnOffer extends Assignment {
           this.enter('stop')
         } else if (this.at >= escape) {
           intern.pose('idle')
-          this.fail('The cab got away. Sprint along the right and flag it down.')
+          this.fail('The cab got away. ' + this.sprintHint + ', then flag it down.')
         }
         break
       }
@@ -296,10 +327,18 @@ export class ReturnOffer extends Assignment {
         if (time >= .53 && time - dt < .53) sound.play('take')
         if (time >= 1.54) {
           runner.carry(true)
+          // Step out past the bumper during the cut. With the cab right behind
+          // Miles, the follow camera has no room and falls back to his eyes.
+          const side = offset(taxi, taxi.yaw, -3.65, -1.2)
+          runner.travel(side, bearing(side, intern.position))
+          runner.pose('idle', 0)
           runner.yawView = bearing(runner.position, intern.position)
           runner.lastLook = 2
           intern.pose('wave')
           sound.score('steiner')
+          for (const taken of this.reception.gather(this.bell.stand.position, this.route.pier.yaw)) {
+            this.block(taken, .27)
+          }
           this.enter('return')
         }
         break
@@ -328,6 +367,7 @@ export class ReturnOffer extends Assignment {
         break
       case 'bell': {
         this.walk(dt, this.bell.stand.position)
+        this.tuck(1)
         this.internAt = Math.max(bellAt, this.internAt - 6 * dt)
         const aside = smoothstep(bellAt, bellAt + 18, this.internAt)
         const p = roadPose(this.route.road, this.internAt, 6.61 - 3.76 * aside)
@@ -337,25 +377,50 @@ export class ReturnOffer extends Assignment {
         break
       }
       case 'ring':
+        this.tuck(1)
         this.bell.swing(time)
         if (time >= .6 && time - dt < .6) {
           sound.play('ipoBell', .85)
-          this.say(this.acquired ? 5 : 6)
+          this.announce()
         }
         if (time >= 1.36) {
           runner.rightGrip = intern.leftGrip = undefined
-          runner.pose('cheer')
+          if (this.terms !== 'founder' || time < 3.4) runner.pose('cheer')
+          else runner.pose(this.acquired ? 'shrug' : 'scratch')
           this.contact.pose('talk')
         }
-        if (time > 2.6 && !sound.speaking) this.finish()
+        if (time > 2.6 && !sound.speaking) {
+          this.finish()
+          if (this.terms === 'founder') runner.pose(this.acquired ? 'shrug' : 'scratch')
+        }
         break
     }
     intern.animate(dt, sound, this.phase === 'chase' ? taxi : runner)
   }
 
+  private announce() {
+    const lead = this.acquired ? 5 : 6
+    const replies = this.acquired ? { team: [9], founder: [10, 11] } : { team: [7], founder: [8] }
+    // Saves from before the final extension don't say who was paid.
+    const cast = this.terms ? replies[this.terms] : []
+    this.crew.sound.say(...[lead, ...cast].map(cue => this.lines[cue - 1]))
+  }
+
+  override step(dt: number, cityTime: number) {
+    super.step(dt, cityTime)
+    if (this.status !== 'running' && this.status !== 'done') return
+    const { sound, city, runner } = this.crew
+    // The guests carry on behind the mission card.
+    if (this.status === 'done') this.afterRing += dt
+    else this.afterRing = this.phase === 'ring' ? this.clock : 0
+    this.reception.update(dt, sound, city, this.route.pier.yaw, runner, this.afterRing || undefined)
+  }
+
+  // Pass the laptop across, then hold it under the arm against the hip.
   private tuck(lift: number) {
-    this.device.position.set(.3 * lift, 1.14 - .06 * lift, -.52 + .18 * lift)
-    this.device.rotation.set(-.15 * lift, 0, 1.43 * lift)
+    const { x, y, z } = this.intern.root.worldToLocal(this.shoulder.getWorldPosition(this.armpit))
+    this.device.position.set((.287 + (x - .19) * .37) * lift, 1.14 + (y - .407 - 1.14) * lift, -.52 + (z + .155) * lift)
+    this.device.rotation.set(-.15 * lift, -.04 * lift, 1.43 * lift, 'YXZ')
   }
 
   private offer() {
@@ -409,8 +474,9 @@ export class ReturnOffer extends Assignment {
       case 'ring': {
         const center = this.bell.stand.position
         const move = this.status === 'done' ? 1 : smoothstep(.8, 4.6, this.clock)
-        return frameShot(cam, offset(center, -this.bell.stand.rotation.y, -4 - 1.65 * move, -.65),
-          center.y + 1.5 + move * .75, center, center.y + 1.4, 43)
+        const [back, side, climb] = closing[this.acquired ? 'acquired' : 'independent'][this.terms ?? 'team']
+        return frameShot(cam, offset(center, -this.bell.stand.rotation.y, -4.9 - back * move, -.65 + side * move),
+          center.y + 1.6 + climb * move, center, center.y + 1.4, 43)
       }
       default: return false
     }

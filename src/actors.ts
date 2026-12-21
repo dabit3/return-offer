@@ -211,13 +211,16 @@ export class Actor {
     screen.material = material
   }
 
-  text(assets: Assets) {
-    if (!this.actions.has('text')) {
-      const typing = assets.models.miles.animations.find(clip => clip.name === 'text')!
-      this.actions.set('text', this.mixer.clipAction(typing))
+  // The cast shares one skeleton, so anyone can use a clip from Miles's set.
+  perform(assets: Assets, name: string, fade?: number, rate?: number, start?: number) {
+    if (!this.actions.has(name)) {
+      const clip = assets.models.miles.animations.find(clip => clip.name === name)!
+      this.actions.set(name, this.mixer.clipAction(clip))
     }
-    this.pose('text')
+    this.pose(name, fade, rate, start)
   }
+
+  text(assets: Assets) { this.perform(assets, 'text') }
 
   phoneAtTable(visible: boolean) {
     if (this.action !== 'table' || !!this.phone?.visible === visible) return

@@ -1,4 +1,4 @@
-import { Group, Mesh, Vector3 } from 'three'
+import { Group, type InstancedMesh, Mesh, Vector3 } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Crew } from '../src/assignment'
 import type { Progress } from '../src/career'
@@ -23,6 +23,7 @@ vi.mock('../src/liftgate', () => ({
 vi.mock('../src/actors', () => {
   class Actor {
     root = new Group()
+    model = new Group().add(Object.assign(new Group(), { name: 'RightArm' }))
     position = this.root.position
     yaw = 0
     place(_: unknown, p: Point, yaw: number) {
@@ -31,6 +32,7 @@ vi.mock('../src/actors', () => {
     }
     animate() {}
     pose() {}
+    perform() {}
     locomotion() {}
   }
   class Vehicle extends Actor {
@@ -55,7 +57,8 @@ function start(outcome: Progress['outcome'], terms?: Progress['terms'], device =
   vi.stubGlobal('innerHeight', 390)
   vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons: [button] }] })
   const controls = new Controls(canvas as unknown as HTMLCanvasElement)
-  const sound = { say: vi.fn(), clear: vi.fn(), score: vi.fn(), play: vi.fn(), loop: vi.fn(), speaking: false }
+  const sound = { say: vi.fn(), clear: vi.fn(), score: vi.fn(), play: vi.fn(), loop: vi.fn(), speaking: false,
+    line: undefined as { speaker: string } | undefined }
   const runner = {
     position: new Vector3(), current: { time: 0 }, rightGrip: undefined,
     travel: ({ x, z }: Point) => runner.position.set(x, 0, z),
@@ -64,7 +67,7 @@ function start(outcome: Progress['outcome'], terms?: Progress['terms'], device =
   const road = new Street(['19507000', 'Marine Dr', 'Presidio', 5, 40, 16, 0, 0, 0, 0, -800])
   const objects = new Set()
   const mission = new ReturnOffer({
-    controls, sound, runner, scene: new Group(), collision: { objects },
+    controls, sound, runner, assets: { object: () => new Group() }, scene: new Group(), collision: { objects },
     city: { ground: () => 0, streets: new Map([[road.id, road]]) },
   } as unknown as Crew)
   const progress = { completed: ['termsheetwar'], discovered: [], outcome, terms }
@@ -218,7 +221,10 @@ it.each([
   sound.speaking = true
   frame(.65)
   expect(sound.play).toHaveBeenCalledWith('ipoBell', .85)
-  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ audio: outcome === 'acquired' ? 'finale04' : 'finale05' }))
+  const spoken = sound.say.mock.lastCall!.map(line => line.audio)
+  const replies = { independent: { team: ['finale06'], founder: ['finale07'] },
+    acquired: { team: ['finale08'], founder: ['finale09', 'finale10'] } }
+  expect(spoken).toEqual([outcome === 'acquired' ? 'finale04' : 'finale05', ...terms ? replies[outcome][terms] : []])
   frame(3)
   expect(mission.status).toBe('running')
   sound.speaking = false
@@ -230,4 +236,53 @@ it.each([
   mission.leave()
   expect(objects.size).toBe(0)
   expect(runner.rightGrip).toBeUndefined()
+})
+
+it.each([
+  ['independent', 'team', ['Dev', 'Kim', 'Toni', 'Mei'], ['Dev', 'Kim', 'Toni', 'Mei'], true],
+  ['independent', 'founder', ['Dev', 'Kim'], ['Dev', 'Kim'], false],
+  ['acquired', 'team', ['Dev', 'Kim', 'Toni', 'Mei'], [], true],
+  ['acquired', 'founder', [], [], false],
+] as const)('stages the %s / %s ending with its own guests', (outcome, terms, invited, staying, celebrates) => {
+  const { mission, approach, act, frame } = start(outcome, terms)
+  const { reception, guests } = mission as unknown as {
+    reception: { board: Group, seats: Record<string, Group>, confetti: Record<string, { mesh: InstancedMesh }> }
+    guests: Record<string, { root: Group }>
+  }
+  const here = () => Object.keys(guests).filter(name => guests[name].root.visible)
+  const empty = Object.keys(guests).filter(name => !(invited as readonly string[]).includes(name))
+  expect(here()).toEqual([])
+  approach()
+  act()
+  frame(1.1)
+  for (let beat = 0; beat < 3; beat++) {
+    for (let i = 0; i < 100 && mission.objective?.prompt !== 'Dance now'; i++) frame()
+    act()
+  }
+  frame(1.2)
+  approach()
+  act()
+  frame(1.6)
+  expect(here()).toEqual(invited)
+  expect(Object.keys(guests).filter(name => reception.seats[name].visible)).toEqual(empty)
+  expect(reception.board.visible).toBe(terms === 'founder')
+  approach()
+  act()
+  frame(1.5)
+  approach()
+  frame(3)
+  const before = Object.fromEntries(invited.map(name => [name, guests[name].root.position.clone()]))
+  act()
+  for (let i = 0; i < 80; i++) frame(.1)
+  expect(invited.filter(name => guests[name].root.position.distanceTo(before[name]) < .01)).toEqual(staying)
+  expect(Object.values(reception.confetti).filter(({ mesh }) => mesh.visible)).toHaveLength(celebrates ? 1 : 0)
+})
+
+it('names the sprint control for each device', () => {
+  const { mission, controls } = start('independent', 'team')
+  expect(mission.objective?.detail).toBe('Hold Shift to sprint')
+  vi.spyOn(controls, 'gamepad', 'get').mockReturnValue(true)
+  expect(mission.objective?.detail).toBe('Hold RB to sprint')
+  vi.spyOn(controls, 'touch', 'get').mockReturnValue(true)
+  expect(mission.objective?.detail).toBe('Push the stick all the way to sprint')
 })
