@@ -5,8 +5,9 @@ read the result. It authenticates the game's record of a completed run, not the
 identity of whoever shares it.
 
 Use `score-viewer/` as the Vercel project root (Other, Node 24), **not** the
-repository root. The build copies only the stylesheet, cover crop and fonts
-with their licenses to `dist/`. The Node function handles
+repository root. The build puts a static instructions page at `dist/index.html`
+alongside the stylesheet, cover crop and licensed fonts. The root (`/`) never
+looks up a score or requires a key. The Node function handles
 `GET /score/<32 lowercase hex digits>?proof=<payload>.<signature>` and HEAD.
 It needs only `SCORE_PUBLIC_KEY`, the issuer's Ed25519 public key in base64 DER
 SPKI format. Never configure a private key, game session or database here.
