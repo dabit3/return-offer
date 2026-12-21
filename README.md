@@ -2,7 +2,9 @@
 
 Play as Miles, a software engineering intern in San Francisco. Follow 25 story missions from the first interview to ringing the ceremonial bell at the Golden Gate, or open the map to explore the city.
 
-**Act I (1–9)** ends at The Lead Investor. **Act II (10–13)** starts after the raise:
+**Act I (1–9)** ends at The Lead Investor. Slide both meeting bots together with WASD, arrows, the left stick or a swipe. Each bot stops at a wall or the other bot. Undo with E, gamepad A or the Undo button. Bid bonuses start only when you open the bidding. Switch offers with A/D or Left/Right.
+
+**Act II (10–13)** starts after the raise:
 
 | Mission | What you do |
 | --- | --- |
@@ -53,7 +55,9 @@ npm run build
 npm start
 ```
 
-Open http://localhost:3000 in a browser with WebGL 2. Use WASD to move, Shift to sprint, X to walk and E to interact. Drag to look around. Press M for the map, J for the Campaign & SF Discovery Tracker, F to drive and B to change the camera. Career remains available from the pause menu.
+Open http://localhost:3000 in a browser with WebGL 2. Use WASD or the arrow keys to move, Shift to sprint, X to walk and E to interact. Drag to look around, or use I and O to turn the camera and C to recenter. Press M for the map, J for the Campaign & SF Discovery Tracker, F to drive and B to change the camera. Career remains available from the pause menu.
+
+In Photo Mode (P), use WASD or the arrow keys to pan and hold Shift with either to orbit. Drag to orbit, Shift-drag to pan, and scroll to zoom.
 
 After failing a story mission, retry it and press E or Enter (A on a gamepad, ACT on touchscreens) when **Skip intro** appears. Ignore the prompt to watch the briefing again.
 
@@ -118,6 +122,9 @@ npm run record -- thumb 60 1920 60 3000
 
 # Restart the waterfront mission twice and verify three different briefings.
 npm run record -- retries-driver 24 1280 34 3000
+
+# Slide the meeting bots into seats, bid and sign the verified seed round.
+npm run record -- mission-pitch 24 1280 68 3000
 
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000

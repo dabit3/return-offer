@@ -66,7 +66,7 @@ export class ChairRace extends Assignment {
 
   protected get task(): Objective {
     const title = this.job.name
-    const steer = this.crew.controls.touch ? 'Steer with the left stick.' : 'Steer with A and D.'
+    const steer = this.crew.controls.touch ? 'Steer with the left stick.' : 'Steer with A/D or ← →.'
     if (this.phase === 'brief') return { title, goal: 'Beat Gabe to the moving truck.', prompt: 'Skip briefing' }
     if (this.phase === 'grid') return { title, goal: steer + ' Dodge the office gear.', prompt: 'Push off' }
     if (this.phase === 'remote' || this.phase === 'ramp') return { title, goal: 'Collect your home office stipend.' }
@@ -91,8 +91,7 @@ export class ChairRace extends Assignment {
   private race(dt: number) {
     const { runner, controls, sound } = this.crew
     const { seats } = this.course
-    const steer = clamp(controls.side + controls.turn, -1, 1)
-    this.steering = damp(this.steering, steer * 5.6, 8.4, dt)
+    this.steering = damp(this.steering, controls.steering * 5.6, 8.4, dt)
     this.side = clamp(this.side + this.steering * dt, -4.42, 4.42)
     const slope = this.course.pitch(this.at, this.side, 1.35)
     const gravity = -9.81 * Math.sin(slope)

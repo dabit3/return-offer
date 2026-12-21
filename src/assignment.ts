@@ -12,6 +12,7 @@ import type { DevinSession } from './devin'
 import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
+import type { MeetingDemo } from './meeting-demo'
 import type { Runner } from './runner'
 import type { ReceiptReview } from './receipt-review'
 import type { Switchboard } from './renewal'
@@ -32,6 +33,7 @@ export interface Objective {
   lift?: number
   progress?: number
   seconds?: number
+  meeting?: MeetingDemo
   wires?: ClosingWires
   switchboard?: Switchboard
   timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
@@ -47,6 +49,7 @@ export interface Objective {
   choices?: {
     items: string[]
     selected: number
+    keyboardHint?: string
     deal?: { terms: DealTerms, locked: boolean }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
@@ -139,6 +142,9 @@ export abstract class Assignment {
   }
 
   get result() { return this.job.result }
+
+  // A verified wire is final even while the closing dialogue is playing.
+  get settled() { return this.status === 'done' || !!this.venture.receipt }
 
   get objective(): Objective | undefined {
     if (this.status === 'done') return
