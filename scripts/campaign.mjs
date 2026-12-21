@@ -97,6 +97,9 @@ try {
  const queue=new Map()
  let k=0, elapsed=0, labels=[]
  const fps=${+fpsArg}
+ // Dialogue waits on Web Audio. Advance its clock with the replay frames,
+ // not wall time, while still loading and decoding the real voice clips.
+ Object.defineProperty(AudioContext.prototype,'currentTime',{get:()=>elapsed/fps})
  window.requestAnimationFrame=fn=>{queue.set(++k,fn);return k}
  window.cancelAnimationFrame=id=>queue.delete(id)
  const draw=CanvasRenderingContext2D.prototype.fillText
@@ -131,8 +134,8 @@ try {
    let skipped=false
    let done=-1
    const guidance=site==='publicbeta'&&cut==='miss' ? {
-     prompt:'Release batch', goal:'Release 3 batches. Wait for green.',
-     detail:'0 / 3 batches released', feedback:'Last release missed green · 2 misses left until shutdown'
+     prompt:'Aim ahead of green cart 01.', goal:'S pull back',
+     detail:'0 / 3 landed', feedback:'Short. Pull farther back.'
    } : site==='boardbudget' ? {
      prompt:'Already covered', goal:'Send Miles to one open order',
      detail:'1 IN RESERVE', feedback:'Switch to an open order.'
@@ -163,7 +166,7 @@ try {
        await window.captureFrame(frame.name)
      }
      if(cut==='miss'&&labels.includes('Skip intro'))throw Error('Unexpected first-attempt skip: '+site)
-     if(guidance&&guidanceShots<2&&labels.includes(guidance.prompt)&&
+     if(guidance&&guidanceShots<2&&window.hasHudLabel(labels,guidance.prompt)&&
          (guidanceShots===0||screen.includes(guidance.feedback))){
        if(!screen.includes(guidance.goal)||!screen.includes(guidance.detail))
          throw Error('missing guidance '+site+' '+screen)
@@ -285,6 +288,7 @@ async function checkBranches() {
 async function playCampaign() {
   await sampleMemory('initial')
   const evidence = {
+    publicbeta: ['Aim ahead of green cart 03.', 'INVITES IN FLIGHT'],
     boardbudget: ['SELECTED', 'Help Bay Bikes', 'Click or press E to dispatch'],
     morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
@@ -328,15 +332,19 @@ async function playCampaign() {
       assert.equal((await get()).round, undefined)
       await press('e')
     }
-    if (site === 'publicbeta' || site === 'incidentreview') {
-      if (site === 'publicbeta') {
-        assert.ok(start.includes('Use Toni’s Beta Queue terminal. Release three batches.'))
-        await shot('publicbeta-approach')
-      }
+    if (site === 'publicbeta') {
+      assert.ok(start.includes('Use Toni’s launcher. Land invites in three moving carts.'))
+      await shot('publicbeta-approach')
+      assert.match(await run(site, 'miss'), /Retry cart 01/)
+      assert.deepEqual((await get()).completed, list.slice(0, i))
+      assert.match(await press('e'), /0 \/ 3 landed · 0 \/ 3 misses/)
+      await shot('publicbeta-retry')
+    }
+    if (site === 'incidentreview') {
       assert.match(await run(site, 'miss'), /Retry mission/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
       assert.match(await press('e'), /Skip intro/)
-      await shot(site === 'publicbeta' ? 'skip-intro' : 'rollback-retry')
+      await shot('rollback-retry')
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     if (site === 'paidpilot') {

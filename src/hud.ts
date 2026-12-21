@@ -370,7 +370,7 @@ export class Hud {
     const rail = thumb ? (thumb + 10) * (!touch ? 1 : actions ? 2 : task.locator || this.controls.onFootMission ? 3 : 4) :
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
-    if (task.cue?.footer) return this.pagerHeader(task, available)
+    if (task.cue?.footer && !task.monitor) return this.pagerHeader(task, available)
     if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
     if (thumb && task.choices && innerHeight < 160) return
     const sideClock = tiny && task.choices && task.seconds !== undefined
@@ -1308,7 +1308,7 @@ export class Hud {
   }
 
   private portraitPager(task?: Objective) {
-    // Only the pager drill sets footer explicitly; false keeps directions under the objective.
+    // The pager drill sets footer to false when directions belong under the objective.
     return task?.cue?.footer === false && this.controls.touch && this.layout.narrow && this.height > this.width
   }
 
@@ -1318,7 +1318,7 @@ export class Hud {
   }
 
   private pagerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
-    // Only landscape sticks can reach the strip below ACT.
+    // Docked sticks sit entirely above the strip.
     const left = this.controls.pagerDock ? this.layout.edge : this.pagerLeft
     const available = this.width - this.layout.edge - left
     const cap = prompt ? 34 : 0
@@ -1974,7 +1974,7 @@ export class Hud {
     }
   }
 
-  private result(data: Display) {
+  private result(data: Display, retryWithAct: boolean) {
     const { edge, unit, compact, short } = this.layout
     const fail = !!data.failure
     const accent = fail ? coral : yellow
@@ -2005,7 +2005,7 @@ export class Hud {
     if (act) this.text(act.toUpperCase(), x, y, meta, mint, 'center')
     if (campaign) this.text(campaign.toUpperCase(), x, y + row, meta, yellow, 'center')
     const next = top + height + 10 * unit
-    if (retry) {
+    if (retry && !retryWithAct) {
       const w = 205 * unit
       this.actionButton(retry, x - w / 2, next, w, Math.max((this.layout.thumb || 44) / this.scale, 50 * unit))
     }
@@ -2055,11 +2055,13 @@ export class Hud {
     this.controls.panel = undefined
     this.controls.dragArea = undefined
     const result = !!(data.failure || data.completion)
-    this.controls.result = result && this.controls.onFootMission
     const { edge, short, unit } = this.layout
     const touch = this.controls.touch
     const task = data.objective
-    this.controls.footerCue = !!task?.cue?.footer
+    // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
+    const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
+    this.controls.result = result && this.controls.onFootMission && !retryWithAct
+    this.controls.footerCue = !!task?.cue?.footer || retryWithAct
     const compactPanel = (innerHeight < 480 || innerWidth < 375 || innerWidth < 780 && innerHeight < 630) &&
       !!(task?.wires || task?.choices && !task.runway && !task.switchboard)
     const sheet = compactPanel && task ? decisionSheet(task) : undefined
@@ -2072,7 +2074,7 @@ export class Hud {
       const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
       this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
     }
-    if (result) this.result(data)
+    if (result) this.result(data, retryWithAct)
     else if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.controls.touch ? 'Drag to pan   ·   Left stick to lean   ·   ACT to exit'

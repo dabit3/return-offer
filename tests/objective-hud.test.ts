@@ -58,9 +58,9 @@ it.each([[1016, 645], [667, 262], [480, 176]])('wraps the full briefing above th
 })
 
 it('keeps details and bold feedback between the countdown and progress bar', () => {
-  const goal = 'Release 3 batches. Wait for green.'
-  const detail = '0 / 3 batches released'
-  const feedback = 'Last release missed green · 2 misses left until shutdown'
+  const goal = 'Aim ahead of green cart 02.'
+  const detail = '1 / 3 landed · 1 / 3 misses'
+  const feedback = 'Overload! Pull back farther and aim for the next green cart.'
   const { lines, bottom, boxes, text, panel } = draw({ title: 'Controlled Launch', goal, detail, feedback, progress: 0.5, seconds: 20 })
   const [track, progress] = boxes.filter(([, , , h]) => h === 4)
   expect(lines[0][0]).toBe(goal)
@@ -80,6 +80,25 @@ it('keeps details and bold feedback between the countdown and progress bar', () 
   const timer = text.mock.calls.find(([value]) => value === '0:20.0')!
   expect(timer[2]).toBeGreaterThan(panel[1])
   expect(timer[2]).toBeLessThan(lines[0][2] - 18)
+})
+
+it.each([[480, 176], [320, 176], [390, 844], [844, 390]])('keeps ACT in place for a cart retry at %i×%i', (width, height) => {
+  const task = { title: 'Controlled Launch', goal: 'Aim ahead of green cart 02.', actionOnly: true, monitor: true }
+  const cue = { text: 'Stick: aim & pull back   ·   ACT launch', footer: true }
+  const { hud, controls, text } = setup(task, width, height)
+  const display = { title: task.title, sound: 'on' } as Display
+  hud.draw({ ...display, objective: { ...task, cue } })
+  const act = controls.touchLayout().get('KeyE')!
+  expect(act.text).toBe('ACT')
+  expect(controls.pagerDock).toBeUndefined()
+  const failure = 'Three misses. Tap ACT to retry cart 02.'
+  text.mockClear()
+  hud.draw({ ...display, failure, objective: { ...task, goal: 'Short. Pull farther back.', prompt: 'Retry cart 02' } })
+  expect(text.mock.calls.map(([s]) => s).join(' ')).toContain(failure)
+  expect(controls.touchLayout().get('KeyE')).toEqual(act)
+  expect(controls.panel).toBeUndefined()
+  hud.draw({ ...display, objective: { ...task, cue } })
+  expect(controls.touchLayout().get('KeyE')).toEqual(act)
 })
 
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
@@ -389,9 +408,9 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       monitor: true, actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026' }, progress: 0.1 },
     { title: 'The Keynote', goal: 'Stream stuttered. 2 misses left before the feed drops.',
       timing, progress: 0.25, cue: { text: 'HOLD STREAM' }, prompt: 'Trigger cue' },
-    { title: 'Controlled Launch', goal: 'Release 3 batches. Wait for green.', detail: '0 / 3 batches released',
-      feedback: 'Last release missed green · 2 misses left until shutdown', timing, progress: 0.5,
-      cue: { text: 'HOLD' }, prompt: 'Release batch' },
+    { title: 'Controlled Launch', goal: 'Aim ahead of green cart 02.', detail: '1 / 3 landed · 1 / 3 misses',
+      feedback: 'Overload! Aim for the next cart.', actionOnly: true, monitor: true, progress: 1 / 3,
+      cue: { text: 'Stick: aim & pull back   ·   ACT launch', footer: true } },
   ]
   for (const task of tasks) {
     const { hud, panel, boxes, text, scale, controls, box, lines } = draw(task, width, height)

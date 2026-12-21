@@ -231,7 +231,7 @@ export class Controls {
   get compactTouchLayout() { return this.shortScreen && innerWidth > innerHeight }
 
   get pagerDock() {
-    if (!this.footerCue || this.compactTouchLayout) return
+    if (!this.footerCue || !this.shortScreen || this.compactTouchLayout) return
     // Fit both controls between the bottom row of boxes and the footer.
     const radius = clamp((innerHeight / 3 - 28) / 2, 12, Math.min(innerWidth / 8, 37))
     return { x: innerWidth - radius - 8, y: innerHeight - radius - 22, radius }
