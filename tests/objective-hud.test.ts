@@ -154,6 +154,7 @@ const patchLead = { title: 'The Second Shift', goal: 'Run Outage to another post
 it.each([
   { task: backpack, width: 320, height: 180 },
   { task: backpack, width: 280, height: 157 },
+  { task: backpack, width: 240, height: 135 },
   { task: patchLead, width: 320, height: 176 },
   { task: patchLead, width: 300, height: 170 },
   { task: patchLead, width: 240, height: 135 },
@@ -161,10 +162,11 @@ it.each([
   const { hud, controls, text, box, c, scale } = setup(task, width, height)
   hud.draw({ objective: task, title: task.title, person: { x: 0, z: 0 }, yaw: 0, sound: 'on' } as Display)
   const labels = text.mock.calls.map(([label]) => label)
-  expect(labels).toContain(task.prompt)
+  const promptText = text.mock.calls.find(([label]) => label === task.prompt)!
+  expect(promptText[6]).toBeGreaterThanOrEqual(task.prompt.length * 11)
   expect(labels.join(' ')).toContain(task.goal)
   if ('locator' in task) expect(labels).toContain('HERE')
-  const promptIndex = box.mock.calls.findIndex(([, , , h]) => h === 48)
+  const promptIndex = box.mock.calls.findIndex(([x, y, , h]) => x + 65 === promptText[1] && y + h / 2 + 1 === promptText[2])
   const [x, y, w, h] = box.mock.calls[promptIndex]
   expect(x).toBeGreaterThanOrEqual(0)
   expect(y).toBeGreaterThanOrEqual(0)
@@ -175,8 +177,11 @@ it.each([
       task.prompt + ' overlaps ' + [left, top, span, depth]).toBe(true)
   }
   for (const { x: cx, y: cy, radius: r } of controls.touchLayout().values()) {
-    expect((x + w) * scale <= cx - r || x * scale >= cx + r ||
-      (y + h) * scale <= cy - r || y * scale >= cy + r).toBe(true)
+    const boxes = 'locator' in task ? box.mock.calls.slice(0, promptIndex + 1) : [box.mock.calls[promptIndex]]
+    for (const [left, top, span, depth] of boxes) {
+      expect((left + span) * scale <= cx - r || left * scale >= cx + r ||
+        (top + depth) * scale <= cy - r || top * scale >= cy + r).toBe(true)
+    }
   }
 })
 
