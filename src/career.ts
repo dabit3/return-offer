@@ -247,6 +247,25 @@ export class Career {
       score.errors === verified.errors && score.score === verified.score
   }
 
+  // localStorage has no compare-and-swap. A checkpoint already in flight can land after a clear.
+  restoreClear(completed: number, verified: ReturnType<typeof campaignScore>, sequence: number) {
+    const { state, next } = this
+    if (!this.isScoreRun || !next || next !== this.story[completed - 1] || this.done(next)) return false
+    const saved = JSON.parse(localStorage.getItem(this.saveKey + '.clear') ?? 'null')
+    if (saved?.campaign !== state.campaign || saved.id !== next.id ||
+        !Number.isSafeInteger(saved.sequence) || saved.sequence > sequence) return false
+    const candidate = readProgress(JSON.stringify({
+      ...state, ...saved.result, completed: [...state.completed, next.id], runs: { ...state.runs, [next.id]: saved.run },
+    }))
+    if (!this.matchesScore(completed, verified, candidate)) return false
+    Object.assign(state, resultChanges(state, candidate), {
+      completed: candidate.completed, runs: candidate.runs, attempt: undefined,
+    })
+    if (state.assignment === next.id) state.assignment = undefined
+    this.save()
+    return true
+  }
+
   canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
     // pagehide may have checkpointed one clear while its replay was in flight.
     // Keep local awards and receipts until the retry actually settles.
@@ -467,6 +486,18 @@ export class Career {
     this.state.assignment = undefined
     this.setPosition(p, yaw)
     this.save(false, { job, result })
+    const sequence = this.campaign.submittedSequence
+    if (first && job.type === 'story' && this.isScoreRun && sequence) {
+      // pagehide can run before the last reply. Only the server can authorize recovery on reload.
+      const { campaign, runs } = this.state
+      const key = this.saveKey + '.clear'
+      try {
+        const previous = JSON.parse(localStorage.getItem(key) ?? 'null')
+        if (!previous || previous.sequence < sequence || (previous.sequence === sequence && this.campaign.confirms(this))) {
+          localStorage.setItem(key, JSON.stringify({ campaign, sequence, id: job.id, run: runs?.[job.id], result }))
+        }
+      } catch { /* The main save can still succeed without the recovery copy. */ }
+    }
     return first
   }
 

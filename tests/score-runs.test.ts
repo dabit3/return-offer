@@ -419,3 +419,42 @@ it.each(['confirmed', 'not uploaded', 'different score'])('only retires a compet
     expect(playing.stored).toBe(false)
   }
 })
+
+it.each(['accepted', 'pending', 'wrong score', 'older response', 'another campaign'])('recovers a clear when a racing save lands last: %s', async mode => {
+  await controls().action.onclick!()
+  const playing = load()
+  await playing.campaign.connect(playing)
+  playing.startAttempt(jobs[0]).activeMs = 42100
+  const upload = confirm(playing, 42100)
+  if (mode !== 'pending') await upload
+  const key = original + '.run.' + localStorage.getItem('return-offer.active-run.v1')
+  const late = { completed: ['gig'], discovered: ['pier'], position: { x: 4, z: 8, yaw: 1 },
+    campaign: mode === 'another campaign' ? 'b'.repeat(32) : fresh.id,
+    attempt: { id: 'localhost', activeMs: 38500, errors: 1 } }
+  // Two tabs can both read the old value before either calls setItem.
+  const write = localStorage.setItem
+  const race = vi.spyOn(localStorage, 'setItem').mockImplementation((name, raw) => {
+    write(name, raw)
+    if (name === key) write(key, JSON.stringify(late))
+  })
+  playing.complete(jobs[0], { x: 32, z: 4 }, 2)
+  race.mockRestore()
+  const accepted = await upload
+  const reloaded = load()
+  expect(reloaded.state.completed).toEqual(['gig'])
+  const status = { ...accepted, id: late.campaign, sequence: mode === 'older response' ? 0 : accepted.sequence,
+    performance: mode === 'wrong score' ? campaignScore([{ activeMs: 39000, errors: 0 }]) : accepted.performance }
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(status))
+  await reloaded.campaign.connect(reloaded)
+  if (mode === 'accepted' || mode === 'pending') {
+    expect(reloaded.campaign.online).toBe(true)
+    const saved = load()
+    expect(saved.performance).toEqual(accepted.performance)
+    expect(saved.state).toMatchObject({ completed: ['gig', 'localhost'], discovered: ['pier'], position: late.position })
+    expect(saved.state.attempt).toBeUndefined()
+  } else {
+    expect(reloaded.campaign.online).toBe(false)
+    expect(load().state).toEqual(late)
+  }
+  expect(localStorage.getItem(original)).toBe(legacy)
+})

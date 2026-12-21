@@ -38,6 +38,9 @@ export class Campaign {
   get online() { return !!this.status }
   get needsRestart() { return !!this.status?.restart }
   get uploaded() { return this.queue }
+  get submittedSequence() {
+    return !this.recording && this.action === 'play' && !this.needsRestart ? this.status?.sequence : undefined
+  }
 
   static async startRun() {
     try {
@@ -70,7 +73,8 @@ export class Campaign {
       const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
       if (!status.id || (state.campaign && status.id !== state.campaign)) return
       if (!this.recover(career, status)) {
-        if (!career.matchesScore(status.completed, status.performance)) return
+        if (!career.matchesScore(status.completed, status.performance) &&
+            !career.restoreClear(status.completed, status.performance, status.sequence)) return
         if (status.restart) {
           if (status.restart.id !== career.next?.id) return
           state.attempt = status.restart

@@ -253,7 +253,6 @@ export class Game {
       const resume = this.career.available.find(job => job.id === this.career.state.assignment)
       this.roam()
       if (saved) this.runner.travel(this.collision.safePoint(saved, .32, saved.y), saved.yaw, saved.y)
-      this.target = resume
       if (resume) this.career.state.assignment = resume.id
       if (!resume) this.notify('Welcome back   ·   M  map    J  tracker', 4)
     }
@@ -262,7 +261,10 @@ export class Game {
       this.view.resize(presets[this.quality][1])
     }
     await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career)])
-    if (!this.inOpening) this.target ??= this.career.next
+    if (this.inOpening && this.career.done(this.firstJob)) this.roam()
+    if (!this.inOpening) {
+      this.target = this.career.available.find(job => job.id === this.career.state.assignment) ?? this.career.next
+    }
     this.populate(0)
     this.runner.camera(this.view.camera, 1)
     await this.view.warmup()
