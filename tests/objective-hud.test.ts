@@ -730,3 +730,21 @@ it.each([[480, 400], [844, 390], [1280, 720], [2560, 1080]])('draws the launcher
   expect((y + h) * scale).toBeLessThan(height)
   expect(box.mock.calls.filter(([, , , , color]) => color === '#89f5c7')).toHaveLength(1)
 })
+
+it.each([[320, 568], [390, 844]])('keeps the launcher instruction readable above a held stick and ACT at %i×%i', (width, height) => {
+  for (const cue of ['Pull the stick back', 'Stick: aim ahead   ·   ACT launch']) {
+    const task = { title: 'Controlled Launch', goal: 'Pull back to reach cart 01.', monitor: true, actionOnly: true,
+      cue: { text: cue, footer: true } }
+    const { hud, controls, box, text, scale } = setup(task, width, height)
+    controls.stick = { id: 1, x: 90, y: height - 80, dx: 0, dy: 50 }
+    hud['challenge'](task, 0)
+    const [x, y, w, h] = box.mock.calls[0]
+    const act = controls.touchLayout().get('KeyE')!
+    expect((y + h) * scale).toBeLessThan(act.y - act.radius)
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect((x + w) * scale).toBeLessThanOrEqual(width)
+    const [value, , , font] = text.mock.calls[0]
+    expect(value).toBe(cue)
+    expect(parseFloat(font.slice(4)) * scale).toBeGreaterThan(12)
+  }
+})

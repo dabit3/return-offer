@@ -1310,10 +1310,15 @@ export class Hud {
     // A landscape grip can still reach the strip even when the stick is docked.
     let left = this.controls.compactTouchLayout || !this.controls.pagerDock ? this.pagerLeft : this.layout.edge
     let right = this.width - this.layout.edge
-    const y = this.height - (k > 1 ? 31 * k + 10 : 32)
+    let y = this.height - (k > 1 ? 31 * k + 10 : 32)
     if (this.controls.touch) {
       const button = this.controls.touchLayout().get(this.controls.tape ? 'Space' : 'KeyE')
-      if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
+      // On a narrow portrait phone the stick and ACT leave no room between them.
+      if (k > 1 && button && innerWidth <= 550 && innerHeight > innerWidth) {
+        y = (button.y - button.radius) / this.scale - 31 * k - 12
+        left = this.layout.edge
+      }
+      else if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
       const stick = this.controls.stick
       if (cue.compact && stick) {
         const before = (stick.x - stickTravel - thumbRadius - 3) / this.scale
