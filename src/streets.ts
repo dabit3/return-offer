@@ -3,7 +3,7 @@ import type { City, Fixture, Street, StreetSection } from './city'
 import { roadPose } from './city'
 import type { Assets } from './assets'
 import { distance, offset, randomSource } from './math'
-import { contactTexture, ModelBatch, Scenery } from './scenery'
+import { contactTexture, ModelBatch, Scenery, type XYZ } from './scenery'
 import { trolleybus, Wires } from './overhead'
 import { materialScan, pavement, relief } from './patina'
 import { atEighteenth, castroPromenade } from './castro-block'
@@ -267,23 +267,28 @@ class Paint {
   }
 }
 
+function streetLamp(props: Scenery, lamps: T.Vector3[], center: XYZ, size: XYZ) {
+  props.sphere(center, size, lampGlass)
+  lamps.push(new T.Vector3(...center))
+}
+
 // The same trolley poles that carry the contact wires support the
 // pedestrian fixtures and paired flag brackets above the widened walk.
-function castroLights(city: City, { road, start, end }: StreetSection, props: Scenery) {
+function castroLights(city: City, { road, start, end }: StreetSection, props: Scenery, lamps: T.Vector3[]) {
   const metal = 0x39423e
   for (const s of road.supports) {
     if (s < start || s >= end) continue
     for (const side of [-1, 1]) {
       const pole = roadPose(road, s, side * (road.halfWidth + .49))
       const ground = city.ground(pole)
-      const at = (d: number, h: number, fold = 0): [number, number, number] => {
+      const at = (d: number, h: number, fold = 0): XYZ => {
         const p = offset(pole, pole.yaw, fold, side * d)
         return [p.x, ground + h, p.z]
       }
       props.tube(at(0, 4.05), at(1.15, 4.05), .048, metal)
       props.tube(at(0, 3.56), at(.81, 4.04), .034, metal)
       props.cylinder(at(1.02, 3.96), .24, .14, metal)
-      props.sphere(at(1.02, 3.88), [.187, .114, .187], lampGlass)
+      streetLamp(props, lamps, at(1.02, 3.88), [.187, .114, .187])
       for (const h of [4.39, 6.17]) {
         props.cylinder(at(0, h), .142, .098, metal)
         props.tube(at(0, h), at(1.39, h), .023, metal)
@@ -298,7 +303,7 @@ function castroLights(city: City, { road, start, end }: StreetSection, props: Sc
   }
 }
 
-export function streetDecor(city: City, sections: StreetSection[], materials: ReturnType<typeof streetMaterials>) {
+export function streetDecor(city: City, sections: StreetSection[], materials: ReturnType<typeof streetMaterials>, lamps: T.Vector3[]) {
   const area = new T.Group()
   const lines = new Paint(city)
   const props = new Scenery()
@@ -380,7 +385,7 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
     }
     if (castroPromenade(road.id)) {
       honorWalk(city, section, area)
-      castroLights(city, section, props)
+      castroLights(city, section, props, lamps)
       continue
     }
     const rng = randomSource(Number(road.id))
@@ -403,7 +408,7 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
       props.tube([p.x, y + h - 0.57, p.z], [elbow.x, y + h - 0.14, elbow.z], 0.068, color)
       props.tube([elbow.x, y + h - 0.14, elbow.z], [end.x, y + h, end.z], 0.058, color)
       props.sphere([end.x, y + h - 0.045, end.z], [0.34, 0.12, 0.34], 0x646a65)
-      props.sphere([end.x, y + h - 0.114, end.z], [0.28, 0.064, 0.28], lampGlass)
+      streetLamp(props, lamps, [end.x, y + h - .114, end.z], [.28, .064, .28])
     }
   }
   area.add(lines.build(materials.markings), props.build(materials.hardware))

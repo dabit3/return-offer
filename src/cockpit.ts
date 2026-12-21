@@ -153,6 +153,8 @@ export class Cockpit {
   private rearView = new T.PerspectiveCamera(29.6, 4, 0.2, 36000)
   private lastMirror = -Infinity
   private elapsed = 0
+  private lean = 0
+  private surge = 0
 
   constructor(scene: T.Scene, assets: Assets) {
     const { root } = this
@@ -201,9 +203,15 @@ export class Cockpit {
     runner.yawView = car.yaw + pan
     runner.pitch = clamp(runner.pitch, -0.49, 0.29)
     const kick = Math.sin(73 * jolt) * jolt
-    camera.position.set((passenger ? 0.782 : 0) - steer * speed * 0.09, kick * 0.024 + vibration * 0.002,
-      car.body.rotation.x * 0.85).applyQuaternion(root.quaternion).add(root.position)
-    camera.rotation.set(runner.pitch + kick * 0.024, -pan, steer * speed * 0.08, 'YXZ')
+    // The dashboard follows the suspension. The driver's head lags behind
+    // the lateral load and counters some of the body's roll and dive.
+    const bank = car.body.rotation.z
+    const pitch = car.body.rotation.x
+    this.lean = damp(this.lean, .61 * bank - .025 * steer * speed, 7.4, dt)
+    this.surge = damp(this.surge, .81 * pitch, 9.2, dt)
+    camera.position.set((passenger ? .782 : 0) + this.lean, kick*.024 + vibration*.002,
+      this.surge).applyQuaternion(root.quaternion).add(root.position)
+    camera.rotation.set(runner.pitch + kick*.024 - this.surge*.49, -pan, -this.lean*.88, 'YXZ')
     camera.quaternion.premultiply(root.quaternion)
     camera.fov = 66 + 5 * speed + 5 * runner.zoom + 15 * clamp(1.25 - camera.aspect, 0, 1)
     camera.updateProjectionMatrix()

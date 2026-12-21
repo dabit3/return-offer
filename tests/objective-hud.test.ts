@@ -226,6 +226,22 @@ it('keeps the pager action badge clear of a high portrait grip', () => {
   expect((left + width) * scale).toBeLessThanOrEqual(390)
 })
 
+it('shows the active retry label for a monitor footer, including on compact touch', () => {
+  const task = { title: 'Controlled Launch', goal: 'Short. Pull farther back.', prompt: 'Retry cart 02',
+    actionOnly: true, monitor: true, cue: { text: 'Short. Pull farther back.', footer: true } }
+  const { hud, controls, text, box, scale } = setup(task, 480, 262)
+  for (const [touch, gamepad, label] of [[true, false, 'ACT'], [false, false, 'E'], [false, true, 'A']] as const) {
+    Object.assign(controls, { touch, gamepad, monitor: true })
+    text.mockClear()
+    box.mockClear()
+    hud['challenge'](task, 126 / scale)
+    expect(text.mock.calls.map(([value]) => value)).toEqual([label, task.prompt])
+    const [, y, , height] = box.mock.calls[0]
+    expect(y * scale).toBeGreaterThan(242)
+    expect((y + height) * scale).toBeLessThanOrEqual(262)
+  }
+})
+
 it.each([[480, 176], [667, 262], [320, 180]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
   const { hud, controls, text, box, scale } = setup(patchLead, width, height)
   const act = controls.touchLayout().get('KeyE')!

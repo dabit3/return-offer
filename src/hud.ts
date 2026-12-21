@@ -475,9 +475,9 @@ export class Hud {
     })
     const last = top + items.length * step
     this.box(16, last + 2, w - 32, 47, '#3271da', 10)
-    const hint = this.controls.touch ? action : 'E    ' + action
+    const hint = this.panelAction(action)
     this.text(hint, w / 2, last + 26, '700 18px ' + sans, white, 'center')
-    if (!this.controls.touch) this.text('A / D   Select', 30, last + 26, '500 13px ' + mono, '#d9eaff')
+    if (!this.controls.touch) this.text(this.controls.choiceLabel + '   Select', 30, last + 26, '500 13px ' + mono, '#d9eaff')
     c.restore()
   }
 
@@ -530,9 +530,9 @@ export class Hud {
       this.text(item, 51, row + 22, '600 18px ' + sans, active ? white : '#bbc4c4', 'left', w - 78)
     })
     this.box(14, confirm, w - 28, step - 5, mint, 7)
-    this.text(this.controls.touch ? action : 'E    ' + action, w / 2, confirm + 22, '700 18px ' + sans, '#132321', 'center')
+    this.text(this.panelAction(action), w / 2, confirm + 22, '700 18px ' + sans, '#132321', 'center')
     if (!this.controls.touch && items.length) {
-      this.text('A / D   Select', 26, confirm + 22, '500 14px ' + mono, '#24403c')
+      this.text(this.controls.choiceLabel + '   Select', 26, confirm + 22, '500 14px ' + mono, '#24403c')
     }
     c.restore()
   }
@@ -740,7 +740,8 @@ export class Hud {
     const y = height - (portrait && touch ? 136 / scale : small ? 11 : 22) - 77
     this.box((width - span) / 2, y, span, 77, ink, 8)
     const action = run.full && run.near(launch) ? 'Ship' : run.target && run.slots.has(run.target) ? 'Undo' : 'Test'
-    this.text((touch ? 'LEFT STICK   Fly     /     ACT   ' : 'WASD / Stick   Fly     ·     E / Pad A   ') + action,
+    const fly = touch || this.controls.gamepad ? 'LEFT STICK' : 'WASD / Arrows'
+    this.text(fly + '   Fly     ·     ' + this.controls.actionLabel + '   ' + action,
       width / 2, y + 20, '600 16px ' + mono, muted, 'center', span - 22)
     this.text(run.hint, width / 2, y + 50, '700 23px ' + sans, white, 'center', span - 22)
   }
@@ -778,8 +779,8 @@ export class Hud {
     })
     this.box(12, bottom + 4, w - 24, step - 4, accent, post ? 24 : 8)
     const center = this.controls.touch || post
-    if (!center) this.text('A / D   Select', 26, bottom + 27, '500 14px ' + mono, paper)
-    this.text(this.controls.touch ? action : 'E    ' + action, center ? w / 2 : w - 30,
+    if (!center) this.text(this.controls.choiceLabel + '   Select', 26, bottom + 27, '500 14px ' + mono, paper)
+    this.text(this.panelAction(action), center ? w / 2 : w - 30,
       bottom + 27, '700 18px ' + sans, white, center ? 'center' : 'right')
     this.c.restore()
   }
@@ -828,10 +829,14 @@ export class Hud {
       }
     })
     this.box(12, bottom + 4, w - 24, step - 4, accent, 8)
-    if (!this.controls.touch) this.text('A / D   Select', 26, bottom + 27, '500 14px ' + mono, paper)
-    this.text(this.controls.touch ? action : 'E    ' + action, this.controls.touch ? w / 2 : w - 30,
+    if (!this.controls.touch) this.text(this.controls.choiceLabel + '   Select', 26, bottom + 27, '500 14px ' + mono, paper)
+    this.text(this.panelAction(action), this.controls.touch ? w / 2 : w - 30,
       bottom + 27, '700 18px ' + sans, white, this.controls.touch ? 'center' : 'right')
     c.restore()
+  }
+
+  private panelAction(action: string) {
+    return this.controls.touch ? action : this.controls.actionLabel + '    ' + action
   }
 
   private runwayChart(run: Forecast, plan: typeof plans[number], x: number, axis: number, span: number, height: number) {
@@ -1076,9 +1081,9 @@ export class Hud {
       this.box(left + cursor * w - 3, y - 6 * unit, 6, 32 * unit, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
-    if (task.prompt && !betweenButtons) {
+    if (task.prompt && (footer || !betweenButtons)) {
       const below = footer || (objectiveBottom !== undefined && bottom - 24 < objectiveBottom)
-      this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom, below, stickEdge)
+      this.prompt(this.controls.actionLabel, task.prompt, bottom, below, stickEdge)
     }
   }
 
@@ -1191,7 +1196,7 @@ export class Hud {
     const height = Math.max(52, Math.max(...labels.map(lines => lines.length)) * lineHeight + 16)
     const y = rowBottom - height
     this.box(edge - 6, y - 31, w + 12, height + 36, black)
-    this.text(this.controls.touch ? 'NEXT  to switch' : 'A  /  D    Switch choice', edge + w / 2, y - 16, '500 13px ' + mono, white, 'center')
+    this.text(this.controls.choiceLabel + '    Switch choice', edge + w / 2, y - 16, '500 13px ' + mono, white, 'center')
     for (const [i, lines] of labels.entries()) {
       if (i === selected) this.box(edge + i * cell, y, cell, height, mint)
       const top = y + (height - (lines.length - 1) * lineHeight) / 2
@@ -1256,10 +1261,17 @@ export class Hud {
       this.box(-width / 2, y - 20, width, 40, black)
       this.text(caption, 0, y, '600 18px ' + sans, white, 'center', width - 16)
     }
-    const guide = caption ? this.controls.touch ? 'ACT to exit' : 'E to exit'
-      : this.controls.touch ? 'Drag to pan   ·   Left stick to zoom   ·   ACT to exit' : 'Drag to pan   ·   W / S to zoom   ·   E to exit'
     c.restore()
-    this.viewerGuide(guide)
+    this.viewerGuide(this.viewerControls(caption ? undefined : 'zoom'))
+  }
+
+  private viewerControls(adjust?: string) {
+    const { controls } = this
+    const exit = controls.actionLabel + ' to exit'
+    if (!adjust) return exit
+    const pan = controls.gamepad ? 'Right stick to pan' : 'Drag to pan'
+    const axis = controls.gamepad || controls.touch ? 'Left stick' : 'W / S'
+    return pan + '   ·   ' + axis + ' to ' + adjust + '   ·   ' + exit
   }
 
   private viewerGuide(guide: string) {
@@ -1579,6 +1591,8 @@ export class Hud {
     const c = this.c
     const button = this.soundButton
     if (button.hidden) button.hidden = false
+    const layout = this.controls.touch ? 'touch' : 'desktop'
+    if (button.dataset.layout !== layout) button.dataset.layout = layout
     if (button.dataset.state !== data.sound) {
       const labels = { ready: 'Enable sound', on: 'Mute', muted: 'Unmute', unavailable: 'Audio unavailable' }
       const label = labels[data.sound]
@@ -1595,8 +1609,7 @@ export class Hud {
     let objectiveBottom: number | undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
-      this.viewerGuide(this.controls.touch ? 'Drag to pan   ·   Left stick to lean   ·   ACT to exit'
-        : 'Drag to pan   ·   W / S to lean   ·   E to exit')
+      this.viewerGuide(this.viewerControls('lean'))
     } else if (data.objective?.receipt) {
       if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
         this.mission(data, { ...data.objective, feedback: undefined })
@@ -1665,7 +1678,8 @@ export class Hud {
     } else if (data.objective) {
       this.challenge(data.objective, promptY, objectiveBottom)
     }
-    if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)
+    if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',
+      touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)
     if (data.tip && !touch && this.width > 900) {
       c.font = '600 16px ' + sans
       const right = this.width - 58 - 32 / this.scale

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Actor, contact } from './actors'
 import type { Assets, Character } from './assets'
 import { gripBar } from './reach'
+import { cableLights } from './lamps'
 import type { Sound } from './sound'
 import { label, Scenery } from './scenery'
 
@@ -53,7 +54,7 @@ function saloon(assets: Assets) {
       for (const h of [0.971, 2.74, 2.963]) trim.cylinder([sign * 0.408, h, x(2.188)], 0.038, 0.05, brass)
       wood.box([sign * 0.706, 2.328, x(2.43)], [0.48, 0.08, 0.11], 0x955337)
     }
-    for (const z of [-1.54, 0, 1.54]) {
+    for (const z of cableLights) {
       trim.cylinder([x(0.46), 3.11, z], 0.076, 0.199, brass)
       trim.cylinder([x(0.46), 3.0, z], 0.095, 0.048, 0x97532a)
       light.sphere([x(0.46), 2.956, z], [0.086, 0.076, 0.086], 0xffe4a4)

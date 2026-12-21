@@ -116,7 +116,7 @@ function setup(input = 'keyboard', fps = 30) {
   runner.position = mission.objective!.destination!
   expect(mission.objective?.prompt).toBe('Use invite launcher')
   fire()
-  return { mission, run: mission['run'], move, fire, pressAction, progress, crew }
+  return { mission, run: mission['run'], move, fire, pressAction, progress, crew, pad }
 }
 
 it('teaches aim and range in every voiced briefing, even on the first visit', () => {
@@ -136,6 +136,10 @@ it('teaches aim and range in every voiced briefing, even on the first visit', ()
 it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
   'lands all three with %s aim, pull and launch, then clears the range on replay', (input, fps) => {
     const { mission, move, fire, crew, progress } = setup(input, fps)
+    const help = input === 'touch' ? 'Stick: aim & pull back   ·   ACT launch'
+      : input === 'pad' ? 'Stick: aim, pull back & ease forward   ·   A launch'
+        : 'A/D aim   ·   S pull back   ·   W ease   ·   E launch'
+    expect(mission.objective?.cue?.text).toBe(help)
     const camera = new PerspectiveCamera(55, input === 'touch' ? 390 / 844 : 16 / 9)
     expect(mission.camera(camera)).toBe(true)
     camera.updateMatrixWorld()
@@ -174,8 +178,8 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
   },
 )
 
-it.each(['keyboard', 'touch'])('cannot clear by waiting and tapping; retries only the current cart via %s', input => {
-  const { mission, move, fire, pressAction, run, crew } = setup(input)
+it.each(['keyboard', 'pad', 'touch'])('cannot clear by waiting and tapping; retries only the current cart via %s', input => {
+  const { mission, move, fire, pressAction, run, crew, pad } = setup(input)
   vi.stubGlobal('innerWidth', 844)
   vi.stubGlobal('innerHeight', 390)
   move(10)
@@ -194,11 +198,14 @@ it.each(['keyboard', 'touch'])('cannot clear by waiting and tapping; retries onl
   }
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry cart 02')
-  if (input === 'touch') expect(mission.failure).toBe('Three misses. Tap ACT to retry cart 02.')
-  else expect(mission.failure).not.toContain('ACT')
+  expect(mission.objective?.cue?.footer).toBe(true)
+  expect(mission.failure).toBe('Three misses. The queue fell over.')
   pressAction()
+  if (input === 'pad') crew.controls.pollGamepad(1 / 30)
   expect(crew.controls.pressed('KeyE')).toBe(true)
   expect(mission.retryCheckpoint()).toBe(true)
+  pad.buttons[0].pressed = false
+  if (input === 'pad') crew.controls.pollGamepad(1 / 30)
   crew.controls.endFrame()
   expect(mission.objective).toMatchObject({ progress: 1 / 3, detail: '1 / 3 landed · 0 / 3 misses' })
   expect(mission.retryCheckpoint()).toBe(false)

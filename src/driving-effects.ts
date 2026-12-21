@@ -23,6 +23,7 @@ export function headlightIntensity(dusk: number, fog: number) {
 export class TireSmoke {
   static readonly capacity = 64
   readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>
+  readonly dusk = { value: 0 }
   private readonly slots = new Float32Array(TireSmoke.capacity * 4)
   private readonly fades = new Float32Array(TireSmoke.capacity)
   private readonly ages = new Float32Array(TireSmoke.capacity).fill(1)
@@ -43,28 +44,33 @@ export class TireSmoke {
     geometry.instanceCount = TireSmoke.capacity
     this.mesh = new T.Mesh(geometry, new T.ShaderMaterial({
       transparent: true, depthWrite: false,
+      uniforms: { dusk: this.dusk },
       vertexShader: `
         attribute vec4 puff;
         attribute float fade;
         varying vec2 vUv;
+        flat varying vec2 swirl;
         varying float vFade;
         void main() {
           vUv = uv * 2. - 1.;
+          swirl = vec2(float(gl_InstanceID)*2.4,puff.w);
           vFade = fade;
           vec4 center = modelViewMatrix * vec4(puff.xyz, 1.);
           center.xy += position.xy * puff.w * vec2(1., .72);
-          gl_Position = projectionMatrix * center;
+          gl_Position = fade > .001 ? projectionMatrix * center : vec4(2.,2.,2.,1.);
         }`,
       fragmentShader: `
+        uniform float dusk;
         varying vec2 vUv;
+        flat varying vec2 swirl;
         varying float vFade;
         void main() {
-          vec2 p = vUv;
-          float billow = .54 * exp(-6. * dot(p, p))
-            + .26 * exp(-12. * dot(p - vec2(-.34,.12), p - vec2(-.34,.12)))
-            + .25 * exp(-11. * dot(p - vec2(.28,-.19), p - vec2(.28,-.19)));
-          float edge = 1. - smoothstep(.64, 1., length(p));
-          gl_FragColor = vec4(.65, .68, .73, billow * vFade * edge);
+          vec2 p = vUv + .17*sin(vUv.yx*5. + swirl.x + swirl.y*vec2(1.,-2.));
+          p += .067*sin(p.yx*13. + swirl.x - swirl.y);
+          float eddies = .75 + .25*sin(17.*p.x + 4.*cos(7.*p.y + swirl.x) + swirl.y);
+          float density = exp(-4.3*dot(p,p)) * eddies * (1.-smoothstep(.58,1.,length(vUv)));
+          vec3 haze = mix(vec3(.63,.58,.51),vec3(.118,.128,.16),dusk);
+          gl_FragColor = vec4(haze, .67*density*vFade);
           #include <colorspace_fragment>
         }`,
     }))
@@ -138,8 +144,9 @@ export class TireSmoke {
 
 export class DrivingEffects {
   readonly smoke = new TireSmoke()
-  private readonly beams = new T.Group()
+  readonly beams = new T.Group()
   private readonly intensity = { value: 0 }
+  private readonly mist = { value: 0 }
   private readonly left = new T.Vector3()
   private readonly right = new T.Vector3()
   private rearLeft?: T.Object3D
@@ -154,7 +161,7 @@ export class DrivingEffects {
       .translate(0, -6.5, 0).rotateX(Math.PI / 2).scale(1, .62, 1)
     const material = new T.ShaderMaterial({
       transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
-      uniforms: { intensity: this.intensity },
+      uniforms: { intensity: this.intensity, mist: this.mist },
       vertexShader: `
         varying vec3 vPoint, vNormal, vEye;
         void main() {
@@ -165,13 +172,14 @@ export class DrivingEffects {
           gl_Position = projectionMatrix * view;
         }`,
       fragmentShader: `
-        uniform float intensity;
+        uniform float intensity, mist;
         varying vec3 vPoint, vNormal, vEye;
         void main() {
-          float reach = -vPoint.z / 13.;
+          float reach = clamp(-vPoint.z / 13., 0., 1.);
           float edge = smoothstep(.02, .48, abs(dot(normalize(vNormal), normalize(vEye))));
           float fade = smoothstep(0., .055, reach) * pow(1. - reach, 1.8);
-          gl_FragColor = vec4(1., .89, .65, intensity * fade * edge);
+          float scatter = mix(.032,.64,mist);
+          gl_FragColor = vec4(1., .89, .65, intensity * scatter * fade * edge);
           #include <colorspace_fragment>
         }`,
     })
@@ -194,6 +202,8 @@ export class DrivingEffects {
       }
     }
     this.intensity.value = headlightIntensity(dusk, fog)
+    this.mist.value = fog
+    this.smoke.dusk.value = dusk
     this.beams.visible = this.intensity.value > .002
     if (car && this.beams.visible) {
       this.beams.position.copy(car.body.position)
