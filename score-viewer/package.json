@@ -1,0 +1,17 @@
+{
+  "name": "return-offer-score-viewer",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node start.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/barlow-condensed": "5.2.8",
+    "@fontsource/ibm-plex-mono": "5.2.7",
+    "@fontsource/inter": "5.2.8",
+    "@types/node": "24.13.3",
+    "sirv": "3.0.2"
+  }
+}
