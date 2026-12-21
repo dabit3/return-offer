@@ -90,6 +90,7 @@ export class Sound {
   private music: Music = 'chase'
   private cruise = 0
   private cruiseTime = 0
+  private scoreClock = 0
   private silence = new Map<string, number>()
   private eventIn = 9
   private lastEvent?: string
@@ -514,9 +515,13 @@ export class Sound {
   }
 
   private playScore(dt: number) {
+    // Songs keep playing at full speed when frames are slow, so time them on the audio clock.
+    const now = this.context?.currentTime ?? 0
+    const elapsed = now - this.scoreClock
+    this.scoreClock = now
     if (this.music === 'cruise' && this.playing && this.context?.state === 'running') {
       // Let the city speak for a while between songs.
-      this.cruiseTime += dt
+      this.cruiseTime += elapsed
       const end = points[this.track]![1]
       if (this.cruiseTime > end + 16) {
         this.cruise = (this.cruise + 1) % cruising.length

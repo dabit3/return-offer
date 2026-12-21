@@ -230,3 +230,23 @@ it('dips music under speech, then fades out and frees the previous song', async 
     vi.unstubAllGlobals()
   }
 })
+
+it('changes free-roam songs on the audio clock when frames are slow', async () => {
+  const { clock } = mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    sound.score('cruise')
+    sound.start()
+    await vi.waitFor(() => expect(sound.waveform('cruise2', 1)[0]).toBe(.5))
+    sound.update(.084, point)
+    for (let i = 0; i < 160; i++) {
+      clock.time += 1
+      sound.update(.084, point)
+    }
+    await vi.waitFor(() => expect(sound.waveform('cruise3', 1)[0]).toBe(.5))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
