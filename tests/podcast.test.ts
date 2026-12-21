@@ -84,7 +84,7 @@ it.each([15, 60])('can record the censored take from visual cues alone at %i fps
     if (sound.line && lines.at(-1) !== sound.line.audio) lines.push(sound.line.audio)
     tick(cue?.direction)
   }
-  expect(turns).toEqual(['Toni', 'Miles', 'Toni', 'Miles', 'Toni', 'Miles', 'Grinder', 'Toni'])
+  expect(turns).toEqual(['Toni', 'Miles', 'Toni', 'Miles', 'Toni', 'Miles', 'Grinder', 'Toni', 'Miles', 'Grinder', 'Toni'])
   expect(lines.slice(-6)).toEqual(['podcast20', 'podcast21', 'podcast-cut', 'podcast24', 'podcast25', 'podcast26'])
   expect(mission.status).toBe('done')
 })
@@ -97,7 +97,7 @@ it('cannot advance by confirming, and leaving the mic on Miles retakes only the 
   for (let i = 0; i < 30 * 30; i++) {
     const cue = mission.objective!.boom!
     if (cue.hint) break
-    tick(cue.waveform && cue.target !== 'Miles' ? 0 : cue.direction)
+    tick(cue.waveform && !cue.rehearsal && cue.target !== 'Miles' ? 0 : cue.direction)
   }
   expect(mission.objective?.boom).toMatchObject({
     number: 6, live: false, target: 'Miles', progress: 0,
@@ -106,22 +106,72 @@ it('cannot advance by confirming, and leaving the mic on Miles retakes only the 
   expect(mission.attempt.errors).toBe(1)
 })
 
-it.each(['still on Toni', 'late to Miles'])('asks for Miles first when the mic is %s on line six', mistake => {
-  const { mission, tick } = recording(30)
-  let dragLate = mistake === 'late to Miles'
-  for (let i = 0; i < 30 * 30; i++) {
+it('practices all three moves without a clock or a miss before recording line six', () => {
+  const { mission, sound, tick } = recording(30)
+  while (!mission.objective!.boom!.rehearsal) tick(mission.objective!.boom!.direction)
+  const { activeMs, errors } = mission.attempt
+  const moves: string[] = []
+  while (mission.objective!.boom!.rehearsal) {
+    const { target } = mission.objective!.boom!
+    if (moves.at(-1) !== target) {
+      moves.push(target)
+      // Do nothing for five seconds, then finish the move.
+      for (let i = 0; i < 150; i++) tick()
+      expect(mission.objective!.boom).toMatchObject({ target, rehearsal: true, live: false })
+    }
+    expect(sound.speaking).toBe(false)
+    tick(mission.objective!.boom!.direction)
+  }
+  expect(moves).toEqual(['Miles', 'Grinder', 'Toni'])
+  expect(mission.attempt).toMatchObject({ activeMs, errors })
+  for (let i = 0; i < 90; i++) tick()
+  expect(mission.objective?.boom).toMatchObject({ number: 6, target: 'Miles', direction: -1, live: false })
+  expect(mission.attempt.errors).toBe(errors)
+})
+
+it('asks for Miles again when the mic drifts back to Toni during the lead-in', () => {
+  const { mission, sound, tick } = recording(30)
+  for (let i = 0; i < 30 * 40; i++) {
     const cue = mission.objective!.boom!
     if (cue.hint || cue.number > 6) break
-    if (cue.number < 6) tick(cue.direction)
-    else if (dragLate && cue.target === 'Grinder') {
-      tick(0, -.72)
-      dragLate = false
-    } else tick()
+    if (sound.line?.audio === 'podcast20') tick(0, 1)
+    else tick(cue.direction)
   }
   expect(mission.objective?.boom).toMatchObject({
-    number: 6, live: false, target: 'Miles', direction: mistake === 'still on Toni' ? -1 : 0,
-    hint: expect.stringContaining('Missed Miles'),
+    number: 6, live: false, target: 'Miles', direction: -1, hint: expect.stringContaining('Missed Miles'),
   })
+})
+
+it.each([15, 60])('coasts onto Miles and stays there after a late release at %i fps', fps => {
+  const { mission, tick } = recording(fps)
+  while (mission.objective!.boom!.target !== 'Miles') tick(mission.objective!.boom!.direction)
+  while (mission.objective!.boom!.direction) tick(-1)
+  for (let i = 0; i < .4 * fps; i++) tick(-1)
+  for (let i = 0; i < fps; i++) {
+    tick()
+    expect(mission.objective?.boom).toMatchObject({ target: 'Miles', direction: 0 })
+  }
+})
+
+it('keeps swinging briefly after an early release', () => {
+  const { mission, tick } = recording(60)
+  const aim = () => (mission as unknown as { aim: number }).aim
+  while (mission.objective!.boom!.target !== 'Miles') tick(mission.objective!.boom!.direction)
+  for (let i = 0; i < 12; i++) tick(-1)
+  const released = aim()
+  for (let i = 0; i < 40; i++) tick()
+  expect(released - aim()).toBeGreaterThan(.2)
+  expect(mission.objective?.boom?.direction).toBe(-1)
+})
+
+it('fails line six when left is held from Toni to the grinder', () => {
+  const { mission, tick } = recording(30)
+  for (let i = 0; i < 30 * 40; i++) {
+    const cue = mission.objective!.boom!
+    if (cue.hint || cue.number > 6) break
+    tick(cue.number === 6 && !cue.rehearsal && cue.target !== 'Toni' ? -1 : cue.direction)
+  }
+  expect(mission.objective?.boom).toMatchObject({ number: 6, hint: expect.stringContaining('Too early') })
 })
 
 it('rejects a drag onto the grinder half a second into the lead-in', () => {
@@ -135,13 +185,13 @@ it('rejects a drag onto the grinder half a second into the lead-in', () => {
   expect(mission.objective?.boom).toMatchObject({ number: 6, hint: expect.stringContaining('Too early') })
 })
 
-it.each([15, 30, 60])('allows a 300 ms reaction to the grinder cue at %i fps', fps => {
+it.each([15, 30, 60])('allows a 450 ms reaction to the grinder cue at %i fps', fps => {
   const { mission, tick } = recording(fps)
-  let delay = Math.ceil(.3 * fps)
+  let delay = Math.ceil(.45 * fps)
   for (let i = 0; i < 30 * fps; i++) {
     const cue = mission.objective!.boom!
     if (cue.hint || cue.number === 7) break
-    tick(cue.target === 'Grinder' && delay-- > 0 ? 0 : cue.direction)
+    tick(!cue.rehearsal && cue.target === 'Grinder' && delay-- > 0 ? 0 : cue.direction)
   }
   expect(mission.objective?.boom).toMatchObject({ number: 7, target: 'Toni' })
 })
@@ -150,6 +200,8 @@ it('keeps “is” audible until the break before the name', () => {
   const { mission, sound, tick } = recording(30)
   const loop = vi.spyOn(sound, 'loop')
   const pickup = vi.spyOn(sound, 'setVoicePickup')
+  while (mission.objective!.boom!.number < 6 || mission.objective!.boom!.rehearsal) tick(mission.objective!.boom!.direction)
+  loop.mockClear()
   for (let i = 0; i < 30 * 30; i++) {
     const cue = mission.objective!.boom!
     if (sound.line?.audio === 'podcast20' && sound.lineTime > 1.2) break
@@ -165,8 +217,8 @@ it.each(['late', 'early release'])('rejects partial masking: %s', mistake => {
   for (let i = 0; i < 30 * 30; i++) {
     const cue = mission.objective!.boom!
     if (cue.hint) break
-    if (cue.target === 'Grinder' && mistake === 'late' && sound.lineTime < 1.32) tick()
-    else if (cue.target === 'Grinder' && mistake === 'early release' && sound.lineTime > 2.2) tick(1)
+    if (cue.live && cue.target === 'Grinder' && mistake === 'late' && sound.lineTime < 1.32) tick()
+    else if (cue.live && cue.target === 'Grinder' && mistake === 'early release' && sound.lineTime > 2.2) tick(1)
     else tick(cue.direction)
   }
   expect(mission.objective?.boom).toMatchObject({ number: 6, hint: expect.stringContaining('Name leaked') })

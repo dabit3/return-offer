@@ -9,14 +9,19 @@ import { micX, pickupRadius, seatZ } from './studio'
 import { VoiceDirector, type Take } from './voice'
 
 const title = 'In Residence'
-type Phase = 'brief' | 'approach' | 'cue' | 'live' | 'playback' | 'reply'
+type Phase = 'brief' | 'approach' | 'cue' | 'rehearsal' | 'live' | 'playback' | 'reply'
 const exchanges = [[5, 9, 10, 11], [5, 6, 7, 8], [12, 16, 17, 18], [12, 13, 14, 15]]
 
 // The name is the last phrase of podcast20. The return swing catches Toni's reply.
 const nameStart = 1.3
 const nameEnd = 2.6
-const minimumPickup = .62
+const minimumPickup = .55
 const swingAt = nameStart * minimumPickup
+
+// How fast the boom answers the stick, coasts to a stop, and settles on a mouth.
+const response = 14
+const drag = 9
+const settle = 10
 
 export interface BoomCue {
   target: keyof typeof micX
@@ -25,6 +30,7 @@ export interface BoomCue {
   next: string
   hint: string
   live: boolean
+  rehearsal: boolean
   progress: number
   number: number
   total: number
@@ -40,6 +46,7 @@ export class Podcast extends Assignment {
   private script: Take[] = []
   private index = 0
   private aim = 0
+  private swing = 0
   private time = 0
   private voice = 0
   private leftMilesEarly = false
@@ -93,9 +100,9 @@ export class Podcast extends Assignment {
     const next = this.script[this.index + 1]?.line
     return {
       target, direction: this.direction, caption: line.text, hint: this.hint,
-      next: line.audio === 'podcast19' ? 'Miles  /  Our first customer is… → grinder on the name → Toni'
+      next: line.audio === 'podcast19' ? 'Practice  /  Miles → grinder on the name → Toni'
         : next ? next.speaker + '  /  ' + next.text : 'Playback  /  Send the cut to Mei',
-      live: this.onAir, progress: this.time / line.duration,
+      live: this.onAir, rehearsal: this.phase === 'rehearsal', progress: this.time / line.duration,
       number: this.index + 1, total: this.script.length,
       waveform: this.customer ? { peaks: this.peaks, start: nameStart / line.duration, end: nameEnd / line.duration } : undefined,
     }
@@ -121,7 +128,7 @@ export class Podcast extends Assignment {
         prompt: this.near && !this.crew.sound.speaking ? 'Sit down and record' : undefined,
       }
     }
-    const recording = this.phase === 'cue' || this.phase === 'live'
+    const recording = !this.onFoot && this.phase !== 'playback' && this.phase !== 'reply'
     return { title, goal: 'Follow the speaker.', dialogue: true, boom: recording ? this.cue : undefined }
   }
 
@@ -140,7 +147,7 @@ export class Podcast extends Assignment {
     const exchange = exchanges[sound.storyClock ? this.attempt.errors % exchanges.length : this.episodes.next()]
     const lines = [...exchange, 19, 20, 21].map(i => podcast[i - 1])
     this.script = sound.storyClock ? lines.map(line => ({ line, sample: line.audio })) : this.director.cast(lines)
-    this.index = this.aim = 0
+    this.index = this.aim = this.swing = 0
     this.prepareLine()
   }
 
@@ -158,12 +165,42 @@ export class Podcast extends Assignment {
   }
 
   private steer(dt: number) {
-    const { controls } = this.crew
-    // Brake on Miles, but make the short throw to the grinder fast enough
-    // to leave time to react without shortening the recorded lead-in.
-    const speed = this.target === 'Grinder' && controls.steering < 0 ? 13.5
-      : this.target === 'Miles' && !this.direction ? 1.6 : 3.8
-    this.aim = clamp(this.aim + controls.steering * dt * speed + controls.lookX * 2.5, micX.Grinder, micX.Toni)
+    const { steering, lookX } = this.crew.controls
+    const { target, swing } = this
+    if (!steering && !this.direction) {
+      // Let go inside the ring and the boom's momentum settles on the speaker.
+      const offset = this.aim - micX[target]
+      const pull = (swing + settle * offset) * dt
+      const decay = Math.exp(-settle * dt)
+      this.aim = micX[target] + (offset + pull) * decay
+      this.swing = (swing - settle * pull) * decay
+    } else {
+      // Brake on Miles. The throws on and off the grinder have to beat the recording.
+      const speed = target === 'Grinder' && steering < 0 ? 16
+        : target === 'Miles' && !this.direction ? .8
+        : target === 'Toni' && this.index >= this.script.length - 2 ? 6 : 3.8
+      const goal = steering * speed
+      const grip = !steering ? drag : target === 'Grinder' ? 2 * response : response
+      this.swing = goal + (swing - goal) * Math.exp(-grip * dt)
+      this.aim += goal * dt + (swing - this.swing) / grip
+    }
+    const aim = this.aim + lookX * 2.5
+    this.aim = clamp(aim, micX.Grinder, micX.Toni)
+    if (lookX || aim !== this.aim) this.swing = 0
+  }
+
+  // The tape waits for each move, so the order is learned before a miss can cost anything.
+  private rehearse(dt: number) {
+    this.steer(dt)
+    const { target } = this
+    const locked = !this.direction
+    if (target === 'Toni') {
+      if (!locked) this.clock = 0
+      else if (this.clock > .4) return this.prepareLine()
+    } else if (locked) this.time = Math.min(this.time + dt, nameEnd)
+    else if (target === 'Grinder' && this.time < nameStart) this.time = Math.min(this.time + dt, nameStart)
+    this.crew.sound.loop('blend', target === 'Grinder' && locked && this.time >= nameStart ? .58 : 0, 1.23, -.4)
+    this.pointMic()
   }
 
   private operate(dt: number) {
@@ -172,7 +209,7 @@ export class Podcast extends Assignment {
     if (this.phase === 'cue') {
       this.pointMic()
       const delay = this.hint ? 1.35 : this.line.audio === 'podcast21' ? .2 : .72
-      if (this.clock < delay || ((!this.index || this.hint) && this.direction)) return
+      if (this.clock < delay || ((!this.index || this.customer || this.hint) && this.direction)) return
       this.phase = 'live'
       this.hint = ''
       sound.sayTakes(this.script[this.index])
@@ -211,6 +248,7 @@ export class Podcast extends Assignment {
       else this.prepareLine('Missed Miles. Aim at him first.')
     } else if (++this.index < this.script.length) {
       this.prepareLine()
+      if (this.customer) this.phase = 'rehearsal'
     } else {
       this.house.studio.live(false)
       sound.play('click')
@@ -230,6 +268,7 @@ export class Podcast extends Assignment {
       return
     }
     runner.attention = this.contact
+    if (this.phase === 'rehearsal') return this.rehearse(dt)
     if (this.phase === 'cue' || this.phase === 'live') return this.operate(dt)
     if (sound.speaking) return
     if (this.phase === 'playback') {
@@ -261,7 +300,7 @@ export class Podcast extends Assignment {
     const line = this.crew.sound.line
     const floor = this.house.floor
     const sway = Math.sin(this.elapsed * 0.37)
-    if (this.phase === 'cue' || this.phase === 'live') {
+    if (this.phase === 'cue' || this.phase === 'rehearsal' || this.phase === 'live') {
       const fov = Math.max(36, 2 * Math.atan(.565 / cam.aspect) * 180 / Math.PI)
       return frameShot(cam, this.house.point(-.55, seatZ + 4.28), floor + 1.61,
         this.house.point(-.55, seatZ), floor + 1.12, fov)

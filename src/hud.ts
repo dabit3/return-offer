@@ -571,27 +571,28 @@ export class Hud {
   }
 
   private podcast(cue: NonNullable<Objective['boom']>) {
-    const { direction, target, hint, waveform, progress } = cue
+    const { direction, target, hint, waveform, progress, rehearsal } = cue
     const c = this.c
     const ink = '#101b1b'
     const color = direction ? yellow : mint
     const zoom = Math.min(Math.max(1, .85 / this.scale), (this.width - 20) / 475, this.height * .34 / 148)
     const w = Math.min(680, (this.width - 24) / zoom)
-    const h = 148
+    const h = waveform ? 178 : 148
     const span = w - 36
     c.save()
     c.translate((this.width - w * zoom) / 2, this.height - (h + 15) * zoom)
     c.scale(zoom, zoom)
     this.box(0, 0, w, h, '#101b1bf2', 13)
     this.box(18, 15, 10, 10, cue.live ? '#ff715c' : yellow, 5)
-    this.text(cue.live ? 'ON AIR' : hint ? 'RETAKE' : 'GET SET', 36, 21, '600 15px ' + mono, white)
+    this.text(cue.live ? 'ON AIR' : rehearsal ? 'PRACTICE' : hint ? 'RETAKE' : 'GET SET', 36, 21, '600 15px ' + mono, white)
     this.text(cue.number + ' / ' + cue.total, 122, 21, '500 15px ' + mono, '#b3cbc6')
     const controls = this.controls.touch ? 'Stick or drag on the right to aim'
       : this.controls.gamepad ? 'Left stick to swing the mic'
       : w < 540 ? 'Hold ←/→ or A/D · Drag to aim' : 'Hold ←/→ or A/D to swing · Drag to aim'
     const correction = waveform && hint
-    this.text(correction || controls, w - 18, 21, '500 16px ' + sans,
-      correction ? '#ffa58b' : '#d6e7e2', 'right', w - 209)
+    const lesson = rehearsal && 'Not scored. The tape waits for you.'
+    this.text(correction || lesson || controls, w - 18, 21, '500 16px ' + sans,
+      correction ? '#ffa58b' : lesson ? mint : '#d6e7e2', 'right', w - 209)
 
     this.box(18, 40, 120, 34, color, 5)
     this.text(target.toUpperCase(), 78, 57, '800 24px ' + condensed, ink, 'center')
@@ -612,7 +613,15 @@ export class Hud {
       this.box(16 + progress * span, 79, 4, 35, white)
       this.text('Our first customer is', 18, 129, '600 17px ' + sans, white, 'left', span * start - 9)
       this.text('Parallax Research', left + width / 2, 129, '700 17px ' + sans, '#ffc38c', 'center', width)
-      this.text('Grinder → Toni', w - 18, 57, '600 16px ' + sans, white, 'right', w - 320)
+      const steps = ['Miles', 'Grinder', 'Toni']
+      const tab = (span - 16) / 3
+      steps.forEach((step, i) => {
+        const x = 18 + i * (tab + 8)
+        const active = step === target
+        this.box(x, 143, tab, 26, active ? color : '#314342', 4)
+        this.text(i + 1 + '  ' + step.toUpperCase(), x + tab / 2, 156, '800 18px ' + condensed,
+          active ? ink : i < steps.indexOf(target) ? mint : '#b3cbc6', 'center')
+      })
     } else {
       this.text(cue.caption, 18, 95, '600 22px ' + sans, white, 'left', span)
       this.box(18, 114, span, 3, '#405450')
