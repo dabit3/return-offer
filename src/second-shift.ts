@@ -58,6 +58,7 @@ export class SecondShift extends Assignment {
       this.set.add(this.deck.root)
     }
     this.deck.refresh(this.backups, this.lost, false)
+    this.closedDriveway = { ...center, yaw: across, radius: gate, halfLength: 3 }
     for (const post of posts) this.block(post, 0.36, 0.76, wharf.yaw)
     for (const box of boxes) this.block(box, 0.38, 0.85, wharf.yaw)
     for (const x of [-gate, gate]) this.block(point(x, 0), 0.09, 3, across)

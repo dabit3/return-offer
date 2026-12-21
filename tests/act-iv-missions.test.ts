@@ -4,7 +4,7 @@ import type { Assignment, Crew } from '../src/assignment'
 import { Collision, touches } from '../src/collision'
 import { Controls } from '../src/controls'
 import { distance, offset } from '../src/math'
-import { circuits } from '../src/pager-deck'
+import { circuits, gate, rail } from '../src/pager-deck'
 import { Runner } from '../src/runner'
 import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
@@ -254,6 +254,19 @@ it('can press into the gaps beside Jobs and Toni then move sideways without back
     hold(1, 'KeyW')
   }
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
+})
+
+it('reserves the pager lane for Miles without blocking pedestrians beyond the gates', () => {
+  const { mission, obstacles } = handoff()
+  const { spawn, closedDriveway } = mission
+  const center = offset(spawn, spawn.yaw, 0, -circuits[0].post)
+  for (const side of [-1, 1]) {
+    for (const d of [-rail, 0, rail]) {
+      expect(touches(offset(center, spawn.yaw, d, side * gate), closedDriveway!, 0.36)).toBe(true)
+    }
+    expect(touches(offset(center, spawn.yaw, 0, side * (gate + 1)), closedDriveway!, 0.36)).toBe(false)
+  }
+  expect(obstacles.has(closedDriveway)).toBe(false)
 })
 
 it('starts the clock at the first unplug, expires before a late patch, and resets the deck on retry', () => {
