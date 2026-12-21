@@ -155,7 +155,7 @@ export class Startup extends Assignment {
         break
       case 'pilot':
         task.goal = this.stunned > 0 ? 'Collision! Rebooting…' : this.crew.controls.touch
-          ? 'Drive with the stick. Dodge scooters.' : 'W to drive. Steer around scooters with A/D.'
+          ? 'Drive with the stick. Dodge scooters.' : 'WASD or arrows to drive. Dodge scooters.'
         task.seconds = this.remaining
         task.progress = (this.at - start) / (finish - start)
         task.tracking = this.point(this.at, this.side)
@@ -203,8 +203,7 @@ export class Startup extends Assignment {
   private pilot(dt: number) {
     const { controls, sound, city } = this.crew
     this.stunned = Math.max(0, this.stunned - dt)
-    const steer = clamp(controls.side + controls.turn, -1, 1)
-    this.steering = damp(this.steering, steer, 13, dt)
+    this.steering = damp(this.steering, controls.steering, 13, dt)
     this.speed = damp(this.speed, this.stunned ? 0 : Math.max(0, controls.forward) * 9.3, 4.6, dt)
     this.at = Math.min(finish, this.at + this.speed * dt)
     this.side = clamp(this.side + this.steering * dt * 5.6, 0.48, 6.8)

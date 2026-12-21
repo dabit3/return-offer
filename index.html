@@ -11,7 +11,7 @@
 <body>
   <main>
     <canvas id="world" aria-label="San Francisco"></canvas>
-    <canvas id="hud" tabindex="0" aria-label="Return Offer. Move with WASD, sprint with Shift, interact with E, drag to look."></canvas>
+    <canvas id="hud" tabindex="0" aria-label="Return Offer. Move with WASD or arrow keys, sprint with Shift, interact with E, drag to look."></canvas>
     <button id="fast-travel" hidden><kbd>Enter</kbd><span>Fast travel</span></button>
     <button id="fundraise" hidden><kbd>J</kbd><span>Share fundraise</span></button>
     <button id="sound" hidden aria-keyshortcuts="U">
@@ -120,7 +120,8 @@
           <section>
             <h3>On foot</h3>
             <dl>
-              <dt>Move</dt><dd>W A S D</dd>
+              <dt>Move</dt><dd>WASD or arrows</dd>
+              <dt>Turn camera</dt><dd>I / O</dd>
               <dt>Sprint / walk</dt><dd>Shift / X</dd>
               <dt>Jump</dt><dd>Space</dd>
               <dt>Interact</dt><dd>E</dd>
@@ -130,8 +131,8 @@
           <section>
             <h3>Driving</h3>
             <dl>
-              <dt>Accelerate / reverse</dt><dd>W / S</dd>
-              <dt>Steer</dt><dd>A / D</dd>
+              <dt>Accelerate / reverse</dt><dd>W / S or ↑ / ↓</dd>
+              <dt>Steer</dt><dd>A / D or ← / →</dd>
               <dt>Handbrake</dt><dd>Space</dd>
               <dt>Horn</dt><dd>H</dd>
               <dt>SF Tech Radio</dt><dd>T / tap station</dd>
@@ -148,7 +149,7 @@
               <dt>Cable car seat / rail</dt><dd>F</dd>
               <dt>SF Weather &amp; Mood</dt><dd>V</dd>
               <dt>Golden hour / Neon Dusk</dt><dd>L</dd>
-              <dt>Turn / recenter</dt><dd>← → / C</dd>
+              <dt>Recenter camera</dt><dd>C</dd>
               <dt>Pause / map</dt><dd>Esc / M</dd>
               <dt>Photo Mode</dt><dd>P</dd>
               <dt>Campaign &amp; SF Discovery Tracker</dt><dd>J</dd>
@@ -189,7 +190,7 @@
           </div>
           <button data-photo="save" aria-keyshortcuts="Enter">Save PNG</button>
         </div>
-        <div class="photo-help">Drag / arrows: orbit &nbsp; · &nbsp; Shift-drag / WASD: pan &nbsp; · &nbsp; Scroll / + −: zoom</div>
+        <div class="photo-help">WASD or arrows: pan (hold Shift to orbit) &nbsp; · &nbsp; Drag: orbit (hold Shift to pan) &nbsp; · &nbsp; Scroll / + −: zoom</div>
         <span class="photo-status" role="status"></span>
       </footer>
     </section>

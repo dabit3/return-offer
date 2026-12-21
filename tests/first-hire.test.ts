@@ -56,8 +56,10 @@ function setup(input = 'keyboard', fps = 30) {
       axes[1] = -forward
     } else {
       controls.held.clear()
-      if (forward) controls.held.add(forward > 0 ? 'KeyW' : 'KeyS')
-      if (side) controls.held.add(side > 0 ? 'KeyD' : 'KeyA')
+      const [up, down, left, right] = input === 'arrows'
+        ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : ['KeyW', 'KeyS', 'KeyA', 'KeyD']
+      if (forward) controls.held.add(forward > 0 ? up : down)
+      if (side) controls.held.add(side > 0 ? right : left)
     }
     for (let i = 0; i < Math.round(seconds * fps); i++) {
       controls.pollGamepad(1 / fps)
@@ -69,7 +71,7 @@ function setup(input = 'keyboard', fps = 30) {
   return { mission, move, sound, collision, progress, runner, action }
 }
 
-it.each([['keyboard', 15], ['controller', 30], ['touch', 60]] as const)(
+it.each([['keyboard', 15], ['arrows', 30], ['controller', 30], ['touch', 60]] as const)(
   'herds three bots with %s movement, not confirmations, then resets on replay', (input, fps) => {
     const { mission, move, sound, collision, progress } = setup(input, fps)
     expect(sound.say).toHaveBeenCalledWith(firstHireLines[0])
