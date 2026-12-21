@@ -322,7 +322,7 @@
   white-space: normal;
 }
 #career .score-runs + .restart-game { margin-top: 0.75em; }
-#career .restart-game .erase { color: var(--accent); border-color: #ff977955; }
+#career .restart-game > .erase { color: var(--accent); border-color: #ff977955; }
 #career .restart-game dialog {
   width: min(32em, 94vw);
   max-height: 94vh;
@@ -337,7 +337,7 @@
 #career dialog h2 { font: 700 2em/1.1 'Barlow Condensed', sans-serif; }
 #career dialog p:not(:empty) { margin-top: 0.8em; }
 #career dialog > div { display: flex; flex-wrap: wrap; gap: 0.75em; margin-top: 1.4em; justify-content: end; }
-#career dialog .erase { background: var(--accent); color: var(--slate); }
+#career .restart-game dialog .erase { background: var(--accent); color: var(--slate); }
 #career .scorecard,
 #career .campaign,
 #career .fundraising {
