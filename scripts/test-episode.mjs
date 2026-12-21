@@ -194,11 +194,18 @@ try {
   await size(390, 844)
   await shot('portrait')
   await steer(retry.direction)
-  for (const number of [3, 4, 5, 6]) {
+  for (const number of [3, 4, 5]) {
     const cue = (await run('turn')).cue
     assert.equal(cue.number, number)
     await steer(cue.direction)
   }
+  const missedLead = (await run('miss')).cue
+  assert.equal(missedLead.number, 6)
+  assert.equal(missedLead.target, 'Miles')
+  assert.match(missedLead.hint, /Missed Miles/)
+  await shot('missed-lead')
+  await steer(missedLead.direction)
+  await run('live')
   const leak = (await run('miss')).cue
   assert.match(leak.hint, /Name leaked/)
   assert.equal(leak.number, 6)
@@ -211,6 +218,7 @@ try {
   await p.keyboard.up('ArrowLeft')
   assert.equal(early.number, 6)
   assert.match(early.hint, /Too early/)
+  await shot('early-grinder')
   await steer(early.direction, 'pad')
   const cut = (await run('turn')).cue
   assert.equal(cut.target, 'Grinder')

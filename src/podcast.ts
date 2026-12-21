@@ -42,6 +42,7 @@ export class Podcast extends Assignment {
   private aim = 0
   private time = 0
   private voice = 0
+  private leftMilesEarly = false
   private masked = false
   private hint = ''
   private aisle
@@ -132,6 +133,7 @@ export class Podcast extends Assignment {
     this.phase = 'cue'
     this.hint = hint
     this.clock = this.time = this.voice = 0
+    this.leftMilesEarly = false
     this.masked = false
     this.pointMic()
   }
@@ -165,6 +167,9 @@ export class Podcast extends Assignment {
     // Integrate overlap on the actual take's clock, including frames straddling a word boundary.
     const heard = Math.abs(this.aim - (speaker === 'Miles' ? micX.Miles : micX.Toni)) <= pickupRadius
     if (heard) this.voice += Math.min(this.time, until) - Math.min(previous, until)
+    if (this.customer && previous < swingAt && this.voice > 0 && this.aim < micX.Miles - pickupRadius) {
+      this.leftMilesEarly = true
+    }
     // Lock before the first syllable and stay on the grinder through both words.
     const grinding = this.customer && this.time < nameEnd &&
       Math.abs(this.aim - micX.Grinder) <= pickupRadius
@@ -178,9 +183,10 @@ export class Podcast extends Assignment {
     const missed = this.voice < until * minimumPickup
     if (missed || (this.customer && !this.masked)) {
       sound.play('decline', .56)
-      this.prepareLine(!this.customer ? 'Missed ' + speaker + '. Keep the cone on the speaker.'
-        : missed ? 'Too early. Keep “Our first customer is”.'
-        : 'Name leaked. Grind through both words.')
+      if (!this.customer) this.prepareLine('Missed ' + speaker + '. Keep the cone on the speaker.')
+      else if (!missed) this.prepareLine('Name leaked. Grind through both words.')
+      else if (this.leftMilesEarly) this.prepareLine('Too early. Keep “Our first customer is”.')
+      else this.prepareLine('Missed Miles. Aim at him first.')
     } else if (++this.index < this.script.length) {
       this.prepareLine()
     } else {

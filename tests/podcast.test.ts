@@ -72,6 +72,24 @@ it('cannot advance by confirming, and leaving the mic on Miles retakes only the 
   })
 })
 
+it.each(['still on Toni', 'late to Miles'])('asks for Miles first when the mic is %s on line six', mistake => {
+  const { mission, tick } = recording(30)
+  let dragLate = mistake === 'late to Miles'
+  for (let i = 0; i < 30 * 30; i++) {
+    const cue = mission.objective!.boom!
+    if (cue.hint || cue.number > 6) break
+    if (cue.number < 6) tick(cue.direction)
+    else if (dragLate && cue.target === 'Grinder') {
+      tick(0, -.72)
+      dragLate = false
+    } else tick()
+  }
+  expect(mission.objective?.boom).toMatchObject({
+    number: 6, live: false, target: 'Miles', direction: mistake === 'still on Toni' ? -1 : 0,
+    hint: expect.stringContaining('Missed Miles'),
+  })
+})
+
 it('rejects a drag onto the grinder half a second into the lead-in', () => {
   const { mission, sound, tick } = recording(30)
   for (let i = 0; i < 30 * 30; i++) {
