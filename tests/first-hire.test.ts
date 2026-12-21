@@ -71,6 +71,44 @@ function setup(input = 'keyboard', fps = 30) {
   return { mission, move, sound, collision, progress, runner, action }
 }
 
+function until(mission: FirstHire, move: (seconds: number) => void, cue: string) {
+  for (let i = 0; i < 80 && mission.objective?.cue?.text !== cue; i++) move(0.1)
+  expect(mission.objective?.cue?.text).toBe(cue)
+}
+
+function finale(input = 'keyboard') {
+  const run = setup(input)
+  const { move, mission } = run
+  move(10.9 / 4.32, 1)
+  move(8.8 / 4.32, -1)
+  move(2.5 / 4.32, 0, -1)
+  move(9.3 / 4.32, 1)
+  expect(mission.objective?.progress).toBe(2 / 3)
+  return run
+}
+
+it('catches Miles if he stands still, counts one mistake and lets him try again', () => {
+  const { mission, move } = finale()
+  move(2.4 / 4.32, 0, 1)
+  until(mission, move, 'CAUGHT')
+  expect(mission['attempt'].errors).toBe(1)
+  expect(mission.status).toBe('running')
+  expect(mission.objective?.feedback).toMatch(/lane turns red/)
+  until(mission, move, 'STEP ASIDE')
+  expect(mission['attempt'].errors).toBe(1)
+  move(0.4, 0, -1)
+  move(1)
+  expect(mission.objective?.progress).toBe(1)
+})
+
+it('keeps the last bot waiting until Miles is in the doorway', () => {
+  const { mission, move } = finale()
+  move(1.5, -1)
+  move(4)
+  expect(mission.objective).toMatchObject({ progress: 2 / 3, cue: { text: 'STAND IN THE DOORWAY' } })
+  expect(mission['attempt'].errors).toBe(0)
+})
+
 it.each([['keyboard', 15], ['arrows', 30], ['controller', 30], ['touch', 60]] as const)(
   'herds three bots with %s movement, not confirmations, then resets on replay', (input, fps) => {
     const { mission, move, sound, collision, progress } = setup(input, fps)
@@ -84,10 +122,13 @@ it.each([['keyboard', 15], ['arrows', 30], ['controller', 30], ['touch', 60]] as
     move(2.5 / pace, 0, -1)
     move(9.3 / pace, 1)
     expect(mission.objective?.progress).toBe(2 / 3)
-    move(9.3 / pace, -1)
-    move(5 / pace, 0, 1)
-    move(9.5 / pace, 1)
+    expect(mission.objective?.cue?.text).toBe('STAND IN THE DOORWAY')
+    move(2.4 / pace, 0, 1)
+    until(mission, move, 'STEP ASIDE')
+    move(0.4, 0, 1)
+    move(1)
     expect(mission.objective?.progress).toBe(1)
+    expect(mission['attempt'].errors).toBe(0)
     expect(sound.say).toHaveBeenCalledTimes(1)
     move(1.5)
     expect(sound.say).toHaveBeenCalledWith(firstHireLines[1])
