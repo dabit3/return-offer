@@ -36,7 +36,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | Mission | What you do |
 | --- | --- |
 | 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
-| 23 · The Keynote | Hit four live cues at Civic Center in green. Play one backup tape (Space, gamepad X or TAPE) to cover the latest miss on this cue, or save it for the fastest cue. Three misses drop the stream. |
+| 23 · The Keynote | Slide the box along WIDE with the gold H-204, or pan with A/D, arrows or stick. Keep gold fully in frame and its double out for three seconds per shot. Spend your only tape (Space, gamepad X or TAPE) to skip the shot and erase its latest miss, but both robots and yesterday’s date go on air. Three misses drop the stream. |
 | 24 · Term Sheet War | Route two wires without crossing. Series B has separate banks; selling to Apex adds a key handover. Take the premium and route payroll through escrow, or pay the team first. |
 | 25 · Return Offer | Outrun the robotaxi on Marine Drive, dance through its human check, return Asha’s laptop and ring the bell together. Both deals lead to free roam and replay. |
 
@@ -79,7 +79,7 @@ The Node server serves the game, the fundraising API and public receipt links at
 
 The game ships its ElevenLabs performances in `public/audio`. No speech service or API key is needed to play. Rhubarb mouth tracks in `src/visemes.json` use one character per 20 ms and supply subtitle timing even when audio is unavailable.
 
-Group a setup and its replies in one `sound.say(...lines)` call. Each column of `src/retakes.ts` is one alternate exchange, with matching `-2.mp3` and `-3.mp3` takes. The game exhausts the choices before reshuffling and keeps the previous choice across retries. Mission cameras still see the original cue ID. Walk-up pitches introduce the product first, then shuffle the follow-ups. The podcast's quoted choices and editable recording stay literal.
+Group a setup and its replies in one `sound.say(...lines)` call. Each column of `src/retakes.ts` is one alternate exchange, with matching `-2.mp3` and `-3.mp3` takes. The game exhausts the choices before reshuffling and keeps the previous choice across retries. Mission cameras still see the original cue ID. Walk-up pitches introduce the product first, then shuffle the follow-ups. In Residence casts its exchange up front so the upcoming captions and single-line retries match the recording.
 
 Keep the base cue when re-recording scripted lines. For scene-local dialogue, `spoken(speaker, text)` derives the cue from both fields, so edits need a new recording and track. Run `npm test -- tests/voice.test.ts` to check the local bank and retry behavior.
 
@@ -104,7 +104,9 @@ python3 scripts/voice.py Priya "Meet Mei at the lab." --source /path/to/dry.mp3 
 
 Planning needs Python 3.10+. Import also needs NumPy, FFmpeg with libmp3lame and [Rhubarb Lip Sync 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) on PATH. It applies the voice mix, encodes mono MP3 and samples Rhubarb’s phonetic cues at 50 Hz. Individual mouth shapes can differ slightly from the original batched alignment. Update the subtitle and its paired takes in the game too, then run the voice tests. Never pass an already-mastered clip through the mix a second time.
 
-`podcast20` and `podcast-cut` are protected from single-line installation. For a new answer, edit the **same** mastered performance, measure the new name boundaries, replace the name with a tone, and update both tracks and the edit window in `src/podcast.ts` together. The current 960 Hz bleep runs from 1.23 to 2.52 seconds.
+In **In Residence** (mission 8), steer the boom with A/D, left/right arrows, a stick or a drag. Hold on Miles for “Our first customer is”, swing left to the coffee grinder for the name, then back to Toni. Missing a line retakes just that line.
+
+`podcast20` and `podcast-cut` are protected from single-line installation. For a new answer, edit the **same** mastered performance, measure the new name boundaries, replace the name with a tone, and update both tracks and the pickup window in `src/podcast.ts` together. The current 960 Hz bleep runs from 1.23 to 2.52 seconds.
 
 ## Record gameplay
 
@@ -177,9 +179,9 @@ npm run record -- buyer-runwayweather 30 1280 38 3000
 # Record Act V finale gameplay with one named screenshot per mission.
 npm run record -- actv 30 1280 145 3000
 
-# The Keynote: cover a missed benchmark or save the tape for launch.
-npm run record -- cover-thekeynote 30 1280 36 3000
-npm run record -- save-thekeynote 30 1280 36 3000
+# The Keynote: cover a missed crosswalk shot or save the tape for dropoff.
+npm run record -- cover-thekeynote 30 1280 40 3000
+npm run record -- save-thekeynote 30 1280 40 3000
 
 # Compare the immediate team wire (independent) and founder premium (Apex).
 npm run record -- mission-termsheetwar 30 1280 36 3000

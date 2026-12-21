@@ -77,7 +77,7 @@ it('uses the indoor studio angle only while the podcast guest is seated', async 
   })
   const camera = new PerspectiveCamera()
   expect(podcast.photoFrame(camera)).toBe(false)
-  podcast.phase = 'product'
+  podcast.phase = 'live'
   expect(podcast.photoFrame(camera)).toBe(true)
   expect(camera.position.z).toBeGreaterThan(-7.68)
   const orbit = new PhotoCamera()

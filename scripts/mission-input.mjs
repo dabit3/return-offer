@@ -26,7 +26,6 @@ export function installMissionInput() {
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
       runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
-      thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
       termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
     }
     if (site === 'returnoffer') {
@@ -186,13 +185,14 @@ export function installMissionInput() {
           if (at(12.6)) press('KeyE')
         }
       }
-    } else if (site in founderChoices || site === 'renewal' || site === 'showyourwork' || site === 'boardbudget') {
+    } else if (site in founderChoices || site === 'renewal' || site === 'showyourwork' ||
+      site === 'boardbudget' || site === 'thekeynote') {
       if (action === 0) {
         if (!taken) {
           down('KeyW')
           taken = 1
         }
-        if (labels.includes('Use workstation')) {
+        if (labels.includes(site === 'thekeynote' ? 'Operate live camera' : 'Use workstation')) {
           up('KeyW')
           press('KeyE')
           action = 1
@@ -234,25 +234,27 @@ export function installMissionInput() {
             verified = time
           }
         }
-      } else if (site === 'thekeynote' && (cut.includes('cover') || cut.includes('save'))) {
-        const green = labels.includes('SHIP LIVE')
-        if (!verified && (green || labels.includes('HOLD STREAM'))) verified = time
-        if (verified) {
-          const wait = time - verified
-          const cover = cut.includes('cover') && action === 2
-          const save = cut.includes('save') && action === 4
-          if (cover && !taken && wait > 0.8 && !green) {
-            press('KeyE')
-            taken = time
-          } else if ((cover && taken && time - taken > 1.5) || (save && wait > 1.4)) {
-            press('Space')
-            action++
-            taken = verified = 0
-          } else if (!cover && !save && wait > 1.35 && green) {
-            press('KeyE')
-            action++
-            verified = 0
-          }
+      } else if (site === 'thekeynote') {
+        const guide = labels.find(label => label.startsWith('SHOT ')) ?? ''
+        const cover = cut.includes('cover') && guide.startsWith('SHOT 2/')
+        const save = cut.includes('save') && guide.startsWith('SHOT 4/')
+        const missed = labels.some(label => label.includes('misses left'))
+        let pan = guide.endsWith('PAN LEFT') ? -1 : guide.endsWith('PAN RIGHT') ? 1 : 0
+        if (cover || cut === 'miss') {
+          // Acquire the parcel, then let it roll out of the frame.
+          if (guide.endsWith('ON TARGET')) taken = 1
+          if (taken) pan = 0
+          if (cut === 'miss' && labels.some(label => /miss(es)? left/.test(label))) taken = 0
+        }
+        if ((cover && missed) || save) {
+          pan = 0
+          if (!verified) verified = time
+          if (time - verified > .9) press('Space')
+        }
+        if (approached !== pan) {
+          if (approached) up(approached < 0 ? 'ArrowLeft' : 'ArrowRight')
+          if (pan) down(pan < 0 ? 'ArrowLeft' : 'ArrowRight')
+          approached = pan
         }
       } else if (site === 'showyourwork') {
         if (labels.includes('Project proof')) {
@@ -317,7 +319,7 @@ export function installMissionInput() {
         const choice = founderChoices[site][action - 1]
         if (choice && labels.includes(choice[0])) {
           if (!verified) verified = time
-          const delay = site === 'termsheetwar' ? 1.8 : site === 'thekeynote' ? 0 : 0.75
+          const delay = site === 'termsheetwar' ? 1.8 : 0.75
           if (time - verified >= delay) {
             if (choice[1] && !taken) {
               press(choice[1])
@@ -491,30 +493,12 @@ export function installMissionInput() {
           verified = 0
           action++
         }
-      } else if ((action === 1 || action === 2) && labels.includes('ON AIR')) {
-        if (!verified) verified = time
-        if (time - verified > 0.74 && cut.includes('alt') && taken !== action) {
-          press('KeyD')
-          taken = action
-        }
-        if (time - verified > 2.1) {
-          press('KeyE')
-          verified = 0
-          action++
-        }
-      } else if (action === 3 && labels.includes('EDIT')) {
-        if (!verified) verified = time
-        if (time - verified > 2.29) {
-          press('KeyE')
-          verified = 0
-          action++
-        }
-      } else if (action === 4 && labels.includes('Publish and send to Mei')) {
-        if (!verified) verified = time
-        if (time - verified > 1.73) {
-          press('KeyE')
-          verified = 0
-          action++
+      } else if (action) {
+        const turn = labels.includes('← SWING LEFT') ? 'ArrowLeft' : labels.includes('SWING RIGHT →') ? 'ArrowRight' : 0
+        if (taken !== turn) {
+          if (taken) up(taken)
+          if (turn) down(turn)
+          taken = turn
         }
       }
     } else if (site === 'pitch') {

@@ -22,6 +22,7 @@ import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
+import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { drawMeeting } from './meeting-screen'
 
@@ -279,13 +280,14 @@ export class Hud {
       return
     }
     const compact = this.controls.touch && task.monitor && this.height < 320
+    const zoom = compact ? this.height / 320 : 1
     if (compact) {
-      const zoom = this.height / 320
       c.save()
       c.scale(zoom, zoom)
     }
     const repeatedFailure = !!data.failure && data.failure === task.goal
-    const short = (this.controls.touch || task.fixedView) && this.controls.compactTouchLayout && !task.runway
+    const shortMonitor = this.controls.touch && task.tape && innerHeight < 500
+    const short = !task.runway && (shortMonitor || (this.controls.touch || task.fixedView) && this.controls.compactTouchLayout)
     const inlineTimer = short && !task.locator && task.seconds !== undefined
     // Reserve a three-line picker or the timing meter even before feedback arrives.
     const raised = innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -296,7 +298,7 @@ export class Hud {
     const lineHeight = dock ? 19 : short ? 20 : 23
     let x = short ? 8 : missionLeft
     // The sound button is a separate 44px control 72px from the right edge.
-    let right = short && !dock ? (innerWidth - 72 - 44) / this.scale - 5 : this.width
+    let right = short && !dock ? (innerWidth - 72 - 44) / (this.scale * zoom) - 5 : this.width
     if (short && this.controls.touch) {
       // The turn card extends beyond both sides of the radar.
       if (this.radarRadius && (dock || (data.turn && data.remaining > 40))) {
@@ -315,7 +317,7 @@ export class Hud {
     if (dock) x = Math.max(x, Math.min(this.width / 2 + 80, right - 180 - 2 * inset))
     let maxWidth = inlineTimer ? 440 : 365
     if (task.timing || task.locator) maxWidth = 340
-    if (task.monitor) maxWidth = 250
+    if (task.monitor && !task.tape) maxWidth = 250
     const available = right - x - 2 * inset
     const caption = task.cue?.caption
     // Only put the timer beside the objective if a full line fits next to it.
@@ -337,7 +339,7 @@ export class Hud {
       const first = clamp(page * 2, 0, Math.max(0, lines.length - 2))
       for (const line of lines.slice(first, first + 2)) rows.push({ line, font, color: white })
     } else if (!short || !repeatedFailure) add(task.goal)
-    if (task.detail) add(task.detail)
+    if (task.detail) add(task.detail, undefined, task.tape === 'ready' ? yellow : white)
     if (task.feedback) add(task.feedback, '700 18px ' + sans, '#ff8469')
     const timerRow = inlineTimer && !column && (dock || w < 2 * timerWidth)
     const timerHeight = narrowLocator || timerRow ? 24 : !inlineTimer ? 43 : column ? 20 : 30
@@ -483,58 +485,54 @@ export class Hud {
     c.restore()
   }
 
-  private podcast(choices: NonNullable<Objective['choices']>, action: string) {
-    const { items, selected, recording } = choices
-    if (!recording) return
-    const { waveform, question } = recording
+  private podcast(cue: NonNullable<Objective['boom']>) {
+    const { direction, target, hint, waveform, progress } = cue
     const c = this.c
-    const w = 480
-    const step = 49
-    const top = waveform ? 180 : 82
-    const confirm = top + items.length * step
-    const h = confirm + step + 12
-    const zoom = Math.min(Math.max(1, 0.84 / this.scale), (this.width - 36) / w, this.height * 0.46 / h)
-    const left = (this.width - w * zoom) / 2
-    const y = this.height - h * zoom - 27
-    this.controls.panel = {
-      x: (left + 14 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
-      width: (w - 28) * zoom * this.scale, step: step * zoom * this.scale, count: items.length,
-    }
+    const ink = '#101b1b'
+    const color = direction ? yellow : mint
+    const zoom = Math.min(Math.max(1, .85 / this.scale), (this.width - 20) / 475, this.height * .34 / 148)
+    const w = Math.min(680, (this.width - 24) / zoom)
+    const h = 148
+    const span = w - 36
     c.save()
-    c.translate(left, y)
+    c.translate((this.width - w * zoom) / 2, this.height - (h + 15) * zoom)
     c.scale(zoom, zoom)
-    this.box(0, 0, w, h, '#101919f5', 14)
-    const live = action === 'Answer'
-    this.box(20, 19, 9, 9, live ? '#ff6951' : mint, 5)
-    this.text(live ? 'ON AIR' : 'EDIT', 38, 24, '500 14px ' + mono, live ? '#ff967e' : mint)
-    this.text('In Residence', w - 20, 24, 'italic 600 18px Georgia, serif', '#f7ba7b', 'right')
-    this.text(question, 20, 57, '600 20px ' + sans, white, 'left', w - 40)
+    this.box(0, 0, w, h, '#101b1bf2', 13)
+    this.box(18, 15, 10, 10, cue.live ? '#ff715c' : yellow, 5)
+    this.text(cue.live ? 'ON AIR' : hint ? 'RETAKE' : 'GET SET', 36, 21, '600 15px ' + mono, white)
+    this.text(cue.number + ' / ' + cue.total, 122, 21, '500 15px ' + mono, '#b3cbc6')
+    const controls = this.controls.touch ? 'Stick or drag on the right to aim'
+      : this.controls.gamepad ? 'Left stick to swing the mic'
+      : w < 540 ? 'Hold ←/→ or A/D · Drag to aim' : 'Hold ←/→ or A/D to swing · Drag to aim'
+    const correction = waveform && hint
+    this.text(correction || controls, w - 18, 21, '500 16px ' + sans,
+      correction ? '#ffa58b' : '#d6e7e2', 'right', w - 209)
+
+    this.box(18, 40, 120, 34, color, 5)
+    this.text(target.toUpperCase(), 78, 57, '800 24px ' + condensed, ink, 'center')
+    const motion = direction < 0 ? '← SWING LEFT' : direction > 0 ? 'SWING RIGHT →'
+      : target === 'Grinder' ? 'MASKING NAME' : target === 'Miles' && this.controls.steering ? 'RELEASE' : 'HOLD STEADY'
+    this.text(motion, 151, 57, '800 25px ' + condensed, color)
     if (waveform) {
-      const { cursor, peaks, start, end } = waveform
-      const span = w - 40
-      this.box(20, 79, span, 60, '#2a3939', 4)
-      this.box(20 + start * span, 79, (end - start) * span, 60, '#17624c', 2)
+      const { start, end, peaks } = waveform
+      const left = 18 + span * start
+      const width = span * (end - start)
+      this.box(18, 82, span, 29, '#314342', 4)
+      this.box(left, 82, width, 29, '#75432e', 3)
       peaks.forEach((peak, i) => {
         const t = i / peaks.length
-        const height = 2 + peak * 61
-        this.box(20 + t * span, 109 - height / 2, 2.4, height, t >= start && t <= end ? mint : '#93a6a6', 1)
+        const height = 2 + peak * 29
+        this.box(18 + t * span, 96 - height / 2, 2.6, height, t >= start && t <= end ? '#ffc38c' : '#adc6c5', 1)
       })
-      this.box(18 + cursor * span, 75, 4, 68, white)
-      this.text('Our first customer is', 24, 157, '500 15px ' + mono, white, 'left', span * start - 10)
-      this.text('Parallax Research', 20 + (start + end) / 2 * span, 157, '600 15px ' + sans, mint,
-        'center', span * (end - start))
-    }
-    items.forEach((item, i) => {
-      const row = top + i * step
-      const active = selected === i
-      this.box(14, row, w - 28, step - 6, active ? '#315449' : '#23302f', 6)
-      this.box(26, row + 15, 12, 12, active ? mint : '#52625e', 7)
-      this.text(item, 51, row + 22, '600 18px ' + sans, active ? white : '#bbc4c4', 'left', w - 78)
-    })
-    this.box(14, confirm, w - 28, step - 5, mint, 7)
-    this.text(this.panelAction(action), w / 2, confirm + 22, '700 18px ' + sans, '#132321', 'center')
-    if (!this.controls.touch && items.length) {
-      this.text(this.controls.choiceLabel + '   Select', 26, confirm + 22, '500 14px ' + mono, '#24403c')
+      this.box(16 + progress * span, 79, 4, 35, white)
+      this.text('Our first customer is', 18, 129, '600 17px ' + sans, white, 'left', span * start - 9)
+      this.text('Parallax Research', left + width / 2, 129, '700 17px ' + sans, '#ffc38c', 'center', width)
+      this.text('Grinder → Toni', w - 18, 57, '600 16px ' + sans, white, 'right', w - 320)
+    } else {
+      this.text(cue.caption, 18, 95, '600 22px ' + sans, white, 'left', span)
+      this.box(18, 114, span, 3, '#405450')
+      this.box(18, 114, progress * span, 3, color)
+      this.text(hint || 'Next: ' + cue.next, 18, 132, '500 16px ' + sans, hint ? '#ffa58b' : '#bbd4ce', 'left', span)
     }
     c.restore()
   }
@@ -1048,8 +1046,8 @@ export class Hud {
     const x = this.width / 2
     const inset = 33
     // On short screens, fit the badge and meter between the thumb buttons.
-    const betweenButtons = this.controls.touch && task.monitor && this.height < 700
-    const act = betweenButtons && this.controls.touchLayout().get('KeyE')
+    const betweenButtons = this.controls.touch && task.monitor && (this.height < 700 || !!task.tape)
+    const act = betweenButtons && this.controls.touchLayout().get(task.tape ? 'Space' : 'KeyE')
     const w = act
       ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
       : Math.min(385, this.width - 2 * inset)
@@ -1066,12 +1064,30 @@ export class Hud {
         task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 ' + 29 * unit + 'px ' + condensed
       this.c.font = font
-      const left = footer ? Math.max(inset, stickEdge) : task.seconds === undefined ? inset : missionLeft + timerWidth + 10
-      const available = Math.min(w, this.width - left - inset)
-      const width = Math.min(available, this.c.measureText(task.cue.text).width + 44)
-      const center = Math.max(x, left + (footer ? width : available) / 2)
+      let left = footer ? Math.max(inset, stickEdge) : task.seconds === undefined ? inset : missionLeft + timerWidth + 10
+      let right = this.width - inset
+      let label = task.cue.text
+      let padding = 24
+      if (footer && this.controls.touch && task.cue.compact) {
+        if (act && act.y + act.radius > (y - 23 * unit) * this.scale) {
+          right = (act.x - act.radius) / this.scale - 3
+        }
+        // A grip near the middle can leave more room on the far side of the stick.
+        const before = stick ? (stick.x - stickTravel - thumbRadius - 3) / this.scale : 0
+        if (before - 3 > right - left) {
+          left = 3
+          right = before
+        }
+        if (this.c.measureText(label).width + padding > Math.min(w, right - left)) {
+          label = task.cue.compact
+          padding = 8
+        }
+      }
+      const available = Math.min(w, right - left)
+      const width = Math.min(available, this.c.measureText(label).width + padding + 20)
+      const center = Math.min(right - width / 2, Math.max(x, left + (footer ? width : available) / 2))
       this.box(center - width / 2, y - 23 * unit, width, 46 * unit, task.cue.warning ? '#ff815e' : mint, 2)
-      this.text(task.cue.text, center, y, font, '#101515', 'center', width - 24)
+      this.text(label, center, y, font, '#101515', 'center', width - padding)
     }
     if (task.timing) {
       const { center, cursor, tolerance } = task.timing
@@ -1612,7 +1628,8 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.controls.panel = undefined
-    this.controls.dragArea = undefined
+    this.controls.dragArea = data.objective?.tape && data.objective.tape !== 'playing'
+      ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
     let objectiveBottom: number | undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
@@ -1658,7 +1675,7 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line && !data.objective?.cue?.caption) bannerBottom = this.subtitle(data.line) - 10
+    if (data.line && !data.objective?.cue?.caption && !data.objective?.boom) bannerBottom = this.subtitle(data.line) - 10
     const touch = this.controls.touch
     const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -1676,8 +1693,8 @@ export class Hud {
       this.sprintFlight(data.objective.flight, data.camera, data.missionLabel ?? data.objective.title)
     } else if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
-    } else if (data.objective?.choices?.recording) {
-      this.podcast(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.boom) {
+      this.podcast(data.objective.boom)
     } else if (data.objective?.choices?.sheet) {
       this.sheet(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.meetup) {
@@ -1725,7 +1742,9 @@ export class Hud {
       for (const button of touchButtons.values()) {
         const { x, y, radius, text } = button
         this.box(x - radius, y - radius, radius * 2, radius * 2, 'rgba(10,16,19,0.54)', radius)
-        this.text(text, x, y, '700 12px ' + sans, white, 'center')
+        const tape = this.controls.tape && button === touchButtons.get('Space')
+        this.text(text, x, tape ? y - 6 : y, '700 12px ' + sans, white, 'center')
+        if (tape) this.text('SKIP ×1', x, y + 8, '700 10px ' + sans, yellow, 'center')
       }
       const stick = this.controls.stick
       if (stick) {

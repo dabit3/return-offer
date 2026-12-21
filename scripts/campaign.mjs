@@ -316,6 +316,7 @@ async function playCampaign() {
     showyourwork: ['H-204', 'Project proof'],
     seriesaroom: ['RIGHT BID  /  SWING LEFT'],
     acquihirerumor: ['Dev stayed  ·  Toni +6s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
+    thekeynote: ['SHOT 4/4 · ON TARGET'],
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
     returnoffer: ['25/25 CAMPAIGN COMPLETE'],
   }
@@ -384,8 +385,18 @@ async function playCampaign() {
       assert.match(await press('e'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
+    if (site === 'thekeynote') {
+      assert.match(await run(site, 'miss'), /Three misses/)
+      assert.deepEqual((await get()).completed, list.slice(0, i))
+      assert.match(await press('e'), /Skip intro/)
+      assert.doesNotMatch(await press('e'), /Skip intro/)
+    }
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
     const frames = evidence[site] ? [{ name: site, labels: evidence[site] }] : []
+    if (site === 'podcast') frames.push(
+      { name: 'grinder', labels: ['ON AIR', 'MASKING NAME', 'Parallax Research'] },
+      { name: 'playback', labels: ['PLAYBACK', 'Our first customer is [bleep].'] },
+    )
     if (site === 'pitch') frames.push(
       { name: 'pitch-undo', labels: ['Move undone', '0 / 2 seats', 'Walls & bots stop slides.'] },
       { name: 'both-seats', labels: ['Two billable seats. Zero people.', '2 / 2 seats', '$60', '+$20'] },
@@ -407,7 +418,7 @@ async function playCampaign() {
     assert.deepEqual(Object.keys(progress.runs), progress.completed)
     assert.ok(progress.runs[site].activeMs > 0, 'No active time for ' + site)
     assert.equal(progress.attempt, undefined)
-    if (['whiteboard', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'paidpilot', 'renewal'].includes(site)) {
+    if (['whiteboard', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'paidpilot', 'renewal', 'thekeynote'].includes(site)) {
       assert.ok(progress.runs[site].errors > 0, 'Missed error in ' + site)
     }
     if (site === 'pitch') beforeActTwo = await get()

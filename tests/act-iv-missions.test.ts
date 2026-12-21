@@ -445,6 +445,20 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   expect(mission.objective?.cue?.footer).toBe(false)
 })
 
+it('counts each blocked receipt drag once, not every preview frame', () => {
+  const { mission, open, crew } = station(ShowYourWork)
+  open()
+  for (const id of [1, 2]) {
+    crew.controls.swipe = { id, startX: .1, startY: .85, x: .45, y: .85 }
+    mission.step(.1, 0)
+    mission.step(.1, 0)
+    expect(mission.objective?.feedback).toContain('Blocked by mask 02')
+    crew.controls.swipe.ended = true
+    mission.step(.1, 0)
+    expect(mission.attempt.errors).toBe(id)
+  }
+})
+
 it('rejects exposed details, requires the surviving backup’s origin, then replays the corrected purge', () => {
   const { mission, start, open, input, finish, controls } = station(ShowYourWork)
   open()
@@ -455,6 +469,12 @@ it('rejects exposed details, requires the surviving backup’s origin, then repl
   const tap = (key: string) => input(undefined, 0.1, key)
   tap('ArrowRight')
   expect(mission.objective?.feedback).toContain('Blocked by mask 02')
+  tap('ArrowRight')
+  expect(mission.attempt.errors).toBe(3)
+  controls.steering = 1
+  mission.step(.35, 0)
+  controls.steering = 0
+  expect(mission.attempt.errors).toBe(3)
   tap('ArrowDown')
   expect(mission.objective?.feedback).toContain('Edge of receipt')
   for (const key of ['KeyW', 'ArrowUp', 'Space', 'KeyA', 'Space', 'KeyS', 'KeyS', 'Space', 'Space', 'KeyA']) tap(key)

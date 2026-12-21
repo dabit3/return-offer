@@ -13,6 +13,7 @@ import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
 import type { MeetingDemo } from './meeting-demo'
+import type { BoomCue } from './podcast'
 import type { Runner } from './runner'
 import type { MissionRun } from './scoring'
 import type { ReceiptReview } from './receipt-review'
@@ -34,14 +35,16 @@ export interface Objective {
   lift?: number
   progress?: number
   seconds?: number
+  boom?: BoomCue
   meeting?: MeetingDemo
   wires?: ClosingWires
   switchboard?: Switchboard
-  timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
+  timing?: { cursor: number, center: number, tolerance: number }
   runway?: Readonly<RunwayForecast>
   flight?: SprintFlight
   cue?: {
     text: string
+    compact?: string
     warning?: boolean
     footer?: boolean
     stickHint?: boolean
@@ -55,15 +58,12 @@ export interface Objective {
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }
-    recording?: {
-      question: string
-      waveform?: { peaks: Float32Array, cursor: number, start: number, end: number }
-    }
   }
   viewfinder?: boolean | 'aim' | 'locked'
   snapshot?: HTMLCanvasElement
   receipt?: { review: ReceiptReview, lens: T.Vector3 }
   monitor?: boolean
+  tape?: Controls['tape']
   fixedView?: boolean
   dialogue?: boolean
   actionOnly?: boolean
@@ -126,6 +126,7 @@ export abstract class Assignment {
   protected abstract play(dt: number, cityTime: number): void
   protected abstract get task(): Objective
   protected get interactive() { return false }
+  get playing() { return this.status === 'running' && this.interactive }
   retryCheckpoint?(): boolean
 
   protected character(name: Character) {
@@ -267,7 +268,7 @@ export abstract class Assignment {
     this.clock += dt
     this.elapsed += dt
     if (this.status !== 'running') return
-    if (this.interactive) this.attempt.activeMs += dt * 1000
+    if (this.playing) this.attempt.activeMs += dt * 1000
     this.play(dt, cityTime)
   }
 

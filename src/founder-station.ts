@@ -142,6 +142,13 @@ export abstract class FounderStation extends Assignment {
     this.crew.sound.play('decline', 0.68)
   }
 
+  protected rejectMove(hint: string, repeating: boolean) {
+    const { controls } = this.crew
+    if (hint !== this.hint || controls.swipe) return this.reject(hint)
+    const tap = controls.pressed('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight')
+    if (!repeating || tap) this.mistake()
+  }
+
   protected succeed(status: string, line: string) {
     this.phase = 'outro'
     this.updateScreen(status)
