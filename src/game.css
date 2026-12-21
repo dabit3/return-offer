@@ -92,7 +92,7 @@ canvas {
   max-width: 94vw;
 }
 .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
-  left: 50%;
+  left: var(--mission-actions-left, 50%);
   top: var(--mission-actions-top);
   transform: translateX(-50%);
 }

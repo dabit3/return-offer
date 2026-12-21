@@ -54,7 +54,7 @@
   display: flex;
   align-items: stretch;
 }
-#menu strong {
+#menu header > strong {
   width: calc(var(--rail) - var(--pad));
   min-width: max-content;
   font: italic 800 clamp(27px,2.6vw,50px)/var(--nav) 'Barlow Condensed', sans-serif;
@@ -299,7 +299,7 @@
   #magnify button { font-size: 1.5em; }
 }
 @media (max-width: 680px) {
-  #menu strong { display: none; }
+  #menu header > strong { display: none; }
 }
 @media (max-width: 640px) {
   #map { flex-direction: column-reverse; }
