@@ -394,6 +394,9 @@ export class Hud {
         '700 19px ' + mono, white, 'right', short ? 68 : 83)
       if (short && task.prompt) return { x, y, w: right - x, h: top + 43 - y }
     }
+    if (inlineTimer && task.actionOnly && task.prompt && !dock) {
+      return { x, y, w: right - x, h: height + (task.progress === undefined ? 0 : 4) }
+    }
   }
 
   private devin(choices: NonNullable<Objective['choices']>, action: string) {

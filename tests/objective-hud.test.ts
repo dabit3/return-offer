@@ -148,16 +148,22 @@ it.each([
 
 const backpack = { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 4.2,
   prompt: 'Open backpack', locator: { point: { x: 1, z: 0 }, pulse: 0.8 } }
+const patchLead = { title: 'The Second Shift', goal: 'Run Outage to another post.', seconds: 24, actionOnly: true,
+  progress: 1 / 3, prompt: 'Patch Outage to Toni', cue: { text: 'ONE SPARE SOCKET PER POST' } }
 
 it.each([
   { task: backpack, width: 320, height: 180 },
   { task: backpack, width: 280, height: 157 },
+  { task: patchLead, width: 320, height: 176 },
+  { task: patchLead, width: 300, height: 170 },
+  { task: patchLead, width: 240, height: 135 },
 ])('keeps $task.prompt clear of the objective at $width×$height', ({ task, width, height }) => {
   const { hud, controls, text, box, c, scale } = setup(task, width, height)
   hud.draw({ objective: task, title: task.title, person: { x: 0, z: 0 }, yaw: 0, sound: 'on' } as Display)
   const labels = text.mock.calls.map(([label]) => label)
   expect(labels).toContain(task.prompt)
-  expect(labels).toContain('HERE')
+  expect(labels.join(' ')).toContain(task.goal)
+  if ('locator' in task) expect(labels).toContain('HERE')
   const promptIndex = box.mock.calls.findIndex(([, , , h]) => h === 48)
   const [x, y, w, h] = box.mock.calls[promptIndex]
   expect(x).toBeGreaterThanOrEqual(0)
