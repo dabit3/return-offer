@@ -336,3 +336,48 @@
 @media (pointer: coarse) {
   #menu kbd { display: none; }
 }
+
+/* Keep the stop list beside the chart so the boarding card leaves room for the route. */
+@media (max-width: 640px) and (max-height: 460px) {
+  #map { flex-direction: row; overflow-y: auto; }
+  #map aside { height: auto; width: clamp(32%, 192px, 40%); }
+  #map aside, #chart { min-height: 9.5em; }
+  #stops span { overflow-wrap: anywhere; }
+}
+@media (max-width: 479px) and (max-height: 460px), (max-width: 1030px) and (max-height: 280px) {
+  #map .section { padding-inline: 0.6em; }
+  #destination { padding-inline: 0.3em; }
+  #menu #destination button { padding-inline: 0.5em; flex: 1; }
+  #stops button { grid-template-columns: 1.1em 1fr; row-gap: 0; }
+  #stops small { grid-column: 2; }
+}
+@media (min-width: 460px) and (max-width: 520px) and (max-height: 460px) {
+  #menu { --nav: 47px; }
+  #menu header { display: flex; }
+  #menu nav { flex: 1; }
+  #menu header > button { font-size: 0.95em; padding-inline: 0.5em; }
+}
+@media (min-width: 641px) and (max-width: 1030px) and (max-height: 320px) {
+  #destination { left: 3%; right: 5em; width: auto; transform: none; }
+  #destination > div { min-width: 0; }
+}
+@media (max-width: 640px) and (max-height: 460px), (max-width: 1030px) and (max-height: 320px) {
+  #destination { max-height: 94%; overflow-y: auto; padding-block: 0.3em; }
+  #destination > div { margin-right: 0; }
+}
+@media (max-width: 640px) and (min-height: 320px) and (max-height: 460px) {
+  #destination { right: 3%; max-height: calc(97% - 10em); }
+}
+/* When the card would fill the chart, give it its own column instead. */
+@media (min-width: 460px) and (max-width: 1030px) and (max-height: 280px) {
+  #map aside { width: min(28%, 192px); }
+  #map .section { padding: 0; border: 0; }
+  #map .section h2 { display: none; }
+  #map .section button { flex: 1; }
+  #search { width: 100%; margin: 0.1em 0; padding: 0.45em 0.25em; }
+  #search:placeholder-shown::-webkit-search-cancel-button { display: none; }
+  #chart { display: flex; align-items: center; }
+  #streets { position: static; min-width: 0; flex: 1; }
+  #magnify { position: static; order: 1; }
+  #destination { position: static; width: clamp(14.5em, 36%, 20em); flex: none; }
+}

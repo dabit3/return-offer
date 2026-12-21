@@ -382,9 +382,12 @@ export class Atlas {
     const zs = line.track.points.map(p => p.z)
     const left = Math.min(...xs), right = Math.max(...xs)
     const top = Math.min(...zs), bottom = Math.max(...zs)
-    // Keep the whole service visible above the route and fast travel buttons.
-    const height = this.canvas.clientHeight - element('#destination').offsetHeight - 36
-    const fit = Math.min((this.canvas.clientWidth - 140) / (right - left), (height - 90) / (bottom - top))
+    // In short landscape views the destination and zoom controls sit beside the canvas.
+    const card = element('#destination')
+    const beside = card.getBoundingClientRect().left >= this.canvas.getBoundingClientRect().right
+    const height = this.canvas.clientHeight - (beside ? 0 : card.offsetHeight + 36)
+    const width = this.canvas.clientWidth - (beside ? 48 : 140)
+    const fit = Math.min(width / (right - left), (height - 90) / (bottom - top))
     this.scale = Math.max(this.fit, fit)
     this.moveCenter((left + right) / 2, (top + bottom) / 2 + (this.midY - height / 2 - 14) / this.scale)
   }
@@ -505,7 +508,7 @@ export class Atlas {
     }
     for (const place of this.list.slice().reverse()) if (place !== this.selected) this.pin(place)
     if (this.selected.platform) this.transitLine(this.selected.platform.line)
-    this.pin(this.selected)
+    const label = this.pin(this.selected)
     c.save()
     c.translate(you.x, you.y)
     c.rotate(this.options.yaw)
@@ -522,10 +525,16 @@ export class Atlas {
     c.fill()
     c.restore()
     const measure = [10, 25, 50, 100, 200, 500, 1000, 2000].find(v => v * this.scale >= 48) ?? 2000
-    c.fillStyle = '#ffffffc9'
-    c.fillRect(22, 22, measure * this.scale, 2)
+    const length = measure * this.scale, center = 22 + length / 2
+    const caption = metric(measure)
     c.font = '500 11px "IBM Plex Mono"'
-    c.fillText(metric(measure), 22 + measure * this.scale / 2, 36)
+    if (label && label.top < 44 && label.bottom > 22) {
+      const halfWidth = Math.max(length, c.measureText(caption).width) / 2
+      if (label.left < center + halfWidth && label.right > center - halfWidth) return
+    }
+    c.fillStyle = '#ffffffc9'
+    c.fillRect(22, 22, length, 2)
+    c.fillText(caption, center, 36)
   }
 
   private transitLine(line: RailLine) {
@@ -617,8 +626,10 @@ export class Atlas {
     const cx = clamp(x, width / 2 + 4, this.canvas.clientWidth - width / 2 - 4)
     if (Math.abs(cx - x) > width / 2) return
     c.fillStyle = selected ? dark : '#12191ad9'
-    c.fillRect(cx - width / 2, y - size - 34, width, 24)
+    const left = cx - width / 2, top = y - size - 34
+    c.fillRect(left, top, width, 24)
     c.fillStyle = colors[place.type]
-    c.fillText(text, cx, y - size - 22)
+    c.fillText(text, cx, top + 12)
+    if (selected) return { left, top, right: left + width, bottom: top + 24 }
   }
 }
