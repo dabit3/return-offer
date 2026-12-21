@@ -4,7 +4,7 @@ import { alamoSquare, buildAlamoSquare, buildTunnelTops, overlookWalk, tunnelTop
 import { runPool, type Assets, type Prop } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
-import { buildPark, parkModels, plantPark, southPark } from './south-park'
+import { buildPark, parkModels, southPark } from './south-park'
 import { doloresPark, missionModels, valenciaStreet, type MissionDistrict } from './mission-district'
 import { hayesCafe, marinaRunClub, neighborhoodSatireModels, type NeighborhoodSatire } from './neighborhood-satire'
 import { buildSatire, satireSites } from './tech-satire'
@@ -137,7 +137,6 @@ export class Landmarks {
     this.missionDistrict = missionDistrict
     this.neighborhoodSatire = neighborhoodSatire
     this.palaceLongevity = protocol
-    plantPark(city)
     cliffWalk(city, collision)
     this.course = storyCourse(city, collision)
     collision.interiors.push(...this.course.interiors)

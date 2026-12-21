@@ -1,5 +1,6 @@
 import { generateKeyPairSync, verify } from 'node:crypto'
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Campaigns } from '../server/campaigns'
@@ -7,7 +8,10 @@ import { fundraises } from '../server/http'
 import { Invalid, Ledger } from '../server/ledger'
 import { Replay } from '../server/replay/client'
 import { Career, type Job } from '../src/career'
+import { City } from '../src/city'
 import { campaignScore } from '../src/scoring'
+import { parkPoint } from '../src/south-park'
+import { storyCourse } from '../src/story-course'
 import { batchSize, capture, Playback, validFrame } from '../src/story-input'
 import type { Controls } from '../src/controls'
 
@@ -33,6 +37,12 @@ afterEach(() => {
 })
 
 describe('campaign verification', () => {
+  it('blocks the South Park tree on the walk to Kim without loading the rendered landmarks', async () => {
+    const city = await City.load(async path => new Response(await readFile('public/' + path)))
+    const course = storyCourse(city)
+    expect(course.scenery(parkPoint(12, -2.9), .32, 0)).toBe(true)
+  })
+
   it('never submits save data and refuses a rewound or modified save even with the right handle', async () => {
     const job = { id: 'returnoffer', type: 'story' } as Job
     const run = { activeMs: 3000, errors: 1 }
