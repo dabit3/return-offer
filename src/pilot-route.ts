@@ -58,6 +58,10 @@ export class DispatchSlip {
 
   get tip() { return this.pen.getWorldPosition(this.point) }
 
+  liftPen() {
+    this.pen.position.set(0.19, 0.21, 0.096)
+  }
+
   sign(amount: number) {
     this.ink.scale.x = amount
     this.ink.visible = amount > 0

@@ -230,8 +230,8 @@ export class World {
     tower.add(sutroBeacons(this.time, dusk, fog))
     const cityCore = downtown(city, dusk)
     const tracks = rails(city, assets, collision)
-    for (const staticGroup of [this.distant, this.coast, bridge, easternBridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood]) freeze(staticGroup)
-    scene.add(this.distant, this.coast, this.waterfront.root, bridge, easternBridge, tower, cityCore, tracks, this.northBeach.hill, this.northBeach.neighborhood)
+    for (const staticGroup of [this.distant, this.coast, bridge, easternBridge, tower, cityCore, tracks, this.northBeach.neighborhood]) freeze(staticGroup)
+    scene.add(this.distant, this.coast, this.waterfront.root, bridge, easternBridge, tower, cityCore, tracks, this.northBeach.neighborhood)
     scene.add(this.bayTraffic)
     // The skyline remains visible across the bay. Swap just the blocks we
     // approach for full-height shadow casters with detailed lobbies.

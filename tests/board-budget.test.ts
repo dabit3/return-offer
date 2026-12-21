@@ -132,33 +132,51 @@ it('can split credits and cover both waves with gamepad X and A', () => {
   expect(mission.result).toContain('Fog Cabs & Hayes Café')
 })
 
-it.each([[390, 844], [667, 262], [844, 390]])('routes taps through the visible board at %i×%i', (width, height) => {
+it.each([
+  [390, 844, true], [480, 176, true], [667, 262, true], [844, 390, true], [1280, 720, false],
+])('distinguishes selecting and dispatching on the board at %i×%i', (width, height, touch) => {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   vi.stubGlobal('devicePixelRatio', 1)
   const { canvas, controls, mission, tick } = desk()
-  controls.touch = true
+  controls.touch = touch
   controls.choosing = !!mission.objective?.choices
   controls.dialogue = !!mission.objective?.dialogue
   expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  const text = vi.fn<(label: string) => void>()
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    controls, box: vi.fn(), text: vi.fn(), canvas: { parentElement: { style: { setProperty() {} } } },
+    controls, box: vi.fn(), text, canvas: { parentElement: { style: { setProperty() {} } } },
     c: { setTransform() {}, save() {}, restore() {}, translate() {}, scale() {} },
   })
   hud['resize']()
-  const tap = (row: number) => {
+  const draw = () => {
+    text.mockClear()
     hud['budget'](mission.objective!)
+    return text.mock.calls.map(([label]) => label)
+  }
+  const tap = (row: number) => {
+    draw()
     const panel = controls.panel!
     expect(panel.x).toBeGreaterThan(0)
     expect(panel.x + panel.width).toBeLessThan(width)
-    if (width > height) expect(panel.x + panel.width).toBeLessThan(width - 116)
+    if (touch && width > height) expect(panel.x + panel.width).toBeLessThan(width - 116)
     expect(panel.y + panel.step * (panel.count + 1)).toBeLessThan(height)
     canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
-      pointerType: 'touch', pointerId: 1, clientX: panel.x + panel.width / 2, clientY: panel.y + panel.step * (row + 0.5),
+      pointerType: touch ? 'touch' : 'mouse', pointerId: 1,
+      clientX: panel.x + panel.width / 2, clientY: panel.y + panel.step * (row + 0.5),
     }))
     tick()
   }
-  ;[1, 3, 1, 3, 0, 3].forEach(tap)
+  ;[1, 3, 1, 3].forEach(tap)
+  expect(draw()).toEqual(expect.arrayContaining([
+    'Already covered', touch ? 'TAP TO SELECT' : 'CLICK TO SELECT', touch ? 'Tap an OPEN row' : 'Click an OPEN row',
+  ]))
+  tap(0)
+  expect(draw()).toEqual(expect.arrayContaining([
+    'SELECTED', 'Help Bay Bikes', touch ? 'Tap here to dispatch' : 'Click or press E to dispatch',
+  ]))
+  tap(3)
+  expect(draw()).toContain('DISPATCHED')
   tick(1.5)
   ;[2, 3].forEach(tap)
   tick(1.5)

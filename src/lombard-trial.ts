@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { Objective } from './assignment'
 import type { City } from './city'
 import type { Site } from './landmarks'
-import { distance, offset, randomSource, type Point } from './math'
+import { distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
 
 export const lombardTrialId = 'lombard-trial'
@@ -21,7 +21,7 @@ export const lombardTrialSite: Site = {
   name: lombardTrialTitle,
   x: 2776,
   z: -4679,
-  range: 185,
+  range: 260,
   models: [],
 }
 
@@ -231,49 +231,13 @@ function gantry(
   root.add(banner)
 }
 
-function buildHydrangeas(city: City) {
-  const street = city.streets.get('8448000')
-  if (!street) return new T.Group()
-  const beds = new Scenery()
-  const rand = randomSource(8448)
-  const bloom = new T.IcosahedronGeometry(1, 0)
-  const hues = [0x6f8fe8, 0x9b7ee0, 0xd87ca8, 0x7c63cc, 0x89b4f2, 0xe8dff0]
-  const foliage = [0x2f5a3c, 0x3f6e46, 0x264b33]
-  for (let s = 8; s <= street.length - 8; s += 4.2) {
-    const p = street.sample(s)
-    const a = street.sample(Math.max(0, s - 0.8))
-    const b = street.sample(Math.min(street.length, s + 0.8))
-    const yaw = Math.atan2(b.x - a.x, a.z - b.z)
-    for (const side of [-1, 1]) {
-      for (const band of [1.55, 2.35]) {
-        const spot = offset(p, yaw, (rand() - 0.5) * 1.6, side * (street.halfWidth + band + rand() * 0.45))
-        if (street.closest(spot).distance < street.halfWidth + 1.15) continue
-        const y = city.ground(spot)
-        const r = 0.42 + rand() * 0.24
-        beds.solid(bloom, [spot.x, y + r * 0.58, spot.z], [r * 1.38, r * 0.86, r * 1.24], foliage[Math.floor(rand() * foliage.length)])
-        const color = hues[Math.floor(rand() * hues.length)]
-        for (let k = 0; k < 4; k++) {
-          const theta = rand() * Math.PI * 2
-          const d = 0.14 + rand() * (r * 0.65)
-          const bx = spot.x + Math.cos(theta) * d
-          const bz = spot.z + Math.sin(theta) * d
-          const br = 0.16 + rand() * 0.1
-          beds.solid(bloom, [bx, y + r * 0.92 + rand() * 0.22, bz], [br, br * 0.9, br], color)
-        }
-      }
-    }
-  }
-  return beds.build(undefined, false)
-}
-
 export function buildLombardTrial(root: T.Group, city: City, trial: LombardTrial) {
   const group = new T.Group()
   root.add(group)
 
-  gantry(group, city, lombardStart, lombardStartYaw, 'LOMBARD HAIRPIN TIME TRIAL', '25s TIMED RUN  ·  PRESS E TO START', false)
+  gantry(root, city, lombardStart, lombardStartYaw, 'LOMBARD HAIRPIN TIME TRIAL', '25s TIMED RUN  ·  PRESS E TO START', false)
   const finish = lombardCheckpoints[lombardCheckpoints.length - 1]
   gantry(group, city, finish, finish.yaw, 'LOMBARD FINISH', 'LEAVENWORTH ST  ·  CLOCK STOPS HERE', true)
-  group.add(buildHydrangeas(city))
 
   const ringGeo = new T.TorusGeometry(2.55, 0.11, 10, 32)
   const pylons = new Scenery()
@@ -307,6 +271,8 @@ export function buildLombardTrial(root: T.Group, city: City, trial: LombardTrial
   return (time: number, point: Point) => {
     if (distance(point, lombardTrialSite) > lombardTrialSite.range) return
     const active = trial.seconds !== undefined
+    group.visible = active || trial.result?.failed === false || distance(point, lombardStart) < startRadius
+    if (!group.visible) return
     for (const [i, ring] of rings.entries()) {
       const isFinish = i === rings.length - 1
       if (!active) {

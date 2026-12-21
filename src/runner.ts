@@ -12,6 +12,11 @@ import type { Point } from './math'
 
 const shoulderPitch = -0.081
 
+interface FixedView {
+  fixedYaw: number
+  constrain?: (x: number, z: number) => Point
+}
+
 export class Runner extends Actor {
   private velocity = new T.Vector2()
   private ascending = 0
@@ -136,11 +141,15 @@ export class Runner extends Actor {
     }
   }
 
-  move(dt: number, controls: Controls, follow?: Point, sprintMultiplier = 1, matchPace?: number) {
+  move(dt: number, controls: Controls, view?: Point | FixedView, sprintMultiplier = 1, matchPace?: number) {
     const floor = this.position.y - this.lift
-    const { forward, side } = controls
-    if (follow && this.lastLook > 1.2 && forward > 0 && Math.abs(side) < 0.08) {
-      const heading = bearing(this.position, follow)
+    const { forward } = controls
+    let side = controls.side
+    if (view && 'fixedYaw' in view) {
+      this.yawView = view.fixedYaw
+      side = controls.steering
+    } else if (view && this.lastLook > 1.2 && forward > 0 && Math.abs(side) < 0.08) {
+      const heading = bearing(this.position, view)
       if (Math.abs(angleDelta(this.yawView, heading)) < 0.72) this.yawView = turn(this.yawView, heading, 2.7, dt)
     }
     const input = Math.min(1, Math.hypot(forward, side))
@@ -170,8 +179,14 @@ export class Runner extends Actor {
     }
     const count = Math.max(1, Math.ceil(this.velocity.length() * dt / 0.18))
     const x = this.position.x, z = this.position.z
+    let dx = this.velocity.x * dt, dz = this.velocity.y * dt
+    if (view && 'fixedYaw' in view && view.constrain) {
+      const end = view.constrain(x + dx, z + dz)
+      dx = end.x - x
+      dz = end.z - z
+    }
     for (let i = 0; i < count; i++) {
-      const target = this.collision.move(this.position, this.velocity.x * dt / count, this.velocity.y * dt / count, this.lift > 0.73, floor)
+      const target = this.collision.move(this.position, dx / count, dz / count, this.lift > 0.73, floor)
       this.position.x = target.x
       this.position.z = target.z
     }

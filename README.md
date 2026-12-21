@@ -24,7 +24,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 18 · Runway Weather | Take the sprint’s cash and backlog into a live quarter. Hire or use flexible cloud capacity, then hold to boost through spikes and release to keep a year of runway. |
+| 18 · Runway Weather | Hire or use flexible cloud capacity. If the sprint left a backlog, hold to boost early. Crews walk at 36 waiting. Release to keep a year of runway. |
 | 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
 | 20 · Show Your Work | Slide masks over a projected receipt, scrub forward 30 days and trace the backup that outlived the original. |
 | 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Hold the beam on each table and get both $4M paddles up at once. |
@@ -134,6 +134,9 @@ npm run record -- streetlife 60 1920 25 3000
 # Record a hill launch, clean landing, and Tracker evidence (Vite dev server).
 npm run record -- stunt 30 1280 8 5181
 
+# Drive all five Lombard gates and check for collisions (Vite dev server).
+npm run record -- lombardtrial 24 1440 20 5181
+
 # Visit the Castro premiere and race the Valencia slalom.
 npm run record -- castroslalom 30 1280 30 3000
 
@@ -217,6 +220,9 @@ npm run probe -- cliff-scene test 896
 npm run probe -- gate all 896
 npm run probe -- fort/frames all 1280
 npm run probe -- street-life all 896
+npm run probe -- street-detail all 1152
+# Save every frame of a matched walk (24 fps, three seconds per route).
+npm run probe -- street-detail garden,pagoda,doors,landmark:frames 1440
 TOUCH=1 HEIGHT=393 npm run probe -- resident initial,steiner,hut,wharf,fort 852
 ```
 

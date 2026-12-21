@@ -1,16 +1,17 @@
-import { Group } from 'three'
+import { Group, Vector2, Vector3 } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
-import { touches } from '../src/collision'
+import { Collision, touches } from '../src/collision'
 import { Controls } from '../src/controls'
-import { offset } from '../src/math'
-import { circuits } from '../src/pager-deck'
+import { distance, offset } from '../src/math'
+import { circuits, gate, rail } from '../src/pager-deck'
+import { Runner } from '../src/runner'
 import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
 import { backup, copies } from '../src/receipt-review'
-import { mouthTracks } from '../src/voice'
+import { mouthTracks, VoiceDirector } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -78,6 +79,7 @@ it('waits for the hire to be signed and released before counting boost time', ()
   const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
   open()
   mission.step(60, 0)
+  expect(mission.objective?.detail).toBe('At 36 waiting, crews walk.')
   expect(mission.objective?.runway).toMatchObject({ cash: 720, progress: 0, waiting: 0 })
   controls.down.mockReturnValue(true)
   input(0)
@@ -103,6 +105,7 @@ it('restores the sprint after a walkout and clears its backlog with cloud bursts
   mission.leave()
   mission.start(save)
   open()
+  expect(mission.objective?.detail).toBe('Boost early. At 36 waiting, crews walk.')
   input(1)
   mission.step(4, 0)
   expect(mission.objective?.goal).toContain('crews walked')
@@ -150,12 +153,129 @@ function handoff() {
   return { ...drill, post, box, take, patch }
 }
 
+function walkDeck(fps = 30) {
+  const { mission, crew, finish } = handoff()
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('HTMLButtonElement', class {})
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const controls = crew.controls = new Controls(target as HTMLCanvasElement)
+  const city = Object.assign(crew.city, { blocks: new Map(), nearby: () => [], waterLevel: () => 0 })
+  const collision = new Collision(city)
+  collision.objects = crew.collision.objects
+  const { spawn } = mission
+  Object.assign(crew.runner, {
+    move: Runner.prototype.move, locomotion: vi.fn(), city, collision, sound: crew.sound,
+    position: new Vector3(spawn.x, 2, spawn.z), yaw: spawn.yaw, yawView: spawn.yaw,
+    velocity: new Vector2(), lift: 0, ascending: 0, speed: 0,
+  })
+  mission.step(4.6, 0)
+  function hold(seconds: number, ...keys: string[]) {
+    for (const code of keys) target.dispatchEvent(Object.assign(new Event('keydown'), { code }))
+    for (let i = 0; i < Math.round(seconds * fps); i++) {
+      mission.step(1 / fps, 0)
+      controls.endFrame()
+    }
+    for (const code of keys) target.dispatchEvent(Object.assign(new Event('keyup'), { code }))
+  }
+  function use(prompt: string) {
+    expect(mission.objective?.prompt).toBe(prompt)
+    hold(1 / fps, 'KeyE')
+  }
+  return { mission, hold, use, finish, position: crew.runner.position }
+}
+
+it.each([
+  ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'],
+  ['KeyW', 'KeyS', 'KeyD', 'KeyA'],
+])('walks all three backup routes from spawn using %s and its matching direction keys', (up, down, right, left) => {
+  const { hold, use, finish } = walkDeck()
+  hold(1 / 3, up)
+  for (const [i, { owner, alert }] of circuits.entries()) {
+    use('Unplug ' + owner)
+    hold(0.6, down)
+    hold(i === 2 ? 1.67 : 0.83, i === 2 ? left : right)
+    use('Take ' + alert + ' lead')
+    hold(0.6, up)
+    use('Patch ' + alert + ' to ' + circuits[(i + 1) % 3].owner)
+  }
+  finish()
+})
+
+it.each([15, 30, 60])('slides diagonally along both rows and reverses at the gates at %i fps', fps => {
+  const { mission, hold, use, finish, position } = walkDeck(fps)
+  hold(1, 'KeyW')
+  use('Unplug Kim')
+  expect(mission.objective?.cue?.text).toContain('BOTTOM CENTER')
+  hold(1.33, 'KeyS', 'KeyD')
+  expect(mission.objective?.prompt).toBe('Take Jobs lead')
+  const atJobs = position.clone()
+  hold(0.83, 'KeyS', 'KeyA')
+  expect(distance(position, atJobs)).toBeGreaterThan(1.8)
+  hold(1.2, 'KeyS', 'KeyA')
+  expect(mission.objective?.prompt).toBeUndefined()
+  hold(1.67, 'KeyS', 'KeyD')
+  use('Take Jobs lead')
+  expect(mission.objective?.cue?.text).toContain('TONI OR DEV')
+  hold(2, 'KeyW', 'KeyD')
+  expect(mission.objective?.prompt).toBe('Patch Jobs to Dev')
+  hold(1.67, 'KeyW', 'KeyA')
+  use('Patch Jobs to Toni')
+  use('Unplug Toni')
+  expect(mission.objective?.cue?.text).toContain('BOTTOM RIGHT')
+  hold(2.2, 'KeyS', 'KeyD')
+  use('Take Audit lead')
+  hold(1, 'KeyW')
+  use('Patch Audit to Dev')
+  use('Unplug Dev')
+  expect(mission.objective?.cue?.text).toContain('BOTTOM LEFT')
+  hold(3.7, 'KeyS', 'KeyA')
+  use('Take Outage lead')
+  hold(1, 'KeyW')
+  use('Patch Outage to Kim')
+  finish()
+})
+
+it('can press into the gaps beside Jobs and Toni then move sideways without backing out', () => {
+  const { hold, use, position, mission } = walkDeck()
+  hold(1, 'KeyW')
+  use('Unplug Kim')
+  hold(1, 'KeyS')
+  hold(1 / 30, 'KeyE')
+  expect(mission.objective?.cue?.text).toContain('WRONG BOX')
+  for (const [side, toward] of [['KeyD', 'KeyS'], ['KeyA', 'KeyW']]) {
+    hold(0.43, side)
+    expect(mission.objective?.cue?.text).not.toContain('WRONG BOX')
+    hold(1, toward)
+    const gap = position.clone()
+    hold(0.43, 'KeyD')
+    expect(distance(position, gap)).toBeGreaterThan(1.4)
+    use(toward === 'KeyS' ? 'Take Jobs lead' : 'Patch Jobs to Toni')
+    hold(1, 'KeyW')
+  }
+  expect(mission.objective?.progress).toBeCloseTo(1 / 3)
+})
+
+it('reserves the pager lane for Miles without blocking pedestrians beyond the gates', () => {
+  const { mission, obstacles } = handoff()
+  const { spawn, closedDriveway } = mission
+  const center = offset(spawn, spawn.yaw, 0, -circuits[0].post)
+  for (const side of [-1, 1]) {
+    for (const d of [-rail, 0, rail]) {
+      expect(touches(offset(center, spawn.yaw, d, side * gate), closedDriveway!, 0.36)).toBe(true)
+    }
+    expect(touches(offset(center, spawn.yaw, 0, side * (gate + 1)), closedDriveway!, 0.36)).toBe(false)
+  }
+  expect(obstacles.has(closedDriveway)).toBe(false)
+})
+
 it('starts the clock at the first unplug, expires before a late patch, and resets the deck on retry', () => {
   const { mission, input, clearDialogue, obstacles, take, patch, post, finish } = handoff()
-  mission.step(60, 0)
+  mission.step(4, 0)
   expect(mission.objective?.seconds).toBeUndefined()
-  clearDialogue()
   mission.step(1, 0)
+  expect(mission.objective?.seconds).toBe(45)
+  clearDialogue()
   input(0, 60)
   expect(mission.objective).toMatchObject({ seconds: 45, progress: 0 })
   expect(mission.objective?.choices).toBeUndefined()
@@ -191,6 +311,7 @@ it('requires the lost box and a different backup, and lets a player untangle a r
   post(0)
   input()
   box(2)
+  expect(mission.objective?.prompt).toBeUndefined()
   input()
   expect(mission.objective?.cue?.text).toContain('WRONG BOX')
   box(0)
@@ -214,6 +335,36 @@ it('requires the lost box and a different backup, and lets a player untangle a r
   finish()
 })
 
+it('follows each recorded sentence through the last word of all three compact pager briefings', () => {
+  const { mission, crew, sound, post, box, input } = handoff()
+  Object.assign(crew.controls, { touch: true, compactTouchLayout: true })
+  const director = new VoiceDirector()
+  const briefing = sound.say.mock.calls[0][0] as NonNullable<typeof crew.sound.line>
+  mission.step(4.6, 0)
+  const captionAt = (time: number) => {
+    Object.assign(sound, { lineTime: time })
+    return mission.objective?.cue?.caption
+  }
+  for (let i = 0; i < 3; i++) {
+    const [{ line, sample }] = director.cast([briefing])
+    crew.sound.line = line
+    const [first, middle, last] = line.text.split(/(?<=\.) /)
+    const finalStart = sample.endsWith('-3') ? 6.83 : sample.endsWith('-2') ? 6.48 : 6.28
+    expect(captionAt(1)).toMatchObject({ heading: 'UNPLUG', text: 'Priya: ' + first })
+    expect(captionAt(finalStart - .3)?.text).toBe(middle)
+    expect(captionAt(finalStart)?.text).toBe(last)
+    expect(captionAt(line.duration + .1)).toMatchObject({ text: last, progress: 1 })
+  }
+  post(0)
+  input()
+  expect(captionAt(5)?.heading).toBe('TRACE')
+  box(0)
+  input()
+  expect(captionAt(6)?.heading).toBe('PATCH')
+  crew.sound.line = undefined
+  expect(captionAt(10)).toBeUndefined()
+})
+
 it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   const { mission, crew, clearDialogue, post, box } = handoff()
   const target = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
@@ -232,6 +383,10 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   mission.step(0.1, 0)
   controls.endFrame()
   expect(mission.objective?.cue?.text).toContain('OUTAGE LOST')
+  expect(mission.objective?.cue?.footer).toBe(false)
+  vi.stubGlobal('innerWidth', 480)
+  vi.stubGlobal('innerHeight', 176)
+  expect(mission.objective?.cue?.footer).toBe(true)
   box(2)
   controls.actionOnly = !!mission.objective?.actionOnly
   const button = controls.touchLayout().get('KeyE')!
@@ -241,6 +396,10 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   }))
   mission.step(0.1, 0)
   expect(mission.objective?.goal).toContain('Run Outage')
+  expect(mission.objective?.cue?.footer).toBe(true)
+  vi.stubGlobal('innerWidth', 390)
+  vi.stubGlobal('innerHeight', 844)
+  expect(mission.objective?.cue?.footer).toBe(false)
 })
 
 it('rejects exposed details, requires the surviving backup’s origin, then replays the corrected purge', () => {
@@ -266,15 +425,28 @@ it('rejects exposed details, requires the surviving backup’s origin, then repl
   mission.step(3, 0)
   controls.steering = 0
   expect(review).toMatchObject({ stage: 'rewind', day: 30 })
+  expect(mission.objective?.prompt).toBeUndefined()
   expect(copies.filter(copy => review.expiry(copy) > review.day)).toEqual([backup])
   input()
   expect(mission.objective?.feedback).toContain('Rewind')
+  expect(review).toMatchObject({ stage: 'rewind', day: 30 })
+  expect(review.expiry(backup)).toBe(Infinity)
   controls.steering = -1
   mission.step(0.85, 0)
   controls.steering = 0
   expect(review.day).toBe(18)
+  expect(mission.objective?.prompt).toBe('Stamp expiry')
+  tap('KeyA')
+  tap('KeyA')
+  expect(review.day).toBeLessThan(backup.start)
+  expect(mission.objective?.prompt).toBeUndefined()
+  input()
+  expect(mission.objective?.feedback).toContain('forward')
+  tap('KeyD')
+  expect(mission.objective?.prompt).toBe('Stamp expiry')
   tap('Enter')
   expect(review.stage).toBe('verify')
+  expect(mission.objective?.prompt).toBeUndefined()
   expect(review.expiry(backup)).toBe(30)
   mission.step(1.3, 0)
   expect(review.day).toBe(30)
@@ -302,6 +474,29 @@ it('keeps pedestrians out of both projector sightlines without blocking the play
   }
   expect(touches(offset(projector, yaw, 2, 5), zone, 0.36)).toBe(false)
   expect(obstacles.has(zone)).toBe(false)
+})
+
+it('calls for release before holding and a short correction after overshooting Margin', () => {
+  const { mission, open, controls } = station(SeriesARoom)
+  open()
+  controls.steering = -1
+  const frames = (count: number) => {
+    for (let i = 0; i < count; i++) mission.step(1 / 60, 0)
+  }
+  frames(18)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
+  frames(21)
+  expect(mission.objective?.cue).toEqual({ text: 'TOO FAR  /  NUDGE RIGHT', warning: true })
+  controls.steering = 1
+  frames(6)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
+  controls.steering = 0
+  frames(1)
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  HOLD STEADY')
+  frames(180)
+  expect(mission.objective?.cue?.text).toBe('LEFT BID  /  SWING RIGHT')
+  expect(mission.objective?.goal).toContain('Swing back')
+  expect(mission.objective?.progress).toBe(0.5)
 })
 
 it.each([-1, 1])('needs overlapping $4M bids, starting on side %i', side => {
@@ -344,11 +539,14 @@ it('does not charge wide shots or run the clock during Casey’s briefing; reset
   expect(mission.objective).toMatchObject({ progress: 0, cue: { warning: true } })
   controls.lookX = -0.33
   mission.step(0.1, 0)
+  expect(mission.objective?.cue?.text).toBe('RIGHT  /  RELEASE NOW')
   controls.lookX = 0
+  expect(mission.objective?.cue?.text).toBe('RIGHT  /  HOLD STEADY')
   mission.step(4, 0)
   expect(mission.objective?.progress).toBe(0.5)
   mission.step(24, 0)
   expect(mission.status).toBe('failed')
+  expect(mission.objective?.goal).toContain('swing back to refill the first')
   expect(mission.objective?.prompt).toBe('Retry mission')
   mission.leave()
   expect(obstacles.size).toBe(0)
