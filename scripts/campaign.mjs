@@ -558,8 +558,8 @@ async function playCampaign() {
   } finally {
     await guest.close()
     await page.close()
-    await p.bringToFront()
   }
+  await p.bringToFront()
   // Same deal and first 24 clears, but let the robotaxi escape once.
   await p.evaluate(save => localStorage.setItem('return-offer.progress.v1', JSON.stringify(save)), beforeFinale)
   await p.reload()
