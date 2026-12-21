@@ -1,62 +1,90 @@
+import type { PerspectiveCamera } from 'three'
 import type { Crew, Objective } from './assignment'
 import { FounderStation } from './founder-station'
+import { InviteLaunch, lanes, missLimit } from './invite-launch'
+import { InviteStage } from './invite-stage'
 import { parkPoint } from './south-park'
 
-const windows = [0.34, 0.63, 0.48]
-const tolerance = 0.115
-const launchGoal = 'Release 3 batches. Wait for green.'
-
 export class PublicBeta extends FounderStation {
-  private batch = 0
-  private misses = 0
+  protected override readonly usePrompt = 'Use invite launcher'
+  private run!: InviteLaunch
+  private stage?: InviteStage
+
   protected get intro() { return 'Three batches, one tired server. Open the queue in green, unless you want your launch party to become an incident review.' }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'publicbeta', name: 'Controlled Launch', area: 'South Park', type: 'story',
       ...parkPoint(-11, 0), yaw: 0.96, payout: 0, result: 'Public beta live',
-      brief: 'Use Toni’s Beta Queue terminal. Release three batches.',
+      brief: 'Use Toni’s launcher. Land invites in three moving carts.',
     }, 'toni', 'launch', '#8fc9ff', 'BETA QUEUE')
   }
 
-  protected reset() { this.batch = this.misses = 0 }
-  protected open() { this.updateScreen('BATCH 01  /  03') }
+  protected reset() {
+    this.run = new InviteLaunch()
+    if (this.stage) this.stage.root.visible = false
+  }
 
-  private cursor(clock: number) { return (clock % 2.6) / 2.6 }
-  private green(cursor: number) { return Math.abs(cursor - windows[this.batch]) <= tolerance }
+  protected open() {
+    if (!this.stage) {
+      this.stage = new InviteStage(this.crew.assets, this.crew.city)
+      this.set.add(this.stage.root)
+    }
+    this.updateScreen('BATCH 01  /  03')
+    this.stage.update(this.run)
+    this.stage.root.visible = this.phase === 'work'
+  }
+
+  override camera(cam: PerspectiveCamera) {
+    return this.phase === 'work' && !!this.stage && this.stage.camera(cam)
+  }
 
   override get objective() {
     const task = super.objective
-    return this.status === 'failed' && task ? { ...task, goal: launchGoal } : task
+    if (this.status !== 'failed' || !task) return task
+    return { ...task, goal: this.run.feedback, prompt: 'Retry cart 0' + (this.run.landed + 1), actionOnly: true, monitor: true }
+  }
+
+  override retryCheckpoint() {
+    if (this.status !== 'failed') return false
+    this.status = 'running'
+    this.failure = ''
+    this.run = new InviteLaunch(this.run.landed)
+    this.stage!.update(this.run)
+    this.crew.sound.play('click')
+    return true
   }
 
   protected get work(): Omit<Objective, 'title'> {
-    const cursor = this.cursor(this.clock)
-    const green = this.green(cursor)
+    if (this.phase === 'brief') return { goal: '', dialogue: true }
+    const { landed, misses, feedback, flight, complete } = this.run
+    const help = this.crew.controls.touch
+      ? 'Stick: aim & pull back   ·   ACT launch'
+      : 'A/D aim   ·   S pull back   ·   W ease   ·   E launch'
     return {
-      goal: launchGoal,
-      detail: this.batch + ' / ' + windows.length + ' batches released',
-      feedback: this.hint,
-      timing: { cursor, center: windows[this.batch], tolerance },
-      cue: { text: green ? 'SEND NOW' : 'HOLD', warning: !green },
-      progress: this.batch / windows.length, prompt: 'Release batch',
+      goal: complete ? 'Beta live!' : 'Aim ahead of green cart 0' + (landed + 1) + '.',
+      detail: landed + ' / ' + lanes.length + ' landed · ' + misses + ' / ' + missLimit + ' misses',
+      feedback, progress: landed / lanes.length, monitor: true, actionOnly: true,
+      cue: { footer: true, text: complete ? 'ALL INVITES DELIVERED' : flight !== undefined ? 'INVITES IN FLIGHT' : help },
     }
   }
 
   protected interact(dt: number) {
-    if (!this.use) return
-    if (!this.green(this.cursor(Math.max(0, this.clock - dt)))) {
-      if (++this.misses === 3) this.fail('The queue fell over. Retry the staged launch.')
-      else {
-        const left = 3 - this.misses
-        this.reject('Last release missed green · ' + left + (left === 1 ? ' miss' : ' misses') + ' left until shutdown')
-      }
-      return
+    const { controls, sound } = this.crew
+    const run = this.run
+    const event = run.advance(dt, controls.steering * dt * 4 + controls.lookX * 7,
+      -controls.forward * dt * 4 + controls.lookY * 7, this.use)
+    this.stage!.update(run)
+    if (event === 'fire') sound.play('click')
+    if (event === 'miss' || event === 'overload') sound.play('decline', .68)
+    if (event === 'hit' && !run.complete) {
+      sound.play('ding')
+      this.updateScreen('BATCH 0' + (run.landed + 1) + '  /  03')
     }
-    this.hint = ''
-    this.clock = 0
-    if (++this.batch === windows.length) return this.succeed('BETA LIVE', 'Three green lights. The first support ticket says it works better than doing the meeting.')
-    this.crew.sound.play('click')
-    this.updateScreen('BATCH 0' + (this.batch + 1) + '  /  03')
+    if (!run.dent || run.time - run.dent.time < .75) return
+    if (run.failed) return this.fail('Three misses. The queue fell over.')
+    if (!run.complete) return
+    this.stage!.root.visible = false
+    this.succeed('BETA LIVE', 'Three green lights. The first support ticket says it works better than doing the meeting.')
   }
 }
