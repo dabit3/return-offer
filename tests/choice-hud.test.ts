@@ -250,6 +250,16 @@ it.each([[390, 844], [844, 390], [568, 320], [320, 350], [480, 176]])('keeps the
   pointer('pointerdown', 2, act.x, act.y)
   expect(controls.forward).toBe(1)
   expect(controls.down('KeyE')).toBe(true)
+  expect(fillText.mock.calls.map(([text]) => text)).toContain('LEFT STICK   Fly     ·     ACT   Test')
+  for (const [gamepad, hint] of [
+    [true, 'LEFT STICK   Fly     ·     A   Test'],
+    [false, 'WASD / Arrows   Fly     ·     E   Test'],
+  ] as const) {
+    Object.assign(controls, { touch: false, gamepad })
+    fillText.mockClear()
+    hud['sprintFlight'](run, cam, '17/25')
+    expect(fillText.mock.calls.map(([text]) => text)).toContain(hint)
+  }
 })
 
 it.each([[240, 135], [320, 176]])('keeps both plans, their prices and a separate boost target at %i×%i', (width, height) => {
@@ -426,6 +436,15 @@ function layout(width: number, height: number, touch: boolean) {
 }
 
 it.each([
+  ['keyboard', 'E'], ['gamepad', 'A'], ['touch', 'ACT'],
+] as const)('draws a single mission prompt for %s input', (device, label) => {
+  const { hud, controls, fillText } = layout(960, 540, device === 'touch')
+  controls.gamepad = device === 'gamepad'
+  hud['challenge']({ title: 'Controlled Launch', goal: '', prompt: 'Release batch' }, 400)
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual([label, 'Release batch'])
+})
+
+it.each([
   [240, 135], [320, 180], [320, 350], [384, 216], [480, 176], [480, 288], [667, 300],
 ])('keeps the live cue and meter clear of the tape instructions at %i×%i', (width, height) => {
   const { hud, controls, box, fillText } = layout(width, height, true)
@@ -470,11 +489,22 @@ it.each([
 })
 
 it.each([
-  [1280, 720, false], [560, 380, false], [560, 380, true], [390, 844, true],
-  [320, 640, true], [480, 176, true], [430, 260, true],
-] as const)('wraps full choices without shifting the row at %i×%i (touch: %s)', (width, height, touch) => {
+  [1280, 720, 'keyboard'],
+  [960, 540, 'gamepad'],
+  [768, 432, 'gamepad'],
+  [960, 540, 'touch'],
+  [768, 432, 'touch'],
+  [560, 380, 'keyboard'],
+  [560, 380, 'touch'],
+  [390, 844, 'touch'],
+  [320, 640, 'touch'],
+  [480, 176, 'touch'],
+  [430, 260, 'touch'],
+] as const)('wraps full choices without shifting the row at %i×%i (%s)', (width, height, device) => {
+  const touch = device === 'touch'
   const { hud, controls, box, fillText, measureText } = layout(width, height, touch)
   controls.choosing = true
+  controls.gamepad = device === 'gamepad'
   const items = ['Full-time with “flexibility”', 'Trial week, unpaid', 'Four days, paid']
   const scale = hud['scale']
   const action = 'Confirm choice'
@@ -487,9 +517,34 @@ it.each([
       hud['height'] - hud['layout'].unit * 34)
     const [panel, ...blocks] = box.mock.calls
     const cards = blocks.filter(([, , w, , color]) => w > 48 && (color === '#89f5c7' || color === '#20323e'))
-    const labels = fillText.mock.calls.slice(0, fillText.mock.calls.findIndex(([s]) => s === action ||
-      s === 'A / D   Select' || s === 'E'))
+    const confirm = controls.panel!.confirm!
+    const labels = fillText.mock.calls.filter(([, , y]) => y * scale < confirm.y)
+    const footer = fillText.mock.calls.slice(labels.length)
+    const shortcut = device === 'gamepad' ? 'A' : 'E'
+    const hint = device === 'gamepad' ? 'X   Select' : 'A / D   Select'
+    expect(footer.map(([text]) => text)).toEqual(touch ? [action] : [hint, shortcut, action])
+    if (!touch) {
+      const [, left, y] = footer[0]
+      expect(left).toBeGreaterThan(panel[0])
+      expect(left + measureText(hint).width).toBeLessThan(footer[1][1])
+      expect(y * scale).toBeGreaterThan(confirm.y)
+      expect(y * scale).toBeLessThan(confirm.y + confirm.h)
+    }
     return { panel, cards, labels, fonts: fonts.slice(0, labels.length), hits: controls.panel! }
+  }
+  if (width === 960 || width === 768) {
+    const original = draw(0)
+    expect(original.hits.horizontal).toBe(true)
+    expect(original.labels.map(([line]) => line)).toEqual(items)
+    for (const [i, [line, , , max]] of original.labels.entries()) {
+      expect(max).toBeUndefined()
+      expect(measureText(line).width).toBeLessThan(original.cards[i][2])
+    }
+    const switched = draw(2)
+    expect(switched.labels).toEqual(original.labels)
+    expect(switched.hits).toEqual(original.hits)
+    expect(switched.panel).toEqual(original.panel)
+    items[0] += ' and weekend shifts'
   }
   const first = draw(0)
   const { panel, cards, labels, fonts, hits } = first

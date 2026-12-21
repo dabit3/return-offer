@@ -424,12 +424,19 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   expect(mission.objective?.cue?.footer).toBe(false)
   vi.stubGlobal('innerWidth', 235)
   vi.stubGlobal('innerHeight', 235)
+  expect(controls.gamepad).toBe(true)
+  expect(controls.touch).toBe(false)
   expect(mission.objective?.cue?.footer).toBe(true)
   vi.stubGlobal('innerWidth', 480)
   vi.stubGlobal('innerHeight', 176)
-  expect(mission.objective?.cue?.footer).toBe(true)
   box(2)
   controls.actionOnly = !!mission.objective?.actionOnly
+  target.dispatchEvent(Object.assign(new Event('pointerdown'), {
+    clientX: 30, clientY: 90, pointerId: 2, pointerType: 'touch',
+  }))
+  target.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 2, pointerType: 'touch' }))
+  expect(controls.touch).toBe(true)
+  expect(mission.objective?.cue?.footer).toBe(true)
   const button = controls.touchLayout().get('KeyE')!
   expect(button.text).toBe('ACT')
   target.dispatchEvent(Object.assign(new Event('pointerdown'), {

@@ -178,6 +178,7 @@ canvas {
   }
   #sound:not([hidden]) { top: 10px; right: 60px; }
 }
+#sound[data-layout=touch] { top: 10px; right: 60px; }
 @media (max-width: 492px) and (min-height: 321px) {
   #sound:not([hidden]) { top: 60px; right: 10px; }
 }

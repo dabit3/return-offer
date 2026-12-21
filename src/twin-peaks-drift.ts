@@ -166,7 +166,7 @@ export class TwinPeaksDrift {
     return { kind: 'finish' as const, index, elapsed, record, bonus }
   }
 
-  objective(player: Point, driving: boolean, touch: boolean): Objective | undefined {
+  objective(player: Point, driving: boolean, touch: boolean, driveLabel = 'F'): Objective | undefined {
     if (this.seconds !== undefined) {
       const finalRing = this.checkpoint === twinPeaksDriftGates.length - 1
       const style = !this.clean ? 'Style Bonus lost' : this.styled ? 'Style Bonus ready: −2 s' : 'Clean drift: −2 s'
@@ -185,7 +185,7 @@ export class TwinPeaksDrift {
       return {
         title: twinPeaksDriftTitle,
         goal: '32 seconds  ·  ' + standing +
-          (!driving ? (touch ? '  ·  Tap CAR to drive' : '  ·  F to drive') : touch ? '  ·  Tap HORN to start' : ''),
+          (!driving ? (touch ? '  ·  Tap CAR to drive' : '  ·  ' + driveLabel + ' to drive') : touch ? '  ·  Tap HORN to start' : ''),
         prompt: driving && !touch ? 'Start Sunset Drift' : undefined,
       }
     }

@@ -57,6 +57,31 @@ it.each([[1016, 645], [667, 262], [480, 176]])('wraps the full briefing above th
   expect(bottom).toBeLessThan(height / scale - (radar ? 91 + 2 * radar : 0))
 })
 
+it.each([['keyboard', 'E'], ['gamepad', 'A']])(
+  'keeps staffing tokens and the reserve visible above %s prompts at 480×176', (device, action) => {
+    const task = { title: 'The Board Has Notes', goal: 'Place 2 staffing tokens', actionOnly: true }
+    const { hud, controls, text, box, scale } = setup(task, 480, 176)
+    Object.assign(controls, { touch: false, gamepad: device === 'gamepad' })
+    for (const [goal, customer, prompt] of [
+      [task.goal, 'Pier Deli', 'Fund Support'],
+      ['Place 1 more token', 'Hayes Café', 'Stack on Support'],
+    ]) {
+      const detail = 'Covers ' + customer + ' · 1 in reserve'
+      const objective = { ...task, goal, detail, prompt }
+      text.mockClear()
+      box.mockClear()
+      hud.draw({ title: task.title, missionLabel: 'Act II · 12/25', objective, sound: 'on' } as Display)
+      expect(hud['radarRadius']).toBe(0)
+      const labels = text.mock.calls.map(([s]) => s).join(' ')
+      expect(labels).toContain(goal + ' ' + detail)
+      expect(labels).toContain(action + ' ' + prompt)
+      const [, y, , h] = box.mock.calls[1]
+      expect(y).toBeGreaterThan(hud['missionBottom'])
+      expect((y + h) * scale).toBeLessThanOrEqual(176)
+    }
+  },
+)
+
 it('keeps details and bold feedback between the countdown and progress bar', () => {
   const goal = 'Aim ahead of green cart 02.'
   const detail = '1 / 3 landed · 1 / 3 misses'
@@ -284,6 +309,61 @@ it.each([[98, 705], [146, 664]])('keeps the pager action clear of a high portrai
   const [left, , width] = box.mock.calls[0]
   expect(left * scale).toBeGreaterThan(x + 38 + 19)
   expect((left + width) * scale).toBeLessThanOrEqual(390)
+})
+
+it('shows the active retry label for a monitor footer, including on compact touch', () => {
+  const task = { title: 'Controlled Launch', goal: 'Short. Pull farther back.', prompt: 'Retry cart 02',
+    actionOnly: true, monitor: true, cue: { text: 'Short. Pull farther back.', footer: true } }
+  const { hud, controls, text, box, scale } = setup(task, 480, 262)
+  for (const [touch, gamepad, label] of [[true, false, 'ACT'], [false, false, 'E'], [false, true, 'A']] as const) {
+    Object.assign(controls, { touch, gamepad, monitor: true })
+    text.mockClear()
+    box.mockClear()
+    hud['challenge'](task, 126 / scale)
+    expect(text.mock.calls.map(([value]) => value)).toEqual([label, task.prompt])
+    const [, y, , height] = box.mock.calls[0]
+    expect(y * scale).toBeGreaterThan(242)
+    expect((y + height) * scale).toBeLessThanOrEqual(262)
+  }
+})
+
+it('changes the cart retry action with the device without hiding the live touch control', () => {
+  const failure = 'Three misses. The queue fell over.'
+  const prompt = 'Retry cart 02'
+  const guide = 'Three misses. Tap ACT to retry cart 02.'
+  const task = { title: 'Controlled Launch', goal: failure, prompt,
+    actionOnly: true, monitor: true, cue: { text: 'Short. Pull farther back.', footer: true } }
+  const { hud, controls, text } = setup(task, 320, 176)
+  for (const [touch, gamepad, label] of [[false, true, 'A'], [true, false, 'ACT'], [false, false, 'E']] as const) {
+    Object.assign(controls, { touch, gamepad })
+    text.mockClear()
+    const objective = { ...task, goal: touch ? guide : failure }
+    hud.draw({ title: task.title, objective, failure, sound: 'on' } as Display)
+    const labels = text.mock.calls.map(([s]) => s)
+    if (touch) {
+      expect(labels.join(' ')).toContain(guide)
+      expect(controls.touchLayout().get('KeyE')?.text).toBe(label)
+      expect(controls.panel).toBeUndefined()
+    } else {
+      expect(labels.join(' ')).toContain(failure)
+      expect(labels).toEqual(expect.arrayContaining([label, prompt]))
+      expect(labels.join(' ')).not.toContain('ACT')
+    }
+  }
+})
+
+it('keeps the 235px square pager action below the deck when switching away from touch', () => {
+  const { hud, controls, text, box, scale } = setup(patchLead, 235, 235)
+  const objective = { ...patchLead, cue: { text: 'PATCH OUTAGE TO TONI', footer: true } }
+  for (const touch of [true, false, true]) {
+    Object.assign(controls, { touch, gamepad: !touch })
+    text.mockClear()
+    box.mockClear()
+    hud.draw({ title: objective.title, objective, sound: 'on' } as Display)
+    expect(text.mock.calls.map(([s]) => s).join(' ')).toContain((touch ? 'ACT ' : 'A ') + objective.prompt)
+    expect(hud['missionBottom'] * scale).toBeLessThan(235 / 3)
+    expect(box.mock.calls.at(-2)![1] * scale).toBeGreaterThan(235 * 2 / 3)
+  }
 })
 
 it.each([[235, 95, 184], [320, 130, 250]])('keeps both pager rows clear on a %i px square with the stick held', (size, x, y) => {
