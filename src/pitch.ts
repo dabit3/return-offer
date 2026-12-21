@@ -225,7 +225,8 @@ export class Pitch extends Assignment {
         this.barked = true
         sound.play('bark', 0.52)
       }
-      if (!sound.speaking) {
+      if (!sound.speaking && !this.raise.pending) {
+        this.venture.receipt = this.raise.receipt
         this.event.show(this.company, dollars(this.venture.raised!),
           'Wire received   /   ' + (100 - offers[this.venture.round!].equity) + '% founder ownership', true)
         this.change('wire')
@@ -236,8 +237,7 @@ export class Pitch extends Assignment {
       this.change('hire')
       this.say(26, 27)
       sound.play('applause', 0.39)
-    } else if (phase === 'hire' && !sound.speaking && !this.raise.pending) {
-      this.venture.receipt = this.raise.receipt
+    } else if (phase === 'hire' && !sound.speaking) {
       this.finish()
     }
   }

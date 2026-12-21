@@ -143,6 +143,9 @@ export abstract class Assignment {
 
   get result() { return this.job.result }
 
+  // A verified wire is final even while the closing dialogue is playing.
+  get settled() { return this.status === 'done' || !!this.venture.receipt }
+
   get objective(): Objective | undefined {
     if (this.status === 'done') return
     if (this.status === 'failed') return { title: this.job.name, goal: this.failure, prompt: 'Retry mission' }
