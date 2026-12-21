@@ -319,7 +319,7 @@ async function playCampaign() {
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
     returnoffer: ['25/25 CAMPAIGN COMPLETE'],
   }
-  let beforeActTwo, beforeActThree, beforeActFour, beforeActFive
+  let beforeActTwo, beforeActThree, beforeActFour, beforeActFive, beforeFinale
   for (const [i, site] of list.entries()) {
     if (i) await press('Enter')
     const start = await tick(1)
@@ -427,6 +427,7 @@ async function playCampaign() {
       assert.deepEqual(beforeActFour.sprint, { buyer: false })
     }
     if (site === 'seriesaroom') beforeActFive = await get()
+    if (site === 'termsheetwar') beforeFinale = progress
   }
   let saved = await get()
   console.log('funded', saved)
@@ -523,6 +524,21 @@ async function playCampaign() {
   } finally {
     await guest.close()
   }
+  // Same deal and first 24 clears, but let the robotaxi escape once.
+  await p.evaluate(save => localStorage.setItem('return-offer.progress.v1', JSON.stringify(save)), beforeFinale)
+  await p.reload()
+  await load()
+  assert.match(await tick(3), /ACT V · 25\/25/)
+  await press('Enter')
+  assert.match(await run('returnoffer', 'miss'), /Retry mission/)
+  await press('e')
+  await run('returnoffer', 'ok', [{ name: 'returnoffer-retry', labels: ['25/25 CAMPAIGN COMPLETE'] }])
+  const retried = await get()
+  const retryScore = campaignScore(Object.values(retried.runs))
+  assert.equal(retried.runs.returnoffer.errors, firstRuns.returnoffer.errors + 1)
+  assert.ok(retried.runs.returnoffer.activeMs > firstRuns.returnoffer.activeMs)
+  assert.ok(retryScore.score < score && retryScore.bonus < bonus)
+  console.log('Same deal, clean vs retry:', { score, bonus }, retryScore)
   await p.evaluate((saved) => {
     saved.completed.push('routine', 'dinner', 'exit', 'theft')
     saved.outfit = 'saltlake'
