@@ -203,7 +203,7 @@ it('swells a periodic foghorn inland during Karl, but not in clear air or while 
   }
 })
 
-it('dips music under speech, then fades out and frees the previous song', async () => {
+it('dips music under speech, then frees the previous song once its mission ends', async () => {
   const { automation } = mockAudio(3)
   vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
   try {
@@ -222,7 +222,9 @@ it('dips music under speech, then fades out and frees the previous song', async 
     sound.score('mission')
     await vi.waitFor(() => expect(sound.waveform('mission', 1)[0]).toBe(.5))
     sound.update(1, point)
+    for (let i = 0; i < 7; i++) sound.update(1, point)
     expect(sound.waveform('chase', 1)[0]).toBe(.5)
+    sound.releaseMissionDialogue()
     for (let i = 0; i < 7; i++) sound.update(1, point)
     expect(sound.waveform('chase', 1)[0]).toBe(0)
     expect(sound.waveform('mission', 1)[0]).toBe(.5)
@@ -312,6 +314,29 @@ it('gives a free-roam song its full length when loading a destination delays its
     automation.setTargetAtTime.mockClear()
     sound.update(.1, point)
     expect(automation.setTargetAtTime).not.toHaveBeenCalledWith(.42, clock.time, .35)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps a cue song through a retry that starts while it is still fading', async () => {
+  mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    const lines = [{ speaker: 'Priya', text: 'Go.', audio: 'briefing', duration: 3 }]
+    const attempt = () => Promise.all([sound.load(['chase', 'valley']), sound.loadMissionDialogue(lines)])
+    sound.start()
+    await attempt()
+    sound.score('valley')
+    sound.update(.1, point)
+    sound.releaseMissionDialogue()
+    sound.score('cruise')
+    await attempt()
+    sound.score('chase')
+    for (let i = 0; i < 200; i++) sound.update(.1, point)
+    expect(sound.waveform('valley', 1)[0]).toBe(.5)
   } finally {
     vi.unstubAllGlobals()
   }
