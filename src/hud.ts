@@ -1317,9 +1317,10 @@ export class Hud {
     return stick ? (stick.x + stickTravel + thumbRadius + 3) / this.scale : this.layout.edge
   }
 
-  private pagerFooter(cue: NonNullable<Objective['cue']>, prompt?: string) {
-    // The action replaces directions in the 20 CSS pixels below ACT, beyond the full stick travel.
-    const left = this.pagerLeft
+  private pagerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
+    // Landscape has 20 CSS pixels below ACT. On short square and portrait screens,
+    // keep the same single hint under the objective instead of over the deck.
+    const left = cue.footer ? this.pagerLeft : this.layout.edge
     const available = this.width - this.layout.edge - left
     const cap = prompt ? 34 : 0
     const message = prompt ?? cue.text
@@ -1327,7 +1328,7 @@ export class Hud {
     const natural = this.c.measureText(message).width
     const w = Math.min(available, natural + cap + 16)
     const x = Math.max(left, (this.width - w) / 2)
-    const y = this.height - 32
+    const y = cue.footer ? this.height - 32 : this.missionBottom + bannerGap
     const span = w - cap - 10
     const twoRows = natural * 15 / 21 > span
     const font = (twoRows ? '700 15px ' : '700 21px ') + condensed
@@ -1343,9 +1344,9 @@ export class Hud {
   }
 
   private challenge(task: Objective, bottom: number, bannerBottom = this.height) {
-    if (task.cue?.footer) return this.pagerFooter(task.cue, task.prompt)
     const { compact, unit } = this.layout
     const { touch } = this.controls
+    if (task.cue?.footer !== undefined && touch && this.layout.short) return this.pagerStrip(task.cue, task.prompt)
     const key = touch ? 'ACT' : 'E'
     if (task.choices?.items.length) {
       this.choiceRow(task.choices, task.prompt ?? 'Confirm', bottom)
