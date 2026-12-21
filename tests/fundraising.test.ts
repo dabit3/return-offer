@@ -25,8 +25,11 @@ describe('Seed rounds', () => {
     ledger.play(owner, id, 'demo', moves.demo, 10_000)
     ledger.play(owner, id, 'traction', moves.traction, 23_000)
     ledger.play(owner, id, 'model', moves.model, 36_000)
-    let { book } = ledger.play(owner, id, 'open', 0, 45_000)
-    let now = 45_000
+    const { book } = ledger.play(owner, id, 'open', 0, 45_000)
+    return sign(owner, id, book, 45_000, deal, reaction)
+  }
+
+  function sign(owner: string, id: string, book: Book, now: number, deal: number, reaction: number) {
     for (let i = 0; i < 4; i++) {
       now += reaction
       const choice = highBid(book)
@@ -43,6 +46,55 @@ describe('Seed rounds', () => {
     expect(() => ledger.play(owner, id, 'sign', 1 - deal, now + 3200)).toThrow(Invalid)
     return id
   }
+
+  it('finishes an in-flight numeric pitch with the original dialogue delays and exactly one receipt', () => {
+    // Persisted by the previous server before the first prompt. New starts must never enter this flow.
+    ledger['db'].exec(`INSERT INTO raises (id, owner, company, step, book, updated)
+      VALUES ('old', 'owner', 'SyncHole', 'demo', '{"extra":0,"bonus":0}', 0)`)
+    const play = (step: string, choice: number, now: number) => ledger.play('owner', 'old', step, choice, now)
+    expect(() => ledger.play('owner', 'old', 'demo', moves.demo, 6800)).toThrow(Invalid)
+    expect(() => play('traction', 1, 8900)).toThrow(Invalid)
+    for (const [step, answer, time] of [['demo', 0, 6800], ['traction', 1, 15700], ['model', 1, 25100]] as const) {
+      expect(() => play(step, answer, time - 1)).toThrow(Invalid)
+      const reply = play(step, answer, time)
+      expect(play(step, answer, time + 1)).toEqual(reply)
+      expect(() => play(step, 1 - answer, time + 1)).toThrow(Invalid)
+    }
+    expect(() => play('open', 0, 30199)).toThrow(Invalid)
+    const opened = play('open', 0, 30200)
+    expect(play('open', 0, 30201)).toEqual(opened)
+    sign('owner', 'old', opened.book, 30200, 1, 1000)
+    expect(ledger.receipt('owner', 'old')).toMatchObject({ cash: 8_000_000, equity: 20, owned: true })
+    const { code } = ledger.issue('owner', 'old', 40000)
+    expect(ledger.verify('old', code, 40001).verified).toBe(true)
+    expect(ledger.verify('old', code, 40002).verified).toBe(false)
+  })
+
+  it('does not let an old tab change a decline, skip a prompt or revive an expired round', () => {
+    ledger['db'].exec(`INSERT INTO raises (id, owner, company, step, previous, choice, book, updated)
+      VALUES ('old', 'owner', 'SyncHole', 'model', 'traction', 1, '{"extra":0,"bonus":0}', 0)`)
+    expect(() => ledger.play('other', 'old', 'model', 1, 9400)).toThrow(Invalid)
+    expect(() => ledger.play('owner', 'old', 'open', 0, 9400)).toThrow(Invalid)
+    expect(() => ledger.play('owner', 'old', 'model', 1, 1_800_001)).toThrow(Invalid)
+    const pass = ledger.play('owner', 'old', 'model', 0, 9400)
+    expect(ledger.play('owner', 'old', 'model', 0, 9401)).toEqual(pass)
+    expect(() => ledger.play('owner', 'old', 'model', 1, 18800)).toThrow(Invalid)
+    expect(() => ledger.play('owner', 'old', 'open', 0, 18900)).toThrow(Invalid)
+    expect(ledger.receipt('owner', 'old')).toBeUndefined()
+  })
+
+  it('requires move histories on every new prompt, even after waiting out the old timers', () => {
+    const { id } = ledger.start('owner', 'SyncHole', 0)
+    let now = 0
+    for (const [step, history] of Object.entries(moves)) {
+      now += 12_000
+      for (const choice of [0, 1]) expect(() => ledger.play('owner', id, step, choice, now)).toThrow(Invalid)
+      expect(() => ledger.play('owner', id, 'seats:' + step, 1, now)).toThrow(Invalid)
+      expect(() => ledger.play('owner', id, 'open', 0, now)).toThrow(Invalid)
+      ledger.play('owner', id, step, history, now)
+    }
+    expect(ledger.play('owner', id, 'open', 0, now).book.bid?.index).toBe(0)
+  })
 
   it.each([true, false])('charges only bid time after a quick solve (online: %s)', async online => {
     vi.useFakeTimers()

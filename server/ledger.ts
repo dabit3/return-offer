@@ -9,6 +9,7 @@ import { replaySeats } from '../src/meeting-seats.ts'
 
 const expiry = 30 * 60_000
 const proofLifetime = 10 * 60_000
+const legacyDelay = { demo: 6800, traction: 8900, model: 9400, open: 5100 }
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex')
 
 export class Invalid extends Error {
@@ -69,19 +70,20 @@ export class Ledger {
     if (Number(attempts.n) >= 12) throw new Invalid(429)
     const id = randomBytes(16).toString('hex')
     const book: Book = { extra: 0, bonus: 0 }
-    this.db.prepare("INSERT INTO raises (id, owner, company, step, book, updated) VALUES (?, ?, ?, 'demo', ?, ?)")
+    // Keep new pitches distinct even before the first move, including on a rolling restart.
+    this.db.prepare("INSERT INTO raises (id, owner, company, step, book, updated) VALUES (?, ?, ?, 'seats:demo', ?, ?)")
       .run(id, owner, company, JSON.stringify(book), now)
     return { id }
   }
 
   play(owner: string, id: string, input: unknown, choice: unknown, now: number) {
-    const puzzle = input === 'demo' || input === 'traction' || input === 'model'
+    const milestone = input === 'demo' || input === 'traction' || input === 'model'
+    if (!milestone && typeof input !== 'number' && input !== 'open' && input !== 'sign') throw new Invalid(400)
+    const puzzle = typeof choice === 'string'
     if (puzzle) {
-      if (typeof choice !== 'string' || !choice.length || choice.length > 512) throw new Invalid(400)
-    } else if ((typeof input !== 'number' && input !== 'open' && input !== 'sign') || (choice !== 0 && choice !== 1)) {
-      throw new Invalid(400)
-    }
-    const step = String(input)
+      if (!milestone || !choice.length || choice.length > 512) throw new Invalid(400)
+    } else if (choice !== 0 && choice !== 1) throw new Invalid(400)
+    const step = puzzle ? 'seats:' + input : String(input)
     const row = this.db.prepare('SELECT * FROM raises WHERE id = ? AND owner = ?').get(id, owner) as unknown as Attempt
     if (!row) throw new Invalid(404)
     const elapsed = now - row.updated
@@ -92,12 +94,18 @@ export class Ledger {
     if (row.step !== step || elapsed < 0) throw new Invalid(409)
     let next: string
     let cash: number | null = null
-    if (typeof choice === 'string') {
+    if (puzzle) {
       // Verify the same run across milestones, including any undos. No dialogue timers.
-      if (!choice.startsWith(moves ?? '') || replaySeats(choice) !== step) throw new Invalid(409)
+      if (!choice.startsWith(moves ?? '') || replaySeats(choice) !== input) throw new Invalid(409)
       moves = choice
-      next = step === 'demo' ? 'traction' : step === 'traction' ? 'model' : 'open'
+      next = input === 'demo' ? 'seats:traction' : input === 'traction' ? 'seats:model' : 'open'
+    } else if (milestone) {
+      // Only pre-upgrade rows have unprefixed prompts. Keep their original timing and pass/fail rules.
+      if (moves !== undefined || elapsed < legacyDelay[input]) throw new Invalid(409)
+      next = input === 'demo' ? 'traction' : input === 'traction' ? 'model' : 'open'
+      if (input === 'model' && choice === 0) next = 'declined'
     } else if (step === 'open') {
+      if (moves === undefined && elapsed < legacyDelay.open) throw new Invalid(409)
       moves = undefined
       book = openBook(randomInt)
       next = '0'
