@@ -219,7 +219,7 @@ export class BoardBudget extends FounderStation {
     const clock = this.started ? { seconds: this.remaining, progress: 1 - this.remaining / this.rush.seconds } : {}
     const goal = crowd ? 'Tour bus at ' + teams[this.busAt!].name + '! Send backup' : 'Rush ' + (wave + 1) + '/3 · Serve every line'
     const detail = people(this.waiting) + ' waiting' + (this.credits && wave === 2 ? ' · 1 credit in reserve' : '')
-    const covered = nearby >= 0 && this.staffed(nearby) && !useful
+    const covered = nearby >= 0 && this.staffed(nearby) && !useful && targets.length > 0
     const action = useful ? this.swamped(nearby) ? 'Spend reserve on ' + teams[nearby].name : 'Serve ' + teams[nearby].name :
       covered && !footer ? 'Already staffed' : undefined
     let hint = 'YOUR STAFF ARE FINISHING UP'
