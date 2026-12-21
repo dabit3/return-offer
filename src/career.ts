@@ -5,7 +5,7 @@ import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
 import { Campaign } from './campaign'
-import { activeRun, confirmErase, eraseHistory, historyVersion, runPrefix, saveName } from './player-history'
+import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
 import { campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
@@ -195,7 +195,7 @@ export class Career {
   readonly campaign = new Campaign()
   // Bind writes once. pagehide can still checkpoint this game after a switch.
   private readonly saveKey?: string
-  private readonly version: string | null = null
+  private readonly version = ''
   private lastSave: string | null = null
   private stale = false
   readonly jobs: Job[]
@@ -209,7 +209,7 @@ export class Career {
     this.story = jobs.filter(job => job.type === 'story')
     this.places = places
     try {
-      this.version = localStorage.getItem(historyVersion)
+      this.version = currentVersion()
       const slot = localStorage.getItem(activeRun)
       const run = savedRun(slot)
       this.lastSave = run?.raw ?? localStorage.getItem(saveName)
@@ -224,7 +224,7 @@ export class Career {
   get isScoreRun() { return this.saveKey?.startsWith(runPrefix) ?? false }
 
   get erased() {
-    try { return !!this.saveKey && localStorage.getItem(historyVersion) !== this.version }
+    try { return !!this.saveKey && currentVersion() !== this.version }
     catch { return false }
   }
 

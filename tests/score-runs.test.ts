@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Career, type Job } from '../src/career'
 import { campaignScore } from '../src/scoring'
-import { activeRun, historyVersion, recordKeys, runPrefix } from '../src/player-history'
+import { activeRun, currentVersion, historyVersion, recordKeys, runPrefix } from '../src/player-history'
 import type { Sound } from '../src/sound'
 
 const original = 'return-offer.progress.v1'
@@ -185,7 +185,25 @@ it('prevents a previously empty tab from re-saving an interrupted opening after 
   expect(localStorage.getItem(original)).toBeNull()
 })
 
+it('does not delete server records when browser storage cannot hold the reset marker', async () => {
+  const old = load()
+  const { confirm, status } = restartControls().open()
+  const write = localStorage.setItem
+  vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key === historyVersion) throw new DOMException('Full', 'QuotaExceededError')
+    write(key, value)
+  })
+  await confirm.onclick!()
+  expect(fetch).not.toHaveBeenCalledWith('./api/history/erase', expect.anything())
+  expect(status.textContent).toContain('storage')
+  expect(localStorage.getItem(original)).toBe(legacy)
+  expect(old.erased).toBe(false)
+  expect(location.reload).not.toHaveBeenCalled()
+})
+
 it.each(['server', 'bad reply', 'offline'])('keeps local saves when deletion fails: %s', async reason => {
+  const before = currentVersion()
+  const old = load()
   const { confirm, cancel, status } = restartControls().open()
   if (reason === 'offline') vi.mocked(fetch).mockRejectedValueOnce(new Error('Offline'))
   else vi.mocked(fetch).mockResolvedValueOnce(Response.json({}, { status: reason === 'server' ? 500 : 200 }))
@@ -195,7 +213,8 @@ it.each(['server', 'bad reply', 'offline'])('keeps local saves when deletion fai
   expect(status.textContent).toContain('try again')
   expect(cancel.disabled || confirm.disabled).toBe(false)
   expect(location.reload).not.toHaveBeenCalled()
-  expect(localStorage.getItem(historyVersion)).toBeNull()
+  expect(currentVersion()).toBe(before)
+  expect(old.erased).toBe(false)
   expect(localStorage.getItem(original)).toBe(legacy)
 })
 

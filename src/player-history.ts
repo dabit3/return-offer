@@ -2,6 +2,12 @@ export const saveName = 'return-offer.progress.v1'
 export const runPrefix = saveName + '.run.'
 export const activeRun = 'return-offer.active-run.v1'
 export const historyVersion = 'return-offer.history-version.v1'
+const initialVersion = '0000000000000'
+
+export function currentVersion() {
+  return localStorage.getItem(historyVersion) ?? initialVersion
+}
+
 export const recordKeys = {
   deckDrop: 'return-offer.deck-drop.best.v1',
   ferryDash: 'return-offer.ferry-dash.best.v1',
@@ -21,17 +27,20 @@ function historyKeys() {
   return keys
 }
 
-export async function eraseHistory(version: string | null) {
-  if (localStorage.getItem(historyVersion) !== version) throw new Error('Reload to use the latest save.')
+export async function eraseHistory(version: string) {
+  if (currentVersion() !== version) throw new Error('Reload to use the latest save.')
+  // Reserve the fixed-size marker before deleting anything on the server.
+  // Writing the initial version doesn't invalidate saves in other tabs.
+  localStorage.setItem(historyVersion, version)
   const response = await fetch('./api/history/erase', {
     method: 'POST', mode: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ confirm: 'erase' }), signal: AbortSignal.timeout(10_000),
   })
   if (!response.ok || (await response.json()).erased !== true) throw new Error('History unavailable')
   // Another tab may already have erased history and started a new game.
-  if (localStorage.getItem(historyVersion) !== version) return
+  if (currentVersion() !== version) return
   const keys = historyKeys()
-  localStorage.setItem(historyVersion, String(Date.now()))
+  localStorage.setItem(historyVersion, String(Date.now()).padStart(initialVersion.length, '0'))
   for (const key of keys) localStorage.removeItem(key)
 }
 
