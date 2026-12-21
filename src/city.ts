@@ -301,8 +301,8 @@ export async function fetchAsset(file: string) {
   return response
 }
 
-async function binary(name: string) {
-  const response = await fetchAsset('city/' + name + '.gz')
+async function binaryAsset(name: string, load: typeof fetchAsset) {
+  const response = await load('city/' + name + '.gz')
   const bytes = new Uint8Array(await response.arrayBuffer())
   // Static hosts can apply Content-Encoding: gzip to .gz files.
   if (bytes[0] !== 31 || bytes[1] !== 139) return bytes.buffer
@@ -336,10 +336,11 @@ export class City {
   heights: Int16Array
   bay: Int16Array
 
-  static async load() {
+  static async load(load = fetchAsset) {
+    const binary = (name: string) => binaryAsset(name, load)
     const [raw, bay, roads, buildings, trees, tiles, streetscape, transit, lakes, sites] = await Promise.all([
       binary('ground'), binary('bay'), binary('roads'), binary('buildings'), binary('trees'),
-      fetchAsset('city/tiles.json').then(res => res.json() as Promise<string[]>),
+      load('city/tiles.json').then(res => res.json() as Promise<string[]>),
       binary('streetscape'), binary('transit'), binary('lakes'),
       binary('sites'),
     ])

@@ -5,8 +5,11 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 const branches = process.argv.includes('--branches')
-const [name = branches ? 'branches' : 'campaign', port = '3000', width = '896', fpsArg = '15'] =
-  process.argv.slice(2).filter(arg => arg !== '--branches')
+const verification = process.argv.includes('--verify')
+  ? await (await import('./verified-campaign.mjs')).disposableCampaign() : undefined
+const [name = branches ? 'branches' : 'campaign', serverPort = '3000', width = '896', fpsArg = '15'] =
+  process.argv.slice(2).filter(arg => !['--branches', '--verify'].includes(arg))
+const port = verification?.port ?? serverPort
 const out = 'shots/' + name
 await mkdir(out, { recursive: true })
 const b = await openBrowser()
@@ -116,9 +119,15 @@ try {
      await pause()
    }
  }
+ let nextTick=0
  window.step=async n=>{
    for(let i=0;i<n;i++){
      await ready()
+     if(${!!verification}){
+       const wait=nextTick-performance.now()
+       if(wait>0)await new Promise(r=>setTimeout(r,wait))
+       nextTick=Math.max(nextTick,performance.now())+1000/fps
+     }
      labels=[]
      const callbacks=Array.from(queue.values());queue.clear()
      for(const fn of callbacks)fn(100+elapsed*1000/fps)
@@ -239,6 +248,7 @@ try {
   assert.equal(errors, 0)
   console.log(branches ? 'Both renewals and both endings passed' : 'Campaign complete: ' + list.length + '/' + list.length + ' story missions')
 } finally {
+  verification?.close()
   await ctx.close()
   await b.close()
 }
@@ -454,11 +464,23 @@ async function playCampaign() {
   assert.equal(saved.alternative, 'alignment')
   const firstRuns = saved.runs
   const { score, bonus } = campaignScore(Object.values(firstRuns))
+  let verifiedLink
+  if (verification) {
+    const result = await p.request.get('http://localhost:' + port + '/api/campaigns/' + saved.campaign)
+    assert.equal(result.status(), 200)
+    verifiedLink = (await result.json()).link
+    assert.ok(verifiedLink, 'The verifier did not accept the complete campaign')
+    await verification.check(b, verifiedLink, campaignScore(Object.values(firstRuns)), out)
+  }
   await p.reload()
   await load()
   await tick(3)
   await openCareer()
   await sampleMemory('reload:funded')
+  if (verification) {
+    assert.equal(await p.locator('.campaign a').getAttribute('href'), verifiedLink)
+    assert.equal(await p.locator('.campaign button').textContent(), 'Copy link')
+  }
   await p.waitForSelector('.fundraising a', { timeout: 5000 })
   const profile = await p.locator('.profile').innerText()
   assert.ok(profile.includes(score.toLocaleString('en-US') + ' pts'))
@@ -491,6 +513,7 @@ async function playCampaign() {
   assert.deepEqual(saved.runs, firstRuns)
   assert.deepEqual(saved.completed, list)
   await openCareer()
+  if (verification) assert.equal(await p.locator('.campaign a').getAttribute('href'), verifiedLink)
   await p.waitForSelector('.fundraising a', { timeout: 5000 })
   const replay = await p.locator('.profile').innerText()
   assert.ok(replay.includes(saved.raised.toLocaleString('en-US')))
@@ -534,6 +557,8 @@ async function playCampaign() {
     console.log('Repeat rejected')
   } finally {
     await guest.close()
+    await page.close()
+    await p.bringToFront()
   }
   // Same deal and first 24 clears, but let the robotaxi escape once.
   await p.evaluate(save => localStorage.setItem('return-offer.progress.v1', JSON.stringify(save)), beforeFinale)
@@ -549,6 +574,12 @@ async function playCampaign() {
   assert.equal(retried.runs.returnoffer.errors, firstRuns.returnoffer.errors + 1)
   assert.ok(retried.runs.returnoffer.activeMs > firstRuns.returnoffer.activeMs)
   assert.ok(retryScore.score < score && retryScore.bonus < bonus)
+  if (verification) {
+    await openCareer()
+    assert.equal(await p.locator('.campaign a').count(), 0)
+    const original = await p.request.get('http://localhost:' + port + '/api/campaigns/' + saved.campaign)
+    assert.equal((await original.json()).link, verifiedLink)
+  }
   console.log('Same deal, clean vs retry:', { score, bonus }, retryScore)
   await p.evaluate((saved) => {
     saved.completed.push('routine', 'dinner', 'exit', 'theft')

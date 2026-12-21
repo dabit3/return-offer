@@ -16,7 +16,7 @@ import { ferryClock, market } from './market'
 import { baths, buildBaths, shoreline } from './baths'
 import { buildSutroDetox, sutroDetox, sutroRail } from './sutro-detox'
 import { buildCliffHouse, cliffHouse, cliffWalk } from './cliff-house'
-import { buildStore, crissyField, wharfWalk } from './warming-hut'
+import { buildStore, crissyField } from './warming-hut'
 import { buildFort, fortWalk, type FortPlan } from './fort-point'
 import { frontSteps, paintedLadies } from './steiner'
 import { buildDragonGate, chinatown, dragonGate, dragonGateObstacles } from './chinatown'
@@ -50,7 +50,7 @@ import { seaLionDocks } from './pier-sea-lions'
 import { buildCoitParrots, coitParrots } from './coit-parrots'
 import { buildFounderYacht, founderYachtSite } from './founder-yacht'
 import { buildLombardTrial, lombardTrialSite, type LombardTrial } from './lombard-trial'
-import { lombardWalk } from './lombard-block'
+import { storyCourse } from './story-course'
 import { lombardGardens } from './lombard-gardens'
 import { buildFerryDash, ferryDashSite } from './ferry-dash'
 import { buildMatchaCart, matchaCarts, registerMatchaCarts } from './matcha-carts'
@@ -112,6 +112,7 @@ interface District {
 }
 
 export class Landmarks {
+  readonly course: Collision
   private districts: District[]
   private city: City
   private assets: Assets
@@ -138,7 +139,8 @@ export class Landmarks {
     this.palaceLongevity = protocol
     plantPark(city)
     cliffWalk(city, collision)
-    wharfWalk(city, collision)
+    this.course = storyCourse(city, collision)
+    collision.interiors.push(...this.course.interiors)
     alcatrazWalk(city, collision, this.optionalEncounters.alcatraz)
     mccoveyObstacles(collision)
     clarionObstacles(collision)
@@ -160,7 +162,6 @@ export class Landmarks {
     this.optionalEncounters.biotechLongevity.obstacle(collision)
     this.optionalEncounters.courtside.obstacle(collision)
     dragonGateObstacles(collision)
-    lombardWalk(city, collision)
     bonfireObstacle(collision)
     literaryCornerObstacles(collision)
     registerMatchaCarts(collision)

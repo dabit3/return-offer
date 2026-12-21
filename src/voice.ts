@@ -13,6 +13,17 @@ export function voiceId(speaker: string, text: string) {
 
 export const mouthTracks: Record<string, string> = visemes
 
+// Retakes can be shorter than the default take. The simulation and replay
+// both wait for at least the shortest performance of the queued line.
+export function shortestCue(line: Line) {
+  let seconds = line.duration
+  for (let i = 0; i < (retakes[line.audio]?.length ?? 0); i++) {
+    const track = mouthTracks[line.audio + '-' + (i + 2)]
+    if (track) seconds = Math.min(seconds, Math.max(1.2, track.length / 50))
+  }
+  return seconds
+}
+
 export function spoken(speaker: string, text: string, audio = voiceId(speaker, text)): Line {
   return { speaker, text, audio, duration: Math.max(1.2, (mouthTracks[audio]?.length ?? text.length * 3) / 50) }
 }

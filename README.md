@@ -75,6 +75,18 @@ For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and th
 
 The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.
 
+## Verified campaign finishes
+
+After a verified finish, choose **Share score** or open **Career** to view or copy the public link. Anyone with the full link can see the points, performance bonus, active time, errors, mission count, finish time and random run ID. It proves the game accepted that playthrough, not who played it or whether the inputs were automated. Local scores, incomplete saves and campaigns that lost verification cannot mint links.
+
+The game server needs `SCORE_PRIVATE_KEY` (Ed25519 PKCS#8 DER, base64) and `SCORE_VIEWER_ORIGIN` (the public HTTPS origin, without a path). Configure the [separate read-only viewer](score-viewer/README.md) with the matching public key only. Keep the signing key in server secrets, never in Vite client variables or the viewer. Without both server settings, scoring still works locally. Keep the signing pair stable: changing the viewer's verification key invalidates old links.
+
+Run `npm run build` before starting the Node server. Keep the resulting `.replay/` worker beside `dist/` and the game’s `public/city/` data. Use a single long-running server with persistent SQLite storage for `SCORE_DB` (default `~/.local/share/return-offer/scores.sqlite`) and `FUNDRAISE_DB`. An interrupted server or evicted live simulation may require restarting the current mission. Committed counters and first clears survive restarts; unfinished campaigns expire after 90 days of inactivity.
+
+The browser submits ordered controls, not mission results. The worker replays the shared story at 60 ticks per second, with a server-clock budget, mission obstacles, dialogue gates and the owner's actual bid history. Only the server’s 25 first clears can issue a signed record. The private campaign handle in the save is not the public ID or proof. The game stores checkpoints, not the input tape.
+
+For an isolated end-to-end check after building, run `npm run test:campaign -- verified --verify`. This starts the game and viewer on loopback with in-memory databases and a throwaway key pair. It plays at real-time pace, checks that the public link survives reload and practice, rejects edited links, and tests that rewinding a save cannot replace the record.
+
 ## Voice and dialogue
 
 The game ships its ElevenLabs performances in `public/audio`. No speech service or API key is needed to play. Rhubarb mouth tracks in `src/visemes.json` use one character per 20 ms and supply subtitle timing even when audio is unavailable.

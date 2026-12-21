@@ -238,6 +238,7 @@
 #career .profile > .company { color: var(--mint); font: var(--mono); line-height: 1.65; }
 #career .profile > small { color: var(--gold); font: var(--mono); text-transform: uppercase; letter-spacing: 0.12em; }
 #career .scorecard,
+#career .campaign,
 #career .fundraising {
   margin-top: 1.3em;
   border-left: 3px solid var(--mint);
@@ -248,7 +249,7 @@
 #career .scorecard strong { font: italic 800 2.4em/1 'Barlow Condensed', sans-serif; color: var(--gold); }
 #career .scorecard div { font: var(--mono); margin: 0.65em 0; text-transform: uppercase; }
 #career .scorecard p { font-size: 0.94em; line-height: 1.6; color: var(--dim); }
-#career .fundraising > div {
+#career :is(.campaign, .fundraising) > div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -258,10 +259,10 @@
 #career .fundraising > div + div { border-top: var(--rule); margin-top: 0.7em; padding-top: 1em; }
 #career .fundraising div div { flex: 1 1 220px; font: italic 800 2.4em/1 'Barlow Condensed', sans-serif; }
 #career .fundraising small { display: block; font: var(--mono); color: var(--mint); margin-top: 0.6em; text-transform: uppercase; }
-#career .fundraising button { min-height: 44px; padding: 0 1.5em; }
-#career .fundraising a { color: var(--cream); font-weight: 600; padding: 0.8em 0; }
-#career .fundraising p { font-size: 0.94em; line-height: 1.6; color: var(--dim); }
-#career .fundraising input { width: min(100%, 19em); padding: 0.7em; font: var(--mono); }
+#career :is(.campaign, .fundraising) button { min-height: 44px; padding: 0 1.5em; }
+#career :is(.campaign, .fundraising) a { color: var(--cream); font-weight: 600; padding: 0.8em 0; }
+#career :is(.campaign, .fundraising) p { font-size: 0.94em; line-height: 1.6; color: var(--dim); }
+#career :is(.campaign, .fundraising) input { width: min(100%, 19em); padding: 0.7em; font: var(--mono); }
 #career .history { margin-top: 2em; }
 #career .history button {
   width: 100%;

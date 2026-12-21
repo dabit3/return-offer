@@ -1,0 +1,179 @@
+import { generateKeyPairSync, verify } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Campaigns } from '../server/campaigns'
+import { fundraises } from '../server/http'
+import { Invalid, Ledger } from '../server/ledger'
+import { Replay } from '../server/replay/client'
+import { Career, type Job } from '../src/career'
+import { campaignScore } from '../src/scoring'
+import { batchSize, capture, Playback, validFrame } from '../src/story-input'
+import type { Controls } from '../src/controls'
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const key = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
+const viewer = 'https://scores.example'
+const idle = [0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0]
+const begin = { action: 'begin', sequence: 0, frames: [idle] }
+const now = 1_800_000_000_000
+const dispose: (() => void)[] = []
+
+function setup() {
+  const ledger = new Ledger(':memory:')
+  const scores = new Campaigns(key, viewer, ':memory:')
+  dispose.push(() => { scores.close(); ledger.close() })
+  return { scores, ledger }
+}
+
+afterEach(() => {
+  for (const close of dispose.splice(0)) close()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('campaign verification', () => {
+  it('never submits save data and refuses a rewound or modified save even with the right handle', async () => {
+    const job = { id: 'returnoffer', type: 'story' } as Job
+    const run = { activeMs: 3000, errors: 1 }
+    const campaign = 'c'.repeat(32)
+    const state = { campaign, completed: [job.id], runs: { returnoffer: run } }
+    const status = { id: campaign, completed: 1, performance: campaignScore([run]) }
+    const fetch = vi.fn(async () => Response.json(status))
+    vi.stubGlobal('fetch', fetch)
+    async function load(save: object) {
+      vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(save) })
+      const career = new Career([job], [])
+      await career.campaign.connect(career)
+      return career.campaign.online
+    }
+    expect(await load({ completed: [job.id] })).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(await load({ ...state, completed: [] })).toBe(false)
+    expect(await load({ ...state, runs: {} })).toBe(false)
+    expect(await load({ ...state, runs: { returnoffer: { ...run, errors: 0 } } })).toBe(false)
+    expect(await load(state)).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(4)
+    for (const args of fetch.mock.calls) {
+      expect(args).toEqual(['./api/campaigns/' + campaign, { signal: expect.any(AbortSignal) }])
+    }
+  })
+
+  it('replays analog and one-shot input without turning a held drag into new gestures', () => {
+    const controls = {
+      forward: .36, side: -.7, sprint: true, turn: -1, lookX: .1, lookY: -.07, choice: 2,
+      pressed: (code: string) => code === 'ArrowUp', down: (code: string) => code === 'KeyE',
+      swipe: { id: 7, startX: .3, startY: .2, x: .4, y: .3 },
+      dragArea: { width: 250, height: 140 },
+    } as unknown as Controls
+    const input = new Playback()
+    const frame = capture(controls, 0, false)
+    expect(validFrame(frame)).toBe(true)
+    input.read(frame)
+    expect(input.steering).toBe(-.7)
+    expect(input.choice).toBe(2)
+    expect(input.pressed('KeyW', 'ArrowUp')).toBe(true)
+    expect(input.down('KeyE', 'Enter')).toBe(true)
+    const swipe = input.swipe
+    controls.swipe!.x = .75
+    input.read(capture(controls, 0, false))
+    expect(input.swipe).toBe(swipe)
+    expect(input.swipe?.x).toBe(.75)
+  })
+
+  it('does not accept totals, saves, mission IDs, impossible controls or a different owner', async () => {
+    const { scores, ledger } = setup()
+    const api = fundraises(undefined, ledger, scores)
+    const server = createServer((req, res) => { void api.handle(req, res, () => res.end()) })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    dispose.push(() => server.close())
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('Missing listener')
+    const url = 'http://127.0.0.1:' + address.port + '/api/campaigns'
+    let cookie = ''
+    const post = (path: string, data: object) => fetch(path, {
+      method: 'POST', headers: { cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    })
+    const response = await post(url, {})
+    expect(response.status).toBe(201)
+    expect(response.headers.get('set-cookie')).toContain('HttpOnly')
+    const start = await response.json()
+    const path = url + '/' + start.id
+    expect(start.link).toBeNull()
+    expect((await fetch(path)).status).toBe(404)
+    expect((await post(path, begin)).status).toBe(404)
+    cookie = response.headers.get('set-cookie')!.split(';')[0]
+    for (const claim of [{ score: 2500000 }, { activeMs: 1 }, { errors: 0 }, { id: 'returnoffer' },
+      { completed: Array(25).fill('done') }, { runs: {} }, { frames: [] }, { frames: [idle.concat(999)] },
+      { frames: [[2, ...idle.slice(1)]] }, { frames: Array(batchSize + 1).fill(idle) }]) {
+      expect((await post(path, { ...begin, ...claim })).status).toBe(400)
+    }
+    expect((await post(path, { ...begin, sequence: 1 })).status).toBe(409)
+    expect((await post(path, { ...begin, pitch: ledger.start('other', 'SyncHole', now).id })).status).toBe(404)
+    expect((await fetch(path, { headers: { cookie } })).headers.get('cache-control')).toContain('no-store')
+    expect(validFrame([NaN, ...idle.slice(1)])).toBe(false)
+    expect(validFrame([...idle, 0, 0, 0, Infinity, 1, 640, 360])).toBe(false)
+  })
+
+  it('replays the actual opening at 60 Hz, retaining interrupted time and charging a restart', async () => {
+    const { scores, ledger } = setup()
+    const { id } = scores.start('owner', now)
+    const send = (batch: object, time: number) => scores.play('owner', id, { ...batch }, time, ledger)
+    const first = { ...begin, frames: Array(60).fill(idle) }
+    await expect(send(first, now)).rejects.toMatchObject({ status: 429 })
+    const interrupted = await send(first, now + 1000)
+    expect(interrupted).toMatchObject({ sequence: 1, completed: 0, phase: 'running', link: null })
+    expect(await send(first, now + 1000)).toEqual(interrupted)
+    await expect(send(begin, now + 1000)).rejects.toMatchObject({ status: 409 })
+
+    // Input from a real 15 fps run: sprint out, verify, dance, collect, return,
+    // deliver. The last queued line must end before the server awards a clear.
+    const use = new Set([721, 853, 1125, 2889])
+    const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 3249, 3357, 3489])
+    const tape = Array.from({ length: 3490 }, (_, i) => {
+      const sprint = Number(i < 721 || (i >= 1221 && i < 2889))
+      return [sprint, 0, 0, 0, 0, Number(use.has(i)), 0, -1, sprint, Number(cues.has(i)), 0]
+    })
+    let result = interrupted
+    for (let i = 0; i < tape.length; i += batchSize) {
+      result = await send({ action: i ? 'play' : 'begin', sequence: result.sequence,
+        frames: tape.slice(i, i + batchSize) }, now + 1000 + Math.ceil((i + batchSize) * 1000 / 60))
+    }
+    expect(result).toMatchObject({ completed: 1, phase: 'ready', link: null,
+      performance: { activeMs: 43100, errors: 1 } })
+    await expect(send({ ...begin, action: 'play', sequence: result.sequence }, now + 70_000)).rejects.toBeInstanceOf(Invalid)
+  }, 30_000)
+
+  it('signs only complete worker results and makes the owner’s final response immutable', async () => {
+    const { scores, ledger } = setup()
+    const { id } = scores.start('owner', now)
+    const completed = ['localhost', ...Array.from({ length: 23 }, (_, i) => 'story' + i), 'returnoffer']
+    const runs = Object.fromEntries(completed.map((name, i) => [name, { activeMs: 10000 + i, errors: i % 3 }]))
+    const worker = vi.spyOn(Replay.prototype, 'play')
+    worker.mockResolvedValueOnce({ phase: 'ready', progress: { completed, discovered: [], runs: {} } })
+    await expect(scores.play('owner', id, begin, now, ledger)).rejects.toMatchObject({ status: 422 })
+    worker.mockResolvedValue({ phase: 'ready', progress: { completed, discovered: [], runs, company: 'SyncHole' } })
+    const issued = await scores.play('owner', id, begin, now, ledger)
+    const url = new URL(issued.link!)
+    const [payload, signature] = url.searchParams.get('proof')!.split('.')
+    const record = JSON.parse(Buffer.from(payload, 'base64url').toString())
+    const authentic = (data: string) => verify(null, Buffer.from('return-offer:finish:v1:' + data),
+      publicKey, Buffer.from(signature, 'base64url'))
+    expect(url.origin).toBe(viewer)
+    expect(url.pathname).toMatch(/^\/score\/[0-9a-f]{32}$/)
+    expect(record).toEqual({ v: 1, id: url.pathname.slice(7), ...campaignScore(Object.values(runs)),
+      missions: 25, finishedAt: now })
+    expect(record.id).not.toBe(id)
+    expect(authentic(payload)).toBe(true)
+    for (const field of ['score', 'activeMs', 'errors', 'id']) {
+      const changed = { ...record, [field]: record[field] + 1 }
+      expect(authentic(Buffer.from(JSON.stringify(changed)).toString('base64url'))).toBe(false)
+    }
+    expect(await scores.play('owner', id, begin, now + 30_000, ledger)).toEqual(issued)
+    await expect(scores.play('owner', id, { ...begin, sequence: 1 }, now, ledger)).rejects.toMatchObject({ status: 409 })
+    expect(() => scores.read('someone else', id)).toThrow(Invalid)
+    const another = scores.start('owner', now)
+    expect((await scores.play('owner', another.id, begin, now, ledger)).link).not.toBe(issued.link)
+  })
+})

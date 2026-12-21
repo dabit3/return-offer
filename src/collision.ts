@@ -70,8 +70,12 @@ export class Collision {
   interiors: Interior[] = []
   private structures = new Map<number, Building[]>()
 
-  constructor(city: City) {
+  constructor(city: City, map?: Collision) {
     this.city = city
+    if (map) {
+      this.structures = map.structures
+      return
+    }
     // Large footprints can straddle several cells. Index by occupied cells for camera and body queries.
     for (const block of city.blocks.values()) {
       for (const b of block.buildings) {

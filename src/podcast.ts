@@ -136,8 +136,10 @@ export class Podcast extends Assignment {
     this.contact.sitAtTable(this.crew.assets, 4.41)
     this.house.studio.live(true)
     sound.play('click')
-    const exchange = exchanges[this.episodes.next()]
-    this.script = this.director.cast([...exchange, 19, 20, 21].map(i => podcast[i - 1]))
+    // Verified takes must use the same script and clock on both machines.
+    const exchange = exchanges[sound.storyClock ? this.attempt.errors % exchanges.length : this.episodes.next()]
+    const lines = [...exchange, 19, 20, 21].map(i => podcast[i - 1])
+    this.script = sound.storyClock ? lines.map(line => ({ line, sample: line.audio })) : this.director.cast(lines)
     this.index = this.aim = 0
     this.prepareLine()
   }
@@ -181,7 +183,8 @@ export class Podcast extends Assignment {
     const { duration, speaker } = this.line
     const until = this.customer ? nameStart : duration
     const previous = this.time
-    this.time = sound.line ? clamp(sound.lineTime, previous, duration) : duration
+    if (sound.storyClock) this.time = sound.speaking ? Math.min(previous + dt, duration) : duration
+    else this.time = sound.line ? clamp(sound.lineTime, previous, duration) : duration
     // Integrate overlap on the actual take's clock, including frames straddling a word boundary.
     const heard = Math.abs(this.aim - (speaker === 'Miles' ? micX.Miles : micX.Toni)) <= pickupRadius
     if (heard) this.voice += Math.min(this.time, until) - Math.min(previous, until)

@@ -1,0 +1,144 @@
+import { createPrivateKey, randomBytes, sign, type KeyObject } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { campaignScore } from '../src/scoring.ts'
+import { batchSize, tick, validFrame } from '../src/story-input.ts'
+import { digest, Invalid, type Ledger } from './ledger.ts'
+import { Replay } from './replay/client.ts'
+import type { Batch, ReplayState } from './replay/protocol.ts'
+
+const uid = () => randomBytes(16).toString('hex')
+const validId = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
+const missionCount = 25
+const expiry = 90 * 86400_000
+
+interface Row {
+  id: string
+  sequence: number
+  state: string
+  last: string | null
+  due: number
+  updated: number
+  link: string | null
+}
+
+function parseBatch(payload: Record<string, unknown>): Batch {
+  const { action, frames, sequence, pitch } = payload
+  if (Object.keys(payload).some(key => !['action', 'frames', 'sequence', 'pitch'].includes(key)) ||
+      (action !== 'begin' && action !== 'play' && action !== 'retry') ||
+      typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 0 ||
+      !Array.isArray(frames) || !frames.length || frames.length > batchSize || !frames.every(validFrame) ||
+      (pitch !== undefined && !validId(pitch))) throw new Invalid(400)
+  return { action, sequence, frames, pitch: pitch as string | undefined }
+}
+
+function status(row: Row) {
+  const { progress, phase }: ReplayState = JSON.parse(row.state)
+  const performance = campaignScore(Object.values(progress.runs ?? {}))
+  return { id: row.id, sequence: row.sequence, completed: progress.completed.length, phase, link: row.link, performance }
+}
+
+export class Campaigns {
+  private db: DatabaseSync
+  private key: KeyObject
+  private origin: string
+  private replay = new Replay()
+  private busy = new Set<string>()
+
+  static configured() {
+    const { SCORE_PRIVATE_KEY: key, SCORE_VIEWER_ORIGIN: origin, SCORE_DB: file } = process.env
+    if (!key || !origin) return
+    return new Campaigns(key, origin, file)
+  }
+
+  constructor(key: string, origin: string, file = join(homedir(), '.local/share/return-offer/scores.sqlite')) {
+    this.key = createPrivateKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'pkcs8' })
+    const url = new URL(origin)
+    if (this.key.asymmetricKeyType !== 'ed25519' || url.protocol !== 'https:' ||
+        (origin !== url.origin && origin !== url.origin + '/')) throw new Error('Invalid score signing configuration')
+    this.origin = url.origin
+    if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
+    this.db = new DatabaseSync(file)
+    this.db.exec(`
+      PRAGMA busy_timeout = 3000;
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS campaigns (
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, sequence INTEGER NOT NULL DEFAULT 0,
+        state TEXT NOT NULL, last TEXT, due REAL NOT NULL, updated INTEGER NOT NULL, link TEXT UNIQUE
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS campaigns_owner ON campaigns(owner, updated);
+      CREATE INDEX IF NOT EXISTS unfinished ON campaigns(updated) WHERE link IS NULL;
+    `)
+  }
+
+  close() {
+    this.replay.close()
+    this.db.close()
+  }
+
+  start(owner: string, now: number) {
+    this.db.prepare('DELETE FROM campaigns WHERE link IS NULL AND updated < ?').run(now - expiry)
+    const total = this.db.prepare('SELECT COUNT(*) AS n FROM campaigns WHERE owner = ? AND updated >= ?')
+      .get(owner, now - 60_000)!
+    if (Number(total.n) >= 12) throw new Invalid(429)
+    const id = uid()
+    const state: ReplayState = { phase: 'ready', progress: { completed: [], discovered: [] } }
+    this.db.prepare('INSERT INTO campaigns(id, owner, state, due, updated) VALUES (?, ?, ?, ?, ?)')
+      .run(id, owner, JSON.stringify(state), now, now)
+    return this.read(owner, id)
+  }
+
+  private find(owner: string, id: string) {
+    const row = this.db.prepare('SELECT * FROM campaigns WHERE owner = ? AND id = ?').get(owner, id)
+    if (!row) throw new Invalid(404)
+    return row as unknown as Row
+  }
+
+  read(owner: string, id: string) {
+    return status(this.find(owner, id))
+  }
+
+  private finish({ progress, phase }: ReplayState, finishedAt: number) {
+    if (progress.completed.length < missionCount) return null
+    const ids = progress.completed
+    const runs = ids.map(id => progress.runs?.[id])
+    if (phase !== 'ready' || ids.length !== missionCount || new Set(ids).size !== missionCount ||
+        ids[0] !== 'localhost' || ids.at(-1) !== 'returnoffer' ||
+        runs.some(run => !run || !Number.isSafeInteger(run.activeMs) || run.activeMs <= 0 ||
+          !Number.isSafeInteger(run.errors) || run.errors < 0)) throw new Invalid(422)
+    const score = campaignScore(runs.map(run => run!))
+    const id = uid()
+    const record = { v: 1, id, ...score, missions: missionCount, finishedAt }
+    const payload = Buffer.from(JSON.stringify(record)).toString('base64url')
+    const signature = sign(null, Buffer.from('return-offer:finish:v1:' + payload), this.key).toString('base64url')
+    return this.origin + '/score/' + id + '?proof=' + payload + '.' + signature
+  }
+
+  async play(owner: string, id: string, payload: Record<string, unknown>, now: number, ledger: Ledger) {
+    const batch = parseBatch(payload)
+    const row = this.find(owner, id)
+    const hash = digest(JSON.stringify(batch))
+    if (batch.sequence === row.sequence - 1 && hash === row.last) return status(row)
+    if (row.link || batch.sequence !== row.sequence || this.busy.has(id)) throw new Invalid(409)
+    if (now - row.updated > expiry) throw new Invalid(410)
+    // Spend one server-clock tick per input. Bound both catch-up after a
+    // pause and how far a jittery connection can run ahead of real time.
+    const due = Math.max(now - 10_000, row.due) + batch.frames.length * tick * 1000
+    if (due > now + 750) throw new Invalid(429)
+    const funding = batch.pitch ? ledger.pitch(owner, batch.pitch) : undefined
+    const state: ReplayState = JSON.parse(row.state)
+    this.busy.add(id)
+    try {
+      const result = await this.replay.play({ id, ...state, batch, funding })
+      const link = this.finish(result, now)
+      const write = this.db.prepare(`UPDATE campaigns SET sequence = sequence + 1,
+        state = ?, last = ?, due = ?, updated = ?, link = ?
+        WHERE id = ? AND owner = ? AND sequence = ? AND link IS NULL`)
+        .run(JSON.stringify(result), hash, due, now, link, id, owner, row.sequence)
+      if (!write.changes) throw new Invalid(409)
+      return this.read(owner, id)
+    } finally { this.busy.delete(id) }
+  }
+}

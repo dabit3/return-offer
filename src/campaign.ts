@@ -1,0 +1,119 @@
+import type { Career, Job } from './career'
+import type { Controls } from './controls'
+import type { Fundraiser } from './fundraiser'
+import { shareActions } from './fundraiser'
+import type { Sound } from './sound'
+import { batchSize, capture } from './story-input'
+
+const api = './api/campaigns'
+
+interface Status {
+  id: string
+  sequence: number
+  completed: number
+  phase: 'ready' | 'running' | 'failed'
+  performance: Career['performance']
+  link: string | null
+}
+
+async function request(path: string, body?: object): Promise<Status> {
+  const response = await fetch(api + path, body ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(20_000),
+  } : { signal: AbortSignal.timeout(5000) })
+  if (!response.ok) throw new Error('Verification unavailable')
+  return response.json()
+}
+
+export class Campaign {
+  private status?: Status
+  private queue = Promise.resolve()
+  private frames: number[][] = []
+  private action: 'begin' | 'retry' | 'play' = 'begin'
+  private ended = 0
+  private pitch?: string
+  private message = 'This is a local score. Only a new, verified playthrough can be shared.'
+  recording = false
+  get online() { return !!this.status }
+
+  async connect(career: Career) {
+    const { state } = career
+    const count = career.jobs.filter(job => job.type === 'story' && career.done(job)).length
+    if (count && !state.campaign) return
+    try {
+      const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
+      if (!status.id || status.completed !== count || Object.keys(state.runs ?? {}).length !== count) return
+      const score = career.performance
+      if (score.activeMs !== status.performance.activeMs || score.errors !== status.performance.errors ||
+          score.score !== status.performance.score) return
+      this.status = status
+      state.campaign = status.id
+    } catch { /* Scoring and saves keep working without a verification server. */ }
+  }
+
+  begin(job: Job, career: Career, sound: Sound, checkpoint = false) {
+    if (!this.status || job !== career.next) return
+    this.action = checkpoint ? 'retry' : 'begin'
+    this.ended = sound.endedCues
+    this.recording = sound.storyClock = true
+  }
+
+  input(controls: Controls, sound: Sound, funding?: Fundraiser) {
+    if (!this.recording) return
+    const ready = !!funding && !funding.pending
+    if (ready) this.pitch = funding.attemptId
+    const cue = Number(this.ended !== sound.endedCues) + (sound.speaking && !sound.line ? 2 : 0)
+    this.frames.push(capture(controls, cue, ready))
+    this.ended = sound.endedCues
+  }
+
+  flush(sound: Sound, end?: Status['phase']) {
+    if (!this.recording) return
+    if (end) this.recording = sound.storyClock = false
+    if (!this.frames.length || (!end && this.frames.length < batchSize)) return
+    const { frames, action, pitch } = this
+    this.frames = []
+    this.pitch = undefined
+    this.action = 'play'
+    this.queue = this.queue.then(async () => {
+      if (!this.status) return
+      const { id, sequence } = this.status
+      const send = () => request('/' + id, { sequence, action, frames, pitch })
+      // A lost acknowledgement is safe to replay with the same sequence.
+      const status = await send().catch(async () => {
+        await new Promise(resolve => setTimeout(resolve, 1000))
+        return send()
+      })
+      if (!status.id || status.phase !== (end ?? 'running')) throw new Error('Replay diverged')
+      this.status = status
+    }).catch(() => {
+      this.status = undefined
+      this.recording = sound.storyClock = false
+      this.message = 'Verification stopped. Your score is saved locally, but can’t be shared.'
+    })
+  }
+
+  panel(career: Career) {
+    if (!career.state.completed.includes('returnoffer')) return
+    const section = document.createElement('section')
+    section.className = 'campaign'
+    const notice = document.createElement('p')
+    notice.setAttribute('aria-live', 'polite')
+    notice.textContent = 'Checking your campaign…'
+    section.append(notice)
+    void this.queue.then(() => {
+      const status = this.status
+      const score = career.performance
+      if (!status?.link || status.performance.score !== score.score ||
+          status.performance.activeMs !== score.activeMs || status.performance.errors !== score.errors) {
+        notice.textContent = this.message
+        return
+      }
+      notice.textContent = 'Verified finish · Your public score does not include your name or save.'
+      const row = document.createElement('div')
+      row.append(...shareActions(status.link, 'View public score', 'Campaign score link'))
+      section.prepend(row)
+    })
+    return section
+  }
+}

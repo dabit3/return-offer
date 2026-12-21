@@ -153,6 +153,7 @@ export class World {
   private beacons: ReturnType<typeof bridgeBeacons>
   private northBeach: NorthBeach
   private landmarks: Landmarks
+  get course() { return this.landmarks.course }
   readonly missionDistrict: MissionDistrict
   readonly neighborhoodSatire: NeighborhoodSatire
   readonly palaceLongevity = new PalaceLongevity()

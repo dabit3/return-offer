@@ -4,6 +4,7 @@ import type { Place } from './locations'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
+import { Campaign } from './campaign'
 import { campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
@@ -31,6 +32,7 @@ export interface Venture {
 }
 
 export interface Progress extends Venture {
+  campaign?: string
   best?: number
   runs?: Record<string, MissionRun>
   attempt?: MissionRun & { id: string }
@@ -83,6 +85,7 @@ export function readProgress(raw: string | null): Progress {
       discovered: strings(data.discovered),
     }
     const failed = strings(data.failed)
+    if (typeof data.campaign === 'string' && /^[a-f0-9]{32}$/.test(data.campaign)) result.campaign = data.campaign
     if (failed.length) result.failed = failed
     const attempt = data.attempt
     if (typeof attempt?.id === 'string' && !result.completed.includes(attempt.id) && validRun(attempt)) {
@@ -140,6 +143,7 @@ export function readProgress(raw: string | null): Progress {
 }
 
 export class Career {
+  readonly campaign = new Campaign()
   readonly jobs: Job[]
   private readonly story: Job[]
   readonly places: Place[]
@@ -263,6 +267,7 @@ export class Career {
       const checkpoint = keepCheckpoint && localStorage.getItem(saveName)
       const progress = checkpoint ? readProgress(checkpoint) : this.state
       if (keepCheckpoint) {
+        if (!progress.campaign && this.state.campaign) progress.campaign = this.state.campaign
         const { failed, attempt } = this.state
         if (failed) progress.failed = Array.from(new Set([...(progress.failed ?? []), ...failed]))
         if (attempt && !progress.completed.includes(attempt.id) &&
@@ -381,6 +386,8 @@ export class Career {
       's. Each first clear adds 1¢ to the value of every point. Retries count; replays don’t.'
     scorecard.append(score, stats, rules)
     profile.append(scorecard)
+    const sharing = this.campaign.panel(this)
+    if (sharing) profile.append(sharing)
     if (this.state.angel) {
       const investment = document.createElement('p')
       investment.className = 'company'
