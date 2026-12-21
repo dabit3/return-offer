@@ -168,7 +168,7 @@ export class Pitch extends Assignment {
   protected play(dt: number) {
     const { sound } = this.crew
     const phase = this.phase
-    if (phase === 'demo') {
+    if (phase === 'demo' && this.demo.game.seated < 2) {
       this.remaining -= dt
       if (this.remaining <= 0) return this.fail('Time’s up. Park one bot against a wall to seat both.', 28)
     }
@@ -183,13 +183,14 @@ export class Pitch extends Assignment {
       const result = this.demo.update(dt, this.crew.controls)
       if (result === 'blocked') sound.play('decline', .5)
       else if (result) {
-        sound.play(result === 'traction' || result === 'model' ? 'ding' : 'click')
+        sound.play(result === 'traction' ? 'ding' : 'click')
         if (result !== 'moved') this.raise.play(result, this.demo.game.moves)
       }
-      if (result === 'model') {
+      if (phase === 'demo' && this.demo.motion === 1 && this.demo.game.seated === 2) {
+        sound.play('ding')
         this.change('marketplace')
         this.say(17, 18)
-      } else if (phase === 'marketplace' && !sound.speaking && this.demo.motion === 1) {
+      } else if (phase === 'marketplace' && !sound.speaking) {
         this.change('invitation')
         this.event.show(this.company, 'FOMO ROUND', '4 bids   /   Up to $50k extra per fast win')
       }

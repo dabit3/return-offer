@@ -12,8 +12,9 @@ const mono = '"IBM Plex Mono", monospace', title = '"Barlow Condensed", sans-ser
 
 export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, scale: number,
   demo: MeetingDemo, goal: string, seconds?: number) {
-  const { game, motion, previous, aiming, hint } = demo
-  const seated = game.seated, solved = seated === 2
+  const { game, motion, previous, aiming, parked } = demo
+  const seated = parked.filter(Boolean).length, solved = seated === 2
+  const hint = motion === 1 ? demo.hint : ''
   const stacked = innerWidth < innerHeight * 1.16
   const w = stacked ? 716 : 1100, h = stacked ? 930 : 644
   const padding = Math.min(80, innerHeight * .1)
@@ -87,14 +88,14 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
   const t = smoothstep(0, 1, motion)
   game.bots.forEach((to, i) => {
     const cx = mix(x(previous[i]), x(to), t), cy = mix(y(previous[i]), y(to), t)
-    const color = botColors[i], parked = floorPlan[to] === 'S' && motion === 1
+    const color = botColors[i]
     box(cx - 37, cy - 27, 74, 61, navy, 19)
     box(cx - 34, cy - 28, 68, 54, color, 16)
     box(cx - 27, cy - 20, 54, 36, navy, 11)
     for (const offset of [-14, 8]) box(cx + offset, cy - 10, 7, 16, color)
     box(cx - 4, cy - 36, 8, 10, color)
     box(cx - 8, cy - 40, 16, 9, color)
-    if (parked) {
+    if (parked[i]) {
       box(cx - 31, cy + 14, 62, 24, mint)
       text('$30', cx, cy + 26, 20, ink, 'center', mono)
     }
@@ -121,9 +122,10 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
   if (!solved) {
     text(tip, rx + rw / 2, stacked ? 816 : 452, 26, mint, 'center')
     if (!stacked) text('Both seats must be full.', rx + rw / 2, 492, 24, light, 'center')
-    box(rx, buttonY, rw, 74, game.canUndo ? gold : '#2d435a', 12)
+    const canUndo = game.canUndo && game.seated < 2
+    box(rx, buttonY, rw, 74, canUndo ? gold : '#2d435a', 12)
     text(controls.touch ? 'Undo' : 'E / Pad A   Undo', rx + rw / 2, buttonY + 37, 26,
-      game.canUndo ? navy : muted, 'center')
+      canUndo ? navy : muted, 'center')
     controls.dragArea = { x: left + boardX * zoom, y: top + boardY * zoom, width: boardWidth * zoom, height: cell * 5 * zoom }
   } else if (!stacked) {
     text('0 humans invited', rx + rw / 2, 459, 27, mint, 'center', mono)

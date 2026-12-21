@@ -161,9 +161,12 @@ try {
        ;({ action, approached, verified, taken } = state)
      }
      const screen=await window.step(1)
-     // The invoice updates on input. Capture the bots after their slide, not at its starting cells.
-     const settled=site!=='pitch'||time-approached>.2
-     if(settled && frames.length && frames[0].labels.every(label=>labels.includes(label))){
+     if(site==='pitch' && labels.includes('INVOICE')){
+       const parked=labels.slice(0,labels.indexOf('INVOICE')).filter(label=>label==='$30').length
+       if(!labels.includes(parked+' / 2 seats') || labels.includes('SOLD')!==(parked===2))
+         throw Error('Pitch invoice out of sync with parked bots: '+screen)
+     }
+     if(frames.length && frames[0].labels.every(label=>labels.includes(label))){
        const frame=frames.shift()
        console.log(frame.name+': '+frame.labels.join(' / '))
        await window.captureFrame(frame.name)

@@ -1,5 +1,5 @@
 import type { Controls } from './controls'
-import { MeetingSeats, type Direction, type Slide } from './meeting-seats'
+import { floorPlan, MeetingSeats, type Direction, type Slide } from './meeting-seats'
 
 function direction(x: number, y: number): Direction {
   return Math.abs(x) > Math.abs(y) ? x > 0 ? 'R' : 'L' : y > 0 ? 'D' : 'U'
@@ -13,6 +13,15 @@ export class MeetingDemo {
   aiming?: Direction
   private held?: Direction
   private queued: Slide[] = []
+
+  // The game commits a slide on input. Only bill bots visibly parked on a seat.
+  get parked() {
+    return this.game.bots.map((to, i) => {
+      const from = this.previous[i]
+      if (this.motion === 0) return floorPlan[from] === 'S'
+      return (from === to || this.motion === 1) && floorPlan[to] === 'S'
+    })
+  }
 
   private input(controls: Controls): Slide | undefined {
     const { swipe, steering, forward } = controls
