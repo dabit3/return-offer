@@ -176,6 +176,8 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
 
 it.each(['keyboard', 'touch'])('cannot clear by waiting and tapping; retries only the current cart via %s', input => {
   const { mission, move, fire, pressAction, run, crew } = setup(input)
+  vi.stubGlobal('innerWidth', 844)
+  vi.stubGlobal('innerHeight', 390)
   move(10)
   fire()
   move(1)
@@ -192,6 +194,8 @@ it.each(['keyboard', 'touch'])('cannot clear by waiting and tapping; retries onl
   }
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry cart 02')
+  if (input === 'touch') expect(mission.failure).toBe('Three misses. Tap ACT to retry cart 02.')
+  else expect(mission.failure).not.toContain('ACT')
   pressAction()
   expect(crew.controls.pressed('KeyE')).toBe(true)
   expect(mission.retryCheckpoint()).toBe(true)
