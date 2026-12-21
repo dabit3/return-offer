@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
+import sirv from 'sirv'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import score from '../score-viewer/api/score'
 
@@ -21,9 +23,12 @@ const path = '/score/' + run.id
 const link = path + '?proof=' + token
 
 describe('public score receipts', () => {
-  const server = createServer(score)
+  const server = createServer()
   let origin: string
   beforeAll(async () => {
+    execFileSync(process.execPath, ['build.mjs'], { cwd: new URL('../score-viewer/', import.meta.url) })
+    const assets = sirv('score-viewer/dist')
+    server.on('request', (req, res) => assets(req, res, () => score(req, res)))
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const address = server.address()
@@ -35,6 +40,21 @@ describe('public score receipts', () => {
     vi.stubEnv('SCORE_PUBLIC_KEY', publicKey.export(spki).toString('base64'))
   })
   afterEach(() => { vi.unstubAllEnvs() })
+
+  it('serves instructions at the root without a key, a score or a link to the game', async () => {
+    vi.stubEnv('SCORE_PUBLIC_KEY', undefined)
+    const response = await fetch(origin + '/')
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/html')
+    const html = await response.text()
+    expect(html).toContain('open the full link')
+    expect(html).toContain('Share score')
+    expect(html).toContain('Copy link')
+    expect(html).toContain('Career')
+    expect(html).not.toMatch(/<a\b|<form|<script|sign in|Verified run|Final score|Run ID|\/score\//i)
+    const proofOnly = await fetch(origin + '/?proof=' + token)
+    expect(await proofOnly.text()).toBe(html)
+  })
 
   it('shows only signed values in the page and link preview without a game session', async () => {
     const response = await fetch(origin + link + '&score=777777&bonus=888888')
@@ -76,6 +96,7 @@ describe('public score receipts', () => {
   }
 
   it('rejects missing, ambiguous, malformed and mismatched links', async () => {
+    await rejected('/score/')
     await rejected(path)
     await rejected(path + '?score=1475328')
     await rejected(link + '&proof=' + token)
