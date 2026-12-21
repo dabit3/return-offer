@@ -74,6 +74,7 @@ const condensed = '"Barlow Condensed", sans-serif'
 const sans = 'Inter, sans-serif'
 const circle = Math.PI * 2
 const tipTop = 39, tipHeight = 43
+const bannerGap = 10
 const radarLeft = 40, radarBottom = 91
 const runwayColors = { ink: '#0b1a20', dim: '#adbfca', hot: '#ff8969', sky: '#7bdaff' }
 const runwayHeaderHeight = 104, runwayMinHeight = 164
@@ -346,17 +347,25 @@ export class Hud {
     const caption = Math.max((size - 1) * unit, 10 / this.scale)
     const detail = '500 ' + caption + 'px ' + sans
     const feedback = '700 ' + caption + 'px ' + sans
+    const goal = this.lines(task.goal, font, span).map(text => ({ text, font, color: white }))
     const lines = [
-      ...this.lines(task.goal, font, span).map(text => ({ text, font, color: white })),
+      ...goal,
       ...this.lines(task.detail ?? '', detail, span).map(text => ({ text, font: detail, color: muted })),
       ...this.lines(task.feedback ?? '', feedback, span).map(text => ({ text, font: feedback, color: coral })),
     ]
     const row = (short ? 22 : 25) * unit
     const compactLocator = !!task.locator && tiny
-    const hideTitle = thumb && (task.timing || !actions || compactLocator || innerHeight < 160)
+    const limit = tiny && data.line && task.cue && !task.timing && !task.prompt
+      ? this.subtitleLayout(data.line).y - this.cueHeight - 2 * bannerGap : Infinity
     const title = (header ? 20 : 54) * unit
-    const top = hideTitle && !waypoint && task.seconds === undefined ? 6 * unit : title + (header ? 14 : 22) * unit
-    const h = top + lines.length * row + (header ? 7 : 14) * unit
+    const head = title + (header ? 14 : 22) * unit
+    const foot = (header ? 7 : 14) * unit
+    const hideTitle = thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
+      y + head + lines.length * row + foot > limit
+    const top = hideTitle && !waypoint && task.seconds === undefined ? 6 * unit : head
+    const visible = y + top + lines.length * row + foot > limit ? goal : lines
+    const h = top + visible.length * row + foot
+    if (y + h > limit) return
     this.missionBounds = { x, y, w, h }
     this.box(x, y, w, h, black, 9)
     const left = x + pad, right = x + w - pad
@@ -380,7 +389,7 @@ export class Hud {
     }
     if (!hideTitle && !compactLocator && titleWidth > 80 * unit) this.text(task.title.toUpperCase(), left, y + title, 'italic 800 ' + (header ? 25 : 34) * unit + 'px ' + condensed,
       header ? accent : white, 'left', titleWidth)
-    lines.forEach(({ text, font, color }, i) =>
+    visible.forEach(({ text, font, color }, i) =>
       this.text(text, left, y + top + row * (i + .5), font, color))
     if (task.progress !== undefined) {
       this.box(x, y + h - 3, w, 4, '#34515e', 2)
@@ -1209,8 +1218,12 @@ export class Hud {
     c.restore()
   }
 
-  private challenge(task: Objective, bottom: number) {
-    const { compact, unit, short } = this.layout
+  private get cueHeight() {
+    return (this.layout.short ? 34 : 46) * this.layout.unit
+  }
+
+  private challenge(task: Objective, bottom: number, bannerBottom = this.height) {
+    const { compact, unit } = this.layout
     const { touch } = this.controls
     const key = touch ? 'ACT' : 'E'
     if (task.choices?.items.length) {
@@ -1218,6 +1231,7 @@ export class Hud {
       return
     }
     const lane = this.bottomLane()
+    lane.bottom = Math.min(lane.bottom, bannerBottom)
     if (task.timing || task.monitor) {
       const { timing, cue } = task
       const color = cue?.warning ? coral : mint
@@ -1260,7 +1274,7 @@ export class Hud {
       const font = 'italic 800 ' + (compact ? 24 : 29) * unit + 'px ' + condensed
       this.c.font = font
       const w = Math.min(lane.w, 420 * unit, this.c.measureText(task.cue.text).width + 40 * unit)
-      const h = (short ? 34 : 46) * unit
+      const h = this.cueHeight
       const center = this.width / 2
       const beside = !compact && (!panel || center - w / 2 > panel.x + panel.w + 14)
       const x = beside ? center : lane.x + lane.w / 2
@@ -1561,7 +1575,7 @@ export class Hud {
     return top
   }
 
-  private subtitle(line: Subtitle) {
+  private subtitleLayout(line: Subtitle) {
     const { short, compact, unit, edge } = this.layout
     const lane = this.bottomLane()
     const font = '600 ' + (compact ? 19 : 22) * unit + 'px ' + sans
@@ -1574,6 +1588,12 @@ export class Hud {
     const label = (short ? 24 : 32) * unit
     const h = label + row * lines.length + pad * .7
     const y = Math.min(lane.bottom, this.height - edge) - h
+    return { x, y, width, h, pad, label, row, lines, font }
+  }
+
+  private subtitle(line: Subtitle) {
+    const { unit } = this.layout
+    const { x, y, width, h, pad, label, row, lines, font } = this.subtitleLayout(line)
     const color = line.speaker === 'Priya' ? yellow : line.speaker === 'Miles' ? white : mint
     this.box(x, y, width, h, black, 8)
     this.text(line.speaker.toUpperCase(), x + pad, y + label * .6, '500 ' + Math.max(15 * unit, 10 / this.scale) + 'px ' + mono,
@@ -1980,7 +2000,7 @@ export class Hud {
       const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
       this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
     }
-    if (data.line && !(result && short)) bannerBottom = this.subtitle(data.line) - 10
+    if (data.line && !(result && short)) bannerBottom = this.subtitle(data.line) - bannerGap
     const promptY = Math.min(bannerBottom - 35 * unit, this.height - (short ? 34 : 67) * unit)
     if (result || inline) {
       // The action is part of the result or the dialogue, not a second prompt.
@@ -2009,7 +2029,7 @@ export class Hud {
     } else if (data.objective?.runway) {
       this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
     } else if (data.objective) {
-      this.challenge(data.objective, promptY)
+      this.challenge(data.objective, promptY, bannerBottom)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', promptY)
     const hint = !result && data.tip && !touch && this.width > 900 ? this.tip(data.tip) : tipHeight

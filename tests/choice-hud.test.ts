@@ -558,6 +558,30 @@ it.each([[320, 350], [480, 176], [844, 390]])('preserves tap-to-add and tap-to-s
   }
 })
 
+it.each([[480, 176], [390, 844], [380, 176], [320, 176], [240, 135]])('keeps the signed slip above Kim’s subtitle at %i×%i', (w, h) => {
+  const { hud, controls, fillText } = touchHud(w, h)
+  controls.onFootMission = true
+  Object.assign(hud, { soundButton: { dataset: { state: 'on' } } })
+  Object.assign(hud.c, { clearRect: vi.fn(), measureText: (s: string) => ({ width: s.length * 10.5 }) })
+  const text = 'Signed! Beat that robot back to Carmen!'
+  const cue = 'SIGNED  /  #204'
+  hud.draw({
+    title: '', sound: 'on', line: { speaker: 'Kim', text },
+    objective: {
+      title: 'Paid Pilot', goal: 'Beat the second dispatch to Carmen.',
+      detail: 'Time the gap or go left. Spill costs 2 seconds.', cue: { text: cue },
+    },
+  } as Display)
+  const boxes = vi.mocked(hud['box']).mock.calls
+  const [, top, , height] = boxes.find(([, , , , color]) => color === '#89f5c7')!
+  const [, subtitle] = boxes.findLast(([, , , , color]) => color === 'rgba(10,21,29,0.92)')!
+  expect(top).toBeGreaterThan(hud['missionBottom'])
+  expect(top + height).toBeLessThan(subtitle)
+  const labels = fillText.mock.calls.map(([s]) => s).join(' ')
+  if (w >= 380) expect(labels).toContain('Beat the second dispatch to Carmen.')
+  expect(labels).toContain('KIM ' + text + ' ' + cue)
+})
+
 it.each(['pointerup', 'pointercancel'])('holds the inline action alongside movement until %s while Kim speaks', end => {
   const { hud, controls, canvas } = touchHud(480, 176)
   controls.onFootMission = true
