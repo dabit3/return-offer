@@ -1,4 +1,8 @@
+import { Group, PerspectiveCamera } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { Assets } from '../src/assets'
+import { SprintFleet } from '../src/sprint-fleet'
+import { SprintFlight } from '../src/sprint-flight'
 import { ClosingWires, wireCols, wireRows } from '../src/closing-wires'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
@@ -155,28 +159,30 @@ it('moves on standard pad stick input, respects repeat delay and undoes with A',
   expect(wires.active?.path).toEqual([6])
 })
 
-it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i×%i', (width, height) => {
+it.each([[390, 844], [844, 390], [568, 320]])('keeps the flight stick and action live at %i×%i', (width, height) => {
   const { controls, canvas, fillText, hud } = touchHud(width, height)
-  hud['sprintBoard']({
-    items: ['Dispatch receipts', 'Shift backup', 'Buyer dashboard', 'Ship sprint'],
-    selected: 3, sprint: { note: '30-day bridge', slots: [0, 2], crews: [8, 28] },
-  }, 'Ship sprint')
+  controls.actionOnly = true
+  Object.assign(hud.c, { beginPath() {}, ellipse() {}, stroke() {} })
+  const cam = new PerspectiveCamera(54, width / height)
+  const run = new SprintFlight({ days: 30, first: 'dispatch' })
+  const fleet = new SprintFleet({ object: () => new Group() } as unknown as Assets)
+  fleet.camera(cam, run)
+  cam.updateMatrixWorld()
+  hud['sprintFlight'](run, cam, '17/25')
   expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
-    '8 crews covered', '28 waiting', '+$120k', 'DEFERRED', 'Ship sprint',
+    '8 crews', '28 crews', '+$120k', '0 / 2 SLOTS',
   ]))
-  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
-  const panel = controls.panel!
-  expect(panel.x).toBeGreaterThan(0)
-  expect(panel.x + panel.width).toBeLessThan(width)
-  expect(panel.y + 4 * panel.step).toBeLessThan(height)
-  for (const row of [0, 1, 2, 3]) {
-    canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
-      pointerType: 'touch', pointerId: 1, clientX: panel.x + panel.width / 2, clientY: panel.y + (row + 0.5) * panel.step,
+  expect(controls.panel).toBeUndefined()
+  const pointer = (type: string, id: number, x: number, y: number) =>
+    canvas.dispatchEvent(Object.assign(new Event(type), {
+      pointerType: 'touch', pointerId: id, clientX: x, clientY: y,
     }))
-    expect(controls.choice).toBe(row)
-    expect(controls.pressed('KeyE')).toBe(true)
-    controls.endFrame()
-  }
+  pointer('pointerdown', 1, 64, height - 68)
+  pointer('pointermove', 1, 64, height - 125)
+  const act = controls.touchLayout().get('KeyE')!
+  pointer('pointerdown', 2, act.x, act.y)
+  expect(controls.forward).toBe(1)
+  expect(controls.down('KeyE')).toBe(true)
 })
 
 it.each([

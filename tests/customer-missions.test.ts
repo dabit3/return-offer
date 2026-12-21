@@ -1,7 +1,9 @@
 import { Group } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Assignment, Crew } from '../src/assignment'
-import type { Progress } from '../src/career'
+import type { Crew } from '../src/assignment'
+import type { Point } from '../src/math'
+import type { RenewalDeal } from '../src/sprint'
+import { buyer, launch, receipt } from '../src/sprint-flight'
 import { Controls } from '../src/controls'
 import { NotAFeature } from '../src/not-a-feature'
 import { retakes } from '../src/retakes'
@@ -22,117 +24,155 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-function station<T extends Assignment>(Mission: new (crew: Crew) => T) {
+function station(fps: number, renewal?: RenewalDeal) {
   const sound = {
     speaking: false,
     say: vi.fn((..._lines: Line[]) => { sound.speaking = true }),
     clear: vi.fn(() => { sound.speaking = false }),
-    score: vi.fn(),
-    play: vi.fn(),
-    loop: vi.fn(),
+    score: vi.fn(), play: vi.fn(), loop: vi.fn(),
   }
   const runner = {
     position: { x: 0, z: 0 },
     travel: vi.fn((point) => { runner.position = point }),
     pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
   }
-  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false) }
+  const listener = new EventTarget()
+  vi.stubGlobal('window', listener)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const pad = { mapping: 'standard', connected: true, axes: [0, 0], buttons: [{ pressed: false }] }
+  vi.stubGlobal('navigator', { getGamepads: () => [pad] })
+  const controls = new Controls(listener as unknown as HTMLCanvasElement)
   const crew = {
     sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: new Set() },
+    assets: { object: () => new Group() },
   } as unknown as Crew
-  const mission = new Mission(crew)
-  const start = (progress: Progress = { completed: [], discovered: [] }) => {
-    mission.start(progress)
+  const mission = new NotAFeature(crew)
+  function fly(x = 0, z = 0, seconds = 0, act = false) {
+    pad.axes = [x, z]
+    pad.buttons[0].pressed = act
+    for (let i = 0; i < Math.max(1, Math.round(fps * seconds)); i++) {
+      controls.pollGamepad(1 / fps)
+      mission.step(1 / fps, 0)
+      controls.endFrame()
+    }
+  }
+  function tap() {
+    fly(0, 0, 0, true)
+    fly()
+  }
+  function start() {
+    mission.start({ completed: ['renewal'], discovered: [], renewal })
     expect(mission.objective?.prompt).toBeUndefined()
     runner.position = mission.objective!.destination!
     sound.clear()
-    input()
+    tap()
+    expect(mission.objective?.choices).toBeUndefined()
+    return mission.objective!.flight!
   }
-  function input(choice?: number) {
-    controls.choice = choice
-    controls.pressed.mockImplementation((...codes: string[]) => codes.includes('KeyE'))
-    mission.step(0.1, 0)
-    controls.choice = undefined
-    controls.pressed.mockImplementation(() => false)
+  const run = start()
+  const go = (point: Point) => {
+    const move = (axis: 'x' | 'z') => {
+      const delta = point[axis] - run.drone[axis]
+      if (Math.abs(delta) < .5) return
+      fly(axis === 'x' ? Math.sign(delta) : 0, axis === 'z' ? Math.sign(delta) : 0, Math.abs(delta) / 9)
+      fly(0, 0, .45)
+    }
+    move('x')
+    move('z')
+    expect(run.near(point)).toBe(true)
   }
-  const endDialogue = () => {
+  function dispatch() {
+    go(receipt)
+    tap()
+    expect(run.chase).toBeGreaterThan(0)
+    const startZ = run.duplicate.z
+    go(run.duplicate)
+    expect(run.duplicate.z).toBeLessThan(startZ)
+    tap()
+    expect(run.slots.has('dispatch')).toBe(true)
+  }
+  function shift() {
+    go(run.shift)
+    fly(0, -1, 2.53, true)
+    fly(0, 0, .5)
+    expect(run.slots.has('shift')).toBe(true)
+  }
+  function demo() {
+    go(buyer)
+    fly(0, 0, 1.5, true)
+    fly()
+    expect(run.slots.has('buyer')).toBe(true)
+  }
+  function ship() {
+    expect(mission.venture.sprint).toBeUndefined()
+    go(launch)
+    tap()
     sound.clear()
-    mission.step(0.1, 0)
+    fly()
+    expect(mission.status).toBe('done')
+    for (const [line] of sound.say.mock.calls) expect(retakes[line.audio]).toHaveLength(2)
   }
-  start()
-  return { mission, start, input, endDialogue, sound }
+  return { mission, run, fly, go, tap, start, dispatch, shift, demo, ship }
 }
 
-it('requires two different cards, lets the player swap one and resets the sprint on replay', () => {
-  const { mission, input, endDialogue, start } = station(NotAFeature)
-  input(3)
-  expect(mission.objective?.feedback).toMatch(/Fill both/)
-  input(0)
-  input(3)
-  expect(mission.venture.sprint).toBeUndefined()
-  input(2)
-  expect(mission.objective?.detail).toContain('16 crews waiting')
-  input(1)
-  expect(mission.objective?.feedback).toMatch(/Remove a card/)
-  expect(mission.objective?.choices?.sprint?.slots).toEqual([0, 2])
-  input(2)
-  expect(mission.objective?.progress).toBe(0.5)
-  input(1)
-  expect(mission.objective?.detail).toMatch(/No crews waiting/)
-  expect(mission.objective?.prompt).toBe('Ship sprint')
-  expect(mission.venture.sprint).toBeUndefined()
-  input()
-  endDialogue()
-  expect(mission.status).toBe('done')
+it.each([15, 30, 60])('flies both fixes by gamepad, undoes the demo and resets at %i fps', fps => {
+  const { mission, run, start, tap, dispatch, shift, demo, ship } = station(fps)
+  tap()
+  expect(run.slots.size).toBe(0)
+  dispatch()
+  demo()
+  expect(run.result).toEqual({ buyer: true, deferred: 'shift', crews: 16 })
+  tap()
+  expect(run.full).toBe(false)
+  shift()
+  ship()
   expect(mission.venture.sprint).toEqual({ buyer: false })
   expect(mission.result).toContain('Buyer passed')
   mission.leave()
-  start()
-  expect(mission.objective?.choices?.sprint?.slots).toEqual([])
+  expect(mission['crew'].collision.objects.size).toBe(0)
+  expect(start().slots.size).toBe(0)
   expect(mission.venture.sprint).toBeUndefined()
 })
 
 it.each([
-  [undefined, 0, 'shift', 16],
-  [{ days: 30, first: 'dispatch' }, 0, 'shift', 28],
-  [{ days: 30, first: 'shift' }, 1, 'dispatch', 20],
-  [{ days: 30, first: 'dispatch' }, 1, 'dispatch', 8],
-  [{ days: 90, first: 'shift' }, 0, 'shift', 16],
-] as const)('defers the remaining queue after renewal %j and fix %i', (renewal, fix, deferred, crews) => {
-  const { mission, start, input, endDialogue, sound } = station(NotAFeature)
-  mission.leave()
-  const progress = { completed: ['renewal'], discovered: [], renewal }
-  start(progress)
-  const board = mission.objective!.choices!.sprint!
-  expect(board.crews[1 - fix]).toBe(crews)
-  if (renewal) expect(board.note).toContain(renewal.days + '-day')
-  input(2)
-  input(fix)
-  expect(mission.objective?.detail).toContain(crews + ' crews waiting on ' + deferred)
-  input(3)
-  endDialogue()
-  expect(mission.status).toBe('done')
+  [undefined, 'shift', 16],
+  [{ days: 30, first: 'dispatch' }, 'shift', 28],
+  [{ days: 30, first: 'shift' }, 'dispatch', 20],
+  [{ days: 30, first: 'dispatch' }, 'dispatch', 8],
+  [{ days: 90, first: 'shift' }, 'shift', 16],
+] as const)('carries renewal %j into the deferred %s queue', (renewal, deferred, crews) => {
+  const { mission, run, dispatch, shift, demo, ship } = station(30, renewal)
+  if (renewal) expect(run.demand.note).toContain(renewal.days + '-day')
+  demo()
+  if (deferred === 'shift') dispatch()
+  else shift()
+  ship()
   expect(mission.venture.sprint).toEqual({ buyer: true, deferred, crews })
   expect(mission.result).toContain('+$120k')
-  for (const [line] of sound.say.mock.calls) expect(retakes[line.audio]).toHaveLength(2)
 })
 
-it('can ship an entire sprint with gamepad X to cycle and A to confirm', () => {
-  const { mission, endDialogue } = station(NotAFeature)
-  const listener = { addEventListener: vi.fn() }
-  vi.stubGlobal('window', listener)
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
-  const buttons = Array.from({ length: 17 }, () => ({ pressed: false }))
-  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
-  const controls = mission['crew'].controls = new Controls(listener as unknown as HTMLCanvasElement)
-  for (const index of [0, 2, 2, 0, 0]) {
-    buttons[index].pressed = true
-    controls.pollGamepad(0.016)
-    mission.step(0.016, 0)
-    controls.endFrame()
-    buttons[index].pressed = false
-    controls.pollGamepad(0.016)
-  }
-  endDialogue()
-  expect(mission.venture.sprint).toEqual({ buyer: true, deferred: 'shift', crews: 16 })
+it('requires motion for a handoff, stability for a demo and a fresh scan after timeout', () => {
+  const { mission, go, fly, run, tap, dispatch, shift } = station(30)
+  go(run.shift)
+  fly(0, 0, 4, true)
+  expect(run.relay).toBeGreaterThan(0)
+  expect(run.relay).toBeLessThan(1)
+  shift()
+  go(buyer)
+  fly(0, 0, 1, true)
+  expect(run.feed).toBeGreaterThan(.5)
+  fly(-1, 0, .3, true)
+  expect(run.feed).toBe(0)
+  go(receipt)
+  tap()
+  fly(0, 0, 6)
+  go(run.duplicate)
+  tap()
+  expect([...run.slots]).toEqual(['shift'])
+  dispatch()
+  go(buyer)
+  fly(0, 0, 2, true)
+  expect(run.result).toEqual({ buyer: false })
+  mission.leave()
+  expect(mission.venture.sprint).toBeUndefined()
 })

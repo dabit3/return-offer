@@ -61,12 +61,14 @@ export class RunwayWeather extends FounderStation {
     const run = this.forecast
     return {
       goal: 'Clear the queue. Keep 12 months of cash.',
-      detail: (!run.plan && run.waiting ? 'Boost early. ' : '') + 'At ' + walkout + ' waiting, crews walk.',
+      detail: run.plan && run.warning ? 'Boost through the outage. ' + walkout + ' waiting = walkout.' :
+        (!run.plan && run.waiting ? 'Boost early. ' : '') + 'At ' + walkout + ' waiting, crews walk.',
       progress: run.progress, runway: run,
       choices: run.plan ? undefined : { items: plans.map(plan => plan.name), selected: this.selected },
       actionOnly: !!run.plan,
       prompt: !run.plan ? 'Start quarter' : this.signing ? 'Release to start' :
-        run.boosting ? 'Release to save' : 'Hold to boost',
+        run.stalled ? run.boosting ? 'Keep holding' : 'Boost now' :
+          run.boosting ? 'Release to save' : 'Hold to boost',
     }
   }
 
@@ -86,6 +88,7 @@ export class RunwayWeather extends FounderStation {
     if (this.signing && held) return
     this.signing = false
     const month = run.month
+    const stalled = run.stalled
     const waiting = run.waiting
     if (held !== run.boosting) sound.play(held ? 'turn' : 'click', 0.65)
     const failure = run.advance(dt, held)
@@ -95,7 +98,10 @@ export class RunwayWeather extends FounderStation {
         ? 'Three months of payroll. Zero crews waiting. Now make sure the pager knows who’s on call.'
         : 'Capacity can flex without a permanent hiring bill. Now put names on the alerts before the next shift logs in.')
     }
-    if (run.month !== month) {
+    if (run.stalled && !stalled) {
+      sound.play('pager')
+      this.updateScreen(run.outage!.name.toUpperCase() + '  /  BOOST')
+    } else if (run.month !== month || stalled && !run.stalled) {
       sound.play('ding', 0.65)
       this.updateScreen(months[run.month].toUpperCase() + '  /  0' + (run.month + 1))
     }

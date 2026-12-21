@@ -118,16 +118,20 @@ it('restores the sprint after a walkout and clears its backlog with cloud bursts
   mission.step(1, 0)
   expect(mission.objective?.runway).toMatchObject({ waiting: 12, deferred: 6 })
   mission.step(3, 0)
-  for (const dt of [2, 2, 1.5]) {
+  for (let i = 0; i < 3; i++) {
     controls.down.mockReturnValue(false)
     mission.step(2, 0)
+    if (i === 2) {
+      expect(mission.objective?.prompt).toBe('Boost now')
+      expect(mission.objective?.runway?.warning).toContain('Shift gap')
+    }
     controls.down.mockReturnValue(true)
-    mission.step(dt, 0)
+    mission.step(2, 0)
   }
   controls.down.mockReturnValue(false)
-  mission.step(2.5, 0)
+  mission.step(2, 0)
   finish()
-  expect(mission.result).toBe('Flex cloud · 238 crews served · $577k left')
+  expect(mission.result).toBe('Flex cloud · 238 crews served · $570k left')
   expect(mission.venture).toEqual({})
   for (const [line] of sound.say.mock.calls) expect(mouthTracks[line.audio]).toBeTruthy()
 })
