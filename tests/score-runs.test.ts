@@ -178,6 +178,22 @@ it('merges only a stale skip unlock and lets the newer tab keep saving', () => {
   expect(load().state.position?.yaw).toBe(2)
 })
 
+it('keeps a verified clear and discoveries when another tab checkpoints free roam', async () => {
+  await controls().action.onclick!()
+  const playing = load()
+  await playing.campaign.connect(playing)
+  playing.startAttempt(jobs[0]).activeMs = 13000
+  const roaming = load()
+  roaming.state.discovered.push('pier')
+  roaming.checkpoint({ x: 12, z: 2 }, 1)
+  playing.complete(jobs[0], { x: 16, z: 4 }, 2)
+  const saved = load()
+  expect(saved.state).toMatchObject({ discovered: ['pier'], completed: ['localhost'], campaign: fresh.id })
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...fresh, completed: 1, performance: playing.performance }))
+  await saved.campaign.connect(saved)
+  expect(saved.campaign.online).toBe(true)
+})
+
 it('accepts a clear after a replay unlock reorders legacy save fields', () => {
   const playing = load()
   const replay = load()

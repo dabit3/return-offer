@@ -309,13 +309,18 @@ export class Career {
     try {
       const raw = localStorage.getItem(this.saveKey)
       if (raw !== this.lastSave) {
-        // Skip-intro unlocks are additive. Never rebase an attempt, score or receipt onto a different checkpoint.
         const current = raw ? readProgress(raw) : undefined
         const previous = this.lastSave ? readProgress(this.lastSave) : undefined
         const failed = current?.failed ?? []
-        if (current && previous && failed.length &&
-            JSON.stringify({ ...current, failed: undefined }) === JSON.stringify({ ...previous, failed: undefined })) {
-          this.state.failed = [...new Set([...failed, ...(this.state.failed ?? [])])]
+        // A verified clear takes precedence over free-roam movement, never over another story checkpoint.
+        const clear = this.campaign.online && previous && this.story.some(job =>
+          this.state.runs?.[job.id] && !previous.completed.includes(job.id))
+        const checkpoint = (state: Progress) => JSON.stringify({
+          ...state, failed: undefined, ...(clear && { position: undefined, assignment: undefined, discovered: undefined }),
+        })
+        if (current && previous && checkpoint(current) === checkpoint(previous)) {
+          if (failed.length) this.state.failed = [...new Set([...failed, ...(this.state.failed ?? [])])]
+          if (clear) this.state.discovered = [...new Set([...current.discovered, ...this.state.discovered])]
         } else {
           this.stale = true
           this.stored = false
