@@ -26,6 +26,67 @@ describe('Career saves', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it.each([false, true])('checkpoints a finished opening during upload without an error (cached: %s)', async persisted => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    const run = career.startAttempt(lab)
+    run.activeMs = 3000
+    const status = { id: 'c'.repeat(32), sequence: 0, completed: 0, phase: 'running', performance: career.performance }
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json({ ...status, phase: 'ready', completed: 1, sequence: 1 })))
+    await career.campaign.connect(career)
+    const opening = { stage: 'pitch', clock: 0, attempt: run, step() { this.stage = 'done' } }
+    const game = Object.assign(Object.create(Game.prototype), {
+      controls: { pressed: () => false, down: () => false }, sound: { endedCues: 0 }, career,
+      inOpening: true, opening, firstJob: lab, runner: { position, yawView: 0 },
+    })
+    window.addEventListener('pagehide', () => game.interruptMission(!persisted))
+    career.campaign.begin(lab, career, game.sound)
+    game.updateOpening(.016)
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+    const saved = resume().state.runs?.[lab.id]
+    await career.campaign.uploaded
+    expect(saved).toEqual({ activeMs: 3000, errors: 0 })
+    expect(career.next).toBe(found)
+  })
+
+  it.each([false, true])('keeps a clear eligible if the last upload reports eviction (cached: %s)', async cached => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    attempt.activeMs = 3000
+    const status = { id: 'c'.repeat(32), sequence: 0, completed: 0, phase: 'running', performance: career.performance }
+    const restart = { ...status, restart: { id: lab.id, activeMs: 2000, errors: 1 } }
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json(restart))
+      .mockResolvedValueOnce(Response.json(restart)))
+    await career.campaign.connect(career)
+    const sound = { endedCues: 0 }
+    const controls = { pressed: () => false, down: () => false }
+    const mission = {
+      job: lab, attempt, status: 'running', clock: 0, venture: {}, settled: false,
+      step() { this.settled = true; this.status = 'done' },
+    }
+    const game = Object.assign(Object.create(Game.prototype), {
+      controls, sound, career, runner: { position, yawView: 0 }, active: mission, travel: vi.fn(),
+    })
+    career.campaign.begin(lab, career, game.sound)
+    game.updateAssignment(.016, mission)
+    if (cached) window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+    const reloaded = resume()
+    await career.campaign.uploaded
+    expect(career.next).toBe(lab)
+    expect(game.travel).toHaveBeenCalledWith(lab)
+    if (cached) {
+      await reloaded.campaign.connect(reloaded)
+      expect(reloaded.campaign.online).toBe(true)
+      expect(reloaded.state.attempt).toEqual(restart.restart)
+    }
+    expect(reloaded.next).toBe(lab)
+  })
+
   it('saves a cached page’s live attempt without treating suspension as a restart', () => {
     const career = resume()
     const attempt = career.startAttempt(lab)
@@ -35,6 +96,85 @@ describe('Career saves', () => {
     const game = Object.assign(Object.create(Game.prototype), { career, active: { job: lab, status: 'running', playing: true } })
     game.interruptMission(false)
     expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 2 })
+  })
+
+  it('keeps the local score and pitch receipt while the verifier needs a retry', async () => {
+    const career = resume()
+    career.state.campaign = 'a'.repeat(32)
+    const receipt = 'b'.repeat(32)
+    career.startAttempt(lab).activeMs = 1000
+    career.complete(lab, position, 0)
+    career.startAttempt(found).activeMs = 2000
+    career.complete(found, position, 0, false, { company: companies[1] })
+    const performance = career.performance
+    career.startAttempt(pitch).activeMs = 3000
+    career.complete(pitch, position, 0, false, { round: 1, receipt })
+    const restart = { id: pitch.id, activeMs: 2000, errors: 1 }
+    vi.stubGlobal('fetch', async () => Response.json({
+      id: career.state.campaign, sequence: 5, phase: 'running', completed: 2, performance, restart,
+    }))
+    const restored = resume()
+    await restored.campaign.connect(restored)
+    expect(restored.next).toBe(pitch)
+    restored.complete(gig, position, 0)
+    const loaded = resume()
+    expect(loaded.state.receipt).toBe(receipt)
+    expect(loaded.performance).toEqual(career.performance)
+    await loaded.campaign.connect(loaded)
+    expect(loaded.next).toBe(pitch)
+    loaded.startAttempt(pitch).activeMs += 2000
+    loaded.complete(pitch, position, 0, false, { round: 1, receipt })
+    expect(loaded.next).toBeUndefined()
+    expect(loaded.state.completed).toEqual([lab.id, found.id, pitch.id, gig.id])
+    expect(loaded.state.runs?.pitch).toEqual({ activeMs: 4000, errors: 1 })
+  })
+
+  it('saves a settled retry even if both acknowledgements are lost', async () => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    career.state.campaign = 'c'.repeat(32)
+    const status = { id: career.state.campaign, sequence: 1, completed: 0, phase: 'running', performance: career.performance }
+    career.startAttempt(lab).activeMs = 3000
+    career.complete(lab, position, 0)
+    const retry = { id: lab.id, activeMs: 2000, errors: 1 }
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...status, restart: retry }))
+      .mockRejectedValue(new Error('Connection lost'))
+    vi.stubGlobal('fetch', fetch)
+    await career.campaign.connect(career)
+    const sound = { endedCues: 0 }
+    const mission = {
+      job: lab, status: 'running', clock: 0, venture: {}, settled: false, attempt: career.startAttempt(lab),
+      step() { this.attempt.activeMs += 2000; this.settled = true; this.status = 'done' },
+    }
+    const game = Object.assign(Object.create(Game.prototype), {
+      controls: { pressed: () => false, down: () => false }, sound, career, runner: { position, yawView: 0 }, active: mission,
+    })
+    career.campaign.begin(lab, career, game.sound)
+    game.updateAssignment(.016, mission)
+    await career.campaign.uploaded
+    expect(career.campaign.online).toBe(false)
+    const fresh = resume()
+    expect(fresh.state.runs?.[lab.id]).toEqual({ activeMs: 4000, errors: 1 })
+    fetch.mockResolvedValueOnce(Response.json({ ...status, completed: 1, sequence: 2, phase: 'ready',
+      performance: { score: 68182, bonus: 682, activeMs: 4000, errors: 1 } }))
+    await fresh.campaign.connect(fresh)
+    expect(fresh.campaign.online).toBe(true)
+    expect(fresh.next).toBe(found)
+  })
+
+  it('does not reopen an earlier clear or a clear from a different run', () => {
+    const career = resume()
+    const empty = career.performance
+    career.startAttempt(lab).activeMs = 1000
+    career.complete(lab, position, 0)
+    career.startAttempt(found).activeMs = 2000
+    career.complete(found, position, 0)
+    const before = career.performance
+    expect(career.canRetryClear(lab.id, 0, empty)).toBe(false)
+    expect(career.canRetryClear(found.id, 1, empty)).toBe(false)
+    expect(career.next).toBe(pitch)
+    expect(career.performance).toEqual(before)
   })
 
   it('does not count restarting a retry briefing as a second failure', () => {

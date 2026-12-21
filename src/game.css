@@ -196,9 +196,11 @@ canvas {
 }
 @media (max-height: 320px) {
   .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
-    left: var(--hud-edge);
+    left: var(--mission-actions-left, var(--hud-edge));
+    right: var(--hud-edge);
     transform: none;
-    width: calc(100% - 120px);
+    width: auto;
+    max-width: calc(100% - 120px);
   }
   :is(#fast-travel, #fundraise):not([hidden]) { padding: 5px 9px; font-size: 12px; }
   #tech-radio:not([hidden]) { left: calc(var(--hud-edge) + 116px); width: 44px; transform: none; }
@@ -216,7 +218,7 @@ canvas {
 @media (width < 380px) and (max-height: 320px) {
   .radio-bulletin { width: calc(100vw - 2 * var(--hud-edge)); bottom: 88px; }
   .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
-    width: calc(100% - 2 * var(--hud-edge));
+    max-width: calc(100% - 2 * var(--hud-edge));
     gap: 4px;
   }
   .mission-actions :is(.next, #fundraise):not([hidden]) { padding-inline: 4px; font-size: 10px; }

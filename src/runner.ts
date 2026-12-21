@@ -30,7 +30,7 @@ export class Runner extends Actor {
   private localAngle = new T.Quaternion()
   readonly support: ReturnType<typeof supportLaptop>
   private city: City
-  private collision: Collision
+  collision: Collision
   private sound: Sound
   readonly toes: T.Object3D[]
   speed = 0
@@ -46,7 +46,7 @@ export class Runner extends Actor {
   focusAhead = 0
   readonly wear: ReturnType<Assets['wardrobe']>
 
-  constructor(assets: Assets, city: City, collision: Collision, sound: Sound, private tracks: Footprints) {
+  constructor(assets: Assets, city: City, collision: Collision, sound: Sound, private tracks: Pick<Footprints, 'imprint'>) {
     super(assets, 'miles')
     this.wear = assets.wardrobe()
     this.head = this.model.getObjectByName('Head')!

@@ -33,7 +33,7 @@ export class Driving {
   readonly cockpit: Cockpit
   readonly rider: Motorist
   private city: City
-  private collision: Collision
+  collision: Collision
   private runner: Runner
   private sound: Sound
   private personal: Vehicle

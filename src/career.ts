@@ -4,6 +4,7 @@ import type { Place } from './locations'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
 import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
+import { Campaign } from './campaign'
 import { campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
@@ -31,6 +32,7 @@ export interface Venture {
 }
 
 export interface Progress extends Venture {
+  campaign?: string
   best?: number
   runs?: Record<string, MissionRun>
   attempt?: MissionRun & { id: string }
@@ -83,6 +85,7 @@ export function readProgress(raw: string | null): Progress {
       discovered: strings(data.discovered),
     }
     const failed = strings(data.failed)
+    if (typeof data.campaign === 'string' && /^[a-f0-9]{32}$/.test(data.campaign)) result.campaign = data.campaign
     if (failed.length) result.failed = failed
     const attempt = data.attempt
     if (typeof attempt?.id === 'string' && !result.completed.includes(attempt.id) && validRun(attempt)) {
@@ -140,6 +143,7 @@ export function readProgress(raw: string | null): Progress {
 }
 
 export class Career {
+  readonly campaign = new Campaign()
   readonly jobs: Job[]
   private readonly story: Job[]
   readonly places: Place[]
@@ -181,6 +185,16 @@ export class Career {
     return campaignScore(this.scored)
   }
 
+  canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
+    // pagehide may have checkpointed one clear while its replay was in flight.
+    // Keep local awards and receipts until the retry actually settles.
+    const scored = this.scored
+    if (this.story[completed]?.id !== id || scored.length !== completed + 1 || !this.state.runs?.[id] ||
+        this.story.some((job, index) => this.done(job) !== (index <= completed))) return false
+    const prior = campaignScore(scored.slice(0, -1))
+    return prior.score === verified.score && prior.activeMs === verified.activeMs && prior.errors === verified.errors
+  }
+
   scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number) {
     if (job.type !== 'story') return
     const run = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
@@ -201,7 +215,7 @@ export class Career {
     }
   }
 
-  // Only the next uncleared story mission owns the saved attempt. Practice and gigs are detached.
+  // Only the next story mission owns the saved attempt. Practice and gigs are detached.
   startAttempt(job: Job): MissionRun {
     if (job !== this.next) return { activeMs: 0, errors: 0 }
     if (this.state.attempt?.id !== job.id) this.state.attempt = { id: job.id, activeMs: 0, errors: 0 }
@@ -221,7 +235,8 @@ export class Career {
   }
 
   get next() {
-    return this.story.find(job => !this.done(job))
+    // A lost response must not change which attempt is about to settle.
+    return this.story.find(job => job.id === this.state.attempt?.id || !this.done(job))
   }
 
   mission(place?: Place) {
@@ -263,6 +278,7 @@ export class Career {
       const checkpoint = keepCheckpoint && localStorage.getItem(saveName)
       const progress = checkpoint ? readProgress(checkpoint) : this.state
       if (keepCheckpoint) {
+        if (!progress.campaign && this.state.campaign) progress.campaign = this.state.campaign
         const { failed, attempt } = this.state
         if (failed) progress.failed = Array.from(new Set([...(progress.failed ?? []), ...failed]))
         if (attempt && !progress.completed.includes(attempt.id) &&
@@ -278,8 +294,9 @@ export class Career {
   }
 
   complete(job: Job, p: Point, yaw: number, alternate = false, venture: Venture = {}) {
-    const first = !this.done(job)
-    if (first) this.state.completed.push(job.id)
+    const recorded = this.done(job)
+    const first = !recorded || job === this.next
+    if (!recorded) this.state.completed.push(job.id)
     const { attempt } = this.state
     if (first && job.type === 'story' && attempt?.id === job.id) {
       this.state.runs ??= {}
@@ -316,7 +333,7 @@ export class Career {
     }
   }
 
-  profile(locate: (place: Place) => void) {
+  profile(locate: (place: Place) => void, showScore = false) {
     const { outcome, terms, sprint } = this.state
     const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
       : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
@@ -391,6 +408,12 @@ export class Career {
       's. Each first clear adds 1¢ to the value of every point. Retries count; replays don’t.'
     scorecard.append(score, stats, rules)
     profile.append(scorecard)
+    const sharing = this.campaign.panel(this)
+    if (sharing) profile.append(sharing)
+    if (showScore) void this.campaign.uploaded.then(() => {
+      const result = sharing?.querySelector('a') ? sharing : scorecard
+      result.scrollIntoView({ block: 'nearest' })
+    })
     if (this.state.angel) {
       const investment = document.createElement('p')
       investment.className = 'company'

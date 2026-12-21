@@ -1,0 +1,167 @@
+import type { Career, Job } from './career'
+import type { Controls } from './controls'
+import type { Fundraiser } from './fundraiser'
+import { shareActions } from './fundraiser'
+import type { Sound } from './sound'
+import { batchSize, capture } from './story-input'
+
+const api = './api/campaigns'
+
+interface Status {
+  id: string
+  sequence: number
+  completed: number
+  phase: 'ready' | 'running' | 'failed'
+  restart?: Career['state']['attempt']
+  performance: Career['performance']
+  link: string | null
+}
+
+async function request(path: string, body?: object): Promise<Status> {
+  const response = await fetch(api + path, body ? {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(20_000),
+  } : { signal: AbortSignal.timeout(5000) })
+  if (!response.ok) throw new Error('Verification unavailable')
+  return response.json()
+}
+
+export class Campaign {
+  private status?: Status
+  private queue = Promise.resolve()
+  private frames: number[][] = []
+  private action: 'begin' | 'retry' | 'play' = 'begin'
+  private ended = 0
+  private pitch?: string
+  private message = 'This is a local score. Only a new, verified playthrough can be shared.'
+  recording = false
+  get online() { return !!this.status }
+  get needsRestart() { return !!this.status?.restart }
+  get uploaded() { return this.queue }
+
+  recover(career: Career, status = this.status) {
+    if (!status?.restart || !career.canRetryClear(status.restart.id, status.completed, status.performance)) return false
+    career.state.attempt = status.restart
+    career.state.assignment = status.restart.id
+    return true
+  }
+
+  async connect(career: Career) {
+    const { state } = career
+    if (!state.campaign && career.jobs.some(job => job.type === 'story' && career.done(job))) return
+    try {
+      const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
+      if (!status.id) return
+      if (!this.recover(career, status)) {
+        const count = career.jobs.filter(job => job.type === 'story' && career.done(job)).length
+        if (status.completed !== count || Object.keys(state.runs ?? {}).length !== count) return
+        const score = career.performance
+        if (score.activeMs !== status.performance.activeMs || score.errors !== status.performance.errors ||
+            score.score !== status.performance.score) return
+        if (status.restart) {
+          if (status.restart.id !== career.next?.id) return
+          state.attempt = status.restart
+        }
+      }
+      status.restart = undefined
+      this.status = status
+      state.campaign = status.id
+    } catch { /* Scoring and saves keep working without a verification server. */ }
+  }
+
+  begin(job: Job, career: Career, sound: Sound, checkpoint = false) {
+    if (!this.status || job !== career.next) return
+    if (this.status.restart) {
+      if (this.status.restart.id !== job.id || checkpoint) return
+      career.state.attempt = this.status.restart
+      this.status.restart = undefined
+      this.queue = Promise.resolve()
+    }
+    this.action = checkpoint ? 'retry' : 'begin'
+    this.ended = sound.endedCues
+    this.recording = sound.storyClock = true
+  }
+
+  input(controls: Controls, sound: Sound, funding?: Fundraiser) {
+    if (!this.recording) return
+    const ready = !!funding && !funding.pending
+    if (ready) this.pitch = funding.attemptId
+    const cue = Number(this.ended !== sound.endedCues) + (sound.speaking && !sound.line ? 2 : 0)
+    this.frames.push(capture(controls, cue, ready))
+    this.ended = sound.endedCues
+  }
+
+  flush(sound: Sound, end?: Status['phase']) {
+    if (!this.recording || !this.status) return
+    if (end) this.recording = sound.storyClock = false
+    if (!this.frames.length || (!end && this.frames.length < batchSize)) return
+    const { frames, action, pitch } = this
+    this.frames = []
+    this.pitch = undefined
+    this.action = 'play'
+    // Start keepalive now: on pagehide the page may never run another callback.
+    // A server-requested restart replaces the cursor. Discard responses and
+    // retries from the old simulation even if it reused this sequence.
+    const cursor = this.status
+    const { id } = cursor
+    const sequence = cursor.sequence++
+    const send = () => request('/' + id, { sequence, action, frames, pitch })
+    const upload = send().catch(async () => {
+      await new Promise(resolve => setTimeout(resolve, 1000))
+      if (this.status === cursor) return send()
+    }).catch(async error => {
+      // Only the most recent batch is replayable. A later commit proves the
+      // server accepted this sequence; its own response will update the UI.
+      if (this.status === cursor && cursor.sequence > sequence + 1) {
+        const current = await request('/' + id)
+        if (current.id === id && current.sequence > sequence + 1) return
+      }
+      throw error
+    })
+    this.queue = Promise.all([this.queue, upload]).then(([, status]) => {
+      if (!status || this.status !== cursor) return
+      if (status.restart) {
+        this.status = status
+        this.frames = []
+        this.pitch = undefined
+        this.recording = sound.storyClock = false
+        return
+      }
+      if (!status.id || status.phase !== (end ?? 'running')) throw new Error('Replay diverged')
+      Object.assign(cursor, status, { sequence: cursor.sequence })
+    }).catch(() => {
+      if (this.status !== cursor) return
+      this.status = undefined
+      this.recording = sound.storyClock = false
+      this.message = 'Verification stopped. Your score is saved locally, but can’t be shared.'
+    })
+  }
+
+  panel(career: Career) {
+    if (!this.needsRestart && !career.state.completed.includes('returnoffer')) return
+    const section = document.createElement('section')
+    section.className = 'campaign'
+    const notice = document.createElement('p')
+    notice.setAttribute('aria-live', 'polite')
+    notice.textContent = 'Checking your campaign…'
+    section.append(notice)
+    if (this.needsRestart) {
+      notice.textContent = 'The verification server lost this mission. Restart it to keep your verified score.'
+      return section
+    }
+    void this.queue.then(() => {
+      const status = this.status
+      const score = career.performance
+      if (!status?.link || status.performance.score !== score.score ||
+          status.performance.activeMs !== score.activeMs || status.performance.errors !== score.errors) {
+        notice.textContent = this.message
+        return
+      }
+      notice.textContent = 'Verified finish · Your public score does not include your name or save.'
+      const row = document.createElement('div')
+      row.append(...shareActions(status.link, 'View public score', 'Campaign score link'))
+      section.prepend(row)
+    })
+    return section
+  }
+}

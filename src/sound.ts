@@ -3,7 +3,7 @@ import { fetchAsset } from './city'
 import { redwoodBirdMix, redwoodPark } from './redwood-park'
 import { seaLionRaft } from './pier-sea-lions'
 import type { Point } from './math'
-import { mouthTracks, spoken, type Take, VoiceDirector } from './voice'
+import { mouthTracks, shortestCue, spoken, type Take, VoiceDirector } from './voice'
 
 const voiceGain = 1.05
 const tracks = ['chase', 'cruise', 'mission', 'incident', 'valley', 'launch', 'supper', 'equity', 'steiner'] as const
@@ -74,6 +74,8 @@ export class Sound {
   private aside?: { sample: string, channel?: Channel, until: number }
   private clock = 0
   private lineDuration = 0
+  storyClock = false
+  endedCues = 0
   private lineStart = 0
   private voiceStart = 0
   private playing = false
@@ -656,6 +658,8 @@ export class Sound {
 
   private advanceVoice(dt: number) {
     if (this.line && this.lineTime < this.lineDuration) return
+    if (this.line && this.storyClock && this.clock - this.lineStart < shortestCue(this.line)) return
+    if (this.line) this.endedCues++
     this.line = undefined
     this.voice = undefined
     const take = this.queue[0]

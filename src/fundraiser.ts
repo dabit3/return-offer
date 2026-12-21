@@ -26,6 +26,8 @@ export class Fundraiser {
   private id?: string
   private opened = 0
 
+  get attemptId() { return this.online ? this.id : undefined }
+
   constructor(company: string) {
     this.queued = post('', { company }).then(result => {
       this.id = result.id
@@ -68,15 +70,20 @@ function shareRow(result: Result, label: string) {
   const row = document.createElement('div')
   const title = document.createElement('div')
   const detail = document.createElement('small')
-  const view = document.createElement('a')
-  const copy = document.createElement('button')
   title.textContent = dollars(result.cash)
   detail.textContent = label + '   /   ' + result.company + '   /   Rank #' + result.rank
   title.append(detail)
-  view.href = './raise/' + result.id
-  view.textContent = 'View receipt'
+  row.append(title, ...shareActions('./raise/' + result.id, 'View receipt', 'Fundraise link'))
+  return row
+}
+
+export function shareActions(url: string, label: string, description: string) {
+  const view = document.createElement('a')
+  const copy = document.createElement('button')
+  view.href = url
+  view.textContent = label
   view.target = '_blank'
-  view.rel = 'noopener'
+  view.rel = 'noopener noreferrer'
   copy.className = 'primary'
   copy.textContent = 'Copy link'
   copy.setAttribute('aria-live', 'polite')
@@ -86,15 +93,14 @@ function shareRow(result: Result, label: string) {
       copy.textContent = 'Copied'
     } catch {
       const input = document.createElement('input')
-      input.setAttribute('aria-label', 'Fundraise link')
+      input.setAttribute('aria-label', description)
       input.readOnly = true
       input.value = view.href
       copy.replaceWith(input)
       input.select()
     }
   }
-  row.append(title, view, copy)
-  return row
+  return [view, copy]
 }
 
 export function fundingPanel(best: number, receipt?: string) {

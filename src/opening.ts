@@ -7,6 +7,7 @@ import type { MissionRun } from './scoring'
 import type { Assets } from './assets'
 import type { Street, City } from './city'
 import type { Collision } from './collision'
+import type { Controls } from './controls'
 import { Route } from './directions'
 import type { Sound } from './sound'
 import { openingLines } from './dialogue'
@@ -214,6 +215,12 @@ export class Opening {
         this.enter('pitch')
         break
     }
+  }
+
+  step(dt: number, controls: Controls) {
+    if (!this.locked) this.runner.look(dt, controls)
+    this.update(dt, controls.pressed('KeyE'))
+    if (!this.locked) this.runner.move(dt, controls, this.guide())
   }
 
   update(dt: number, use: boolean) {

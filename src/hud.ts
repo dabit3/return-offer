@@ -2007,7 +2007,7 @@ export class Hud {
     }
   }
 
-  private result(data: Display, retryWithAct: boolean) {
+  private result(data: Display, retryWithAct: boolean, actionRail: number) {
     const { edge, unit, compact, short } = this.layout
     const fail = !!data.failure
     const accent = fail ? coral : yellow
@@ -2017,7 +2017,7 @@ export class Hud {
     const card = !fail && data.scorecard
     const dense = card && short
     const font = '600 ' + (compact ? 19 : 22) * unit + 'px ' + sans
-    const space = dense ? ((this.layout.thumb || 54) + 12) / this.scale : this.controls.touch && (short || this.layout.narrow) ?
+    const space = dense ? (actionRail || (this.layout.thumb || 54) + 12) / this.scale : this.controls.touch && (short || this.layout.narrow) ?
       (this.layout.thumb ? 2 * (this.layout.thumb + 10) : short ? 112 : 66) / this.scale : edge
     const w = Math.min(610 * unit, this.width - edge - space)
     const left = clamp((this.width - w) / 2, edge, this.width - space - w)
@@ -2037,7 +2037,7 @@ export class Hud {
     const header = (dense ? 36 : this.layout.thumb ? 42 : short ? 56 : 90) * unit
     const pad = (dense ? 7 : 14) * unit
     const gap = (dense ? 6 : 10) * unit
-    const actions = campaign ? 0 : (this.layout.thumb || 44) / this.scale + gap
+    const actions = actionRail ? 0 : (this.layout.thumb || 44) / this.scale + gap
     const available = this.height - 2 * edge - header - pad - actions
     const row = dense ? Math.min(24 * unit, available / lines.length) : (this.layout.thumb ? 21 : short ? 24 : 31) * unit
     const height = header + lines.length * row + pad
@@ -2056,7 +2056,9 @@ export class Hud {
       const w = 205 * unit
       this.actionButton(retry, x - w / 2, next, w, Math.max((this.layout.thumb || 44) / this.scale, 50 * unit))
     }
-    this.canvas.parentElement!.style.setProperty('--mission-actions-top', next * this.scale + 'px')
+    const { style } = this.canvas.parentElement!
+    style.setProperty('--mission-actions-top', (actionRail ? innerHeight - 60 : next * this.scale) + 'px')
+    style.setProperty('--mission-actions-left', actionRail ? 'calc(100% - ' + actionRail + 'px + var(--hud-edge))' : '')
   }
 
   private touchButton({ x, y, radius, text }: { x: number, y: number, radius: number, text: string }, pressed = false) {
@@ -2123,7 +2125,9 @@ export class Hud {
     const compactPanel = (innerHeight < 480 || innerWidth < 375 || innerWidth < 780 && innerHeight < 630) &&
       !!(task?.wires || task?.choices && !task.runway && !task.switchboard)
     const sheet = compactPanel && task ? decisionSheet(task) : undefined
-    const stacked = !!(result && data.scorecard && short) || touch && (compactPanel && innerHeight < 480 && (!!sheet || !!task?.wires) ||
+    // When Share score needs a side column, keep Map and Sound together above it.
+    const actionRail = data.campaignComplete && data.scorecard && !this.layout.thumb && innerHeight < 180 ? 146 : 0
+    const stacked = !!(result && data.scorecard && short && !actionRail) || touch && (compactPanel && innerHeight < 480 && (!!sheet || !!task?.wires) ||
       !!task?.runway && !showRunwayHeader() && (innerWidth < 430 || innerHeight < 176))
     if (stacked !== (button.dataset.stacked === 'true')) button.dataset.stacked = String(stacked)
     const inline = !result && (short || innerHeight < 400 && this.layout.narrow) &&
@@ -2132,7 +2136,7 @@ export class Hud {
       const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
       this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
     }
-    if (result) this.result(data, retryWithAct)
+    if (result) this.result(data, retryWithAct, actionRail)
     else if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.viewerControls('lean'))

@@ -32,6 +32,10 @@ export class Pitch extends Assignment {
   private raise!: Fundraiser
   private terms: string[] = []
 
+  get funding() {
+    return this.phase === 'waiting' || (this.phase === 'seat' && !this.crew.sound.speaking) ? this.raise : undefined
+  }
+
   constructor(crew: Crew, marina: Marina) {
     super(crew, {
       id: 'pitch', name: title, area: 'Pier 39', type: 'story', ...host,

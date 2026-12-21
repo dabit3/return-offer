@@ -31,6 +31,17 @@ interface Attempt {
   cash: number | null
 }
 
+export interface PitchTurn {
+  step: string
+  choice: number | string
+  book: Book
+}
+
+interface StoredBook extends Book {
+  moves?: string
+  turns?: PitchTurn[]
+}
+
 export interface Receipt extends Result {
   equity: number
   lead: number
@@ -88,7 +99,7 @@ export class Ledger {
     if (!row) throw new Invalid(404)
     const elapsed = now - row.updated
     if (elapsed > expiry && row.cash === null) throw new Invalid(410)
-    let { moves, ...book }: Book & { moves?: string } = JSON.parse(row.book)
+    let { moves, turns = [], ...book }: StoredBook = JSON.parse(row.book)
     // A lost acknowledgement can be retried, but an offer can never be changed or paid twice.
     if (row.previous === step && (puzzle ? moves : row.choice) === choice) return { book, receipt: row.cash ? id : undefined }
     if (row.step !== step || elapsed < 0) throw new Invalid(409)
@@ -116,13 +127,22 @@ export class Ledger {
       book = takeBid(book, choice, elapsed, randomInt)
       next = book.bid ? String(book.bid.index) : 'sign'
     }
+    turns.push({ step, choice, book })
     // Compare-and-set keeps concurrent tabs or processes from advancing the same turn.
     const result = this.db.prepare(`UPDATE raises
       SET previous = step, step = ?, choice = ?, book = ?, updated = ?, cash = ?
       WHERE id = ? AND owner = ? AND step = ? AND cash IS NULL`)
-      .run(next, puzzle ? null : choice, JSON.stringify({ ...book, moves }), now, cash, id, owner, step)
+      .run(next, puzzle ? null : choice, JSON.stringify({ ...book, moves, turns }), now, cash, id, owner, step)
     if (!result.changes) throw new Invalid(409)
     return { book, receipt: cash ? id : undefined }
+  }
+
+  pitch(owner: string, id: string) {
+    const row = this.db.prepare('SELECT book FROM raises WHERE id = ? AND owner = ?')
+      .get(id, owner) as unknown as Attempt
+    if (!row) throw new Invalid(404)
+    const { turns = [] }: StoredBook = JSON.parse(row.book)
+    return { id, turns }
   }
 
   private result(row: Attempt): Result {

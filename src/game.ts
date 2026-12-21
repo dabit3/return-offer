@@ -1,14 +1,15 @@
-import { AcquiHireRumor } from './acqui-hire-rumor'
+import { story } from './story'
 import { modelNames } from './actors'
 import type { AlcatrazDock } from './alcatraz-dock'
 import type { Assets } from './assets'
-import type { Assignment, Objective } from './assignment'
+import type { Assignment, Crew, Objective } from './assignment'
 import { Atlas } from './atlas'
 import type { MenuAction, Page } from './atlas'
 import { Attendance } from './attendance'
-import { BoardBudget } from './board-budget'
 import { CameraObscura } from './camera-obscura'
 import { Career } from './career'
+import { tick } from './story-input'
+import { Pitch } from './pitch'
 import type { Job } from './career'
 import { ChairRace } from './chair-race'
 import { Checkout } from './checkout'
@@ -27,53 +28,31 @@ import { Directions, Guidance } from './directions'
 import { Driving } from './driving'
 import { DrivingEffects } from './driving-effects'
 import { PressDrone } from './press-drone'
-import { FirstHire } from './first-hire'
 import { FounderPhone, type PhoneAction, type PhoneContext } from './founder-phone'
 import { dollars } from './fundraising'
 import { BoulderingGym } from './gym'
 import { Routine } from './routine'
 import { Hud } from './hud'
-import { Incident } from './incident'
-import { IncidentReview } from './incident-review'
-import { Labeling } from './labeling'
 import { Marina } from './marina'
-import { Interview } from './interview'
 import { arrival, neighborhoods } from './locations'
 import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
 import { FounderMode } from './matcha-carts'
 import { splashKayak } from './mccovey-cove'
-import { MorningAfter } from './morning-after'
-import { NotAFeature } from './not-a-feature'
 import { Opening } from './opening'
-import { PaidPilot } from './paid-pilot'
 import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
-import { Pitch } from './pitch'
 import { playaArtCar } from './playa-art-car'
 import { teaGarden } from './park-and-haight'
 import { oceanBonfire } from './ocean-bonfire'
-import { Podcast } from './podcast'
-import { PublicBeta } from './public-beta'
 import { Railway } from './railway'
-import { Renewal } from './renewal'
 import type { View } from './render'
 import { Runner } from './runner'
-import { RunwayWeather } from './runway-weather'
-import { RoadTest } from './road-test'
 import { TechRadio } from './tech-radio'
-import { Release } from './release'
 import { Residence } from './residence'
-import { ReturnOffer } from './return-offer'
-import { SecondShift } from './second-shift'
-import { SeriesARoom } from './series-a-room'
-import { ShowYourWork } from './show-your-work'
-import { Startup } from './startup'
 import type { Line, Sound } from './sound'
 import { parkDialogue, parkEncounter } from './south-park'
-import { TermSheetWar } from './term-sheet-war'
-import { TheKeynote } from './the-keynote'
 import { satireDialogue, satireEncounter, satireSites } from './tech-satire'
 import { surfFounderEncounter, surfFounderLines, surfFounderStop } from './surf-founder'
 import { trackerPanel } from './tracker'
@@ -110,6 +89,8 @@ export class Game {
   private runner: Runner
   private opening: Opening
   private collision: Collision
+  private course: Collision
+  private storyCrew: Crew
   private traffic: Traffic
   private railway: Railway
   private pedestrians: Pedestrians
@@ -146,6 +127,7 @@ export class Game {
   private deckDrop = new DeckDrop()
   private founderMode = new FounderMode()
   private active?: Assignment
+  private get campaign() { return this.career.campaign }
   private award?: string
   private scorecard?: ReturnType<Career['scorecard']>
   private inOpening = true
@@ -185,7 +167,9 @@ export class Game {
     this.twinPeaks = new TwinPeaks(city, assets, this.collision)
     this.obscura = new CameraObscura(assets)
     scene.add(this.twinPeaks.root)
-    this.marina = new Marina(assets, city, this.collision)
+    this.course = this.world.course
+    this.marina = new Marina(assets, city, this.course)
+    for (const body of this.course.objects) this.collision.objects.add(body)
     scene.add(this.marina.root)
     this.runner = new Runner(assets, city, this.collision, sound, this.world.terrain.tracks)
     this.opening = new Opening(scene, city, assets, this.runner, sound, this.collision)
@@ -211,15 +195,13 @@ export class Game {
       scene, assets, city, controls, sound, groundContacts,
       runner: this.runner, collision: this.collision, driving: this.driving,
     }
+    this.storyCrew = { ...crew }
+    const interiors = this.collision.interiors.length
     this.house = new Residence(crew)
+    this.course.interiors.push(...this.collision.interiors.slice(interiors))
     this.gym = new BoulderingGym(crew)
     this.assignments = [
-      new Interview(crew), new Incident(crew), new Labeling(crew, this.marina), new RoadTest(crew),
-      new Release(crew), new Startup(crew), new Podcast(crew, this.house), new Pitch(crew, this.marina),
-      new FirstHire(crew), new PublicBeta(crew), new BoardBudget(crew), new IncidentReview(crew),
-      new MorningAfter(crew), new PaidPilot(crew), new Renewal(crew), new NotAFeature(crew),
-      new RunwayWeather(crew), new SecondShift(crew), new ShowYourWork(crew), new SeriesARoom(crew),
-      new AcquiHireRumor(crew), new TheKeynote(crew), new TermSheetWar(crew), new ReturnOffer(crew),
+      ...story.map(create => create(this.storyCrew, this.marina, this.house)),
       new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
       new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
     ]
@@ -271,7 +253,7 @@ export class Game {
       const resume = this.career.available.find(job => job.id === this.career.state.assignment)
       this.roam()
       if (saved) this.runner.travel(this.collision.safePoint(saved, .32, saved.y), saved.yaw, saved.y)
-      this.target = resume ?? this.career.next
+      this.target = resume
       if (resume) this.career.state.assignment = resume.id
       if (!resume) this.notify('Welcome back   ·   M  map    J  tracker', 4)
     }
@@ -279,7 +261,8 @@ export class Game {
       this.quality = 0
       this.view.resize(presets[this.quality][1])
     }
-    await this.world.prepare(this.runner.position)
+    await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career)])
+    if (!this.inOpening) this.target ??= this.career.next
     this.populate(0)
     this.runner.camera(this.view.camera, 1)
     await this.view.warmup()
@@ -399,7 +382,7 @@ export class Game {
       activities: career.available, locked: this.locked,
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
-      career: career.profile(place => this.atlas.locate(place)),
+      career: career.profile(place => this.atlas.locate(place), page === 'career' && this.active?.job.id === 'returnoffer'),
       tracker: travel => {
         const places = new Map(career.places.map(place => [place.id, place]))
         const trials = this.world.lombardTrial
@@ -493,9 +476,21 @@ export class Game {
     this.drivingEffects.lights(this.driving.active, dusk.value, fog.value)
   }
 
+  private beginMission(job: Job) {
+    this.campaign.begin(job, this.career, this.sound)
+    if (!this.campaign.recording) return
+    // Random free-roam traffic and crowds must not push a player off the
+    // path the verifier sees. Keep city geometry and the mission's own bodies.
+    this.storyCrew.collision = this.runner.collision = this.driving.collision = this.course
+    if (job === this.firstJob) this.course.objects.add(this.opening.taxi)
+  }
+
   private interruptMission(abandoned = true) {
-    if (this.active?.status === 'running') this.career.interrupt(this.active.job, abandoned && this.active.playing)
-    if (this.inOpening && this.opening.stage !== 'ready') this.career.interrupt(this.firstJob, abandoned && !this.opening.locked)
+    if (abandoned && (this.inOpening || this.active)) this.campaign.flush(this.sound, 'running')
+    if (this.active?.status === 'running' && !this.active.settled) this.career.interrupt(this.active.job, abandoned && this.active.playing)
+    if (this.inOpening && this.opening.stage !== 'ready' && this.opening.stage !== 'done') {
+      this.career.interrupt(this.firstJob, abandoned && !this.opening.locked)
+    }
   }
 
   private roam(cancelHustles = true) {
@@ -511,6 +506,7 @@ export class Game {
       this.slalom.cancel()
     }
     this.fundraise.hidden = true
+    const leaving = this.inOpening || this.active
     if (this.inOpening) {
       this.inOpening = false
       this.opening.leave()
@@ -521,6 +517,10 @@ export class Game {
       this.active = undefined
       this.traffic.closedStreet = undefined
     }
+    if (leaving) {
+      this.course.objects.delete(this.opening.taxi)
+      this.storyCrew.collision = this.runner.collision = this.driving.collision = this.collision
+    }
     this.career.state.assignment = undefined
     this.award = undefined
     this.scorecard = undefined
@@ -530,7 +530,10 @@ export class Game {
   }
 
   private restart() {
-    if (this.active?.retryCheckpoint?.()) return
+    if (!this.campaign.needsRestart && this.active?.retryCheckpoint?.()) {
+      this.campaign.begin(this.active.job, this.career, this.sound, true)
+      return
+    }
     const selected = this.career.available.find(job => job.id === this.target?.id)
     return this.travel(this.inOpening ? this.firstJob : this.active?.job ?? selected ?? this.career.next ?? this.firstJob)
   }
@@ -617,6 +620,7 @@ export class Game {
         this.active = mission
         this.career.state.assignment = mission.job.id
         this.traffic.closedStreet = mission.closedStreet
+        this.beginMission(mission.job)
         mission.start(this.career.state, this.career.startAttempt(mission.job))
       }
       this.populate(0)
@@ -634,23 +638,51 @@ export class Game {
     }
   }
 
+  private settle(job: Job, complete: () => void) {
+    if (!this.campaign.online || job !== this.career.next) return complete()
+    // An evicted simulation can request a restart even on its final frame.
+    // Don't advance Career.next before the verifier has answered.
+    this.busy = true
+    const save = () => {
+      if (!this.campaign.needsRestart && job === this.career.next) complete()
+    }
+    // A cached page may be discarded without another callback.
+    window.addEventListener('pagehide', save)
+    void this.campaign.uploaded.then(() => {
+      window.removeEventListener('pagehide', save)
+      this.busy = false
+      this.last = 0
+      if (this.campaign.needsRestart) {
+        this.campaign.recover(this.career)
+        return void this.travel(job)
+      }
+      save()
+    })
+  }
+
   private updateOpening(dt: number) {
     const { controls, opening, runner } = this
     if (opening.stage === 'ready' && (controls.forward || controls.side || controls.pressed('Space', 'KeyE', 'Enter'))) {
       this.sound.start()
+      this.beginMission(this.firstJob)
+      if (this.campaign.recording) {
+        // Looking around on the title screen isn't part of the run.
+        opening.restart()
+        dt = tick
+      }
       opening.start(this.career.startAttempt(this.firstJob))
       this.started = true
     }
     const before = opening.stage
-    if (!opening.locked) runner.look(dt, controls)
-    opening.update(dt, controls.pressed('KeyE'))
-    if (!opening.locked) runner.move(dt, controls, opening.guide())
+    this.campaign.input(controls, this.sound)
+    opening.step(dt, controls)
+    this.campaign.flush(this.sound, opening.stage === 'done' ? 'ready' : undefined)
     if (opening.stage === 'done') {
-      if (before !== 'done') {
+      if (before !== 'done') this.settle(this.firstJob, () => {
         const bonus = this.career.performance.bonus
         const first = this.career.complete(this.firstJob, runner.position, runner.yawView)
         this.scorecard = this.career.scorecard(this.firstJob, opening.attempt, first, bonus)
-      }
+      })
       if (opening.clock > 4.8) this.nextMission()
     }
   }
@@ -660,9 +692,11 @@ export class Game {
     if (assignment.status === 'failed' && controls.pressed('KeyE', 'Enter')) return void this.restart()
     const before = assignment.status
     const wasSettled = assignment.settled
+    this.campaign.input(controls, this.sound, assignment instanceof Pitch ? assignment.funding : undefined)
     assignment.step(dt, this.time)
+    this.campaign.flush(this.sound, assignment.settled ? 'ready' : assignment.status === 'failed' ? 'failed' : undefined)
     if (before === 'running' && assignment.status === 'failed') career.recordFailure(assignment.job)
-    if (!wasSettled && assignment.settled) {
+    if (!wasSettled && assignment.settled) this.settle(assignment.job, () => {
       const { job } = assignment
       const best = career.state.best ?? 0
       const bonus = career.performance.bonus
@@ -671,11 +705,14 @@ export class Game {
       const reward = first && job.payout && job.id !== 'exit' ? '   +$' + job.payout.toLocaleString('en-US') : ''
       this.award = (job.promotion ? career.role(job) : assignment.result) + reward
       const { raised, receipt } = assignment.venture
+      if (job.id === 'returnoffer') {
+        this.fundraise.querySelector('span')!.textContent = this.campaign.online ? 'Share score' : 'Campaign score'
+      }
       if (raised) {
         this.award = dollars(raised) + ' raised   ·   ' + (raised > best ? 'New personal best' : 'Best ' + dollars(best))
         this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
       }
-    }
+    })
     if (assignment.status === 'done' && assignment.clock > 4.4) this.nextMission()
   }
 
@@ -1085,6 +1122,10 @@ export class Game {
 
   private simulate(dt: number) {
     const { controls, opening, runner, driving } = this
+    if (this.campaign.needsRestart) {
+      const job = this.inOpening && opening.stage !== 'ready' ? this.firstJob : this.active?.job
+      if (job && job === this.career.next) return void this.travel(job)
+    }
     this.time += dt
     this.tipTime -= dt
     if (controls.pressed('KeyV')) this.view.weather.cycle()
@@ -1121,9 +1162,15 @@ export class Game {
       }
     }
     controls.driving = !!driving.active
-    if (this.inOpening) this.updateOpening(dt)
-    else if (this.active) this.updateAssignment(dt, this.active)
-    else this.updateRoam(dt)
+    if (this.inOpening || this.active) {
+      const steps = this.campaign.recording ? Math.round(dt / tick) : 1
+      for (let i = 0; i < steps; i++) {
+        if (i) controls.endFrame()
+        if (this.inOpening) this.updateOpening(this.campaign.recording ? tick : dt)
+        else if (this.active) this.updateAssignment(this.campaign.recording ? tick : dt, this.active)
+        if (!this.campaign.recording) break
+      }
+    } else this.updateRoam(dt)
     if (this.busy) return
     this.updateHeadlights()
     const screech = this.drivingEffects.update(dt, driving.active, driving.tireSlip, driving.touchedDown)
@@ -1375,12 +1422,13 @@ export class Game {
     this.controls.choosing = !!objective?.choices
     this.controls.tape = objective?.tape
     this.controls.switchboard = !!objective?.switchboard
-    this.controls.dialogue = !!objective?.dialogue
+    this.controls.dialogue = !!objective?.dialogue || (this.active?.status === 'done' && this.active.job.id === 'returnoffer')
     this.controls.actionOnly = !!(objective?.actionOnly || objective?.timing ||
       (objective?.dialogue && objective.prompt && !objective.choices))
     const target = this.fastTravelTarget
     const complete = this.inOpening || !!this.active
-    this.fundraise.hidden = !(this.active?.status === 'done' && this.active.venture.raised)
+    this.fundraise.hidden = !(this.active?.status === 'done' &&
+      (this.active.venture.raised || this.active.job.id === 'returnoffer'))
     this.shortcut.hidden = !target || (!complete && !this.driving.active && distance(runner.position, target) < 5)
     if (target && !this.shortcut.hidden) {
       this.shortcut.classList.toggle('next', complete)
@@ -1454,8 +1502,19 @@ export class Game {
   }
 
   frame = (now: number) => {
-    const dt = Math.min(0.084, Math.max(0, (now - (this.last || now)) / 1000))
-    this.last = now
+    let dt = Math.min(0.084, Math.max(0, (now - (this.last || now)) / 1000))
+    // Preserve edge-triggered input between ticks on high-refresh displays.
+    // Only the mission runs at 60 Hz; render, streaming and audio run once.
+    if (this.campaign.recording && !this.busy && !this.atlas.visible && !this.photo.active && !this.view.contextLost) {
+      if (!this.last) dt = tick
+      const steps = Math.floor(dt / tick + 1e-7)
+      if (!steps) {
+        requestAnimationFrame(this.frame)
+        return
+      }
+      this.last = now - (dt - steps * tick) * 1000
+      dt = steps * tick
+    } else this.last = now
     if (this.busy || this.atlas.visible || this.photo.active || this.view.contextLost) {
       if (this.pressDrone.root.visible) {
         this.pressDrone.hide()
@@ -1473,7 +1532,8 @@ export class Game {
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('KeyP')) this.openPhoto()
       else if (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
-        this.pause(this.controls.pressed('KeyJ') ? 'tracker' : 'map')
+        const shortcut = this.fundraise.hidden ? 'tracker' : 'career'
+        this.pause(this.controls.pressed('KeyJ') ? shortcut : 'map')
       } else this.simulate(dt)
     }
     this.updatePhone()

@@ -3,16 +3,17 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { digest, Invalid, Ledger } from './ledger.ts'
 import { renderReceipt } from './receipt.ts'
+import { Campaigns } from './campaigns.ts'
 
 type Page = () => Promise<string>
 
-async function body(req: IncomingMessage) {
+async function body(req: IncomingMessage, limit = 1024) {
   if (req.headers['sec-fetch-site'] === 'cross-site') throw new Invalid(403)
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Invalid(415)
   let text = ''
   for await (const chunk of req) {
     text += chunk
-    if (text.length > 1024) throw new Invalid(413)
+    if (text.length > limit) throw new Invalid(413)
   }
   try {
     const value = JSON.parse(text)
@@ -22,8 +23,10 @@ async function body(req: IncomingMessage) {
 }
 
 const api = '/api/fundraises'
+const campaignApi = '/api/campaigns'
 
-export function fundraises(template: Page = () => readFile('dist/receipt.html', 'utf8'), ledger = new Ledger()) {
+export function fundraises(template: Page = () => readFile('dist/receipt.html', 'utf8'),
+  ledger = new Ledger(), campaigns = Campaigns.configured()) {
   async function handle(req: IncomingMessage, res: ServerResponse, next: () => void) {
     const url = new URL('http://game' + (req.url ?? '/'))
     const path = url.pathname
@@ -31,7 +34,8 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
       res.writeHead(302, { Location: '/' })
       return res.end()
     }
-    if (!path.startsWith(api) && !path.startsWith('/raise/')) return next()
+    const campaign = path.startsWith(campaignApi)
+    if (!path.startsWith(api) && !path.startsWith('/raise/') && !campaign) return next()
     const cookie = req.headers.cookie?.match(/(?:^|;\s*)ro_founder=([a-f0-9]{64})(?:;|$)/)?.[1]
     const owner = cookie ? digest(cookie) : ''
     const json = (data: object, status = 200) => {
@@ -53,13 +57,20 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
       if (req.method === 'GET' && path === api) {
         return json(owner ? ledger.scores(owner, url.searchParams.get('receipt')) : {})
       }
+      const campaignId = path.match(/^\/api\/campaigns\/([a-f0-9]{32})$/)?.[1]
+      if (req.method === 'GET' && campaignId) {
+        if (!campaigns) return json({ enabled: false })
+        return json(await campaigns.resume(owner, campaignId))
+      }
       if (req.method !== 'POST') throw new Invalid(405)
-      const payload = await body(req)
+      const payload = await body(req, campaignId ? 64 * 1024 : 1024)
       const now = Date.now()
-      if (path === api) {
-        if (Object.keys(payload).some(key => key !== 'company')) throw new Invalid(400)
+      if (campaign && !campaigns) return json({ enabled: false })
+      if (campaignId) return json(await campaigns!.play(owner, campaignId, payload, now, ledger))
+      if (path === api || path === campaignApi) {
+        if (Object.keys(payload).some(key => campaign || key !== 'company')) throw new Invalid(400)
         const secret = cookie ?? randomBytes(32).toString('hex')
-        const run = ledger.start(digest(secret), payload.company, now)
+        const run = campaign ? campaigns!.start(digest(secret), now) : ledger.start(digest(secret), payload.company, now)
         const secure = 'encrypted' in req.socket || req.headers['x-forwarded-proto'] === 'https'
         res.setHeader('Set-Cookie', 'ro_founder=' + secret +
           '; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000' + (secure ? '; Secure' : ''))
@@ -74,8 +85,8 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
       if (Object.keys(payload).some(key => key !== 'step' && key !== 'choice')) throw new Invalid(400)
       return json(ledger.play(owner, id, payload.step, payload.choice, now))
     } catch (error) {
-      json({ error: 'Fundraise unavailable' }, error instanceof Invalid ? error.status : 500)
+      json({ error: campaign ? 'Campaign unavailable' : 'Fundraise unavailable' }, error instanceof Invalid ? error.status : 500)
     }
   }
-  return { handle, close: () => ledger.close() }
+  return { handle, close: () => { campaigns?.close(); ledger.close() } }
 }
