@@ -114,6 +114,10 @@ export class Startup extends Assignment {
     return distance(this.target, this.crew.runner.position) < 2.12
   }
 
+  private get stillTalking() {
+    return this.crew.sound.line?.audio === 'found18'
+  }
+
   private get unmuteTime() {
     return 7 - this.clock
   }
@@ -130,7 +134,10 @@ export class Startup extends Assignment {
         task.goal = 'Leave the AI lab to start a company.'
         task.prompt = 'Resign from Parallax'
         break
-      case 'brief': task.prompt = this.introPrompt; break
+      case 'brief':
+        task.prompt = this.introPrompt
+        if (this.stillTalking) task.cue = { text: '28 MINUTES LATER' }
+        break
       case 'name':
         task.goal = 'Name the company.'
         task.choices = { items: companies, selected: this.selected }
@@ -200,7 +207,7 @@ export class Startup extends Assignment {
       this.agent.computer.visible = true
       sound.play('relay')
       this.change('boot')
-      this.say(8)
+      this.say(10)
     }
   }
 
@@ -224,7 +231,7 @@ export class Startup extends Assignment {
         this.side = hurdle.side > 3.5 ? hurdle.side - 1.85 : hurdle.side + 1.85
         if (this.hits === 3) {
           sound.loop('motor', 0)
-          return this.fail('The agent spent the entire meeting rebooting.', 17)
+          return this.fail('The agent spent the entire meeting rebooting.', 19)
         }
         this.mistake()
       } else sound.play('gate', 0.54, 1 + this.nextHurdle * 0.09)
@@ -237,7 +244,7 @@ export class Startup extends Assignment {
       sound.loop('motor', 0)
       sound.play('ding')
       this.change('call')
-      this.say(9)
+      this.say(11)
     }
   }
 
@@ -253,7 +260,7 @@ export class Startup extends Assignment {
       this.remaining -= dt
       if (this.remaining <= 0) {
         sound.loop('motor', 0)
-        return this.fail('Meter expired. The office got towed.', 17)
+        return this.fail('Meter expired. The office got towed.', 19)
       }
       if (phase === 'pilot') this.pilot(dt)
       else this.assemble(dt)
@@ -264,7 +271,7 @@ export class Startup extends Assignment {
     this.face(dt, atOffice ? this.job : this.agent.root.position, pose)
     if (phase === 'quit' && this.use) {
       this.change('brief')
-      this.say(1, 4)
+      this.say(1, 6)
       sound.play('click')
     } else if (phase === 'brief' && (this.skipIntro() || !sound.speaking)) {
       this.change('name')
@@ -275,7 +282,7 @@ export class Startup extends Assignment {
         this.venture.company = companies[this.selected]
         this.change('tour')
         sound.play('ding')
-        this.say(5, 7)
+        this.say(7, 9)
       }
     } else if (phase === 'tour' && (this.skipIntro() || !sound.speaking)) {
       sound.play('meter', 0.8)
@@ -296,17 +303,17 @@ export class Startup extends Assignment {
     } else if (phase === 'call' && !sound.speaking) {
       this.change('unmute')
     } else if (phase === 'unmute') {
-      if (this.unmuteTime <= 0) return this.fail('The agent was on mute for the entire meeting.', 17)
+      if (this.unmuteTime <= 0) return this.fail('The agent was on mute for the entire meeting.', 19)
       if (this.use) {
         this.change('response')
         sound.play('click')
-        if (this.usePullRequests) this.say(12, 13)
-        else this.say(10, 11)
+        if (this.usePullRequests) this.say(14, 15)
+        else this.say(12, 13)
       }
     } else if (phase === 'response' && !sound.speaking) {
       this.change('customer')
       runner.travel(this.spawn, bearing(this.spawn, this.job))
-      this.say(14, 16)
+      this.say(16, 18)
       sound.play('ding')
     } else if (phase === 'customer' && !sound.speaking) this.finish()
   }
@@ -342,7 +349,7 @@ export class Startup extends Assignment {
       const eye = offset(bot, yaw, -2.67, -2.12)
       return frameShot(cam, eye, bot.y + 1.26, offset(bot, yaw, -0.63, 0.46), bot.y + 1.18, 39)
     }
-    if (phase === 'brief' || phase === 'customer') {
+    if ((phase === 'brief' && !this.stillTalking) || phase === 'customer') {
       // Stay on the sidewalk side of the conversation for both reverse angles.
       const miles = sound.line?.speaker === 'Miles'
       const actor = miles ? runner.position : this.contact.position
@@ -356,7 +363,7 @@ export class Startup extends Assignment {
       const fov = (miles ? 28 : 30) * clamp(1.08 / cam.aspect, 1, 1.85)
       return frameShot(cam, eye, actor.y + (miles ? 1.56 : 1.58), focus, height, fov)
     }
-    if (phase === 'name' || phase === 'tour' || phase === 'quit') {
+    if (phase === 'name' || phase === 'tour' || phase === 'quit' || phase === 'brief') {
       const dolly = smoothstep(0, 6, this.clock)
       const eye = this.point(52.62 + 1.58 * dolly, this.street.halfWidth + 4.49)
       const focus = this.point(54.85 + 0.42 * dolly, this.street.halfWidth - 0.74)
