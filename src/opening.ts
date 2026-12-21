@@ -15,6 +15,7 @@ import { bearing, clamp, damp, distance, offset, smoothstep, turn } from './math
 import { roadPose } from './streets'
 import { Scenery } from './scenery'
 import { Liftgate } from './liftgate'
+import { Recall } from './recall'
 
 export type Stage = 'ready' | 'chase' | 'verify' | 'dance' | 'unlocked' | 'take' | 'return' | 'pitch' | 'done'
 
@@ -28,6 +29,7 @@ export class Opening {
   road: Street
   private taxiAt = 47
   private gate: Liftgate
+  private recall: Recall
   private scanner: T.Mesh
   private runner: Runner
   private sound: Sound
@@ -54,6 +56,7 @@ export class Opening {
     ], this.drop)
     this.taxi = new Vehicle(assets, 'car', true)
     this.gate = new Liftgate(this.taxi)
+    this.recall = new Recall(assets, city, this.road, plaza, this.taxi, runner, sound)
     this.priya = new Actor(assets, 'priya')
     this.gabe = new Actor(assets, 'gabe')
     this.priya.place(city, this.drop, .92)
@@ -74,7 +77,7 @@ export class Opening {
     const stripe = new T.Mesh(new T.CylinderGeometry(0.1, 0.136, 0.16, 18), new T.MeshStandardMaterial({ color: 0xfcf3de }))
     stripe.position.y = 0.11
     obstacle.add(stripe)
-    this.props.add(this.taxi.root, this.priya.root, this.gabe.root, this.scanner, stand.build(), obstacle)
+    this.props.add(this.taxi.root, this.priya.root, this.gabe.root, this.scanner, stand.build(), obstacle, this.recall.root)
     scene.add(this.props)
     this.restart()
   }
@@ -105,6 +108,7 @@ export class Opening {
     this.taxi.speed = 0
     this.park()
     this.gate.reset()
+    this.recall.reset()
     this.scanner.visible = false
     const start = roadPose(this.road, 35, 1.77)
     this.runner.focusAhead = 0
@@ -148,7 +152,7 @@ export class Opening {
       case 'take':
         return { title, goal: 'Recover the demo laptop.', dialogue: true }
       case 'return':
-        return { title, goal: 'Bring the laptop to Priya.', destination: this.drop, lift: 2.24,
+        return { title, goal: 'Bring the laptop to Priya.', destination: this.drop, lift: 2.24, cue: this.recall.cue,
           prompt: distance(this.drop, this.runner.position) < 3.3 ? 'Deliver laptop' : undefined }
       case 'pitch': return { title, goal: 'Find out if you got the job.' }
       case 'done': return { title, goal: 'Second interview secured.' }
@@ -164,9 +168,15 @@ export class Opening {
     if (this.stage !== 'chase' && this.stage !== 'return') return
     const nearest = this.road.closest(this.runner.position)
     if (this.stage === 'return') {
-      if (nearest.s > 20) return nearest.distance < 7 ? roadPose(this.road, nearest.s - 14, 1.75) : undefined
+      if (nearest.s > 20) {
+        // Follow the road from the player's own lane, so a sidestep isn't undone.
+        const at = this.road.sample(nearest.s)
+        const { x, z } = this.runner.position
+        const side = (x - at.x) * Math.cos(at.yaw) + (z - at.z) * Math.sin(at.yaw)
+        return nearest.distance < 9 ? roadPose(this.road, nearest.s - 14, clamp(side, -3, 3.2)) : undefined
+      }
       const approach = this.approach.closest(this.runner.position)
-      if (approach.distance > 7) return
+      if (approach.distance > 12) return
       // Shorten the turn at walking speed to stay clear of the store sign.
       const ahead = Math.min(10, 5.6 + this.runner.speed * .55)
       return this.approach.sample(approach.s + ahead)
@@ -204,6 +214,8 @@ export class Opening {
         this.enter('take')
         break
       case 'return':
+        this.sound.clear()
+        this.sound.score('cruise')
         runner.carry(false)
         // Cut to the same stretch of clear pavement from any approach.
         runner.travel(offset(this.drop, this.priya.yaw, 1.95), this.priya.yaw + Math.PI)
@@ -220,7 +232,7 @@ export class Opening {
   step(dt: number, controls: Controls) {
     if (!this.locked) this.runner.look(dt, controls)
     this.update(dt, controls.pressed('KeyE'))
-    if (!this.locked) this.runner.move(dt, controls, this.guide())
+    if (!this.locked) this.runner.move(dt, controls, this.guide(), 1, this.stage === 'return' ? this.recall.pace : undefined)
   }
 
   update(dt: number, use: boolean) {
@@ -275,12 +287,13 @@ export class Opening {
         if (this.clock > 1.54) {
           runner.carry(true)
           this.sound.say(openingLines[6])
-          this.sound.score('cruise')
+          this.recall.start(this.taxiAt, 1.83)
           this.enter('return')
         }
         break
       }
       case 'return':
+        this.recall.update(dt)
         if (distance(runner.position, this.trunk) > 1.25 && this.gate.close(dt)) this.sound.play('door', .46, 1.12)
         if (distance(runner.position, this.drop) < 30) this.priya.pose('wave')
         break

@@ -31,9 +31,21 @@ const now = 1_800_000_000_000
 const dispose: (() => void)[] = []
 
 // Recorded opening: sprint out, verify, dance, collect, return, deliver.
-const use = new Set([721, 853, 1125, 2889])
-const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 3249, 3357, 3489])
-const sprinting = (i: number) => i < 721 || (i >= 1221 && i < 2889)
+// Running straight takes every scan. The sidesteps in the second take miss them.
+function recording(deliver: number, sidesteps: number[][] = []) {
+  const use = new Set([721, 853, 1125, deliver])
+  const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 1770, 1867, 2094, 2302, deliver + 247, deliver + 354, deliver + 461])
+  const sprinting = (i: number) => i < 721 || (i >= 1221 && i < deliver)
+  const tape = Array.from({ length: deliver + 462 }, (_, i) => {
+    const sprint = Number(sprinting(i))
+    const side = sidesteps.find(([from, to]) => i >= from && i < to)?.[2] ?? 0
+    return [sprint, side, 0, 0, 0, Number(use.has(i)), 0, -1, sprint, Number(cues.has(i)), 0]
+  })
+  return { use, cues, sprinting, tape }
+}
+const { use, cues, sprinting, tape } = recording(3150)
+const dodged = recording(2948, [[1510, 1560, -1], [1676, 1696, 1], [1834, 1858, 1], [2320, 2346, 1], [2467, 2495, -1],
+  [2675, 2702, 1], [2750, 2775, 1]])
 
 function setup() {
   const ledger = new Ledger(':memory:')
@@ -362,18 +374,25 @@ describe('campaign verification', () => {
     expect(await send(first, now + 1000)).toEqual(interrupted)
     await expect(send(begin, now + 1000)).rejects.toMatchObject({ status: 409 })
 
-    const tape = Array.from({ length: 3490 }, (_, i) => {
-      const sprint = Number(sprinting(i))
-      return [sprint, 0, 0, 0, 0, Number(use.has(i)), 0, -1, sprint, Number(cues.has(i)), 0]
-    })
     let result = interrupted
     for (let i = 0; i < tape.length; i += batchSize) {
       result = await send({ action: i ? 'play' : 'begin', sequence: result.sequence,
         frames: tape.slice(i, i + batchSize) }, now + 1000 + Math.ceil((i + batchSize) * 1000 / 60))
     }
     expect(result).toMatchObject({ completed: 1, phase: 'ready', link: null,
-      performance: { activeMs: 43100, errors: 1 } })
+      performance: { activeMs: 47450, errors: 1 } })
     await expect(send({ ...begin, action: 'play', sequence: result.sequence }, now + 70_000)).rejects.toBeInstanceOf(Invalid)
+  }, 30_000)
+
+  it('verifies a clean delivery and rewards dodging with time, not a different penalty', async () => {
+    const { scores, ledger } = setup()
+    let result = scores.start('owner', now)
+    for (let i = 0; i < dodged.tape.length; i += batchSize) {
+      result = await scores.play('owner', result.id, { action: i ? 'play' : 'begin', sequence: result.sequence,
+        frames: dodged.tape.slice(i, i + batchSize) }, now + Math.ceil((i + batchSize) * 1000 / 60), ledger)
+    }
+    expect(result).toMatchObject({ completed: 1, phase: 'ready', performance: { errors: 0 } })
+    expect(result.performance.activeMs).toBe(43_083)
   }, 30_000)
 
   it.each(['none', 'cached', 'unload'])('restarts after eviction on the final upload (pagehide: %s)', async hide => {
@@ -400,7 +419,7 @@ describe('campaign verification', () => {
     campaign.begin(first, career, sound)
     const controls = { forward: 0, side: 0, turn: 0, lookX: 0, lookY: 0, sprint: false,
       pressed: (_key: string) => false, down: () => false }
-    for (let i = 0; i < 3489; i++) {
+    for (let i = 0; i < 3611; i++) {
       controls.forward = Number(sprinting(i))
       controls.sprint = !!controls.forward
       controls.pressed = key => key === 'KeyE' && use.has(i)
@@ -413,10 +432,10 @@ describe('campaign verification', () => {
         expect(campaign.online).toBe(true)
       }
     }
-    expect(scores.read('owner', started.id)).toMatchObject({ sequence: 19, phase: 'running' })
+    expect(scores.read('owner', started.id)).toMatchObject({ sequence: 20, phase: 'running' })
     scores['replay'].close()
-    time = now + 60_000
-    attempt.activeMs = 42_100
+    time = now + 62_000
+    attempt.activeMs = 46_450
     const opening = { stage: 'pitch', clock: 0, attempt, step() { this.stage = 'done' } }
     const game = Object.assign(Object.create(Game.prototype), {
       controls, sound, career, inOpening: true, opening, firstJob: first, runner: { position, yawView: 0 }, travel: vi.fn(),

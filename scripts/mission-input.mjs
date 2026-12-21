@@ -12,6 +12,7 @@ export function installMissionInput() {
     while (i + 1 < lines.length && text.startsWith(line + ' ')) line += ' ' + lines[++i]
     return line === text
   })
+  const dodge = { warning: undefined, at: 0, count: 0, steer: '' }
   window.playMissionFrame = async ({
     site,
     cut,
@@ -751,6 +752,24 @@ export function installMissionInput() {
         }
       }
     } else {
+      if (action === 4) {
+        // Read only the HUD, like a player: react to each warning with one sidestep.
+        const warning = labels.find((t) => t.startsWith('SIDESTEP') || t.startsWith('DODGE'))
+        if (warning && warning !== dodge.warning) {
+          dodge.at = time
+          dodge.count++
+        }
+        dodge.warning = warning
+        const steer = dodge.count && time - dodge.at >= 0.45 && time - dodge.at < 1 ? ['left', 'right', 'right', 'right', 'left', 'right'][(dodge.count - 1) % 6] : ''
+        if (steer !== dodge.steer) {
+          if (cut.includes('thumb')) await window.thumb('steer' + steer)
+          else {
+            if (dodge.steer) up(dodge.steer === 'left' ? 'KeyA' : 'KeyD')
+            if (steer) down(steer === 'left' ? 'KeyA' : 'KeyD')
+          }
+          dodge.steer = steer
+        }
+      }
       if (cut.includes('thumb')) {
         if (i === Math.round(0.4 * fps)) await window.thumb('run')
         if (action === 0 && labels.includes('Open trunk')) {

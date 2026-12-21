@@ -181,6 +181,11 @@ export class Traffic {
     return false
   }
 
+  closeRoad(id: string) {
+    this.closedStreet = id
+    for (const d of this.moving) if (d.car.root.visible && d.street.id === id) this.hide(d.car)
+  }
+
   clear() {
     for (const car of this.parked) this.hide(car)
     for (const d of this.moving) this.hide(d.car)

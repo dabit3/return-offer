@@ -531,9 +531,9 @@ export class Game {
       this.active.leave()
       this.sound.releaseMissionDialogue()
       this.active = undefined
-      this.traffic.closedStreet = undefined
     }
     if (leaving) {
+      this.traffic.closedStreet = undefined
       this.course.objects.delete(this.opening.taxi)
       this.storyCrew.collision = this.runner.collision = this.driving.collision = this.collision
     }
@@ -692,6 +692,8 @@ export class Game {
     const before = opening.stage
     this.campaign.input(controls, this.sound)
     opening.step(dt, controls)
+    // The pickup camera hides oncoming cars leaving before the robotaxi reverses.
+    if (before !== 'take' && opening.stage === 'take') this.traffic.closeRoad(opening.road.id)
     this.campaign.flush(this.sound, opening.stage === 'done' ? 'ready' : undefined)
     if (opening.stage === 'done') {
       if (before !== 'done') this.settle(this.firstJob, () => {
@@ -1282,6 +1284,7 @@ export class Game {
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)
+    this.pedestrians.clearCamera(this.inOpening && !cutaway ? this.view.camera.position : undefined)
     // The cockpit can also see pedestrians in its rear-view mirror.
     if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
     if (!this.inOpening && !this.active && !this.viewer && !(eyes && car)) this.streetRiders.recycleBlocked(this.view.camera)
