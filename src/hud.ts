@@ -1697,12 +1697,15 @@ export class Hud {
       this.text(data.tip, right - width / 2, 61, '600 16px ' + sans, white, 'center', width - 18)
     }
     if (data.completion || data.failure) {
-      const top = this.height * 0.24
       const act = !data.failure && data.actComplete
       const campaign = !data.failure && data.campaignComplete
       const card = !data.failure && data.scorecard
       const extra = card ? 68 : 0
-      this.box(0, top, this.width, (campaign ? 166 : act ? 140 : 112) + extra, 'rgba(11,14,13,0.81)', 0)
+      const height = (campaign ? 166 : act ? 140 : 112) + extra
+      const space = card && !campaign ? 56 / this.scale : 0
+      const top = Math.max(0, Math.min(this.height * .24, this.height - height - space))
+      if (card) this.canvas.parentElement!.style.setProperty('--mission-actions-top', (top + height) * this.scale + 8 + 'px')
+      this.box(0, top, this.width, height, 'rgba(11,14,13,0.81)', 0)
       this.text(data.failure ? 'MISSION FAILED' : 'MISSION COMPLETE', this.width / 2, top + 41,
         'italic 800 55px ' + condensed, data.failure ? '#ff8768' : yellow, 'center', this.width - 28)
       this.text(data.failure || data.completion!, this.width / 2, top + 85, '600 21px ' + sans,
