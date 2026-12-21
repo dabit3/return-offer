@@ -39,6 +39,17 @@ export class Campaign {
   get needsRestart() { return !!this.status?.restart }
   get uploaded() { return this.queue }
 
+  static async startRun() {
+    try {
+      const { id } = await request('', {})
+      if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) return
+      // A browser blocking the owner cookie can create a run but can't resume it.
+      const status = await request('/' + id)
+      if (status.id === id && status.phase === 'ready' && status.sequence === 0 &&
+          status.completed === 0 && !status.link) return id
+    } catch { /* Leave the current career selected if verification is unavailable. */ }
+  }
+
   recover(career: Career, status = this.status) {
     if (!status?.restart || !career.canRetryClear(status.restart.id, status.completed, status.performance)) return false
     career.state.attempt = status.restart

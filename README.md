@@ -77,6 +77,8 @@ The Node server serves the game, the fundraising API and public receipt links at
 
 ## Verified campaign finishes
 
+Already have story progress? Open **Map → Career → Start verified run** while between missions. The game checks that verification is available, then starts Mission 1 in a separate save. Reloading keeps the selected save. Use **Career → Return to original career** to switch back, or **Resume run** there to reopen a saved run. Switching during a score run interrupts the current mission just like reloading. Previous clears and receipts stay with their original career and never count toward the new score.
+
 After a verified finish, choose **Share score** or open **Career** to view or copy the public link. Anyone with the full link can see the points, performance bonus, active time, errors, mission count, finish time and random run ID. It proves the game accepted that playthrough, not who played it or whether the inputs were automated. Local scores, incomplete saves and campaigns that lost verification cannot mint links.
 
 The game server needs `SCORE_PRIVATE_KEY` (Ed25519 PKCS#8 DER, base64) and `SCORE_VIEWER_ORIGIN` (the public HTTPS origin, without a path). Configure the [separate read-only viewer](score-viewer/README.md) with the matching public key only. Keep the signing key in server secrets, never in Vite client variables or the viewer. Without both server settings, scoring still works locally. Keep the signing pair stable: changing the viewer's verification key invalidates old links.
