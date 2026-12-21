@@ -779,6 +779,11 @@ export class Hud {
     const ink = '#0a2129ed', muted = '#c5d7d8'
     const small = innerHeight < 480, portrait = height > width
     const short = small || portrait
+    const compact = touch && this.controls.compactTouchLayout
+    // Keep the three callouts in boat order, left of sound and MAP, even as the camera pans.
+    const right = width - 120 / scale
+    const column = Math.min(164, right / 3)
+    const center = Math.min(width / 2, right - column * 1.5)
     const project = (p: Point, y = .4) => {
       const world = flightPoint(p)
       const n = new T.Vector3(world.x, y, world.z).project(cam)
@@ -799,10 +804,18 @@ export class Hud {
       c.strokeStyle = color
       c.stroke()
       if (id === 'home') return
-      const w = Math.min(width * .227, short ? 154 : 178)
-      const left = clamp(x - w / 2, 6, width - w - 6)
-      const top = project(p, 5.35).y - 52
-      this.box(x - 1, top + 52, 2, y - ry - top - 52, color)
+      const w = compact ? column - 6 : Math.min(width * .227, short ? 154 : 178)
+      const left = compact ? center + (id === 'dispatch' ? -column : id === 'shift' ? column : 0) - w / 2
+        : clamp(x - w / 2, 6, width - w - 6)
+      const top = compact ? 32 : project(p, 5.35).y - 52
+      if (compact) {
+        c.beginPath()
+        c.moveTo(left + w / 2, top + 52)
+        c.lineTo(x, y - ry)
+        c.lineWidth = 2
+        c.stroke()
+        if (w < 140) name = id === 'dispatch' && run.chase ? 'COPY #204' : id.toUpperCase()
+      } else this.box(x - 1, top + 52, 2, y - ry - top - 52, color)
       this.box(left, top, w, 52, ink, 6)
       this.text(name, left + w / 2, top + 15, '800 21px ' + condensed, color, 'center', w - 8)
       const status = done ? 'TESTED' : skipped ? id === 'buyer' ? 'PASSED' : 'DEFERRED' : value
@@ -819,18 +832,35 @@ export class Hud {
     this.box(cursor.x - 11, cursor.y - 2, 22, 4, white)
     this.box(cursor.x - 2, cursor.y - 11, 4, 22, white)
 
+    const action = run.full && run.near(launch) ? 'Ship' : run.target && run.slots.has(run.target) ? 'Undo' : 'Test'
+    const slots = run.slots.size + ' / 2 SLOTS'
+    if (compact) {
+      // Use the strips above MAP and below ACT rather than covering the H pad.
+      const narrow = innerWidth < 380
+      const detail = narrow ? 138 : 204
+      const font = '700 21px ' + condensed
+      this.box(0, 0, width, 27, ink, 0)
+      this.text('BAY TRIAL', 9, 13, font, mint)
+      this.text(narrow ? run.slots.size + '/2' : slots, 96, 13, font, mint)
+      this.text(run.impact, detail, 13, font, run.slots.has('buyer') ? yellow : white, 'left', width - detail - 8)
+      const hint = action === 'Ship' && this.controls.down('KeyE') ? 'Release, then tap ACT to ship' : run.hint
+      this.box(0, height - 32, width, 32, ink, 0)
+      this.text('STICK Fly', 9, height - 16, font, muted)
+      this.text(run.full && action === 'Test' ? 'ACT at H' : 'ACT ' + action, 92, height - 16, font, mint)
+      this.text(hint, 177, height - 16, '700 22px ' + condensed, white, 'left', width - 185)
+      return
+    }
     const left = short ? 14 : 38, top = short ? 12 : 36
     const w = Math.min(short ? 412 : 505, width - (touch ? 117 : 76) / scale - left)
     this.box(left, top, w, 75, ink, 6)
     this.box(left, top, 4, 75, mint)
     this.text(label.toUpperCase() + '  /  BAY TRIAL', left + 15, top + 21, '600 17px ' + mono, mint, 'left', w - 152)
-    this.text(run.slots.size + ' / 2 SLOTS', left + w - 14, top + 21, '600 17px ' + mono, white, 'right')
+    this.text(slots, left + w - 14, top + 21, '600 17px ' + mono, white, 'right')
     this.text(run.impact, left + 15, top + 51, '600 18px ' + sans, run.slots.has('buyer') ? yellow : white, 'left', w - 28)
 
     const span = Math.min(560, width - (small && touch ? 222 / scale : 30))
     const y = height - (portrait && touch ? 136 / scale : small ? 11 : 22) - 77
     this.box((width - span) / 2, y, span, 77, ink, 8)
-    const action = run.full && run.near(launch) ? 'Ship' : run.target && run.slots.has(run.target) ? 'Undo' : 'Test'
     this.text((touch ? 'LEFT STICK   Fly     /     ACT   ' : 'WASD / Stick   Fly     ·     E / Pad A   ') + action,
       width / 2, y + 20, '600 16px ' + mono, muted, 'center', span - 22)
     this.text(run.hint, width / 2, y + 50, '700 23px ' + sans, white, 'center', span - 22)
@@ -1781,16 +1811,21 @@ export class Hud {
     if (touchButtons) {
       c.save()
       c.scale(1 / this.scale, 1 / this.scale)
+      const flightAct = compact && data.objective?.flight && touchButtons.get('KeyE')
       for (const button of touchButtons.values()) {
         const { x, y, radius, text } = button
-        this.box(x - radius, y - radius, radius * 2, radius * 2, 'rgba(10,16,19,0.54)', radius)
-        this.text(text, x, y, '700 12px ' + sans, white, 'center')
+        const pressed = button === flightAct && this.controls.down('KeyE')
+        this.box(x - radius, y - radius, radius * 2, radius * 2, pressed ? mint : 'rgba(10,16,19,0.54)', radius)
+        this.text(text, x, y, '700 12px ' + sans, pressed ? black : white, 'center')
       }
       const stick = this.controls.stick
       if (stick) {
-        this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
-        this.box(stick.x + stickTravel * stick.dx - thumbRadius, stick.y + stickTravel * stick.dy - thumbRadius,
-          2 * thumbRadius, 2 * thumbRadius, '#fffc', thumbRadius)
+        // Dock the flight indicator opposite ACT without moving the drag origin.
+        const zoom = flightAct ? flightAct.radius / (stickTravel + thumbRadius) : 1
+        const x = flightAct ? flightAct.radius + 4 : stick.x, y = flightAct ? flightAct.y : stick.y
+        const base = 48 * zoom, travel = stickTravel * zoom, thumb = thumbRadius * zoom
+        this.box(x - base, y - base, 2 * base, 2 * base, '#0005', base)
+        this.box(x + travel * stick.dx - thumb, y + travel * stick.dy - thumb, 2 * thumb, 2 * thumb, '#fffc', thumb)
       }
       c.restore()
     }
