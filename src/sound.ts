@@ -521,7 +521,9 @@ export class Sound {
     this.scoreClock = now
     if (this.music === 'cruise' && this.playing && this.context?.state === 'running') {
       // Let the city speak for a while between songs.
-      this.cruiseTime += elapsed
+      const { track } = this
+      const starting = !this.loops.has(track) && (this.loading.has(track) || this.buffers.has(track))
+      if (!starting) this.cruiseTime += elapsed
       const end = points[this.track]![1]
       if (this.cruiseTime > end + 16) {
         this.cruise = (this.cruise + 1) % cruising.length

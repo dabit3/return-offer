@@ -291,3 +291,28 @@ it('keeps a preloaded mission song ready for its cue', async () => {
     vi.unstubAllGlobals()
   }
 })
+
+it('gives a free-roam song its full length when loading a destination delays its start', async () => {
+  const { clock, automation } = mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    sound.start()
+    sound.update(.1, point)
+    sound.score('cruise')
+    await vi.waitFor(() => expect(sound.waveform('cruise2', 1)[0]).toBe(.5))
+    clock.time += 60
+    sound.update(.1, point)
+    clock.time += 100
+    automation.setTargetAtTime.mockClear()
+    sound.update(.1, point)
+    expect(automation.setTargetAtTime).toHaveBeenCalledWith(.42, clock.time, .35)
+    clock.time += 40
+    automation.setTargetAtTime.mockClear()
+    sound.update(.1, point)
+    expect(automation.setTargetAtTime).not.toHaveBeenCalledWith(.42, clock.time, .35)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
