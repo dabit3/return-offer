@@ -1,4 +1,4 @@
-import { Scene } from 'three'
+import { PerspectiveCamera, Scene } from 'three'
 import { expect, it, vi } from 'vitest'
 import { assets, Actor as StubActor, Vehicle } from '../server/replay/headless'
 import type { Assets } from '../src/assets'
@@ -149,26 +149,29 @@ it('rests against an obstacle instead of chattering back and forth', () => {
   for (let i = 0; i < 30; i++) { step(); expect(car.speed).toBeGreaterThanOrEqual(0) }
 })
 
-it('eases the camera round on a diagonal run, mirrors left and right, and leaves a sidestep alone', async () => {
+it('swings the camera toward a diagonal run without bending its path', async () => {
   const { runner, controls, step } = await walker()
+  const cam = new PerspectiveCamera(55, 16 / 9)
+  const yaw = () => { runner.camera(cam, 1 / 60); return -cam.rotation.y }
   controls.side = 1
   step(1)
-  expect(runner.yawView).toBe(0)
-  runner.travel({ x: 0, z: 0 }, 0)
-  controls.forward = 1
-  step(1)
-  const right = runner.yawView
-  expect(right).toBeGreaterThan(.4)
-  runner.travel({ x: 0, z: 0 }, 0)
-  controls.side = -1
-  step(1)
-  expect(runner.yawView).toBeCloseTo(-right)
-  const before = runner.yawView
+  expect(yaw()).toBeCloseTo(0)
+  for (const side of [1, -1]) {
+    runner.travel({ x: 0, z: 0 }, 0)
+    controls.side = side
+    controls.forward = 1
+    step(2)
+    const heading = runner.yaw
+    expect(yaw() * side).toBeGreaterThan(.3)
+    step(2)
+    expect(runner.yaw).toBeCloseTo(heading, 2)
+    expect(runner.yawView).toBe(0)
+  }
   controls.lookX = .01
   step(1 / 60)
   controls.lookX = 0
-  step(.5)
-  expect(runner.yawView - before).toBeCloseTo(.01)
+  step(.8)
+  expect(Math.abs(yaw())).toBeLessThan(.1)
 })
 
 it('jumps on landing when Space came just before, and drops a press made too early', async () => {

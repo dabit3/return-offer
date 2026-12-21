@@ -46,6 +46,7 @@ export class Runner extends Actor {
   private jumpQueued = 0
   private dip = 0
   private rise = 0
+  private lead = 0
   landed = 0
   focusAhead = 0
   readonly wear: ReturnType<Assets['wardrobe']>
@@ -123,7 +124,7 @@ export class Runner extends Actor {
     this.lastLook = 2
     this.cameraDistance = 10
     this.bob = this.sway = this.breath = this.effort = 0
-    this.jumpQueued = this.dip = this.rise = this.landed = 0
+    this.jumpQueued = this.dip = this.rise = this.lead = this.landed = 0
     this.zoom = 0
     this.pitch = shoulderPitch
     this.place(this.city, p, yaw)
@@ -157,12 +158,10 @@ export class Runner extends Actor {
       if (Math.abs(angleDelta(this.yawView, heading)) < 0.72) this.yawView = turn(this.yawView, heading, 2.7, dt)
     }
     const input = Math.min(1, Math.hypot(forward, side))
-    // Ease the view around when running diagonally with no hand on the
-    // camera. A plain sidestep keeps facing the same way.
-    if (!(view && 'fixedYaw' in view) && matchPace === undefined && this.lastLook > .9 && forward > 0 && input > .3) {
-      const heading = 2 * side * forward / (side * side + forward * forward)
-      this.yawView += heading * (.65 + .4 * clamp(this.speed / 7.92, 0, 1)) * dt
-    }
+    // Swing the camera toward a diagonal run with no hand on the camera. Only
+    // the picture turns, so held keys still run in a straight line.
+    const leading = !(view && 'fixedYaw' in view) && matchPace === undefined && this.lastLook > .9 && forward > 0
+    this.lead = damp(this.lead, leading ? .76 * side * forward / (side * side + forward * forward) : 0, 2.2, dt)
     if (this.lastLook < 2 && !this.attention && !input) {
       const angle = angleDelta(this.yaw, this.yawView)
       if (Math.abs(angle) < 2.06) {
@@ -247,11 +246,12 @@ export class Runner extends Actor {
     const format = clamp(1.12 / cam.aspect, 1, 1.5)
     const radius = (3.08 + this.zoom + 0.46 * running) * format
     const behind = radius * Math.cos(this.pitch)
-    const anchor = offset(offset(this.position, this.yaw, this.focusAhead), this.yawView, 0, .58 + this.sway * .43)
+    const yaw = this.yawView + this.lead
+    const anchor = offset(offset(this.position, this.yaw, this.focusAhead), yaw, 0, .58 + this.sway * .43)
     const y = this.position.y + 1.114 + this.bob * .53 - this.lift * .65 + settle
     // Cast from inside the player capsule. Near a parked car the shoulder
     // offset alone can put the start of a parallel camera ray inside the car.
-    const eye = offset(anchor, this.yawView, -behind)
+    const eye = offset(anchor, yaw, -behind)
     const height = Math.max(y - radius * Math.sin(this.pitch), this.city.ground(eye, this.position.y - this.lift) + 0.36)
     const head = this.position.y + 1.655 + settle
     const length = Math.max(0.001, Math.hypot(eye.x - this.position.x, eye.z - this.position.z, height - head))
@@ -271,7 +271,7 @@ export class Runner extends Actor {
     const t = end / length
     cam.position.set(mix(this.position.x, eye.x, t), mix(head, height, t), mix(this.position.z, eye.z, t))
     const pitch = this.pitch > 0 ? this.pitch : Math.atan2(y - height, behind)
-    cam.rotation.set(pitch, -this.yawView, -this.sway * .09, 'YXZ')
+    cam.rotation.set(pitch, -yaw, -this.sway * .09, 'YXZ')
     cam.fov = damp(cam.fov, 51.5 + 4.7 * running, 4.7, dt)
     cam.updateProjectionMatrix()
     return end < 0.55
