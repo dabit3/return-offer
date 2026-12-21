@@ -537,13 +537,13 @@ export class Sound {
     }
   }
 
-  // Stop long loops once they have faded out, and free the decoded audio.
+  // Stop long loops once they have faded out, and free the decoded audio,
+  // including songs that loaded but were replaced before they played.
   private rest(name: string, on: boolean, dt: number, after: number) {
-    const channel = this.loops.get(name)
-    const quiet = on || !channel ? 0 : (this.silence.get(name) ?? 0) + dt
+    const quiet = on || !this.buffers.has(name) ? 0 : (this.silence.get(name) ?? 0) + dt
     this.silence.set(name, quiet)
-    if (!channel || quiet < after) return
-    channel.source.stop()
+    if (quiet < after) return
+    this.loops.get(name)?.source.stop()
     this.loops.delete(name)
     this.buffers.delete(name)
   }

@@ -250,3 +250,28 @@ it('changes free-roam songs on the audio clock when frames are slow', async () =
     vi.unstubAllGlobals()
   }
 })
+
+it('frees free-roam songs that loaded during mission restarts but never played', async () => {
+  mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    sound.start()
+    await sound.load(['mission'])
+    sound.score('mission')
+    sound.update(.1, point)
+    for (const song of ['cruise2', 'cruise3', 'cruise']) {
+      sound.clear()
+      sound.score('cruise')
+      await vi.waitFor(() => expect(sound.waveform(song, 1)[0]).toBe(.5))
+      sound.clear()
+      sound.score('mission')
+      for (let i = 0; i < 80; i++) sound.update(.1, point)
+      expect(sound.waveform(song, 1)[0]).toBe(0)
+    }
+    expect(sound.waveform('mission', 1)[0]).toBe(.5)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
