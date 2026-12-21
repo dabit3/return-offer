@@ -71,6 +71,7 @@ const circle = Math.PI * 2
 const tipTop = 39, tipHeight = 43
 const radarLeft = 38, radarBottom = 63
 const missionLeft = 38, timerWidth = 116
+const stickTravel = 38, thumbRadius = 19
 const runwayColors = { ink: '#0b1a20', dim: '#adbfca', hot: '#ff8969', sky: '#7bdaff' }
 const runwayHeaderHeight = 104, runwayMinHeight = 164
 const showRunwayHeader = () => innerHeight >= runwayHeaderHeight + runwayMinHeight + 6
@@ -312,8 +313,10 @@ export class Hud {
     if (task.timing || task.locator) maxWidth = 340
     if (task.monitor) maxWidth = 250
     const available = right - x - 2 * inset
+    const caption = task.cue?.caption
     // Only put the timer beside the objective if a full line fits next to it.
-    const column = inlineTimer && !dock && raised && promptY - 24 < 79 && available >= 190 + 180 ? 190 : 0
+    const column = caption ? Math.min(100, available / 2) :
+      inlineTimer && !dock && raised && promptY - 24 < 79 && available >= 190 + 180 ? 190 : 0
     const w = short ? Math.min(maxWidth, available - column) : Math.min(365, this.width - 124)
     const rows: { line: string, font: string, color: string }[] = []
     const add = (text: string, font = '600 18px ' + sans, color = white) => {
@@ -321,7 +324,15 @@ export class Hud {
       const lines = task.runway || c.measureText(text).width <= w ? [text] : this.choiceLines(text, w)
       for (const line of lines) rows.push({ line, font, color })
     }
-    if (!short || !repeatedFailure) add(task.goal)
+    if (caption) {
+      // Walking starts before Priya finishes. Page the two-row header with her voice.
+      const font = '700 18px ' + condensed
+      c.font = font
+      const lines = this.choiceLines(caption.text, w)
+      const page = Math.floor(caption.progress * lines.length / 2)
+      const first = clamp(page * 2, 0, Math.max(0, lines.length - 2))
+      for (const line of lines.slice(first, first + 2)) rows.push({ line, font, color: white })
+    } else if (!short || !repeatedFailure) add(task.goal)
     if (task.detail) add(task.detail)
     if (task.feedback) add(task.feedback, '700 18px ' + sans, '#ff8469')
     const timerRow = inlineTimer && !column && (dock || w < 2 * timerWidth)
@@ -341,7 +352,10 @@ export class Hud {
     this.box(x, y, 3, height, accent, 1.5)
     const label = (data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase()
     const title = task.title.toUpperCase()
-    if (short) {
+    if (caption) {
+      this.text(caption.heading, x + column / 2, y + heading / 2, 'italic 800 20px ' + condensed,
+        accent, 'center', column - inset)
+    } else if (short) {
       const titleFont = 'italic 800 23px ' + condensed
       c.font = titleFont
       const next = c.measureText(title).width + 14
@@ -355,7 +369,7 @@ export class Hud {
       this.text(label, x + 20, y + 20, '500 14px ' + mono, accent)
       this.text(title, x + 19, y + 49, 'italic 800 35px ' + condensed, white, 'left', w)
     }
-    const firstLine = y + (short ? header + 9 : 82)
+    const firstLine = y + (caption && rows.length === 1 ? height / 2 : short ? header + 9 : 82)
     rows.forEach(({ line, font, color }, i) =>
       this.text(line, x + inset + column, firstLine + i * lineHeight, font, color, 'left', task.runway ? w : undefined))
     if (task.progress !== undefined) this.box(x, y + height, (w + column) * task.progress, 4, mint)
@@ -1103,19 +1117,23 @@ export class Hud {
     const w = act
       ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
       : Math.min(385, this.width - 2 * inset)
-    // Keep the lower fifth of the live feed and the tape clock above the touch HUD.
-    const unit = betweenButtons ? Math.min(1, this.height / 430) : 1
+    // The pager deck uses the strip below ACT. In range, the action replaces the directions.
+    const footer = task.cue?.footer
+    const stick = footer && this.controls.stick
+    // Reserve the full thumb travel so changing direction doesn't move the cue.
+    const stickEdge = stick ? (stick.x + stickTravel + thumbRadius + 3) / this.scale : 0
+    const unit = footer ? 2 / 3 : betweenButtons ? Math.min(1, this.height / 430) : 1
     const timingY = betweenButtons ? this.height - 34 * unit : bottom - 66
-    if (task.cue) {
+    if (task.cue && !(footer && task.prompt)) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
-      const y = betweenButtons ? this.height - (task.timing ? 72 : 27) * unit :
+      const y = footer || betweenButtons ? this.height - (task.timing ? 72 : 27) * unit :
         task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 ' + 29 * unit + 'px ' + condensed
       this.c.font = font
-      const left = task.seconds === undefined ? inset : missionLeft + timerWidth + 10
+      const left = footer ? Math.max(inset, stickEdge) : task.seconds === undefined ? inset : missionLeft + timerWidth + 10
       const available = Math.min(w, this.width - left - inset)
-      const center = Math.max(x, left + available / 2)
       const width = Math.min(available, this.c.measureText(task.cue.text).width + 44)
+      const center = Math.max(x, left + (footer ? width : available) / 2)
       this.box(center - width / 2, y - 23 * unit, width, 46 * unit, task.cue.warning ? '#ff815e' : mint, 2)
       this.text(task.cue.text, center, y, font, '#101515', 'center', width - 24)
     }
@@ -1129,7 +1147,10 @@ export class Hud {
       this.box(left + cursor * w - 3, y - 6 * unit, 6, 32 * unit, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
-    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom, objectiveBottom)
+    if (task.prompt && !betweenButtons) {
+      const below = footer || (objectiveBottom !== undefined && bottom - 24 < objectiveBottom)
+      this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom, below, stickEdge)
+    }
   }
 
   private switchboard(task: Objective, time: number) {
@@ -1366,13 +1387,12 @@ export class Hud {
     c.restore()
   }
 
-  private prompt(key: string, message: string, y: number, objectiveBottom?: number) {
+  private prompt(key: string, message: string, y: number, below = false, left = 0) {
     const c = this.c
     c.font = '700 18px ' + sans
-    // The strip below ACT and JUMP has 20 CSS pixels and the full screen width.
-    const below = objectiveBottom !== undefined && y - 24 < objectiveBottom
-    const w = Math.min(this.width - 40, c.measureText(message).width + 90)
-    const x = (this.width - w) / 2
+    // The strip below ACT and JUMP has 20 CSS pixels.
+    const w = Math.min(this.width - Math.max(20, left) - 20, c.measureText(message).width + 90)
+    const x = Math.max(left, (this.width - w) / 2)
     if (below) y = this.height - 14
     this.box(x, y - (below ? 13 : 24), w, below ? 26 : 48, black, 5)
     this.box(x + 10, y - (below ? 11 : 15), 42, below ? 22 : 30, yellow, 4)
@@ -1704,7 +1724,7 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line) bannerBottom = this.subtitle(data.line) - 10
+    if (data.line && !data.objective?.cue?.caption) bannerBottom = this.subtitle(data.line) - 10
     const touch = this.controls.touch
     const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -1767,7 +1787,8 @@ export class Hud {
       const stick = this.controls.stick
       if (stick) {
         this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
-        this.box(stick.x + 38 * stick.dx - 19, stick.y + 38 * stick.dy - 19, 38, 38, '#fffc', 19)
+        this.box(stick.x + stickTravel * stick.dx - thumbRadius, stick.y + stickTravel * stick.dy - thumbRadius,
+          2 * thumbRadius, 2 * thumbRadius, '#fffc', thumbRadius)
       }
       c.restore()
     }
