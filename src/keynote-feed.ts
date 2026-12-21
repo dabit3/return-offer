@@ -1,4 +1,4 @@
-import { airTarget, cropHalf, robotHalf, routeWidth, shotLimit, shots, type KeynoteShot } from './keynote-shot'
+import { airTarget, cropHalf, previewHeight, robotHalf, routeWidth, shotLimit, shots, type KeynoteShot } from './keynote-shot'
 import { smoothstep } from './math'
 
 const ink = '#101828'
@@ -78,7 +78,7 @@ export function liveFeed(ctx: Screen, shot: KeynoteShot, misses: number, tape: b
   broadcast(ctx, shot.live)
   const left = shot.pan - cropHalf
   const color = !shot.live ? gold : shot.issue ? coral : mint
-  const previewY = 280
+  const previewY = 384 - previewHeight
   ctx.save()
   ctx.translate(0, previewY)
   street(ctx)
@@ -87,10 +87,10 @@ export function liveFeed(ctx: Screen, shot: KeynoteShot, misses: number, tape: b
   ctx.restore()
 
   // Copy the clean preview before drawing the operator's matte and brackets.
-  ctx.drawImage(ctx.canvas, left, previewY, cropHalf * 2, 104, 0, 44, cropHalf * 4, 208)
-  rect(ctx, '#08183085', 0, previewY, left, 104)
-  rect(ctx, '#08183085', left + 2 * cropHalf, previewY, routeWidth - left - 2 * cropHalf, 104)
-  for (const x of [left, left + 2 * cropHalf - 4]) rect(ctx, color, x, previewY, 4, 104)
+  ctx.drawImage(ctx.canvas, left, previewY, cropHalf * 2, previewHeight, 0, 44, cropHalf * 4, 208)
+  rect(ctx, '#08183085', 0, previewY, left, previewHeight)
+  rect(ctx, '#08183085', left + 2 * cropHalf, previewY, routeWidth - left - 2 * cropHalf, previewHeight)
+  for (const x of [left, left + 2 * cropHalf - 4]) rect(ctx, color, x, previewY, 4, previewHeight)
   for (const y of [previewY, 380]) rect(ctx, color, left, y, cropHalf * 2, 4)
   rect(ctx, gold, shot.gold - 11, previewY + 7, 22, 4)
   rect(ctx, gold, shot.gold - 6, previewY + 11, 12, 4)
@@ -103,6 +103,7 @@ export function liveFeed(ctx: Screen, shot: KeynoteShot, misses: number, tape: b
   label(ctx, 'MISSES ' + misses + '/3', 490, 209, 25, misses ? coral : white)
   label(ctx, tape ? 'TAPE 1/1' : 'TAPE 0/1', 490, 238, 23, tape ? gold : sky)
   label(ctx, 'WIDE  /  KEEP ONLY GOLD IN THE BOX', 12, 274, 19, white)
+  if (shot.travel) label(ctx, shot.travel < 0 ? 'GOLD MOVES LEFT' : 'GOLD MOVES RIGHT', 543, 274, 21, gold)
 }
 
 export function tapedDemo(ctx: Screen, date: string, progress: number) {

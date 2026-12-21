@@ -41,6 +41,25 @@ it('holds a pan cue through small corrections until the operator centers the sho
   expect(shot.guide).toBe('ON TARGET')
 })
 
+it.each([0, 1, 2, 3])('requires following the moving target, not parking a finger on shot %i', index => {
+  const shot = new KeynoteShot(index)
+  const start = shot.gold / routeWidth
+  expect(shot.travel).toBe(index % 2 ? -1 : 1)
+  shot.step(0, 0, 0, start)
+  expect(shot.live).toBe(true)
+  for (let i = 0; i < shotLimit * 30; i++) shot.step(1 / 30, 0, 0, start)
+  expect(shot.air).toBeLessThan(3)
+  expect(shot.travel).toBe(0)
+})
+
+it('previews both direction changes on dropoff', () => {
+  const shot = new KeynoteShot(3)
+  shot.seconds = 2
+  expect(shot.travel).toBe(1)
+  shot.seconds = 3
+  expect(shot.travel).toBe(-1)
+})
+
 it.each(shots.map((_, i) => i))('keeps shot %i possible without ever showing a sliver of the double', index => {
   const shot = new KeynoteShot(index)
   let tight = false

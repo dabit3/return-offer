@@ -3,10 +3,26 @@ import { inFrame } from './viewfinder'
 
 // Preview pixels. The live feed magnifies exactly the rectangle scored here.
 export const routeWidth = 768
+export const previewHeight = 104
 export const cropHalf = 116
 export const robotHalf = 44
 export const airTarget = 3
 export const shotLimit = 4.5
+
+export function keynoteFrame(aspect: number, compact: boolean) {
+  return { rise: compact ? .23 : .10, halfHeight: Math.max(compact ? 1.08 : .82, 1.16 / aspect) }
+}
+
+// The 2.2 × 1.1 monitor faces the lens squarely. Match its WIDE strip in CSS pixels.
+export function keynoteStrip(width: number, height: number, compact: boolean) {
+  const { rise, halfHeight } = keynoteFrame(width / height, compact)
+  const scale = height / (2 * halfHeight)
+  const span = 2.2 * scale
+  const strip = span * previewHeight / routeWidth
+  const center = height / 2 + (rise + .55) * scale - strip / 2
+  const hit = Math.max(44, strip)
+  return { x: (width - span) / 2, y: center - hit / 2, width: span, height: hit }
+}
 
 // One position per second, mirrored on the return trips. The second courier
 // closes the gap, then the last two shots make the operator reverse the pan.
@@ -27,8 +43,8 @@ export class KeynoteShot {
 
   constructor(readonly index: number) {}
 
-  private position(path: number[]) {
-    const t = Math.min(path.length - 1, this.seconds)
+  private position(path: number[], time = this.seconds) {
+    const t = Math.min(path.length - 1, time)
     const i = Math.min(Math.floor(t), path.length - 2)
     const x = mix(path[i], path[i + 1], t - i)
     return this.index % 2 ? routeWidth - x : x
@@ -36,6 +52,10 @@ export class KeynoteShot {
 
   get gold() { return this.position(shots[this.index].gold) }
   get copy() { return this.position(shots[this.index].copy) }
+  get travel() {
+    const next = this.position(shots[this.index].gold, Math.floor(this.seconds) + 1)
+    return Math.sign(next - this.gold)
+  }
 
   get issue() {
     const x = this.gold - this.pan
@@ -68,8 +88,9 @@ export class KeynoteShot {
     return this.doubles > (this.seconds - this.air) / 2 ? 'Two robots' : 'Gold cut off'
   }
 
-  step(dt: number, steering: number, lookX: number) {
-    this.pan = clamp(this.pan + steering * dt * 320 + lookX * 210, cropHalf, routeWidth - cropHalf)
+  step(dt: number, steering: number, lookX: number, pointer?: number) {
+    const x = pointer === undefined ? this.pan + steering * dt * 320 + lookX * 210 : pointer * routeWidth
+    this.pan = clamp(x, cropHalf, routeWidth - cropHalf)
     // A new shot waits for the operator, including after a missed take.
     if (!this.live) this.live = !this.issue
     else {

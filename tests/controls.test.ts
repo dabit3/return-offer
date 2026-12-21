@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Controls, stickInput } from '../src/controls'
+import { keynoteStrip, KeynoteShot, routeWidth } from '../src/keynote-shot'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -139,7 +140,7 @@ it.each([[320, 180], [390, 844], [852, 393]])('keeps cable car bell and stop con
   }
 })
 
-it.each([[320, 180], [390, 844], [852, 393]])('offers a separate one-shot tape button at %ix%i', (width, height) => {
+function touchSurface(width: number, height: number) {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   const surface = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
@@ -148,6 +149,37 @@ it.each([[320, 180], [390, 844], [852, 393]])('offers a separate one-shot tape b
   const controls = new Controls(surface as unknown as HTMLCanvasElement)
   controls.actionOnly = true
   controls.tape = 'ready'
+  controls.dragArea = keynoteStrip(width, height, controls.compactTouchLayout)
+  return { surface, controls }
+}
+
+it('lets a finger reverse across WIDE without driving the stick or accumulating drag error', () => {
+  const { surface, controls } = touchSurface(956, 440)
+  const shot = new KeynoteShot(1)
+  const point = (type: string, x: number, y = 350) => {
+    surface.dispatchEvent(Object.assign(new Event(type), {
+      pointerType: 'touch', pointerId: 1, clientX: x, clientY: y,
+    }))
+    shot.step(.05, controls.steering, controls.lookX, controls.swipe?.x)
+    controls.endFrame()
+  }
+  point('pointerdown', 154)
+  expect(controls.stick).toBeUndefined()
+  point('pointermove', 668)
+  expect(Math.abs(shot.pan - shot.gold)).toBeLessThan(1)
+  expect(shot.live).toBe(true)
+  point('pointermove', 478)
+  expect(shot.pan).toBeCloseTo(routeWidth / 2)
+  point('pointerup', 288)
+  expect(Math.abs(shot.pan - 136)).toBeLessThan(1)
+  expect(controls.swipe).toBeUndefined()
+  point('pointerdown', 100, 220)
+  point('pointermove', 150, 220)
+  expect(controls.steering).toBe(1)
+})
+
+it.each([[240, 135], [320, 180], [390, 844], [852, 393], [956, 440]])('offers a separate one-shot tape button at %ix%i', (width, height) => {
+  const { surface, controls } = touchSurface(width, height)
   const layout = controls.touchLayout()
   const tape = layout.get('Space')!
   expect(tape.text).toBe('TAPE')
@@ -157,6 +189,7 @@ it.each([[320, 180], [390, 844], [852, 393]])('offers a separate one-shot tape b
     pointerType: 'touch', pointerId: 1, clientX: tape.x, clientY: tape.y,
   }))
   expect(controls.pressed('Space')).toBe(true)
+  expect(controls.swipe).toBeUndefined()
   expect(controls.pressed('KeyE')).toBe(false)
   controls.tape = 'playing'
   expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])

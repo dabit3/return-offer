@@ -1,6 +1,7 @@
 import { Group, PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
+import type { Controls } from '../src/controls'
 import type { Progress } from '../src/career'
 import type { Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
@@ -51,7 +52,10 @@ function station(Mission: new (crew: Crew) => Assignment, progress: Progress = {
     travel: vi.fn((point) => { runner.position = point }),
     pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
   }
-  const controls = { steering: 0, lookX: 0, choice: undefined as number | undefined, pressed: vi.fn(() => false) }
+  const controls = {
+    steering: 0, lookX: 0, choice: undefined as number | undefined, pressed: vi.fn(() => false),
+    touch: false, swipe: undefined as Controls['swipe'],
+  }
   const obstacles = new Set()
   const road = { length: 200, sample: (s: number) => ({ x: -s, z: 0 }) }
   const crew = {
@@ -257,6 +261,24 @@ it.each([15, 30, 60])('requires four moving shots, not four taps, at %i fps', fp
   expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('Two offers') }))
   finish()
   expect(mission.result).toBe('Flagship keynote shipped')
+})
+
+it('lets a finger follow gold down WIDE and waits for fresh input on the next take or retry', () => {
+  const { mission, controls, open } = keynote()
+  controls.touch = true
+  open()
+  controls.swipe = { id: 1, startX: .5, x: .5, startY: .5, y: .5 }
+  for (let i = 0; i <= 100 && controls.swipe; i++) {
+    controls.swipe.x = (136 + 115 * i / 30) / 768
+    mission.step(1 / 30, 0)
+  }
+  expect(controls.swipe).toBeUndefined()
+  expect(mission.objective?.progress).toBe(.25)
+  controls.swipe = { id: 2, startX: .82, x: .82, startY: .5, y: .5 }
+  mission.step(.05, 0)
+  mission.step(4.5, 0)
+  expect(controls.swipe).toBeUndefined()
+  expect(mission.objective?.feedback).toContain('2 misses left')
 })
 
 it('retries only the blown shot, drops the feed at three misses, and resets on restart', () => {

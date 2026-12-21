@@ -105,20 +105,25 @@ export class Controls {
         }
       }
       const area = this.dragArea
-      if (area && x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height) {
+      // The keynote strip slides edge to edge, except under the TAPE and MAP buttons.
+      const sliding = area && y >= area.y && y <= area.y + area.height &&
+        (this.tape || x >= area.x && x <= area.x + area.width)
+      if (e.pointerType !== 'mouse' && (!sliding || this.tape)) {
+        for (const [code, button] of this.touchLayout()) {
+          if (Math.hypot(button.x - x, button.y - y) > button.radius * 1.25) continue
+          this.buttons.set(id, code)
+          this.touchKeys.add(code)
+          this.presses.add(code)
+          return
+        }
+      }
+      if (sliding) {
         const startX = (x - area.x) / area.width, startY = (y - area.y) / area.height
         if (!this.swipe || this.swipe.ended) this.swipe = { id, startX, startY, x: startX, y: startY }
         return
       }
       if (e.pointerType === 'mouse') {
         this.drag = true
-        return
-      }
-      for (const [code, button] of this.touchLayout()) {
-        if (Math.hypot(button.x - x, button.y - y) > button.radius * 1.25) continue
-        this.buttons.set(id, code)
-        this.touchKeys.add(code)
-        this.presses.add(code)
         return
       }
       const finger = { id, x, y, dx: 0, dy: 0 }

@@ -2,7 +2,7 @@ import type { PerspectiveCamera } from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
 import { liveFeed, tapedDemo } from './keynote-feed'
-import { airTarget, KeynoteShot, shotLimit, shots } from './keynote-shot'
+import { airTarget, keynoteFrame, KeynoteShot, shotLimit, shots } from './keynote-shot'
 import { offset } from './math'
 
 const tapeSeconds = 3.2
@@ -39,9 +39,9 @@ export class TheKeynote extends FounderStation {
     if (this.status !== 'running' || this.phase !== 'work') return false
     const point = this.consolePoint
     const compact = this.crew.controls.touch && this.crew.controls.compactTouchLayout
-    const y = this.crew.city.ground(point) + (compact ? 1.75 : 1.62)
+    const { rise, halfHeight } = keynoteFrame(camera.aspect, compact)
+    const y = this.crew.city.ground(point) + this.panel.position.y + rise
     const eye = offset(point, this.job.yaw!, -.96)
-    const halfHeight = Math.max(compact ? 1.08 : .82, 1.16 / camera.aspect)
     return frameShot(camera, eye, y, point, y, 360 / Math.PI * Math.atan(halfHeight / (.96 - this.panel.position.z)))
   }
 
@@ -100,7 +100,7 @@ export class TheKeynote extends FounderStation {
     }
 
     const { shot } = this
-    shot.step(dt, controls.steering, controls.lookX)
+    shot.step(dt, controls.steering, controls.lookX, controls.swipe?.x)
     if (shot.live) this.hint = ''
     if (shot.air >= airTarget) return this.advance()
     if (shot.seconds >= shotLimit) {
@@ -111,12 +111,14 @@ export class TheKeynote extends FounderStation {
       this.missedHere = true
       const left = 3 - this.misses
       this.reject(shot.miss + ' · ' + left + (left === 1 ? ' miss' : ' misses') + ' left')
+      controls.swipe = undefined
       this.shot = new KeynoteShot(shot.index)
       this.showFeed()
     } else if (redraw) this.showFeed()
   }
 
   private advance() {
+    this.crew.controls.swipe = undefined
     this.missedHere = false
     this.hint = ''
     this.clock = 0
