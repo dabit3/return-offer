@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Career, type Job } from '../src/career'
 import { campaignScore } from '../src/scoring'
+import type { Sound } from '../src/sound'
 
 const original = 'return-offer.progress.v1'
 const legacy = JSON.stringify({
@@ -383,4 +384,38 @@ it('merges independent progress from two initially empty local careers, but not 
   unrelated.recordFailure(jobs[1])
   expect(localStorage.getItem(original)).toBe(latest)
   expect(load().state).toMatchObject({ campaign: fresh.id, completed: ['gig'], failed: ['localhost'] })
+})
+
+async function confirm(career: Career, activeMs: number, errors = 0) {
+  const status = { ...fresh, sequence: 1, completed: 1, performance: campaignScore([{ activeMs, errors }]) }
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(status))
+  const sound = { endedCues: 0 } as Sound
+  career.campaign.begin(jobs[0], career, sound)
+  career.campaign['frames'] = [[0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0]]
+  career.campaign.flush(sound, 'ready')
+  await career.campaign.uploaded
+  return status
+}
+
+it.each(['confirmed', 'not uploaded', 'different score'])('only retires a competing attempt for a matching server clear: %s', async mode => {
+  await controls().action.onclick!()
+  const playing = load()
+  await playing.campaign.connect(playing)
+  const other = load()
+  const restart = { id: jobs[0].id, activeMs: 39000, errors: 1 }
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...fresh, phase: 'running', restart }))
+  await other.campaign.connect(other)
+  other.checkpoint({ x: 2, z: 6 }, 1)
+  const attempt = playing.startAttempt(jobs[0])
+  attempt.activeMs = 42100
+  if (mode !== 'not uploaded') await confirm(playing, attempt.activeMs, Number(mode === 'different score'))
+  playing.complete(jobs[0], { x: 8, z: 9 }, 2)
+  if (mode === 'confirmed') {
+    other.interrupt(jobs[0])
+    expect(load().state).toMatchObject({ completed: ['localhost'], runs: { localhost: { activeMs: 42100, errors: 0 } } })
+    expect(load().state.attempt).toBeUndefined()
+  } else {
+    expect(load().state).toMatchObject({ completed: [], attempt: restart })
+    expect(playing.stored).toBe(false)
+  }
 })

@@ -57,18 +57,20 @@ export class Campaign {
     return true
   }
 
+  confirms(career: Career) {
+    const status = this.status
+    return status?.phase === 'ready' && status.id === career.state.campaign && !status.restart &&
+      career.matchesScore(status.completed, status.performance)
+  }
+
   async connect(career: Career) {
     const { state } = career
     if (!state.campaign && career.jobs.some(job => job.type === 'story' && career.done(job))) return
     try {
       const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
-      if (!status.id) return
+      if (!status.id || (state.campaign && status.id !== state.campaign)) return
       if (!this.recover(career, status)) {
-        const count = career.jobs.filter(job => job.type === 'story' && career.done(job)).length
-        if (status.completed !== count || Object.keys(state.runs ?? {}).length !== count) return
-        const score = career.performance
-        if (score.activeMs !== status.performance.activeMs || score.errors !== status.performance.errors ||
-            score.score !== status.performance.score) return
+        if (!career.matchesScore(status.completed, status.performance)) return
         if (status.restart) {
           if (status.restart.id !== career.next?.id) return
           state.attempt = status.restart

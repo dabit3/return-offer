@@ -238,6 +238,15 @@ export class Career {
     return campaignScore(this.scored)
   }
 
+  matchesScore(completed: number, verified: ReturnType<typeof campaignScore>, state = this.state) {
+    const story = this.story.filter(job => state.completed.includes(job.id))
+    if (story.length !== completed || Object.keys(state.runs ?? {}).length !== completed) return false
+    const runs = story.flatMap(job => state.runs?.[job.id] ?? [])
+    const score = campaignScore(runs)
+    return runs.length === completed && score.activeMs === verified.activeMs &&
+      score.errors === verified.errors && score.score === verified.score
+  }
+
   canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
     // pagehide may have checkpointed one clear while its replay was in flight.
     // Keep local awards and receipts until the retry actually settles.
@@ -361,9 +370,12 @@ export class Career {
   }
 
   private mergeCheckpoint(base: Progress, current: Progress, keepCheckpoint: boolean) {
-    if (!this.sameStory(base, current) || !same(base.attempt, current.attempt)) return
+    if (!this.sameStory(base, current)) return
     const clear = !keepCheckpoint && this.campaign.online && this.story.find(job =>
       this.state.runs?.[job.id] && !base.completed.includes(job.id))
+    // A second tab can checkpoint the server's restart counters just before this mission settles.
+    if (!same(base.attempt, current.attempt) &&
+        (!clear || current.attempt?.id !== clear.id || !this.campaign.confirms(this))) return
     const finished = base.assignment && !current.assignment && current.completed.includes(base.assignment)
     if (!clear && ((!finished && base.assignment !== current.assignment) || !same(base.position, current.position))) return
     Object.assign(this.state, resultChanges(base, current))
