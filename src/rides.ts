@@ -121,8 +121,9 @@ export class Rides {
   private curb(street: Street, s: number, sign: number) {
     const low = street.crosswalk(0) + 6, high = street.crosswalk(1) - 6
     if (high < low) return
-    const road = roadPose(street, clamp(s, low, high))
-    return { lane: road, side: { ...offset(road, road.yaw, 0, sign * (street.halfWidth + .85)), yaw: road.yaw - sign * Math.PI / 2 } }
+    const at = clamp(s, low, high)
+    const road = roadPose(street, at)
+    return { at, lane: road, side: { ...offset(road, road.yaw, 0, sign * (street.halfWidth + .85)), yaw: road.yaw - sign * Math.PI / 2 } }
   }
 
   // Try one candidate per call so a route search never piles up in a frame.
@@ -151,7 +152,7 @@ export class Rides {
     if (!last || last.street !== goal.street) return
     const dropoff = this.curb(goal.street, goal.s, last.to >= last.from ? 1 : -1)
     if (!dropoff) return
-    const { length } = new Route(legs, dropoff.lane)
+    const { length } = new Route([...legs.slice(0, -1), { ...last, to: dropoff.at }], dropoff.lane)
     if (length > choice.span * 2.5) return
     const { fare, seconds } = quote(length, black)
     const rider = riders[this.next++ % riders.length]

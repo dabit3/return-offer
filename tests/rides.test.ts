@@ -47,6 +47,24 @@ it('raises the fare with distance and the black car permit', () => {
   expect(quote(1000, true).fare).toBeGreaterThan(quote(1000).fare)
 })
 
+it('measures the route to the curb, not past it to the landmark', () => {
+  const street = (x: number, length: number) => ({
+    name: 'Test St', length, halfWidth: 5, grade: 4, sidewalk: 3, oneWay: false,
+    points: [{ x, z: 0 }, { x: x + length, z: 0 }], lengths: [0, length],
+    crosswalk: (end: number) => end ? length - 14 : 14,
+    sample: (s: number) => ({ x: x + s, z: 0 }), closest: () => ({ s: 100 }),
+  })
+  const start = street(0, 400), goal = street(400, 400)
+  const place = { id: 'castro', name: 'Castro', x: 795, z: 0 }
+  const legs = [{ street: start, from: 100, to: 400 }, { street: goal, from: 0, to: 395 }]
+  const rides = new Rides(new Group() as never, {} as never, {
+    ground: () => 0, nearby: () => [{ streets: [start] }], closestStreet: () => ({ street: goal, s: 395 }),
+  } as never, { find: () => legs } as never, { blocked: () => false }, [place as never], () => .5)
+  const trip = rides['plan']({ x: 20, z: 0, yaw: 0 }, false)!
+  expect(trip.dropoff.x).toBeCloseTo(780, 0)
+  expect(trip.limit).toBe(quote(680).seconds)
+})
+
 it('needs a stop and consent before a rider gets in, then pays once at the destination', () => {
   const { rides, car } = setup()
   expect(rides.update(.1, car, false, false, false, perks)).toBeUndefined()
