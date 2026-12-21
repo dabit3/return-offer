@@ -147,6 +147,7 @@ export class Game {
   private founderMode = new FounderMode()
   private active?: Assignment
   private award?: string
+  private scorecard?: ReturnType<Career['scorecard']>
   private inOpening = true
   private target?: Place
   private tip = ''
@@ -524,6 +525,7 @@ export class Game {
     }
     this.career.state.assignment = undefined
     this.award = undefined
+    this.scorecard = undefined
     this.target = undefined
     this.route.reset()
     this.tipTime = 0
@@ -646,7 +648,11 @@ export class Game {
     opening.update(dt, controls.pressed('KeyE'))
     if (!opening.locked) runner.move(dt, controls, opening.guide())
     if (opening.stage === 'done') {
-      if (before !== 'done') this.career.complete(this.firstJob, runner.position, runner.yawView)
+      if (before !== 'done') {
+        const bonus = this.career.performance.bonus
+        const first = this.career.complete(this.firstJob, runner.position, runner.yawView)
+        this.scorecard = this.career.scorecard(this.firstJob, opening.attempt, first, bonus)
+      }
       if (opening.clock > 4.8) this.nextMission()
     }
   }
@@ -661,7 +667,9 @@ export class Game {
     if (before !== 'done') {
       const { job } = assignment
       const best = career.state.best ?? 0
+      const bonus = career.performance.bonus
       const first = career.complete(job, runner.position, runner.yawView, assignment.alternate, assignment.venture)
+      this.scorecard = career.scorecard(job, assignment.attempt, first, bonus)
       const reward = first && job.payout && job.id !== 'exit' ? '   +$' + job.payout.toLocaleString('en-US') : ''
       this.award = (job.promotion ? career.role(job) : assignment.result) + reward
       const { raised, receipt } = assignment.venture
@@ -1426,7 +1434,7 @@ export class Game {
       time: this.time, line: this.sound.line ?? this.passengerLine,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: this.district,
-      missionLabel, actComplete, campaignComplete,
+      missionLabel, actComplete, campaignComplete, scorecard: this.scorecard,
       mood: this.view.weather.mood,
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
         : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',
