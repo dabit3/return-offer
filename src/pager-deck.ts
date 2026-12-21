@@ -14,6 +14,10 @@ const fault = '#ff4435'
 const mint = '#26ffb4'
 const dark = '#142433'
 
+export function sparePosts(backups: number[], lost: number) {
+  return circuits.filter((_, i) => i !== lost && !backups.includes(i))
+}
+
 function panel(width: number, name: string) {
   const canvas = document.createElement('canvas')
   canvas.width = 512
@@ -139,9 +143,10 @@ export function buildPagerDeck() {
   const wires = circuits.map(({ box }, i) => circuits.map(({ post }, j) => cable(root, box, post, i === j)))
   const lead = patchLead()
   root.add(frame.build(), lead.root)
-  let flashing = -1
+  const flashing: T.Mesh[] = []
   function refresh(backups: number[], lost: number, carrying: boolean) {
-    flashing = lost
+    flashing.length = 0
+    const free = sparePosts(backups, lost)
     lead.root.visible = carrying
     if (carrying) lead.start.set(circuits[lost].box + 0.34, 0.25, rail - 0.33)
     for (const [i, { upper, lower, beacon }] of terminals.entries()) {
@@ -151,13 +156,14 @@ export function buildPagerDeck() {
       const color = failed ? fault : backup ? mint : amber
       beacon.material.color.set(color)
       beacon.scale.setScalar(1)
+      if (carrying ? !failed && (!free.length || spare < 0) : failed) flashing.push(beacon)
       upper.paint(color, failed ? 'OFFLINE' : spare < 0 ? '+ SPARE' : '+ ' + circuits[spare].alert)
       lower.paint(color, failed ? (carrying ? 'IN HAND' : 'LOST') : circuits[i].owner + (backup ? ' + ' + backup.owner : ''))
-      for (const [j, wire] of wires[i].entries()) wire.set(i === j || backups[i] === j, failed)
+      for (const [j, wire] of wires[i].entries()) wire.set(i === j || backups[i] === j, failed && !carrying)
     }
   }
   function animate(time: number) {
-    if (flashing >= 0) terminals[flashing].beacon.scale.setScalar(1.35 + 0.35 * Math.sin(time * 11))
+    for (const beacon of flashing) beacon.scale.setScalar(1.35 + 0.35 * Math.sin(time * 11))
     for (const row of wires) for (const wire of row) wire.animate(time % 1)
   }
   return { root, refresh, animate, hold: lead.hold }

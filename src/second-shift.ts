@@ -1,14 +1,24 @@
 import type { PerspectiveCamera } from 'three'
 import { Assignment, frameShot, type Crew, type Objective } from './assignment'
-import { distance, mix, offset, smoothstep } from './math'
-import { buildPagerDeck, circuits, gate, rail } from './pager-deck'
+import { clamp, distance, mix, offset, smoothstep } from './math'
+import { buildPagerDeck, circuits, gate, rail, sparePosts } from './pager-deck'
 import { spoken } from './voice'
 
 const wharf = { x: -1801.76, z: -5417.05, yaw: 0.481 }
 const center = offset(wharf, wharf.yaw, 6, -1)
 const across = wharf.yaw - Math.PI / 2
-const deckView = { fixedYaw: across }
 const point = (x: number, z: number) => offset(center, across, -z, x)
+const overheadAt = 4.6
+const deckView = {
+  fixedYaw: across,
+  // Slide along the faces of both rows, not into the gaps behind the terminals.
+  constrain(x: number, z: number) {
+    const dx = x - center.x, dz = z - center.z
+    const c = Math.cos(across), s = Math.sin(across)
+    const halfWidth = gate - 0.65, halfDepth = rail - 0.8
+    return point(clamp(dx * c + dz * s, -halfWidth, halfWidth), clamp(dz * c - dx * s, -halfDepth, halfDepth))
+  },
+}
 const posts = circuits.map(line => point(line.post, -rail))
 const boxes = circuits.map(line => point(line.box, rail))
 const windowSeconds = 45
@@ -64,7 +74,7 @@ export class SecondShift extends Assignment {
   protected get task(): Objective {
     const title = this.job.name
     if (this.phase === 'brief') return {
-      title, goal: 'Unplug a pager. Follow its pulse.', detail: 'Run a spare lead to a different post.',
+      title, goal: 'Priya’s briefing', detail: 'Follow the red pulse to a lost alert.',
       prompt: this.introPrompt, actionOnly: true,
     }
     if (this.phase === 'outro') return { title, goal: '', dialogue: true }
@@ -72,23 +82,26 @@ export class SecondShift extends Assignment {
     const target = circuits[near]
     const source = circuits[this.lost]
     let goal = 'Unplug an amber post.'
-    let cue = 'ONE SPARE SOCKET PER POST'
+    let cue = this.crew.controls.touch ? 'DRAG UP ON THE LEFT' : 'MOVE UP  /  WASD, ARROWS OR STICK'
     let prompt: string | undefined
     if (this.phase === 'test') {
       if (target && this.backups[near] < 0) prompt = 'Unplug ' + target.owner
-      if (this.covered) cue = this.covered + ' / 3 BACKUPS LIVE'
+      if (this.covered) {
+        const remaining = circuits.filter((_, i) => this.backups[i] < 0)
+        cue = this.covered + ' / 3 LIVE  ·  ' + remaining.map(line => line.owner).join(' or ').toUpperCase()
+      }
     } else if (this.phase === 'trace') {
       goal = 'Trace the red pulse to its box.'
-      cue = source.alert.toUpperCase() + ' LOST  /  ' + source.owner.toUpperCase() + ' OFFLINE'
+      const column = source.box < 0 ? 'LEFT' : source.box > 0 ? 'RIGHT' : 'CENTER'
+      cue = source.alert.toUpperCase() + ' LOST  /  BOTTOM ' + column
       if (near === this.lost) prompt = 'Take ' + source.alert + ' lead'
     } else {
       goal = 'Run ' + source.alert + ' to another post.'
-      if (this.covered === 2 && !this.backups.includes(this.lost)) cue = 'SWAP A LEAD TO MAKE ROOM'
-      if (target) {
+      const free = sparePosts(this.backups, this.lost)
+      cue = free.length ? 'TOP ROW  /  ' + free.map(line => line.owner).join(' or ').toUpperCase() : 'SWAP A LEAD TO MAKE ROOM'
+      if (target && near !== this.lost) {
         const occupied = this.backups.indexOf(near)
-        if (near === this.lost) {
-          cue = target.owner.toUpperCase() + ' IS OFFLINE'
-        } else if (occupied >= 0) {
+        if (occupied >= 0) {
           cue = 'FULL  /  TAKE THE OLD LEAD'
           prompt = 'Swap ' + circuits[occupied].alert + ' for ' + source.alert
         } else {
@@ -107,7 +120,7 @@ export class SecondShift extends Assignment {
     this.deck!.animate(this.elapsed)
     if (this.phase === 'brief') {
       this.face(dt, this.job, 'idle')
-      if (!sound.speaking || this.skipIntro()) {
+      if (!sound.speaking || this.skipIntro() || this.clock >= overheadAt) {
         this.phase = 'test'
         this.contact.pose('idle')
       }
@@ -120,7 +133,7 @@ export class SecondShift extends Assignment {
     }
 
     runner.move(dt, controls, deckView)
-    if (this.clock > 1.4) this.warning = ''
+    if (this.warning && (this.clock > 1.4 || this.nearby < 0)) this.warning = ''
     if (this.lost >= 0 || this.covered) this.left -= dt
     if (this.left <= 0) return this.fail('Shift ended. ' + this.covered + ' of 3 alerts had a backup.')
     if (!this.use) return
@@ -170,7 +183,7 @@ export class SecondShift extends Assignment {
     if (!this.deck || this.status === 'ready') return false
     if (this.phase === 'carry') this.deck.hold(this.crew.runner.model.getObjectByName('RightHand')!)
     const y = this.deck.root.position.y
-    const wide = this.phase === 'brief' ? smoothstep(1.5, 4.6, this.clock) : 1
+    const wide = this.phase === 'brief' ? smoothstep(1.5, overheadAt, this.clock) : 1
     const eye = point(mix(-4.5, 0, wide), mix(4.1, 8.3, wide))
     const focus = point(mix(-5.05, 0, wide), mix(0.6, 0, wide))
     const fov = Math.max(43, Math.atan(0.64 / cam.aspect) * 360 / Math.PI)
