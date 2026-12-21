@@ -150,6 +150,10 @@ npm run record -- retries-driver 24 1280 34 3000
 # Slide the meeting bots into seats, bid and sign the verified seed round.
 npm run record -- mission-pitch 24 1280 68 3000
 
+# Start chasing the whiteboard late, as a newcomer would, by keyboard or touch.
+npm run record -- late-whiteboard 30 1280 40 3000
+npm run record -- late_thumb-whiteboard 30 1280 40 3000
+
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000
 

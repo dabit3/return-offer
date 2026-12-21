@@ -733,19 +733,30 @@ export function installMissionInput() {
       }
     } else if (site === 'whiteboard') {
       if (!cut.includes('miss')) {
-        if (i === Math.round(4.4 * fps)) {
-          down('KeyW')
-          down('ShiftLeft')
+        const touch = cut.includes('thumb')
+        // A newcomer reads the objective before running after the board.
+        if (i === Math.round((cut.startsWith('late') ? 9 : 4.4) * fps)) {
+          if (touch) await window.thumb('run')
+          else {
+            down(cut.includes('arrows') ? 'ArrowUp' : 'KeyW')
+            down('ShiftLeft')
+          }
         }
         if (action === 0 && labels.includes('Grab the whiteboard')) {
-          up('KeyW')
-          up('ShiftLeft')
-          press('KeyE')
+          if (touch) {
+            await window.thumb('stop')
+            await window.thumb('act')
+          } else {
+            up(cut.includes('arrows') ? 'ArrowUp' : 'KeyW')
+            up('ShiftLeft')
+            press('KeyE')
+          }
           action = 1
           approached = time
         }
         if (action === 1 && time - approached > 2.07 && labels.includes('Invert tree')) {
-          press('KeyE')
+          if (touch) await window.thumb('act')
+          else press('KeyE')
           action = 2
           verified = time
         }
