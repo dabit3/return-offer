@@ -65,6 +65,7 @@ export class Campaign {
       if (this.status.restart.id !== job.id || checkpoint) return
       career.state.attempt = this.status.restart
       this.status.restart = undefined
+      this.queue = Promise.resolve()
     }
     this.action = checkpoint ? 'retry' : 'begin'
     this.ended = sound.endedCues
@@ -89,23 +90,26 @@ export class Campaign {
     this.pitch = undefined
     this.action = 'play'
     // Start keepalive now: on pagehide the page may never run another callback.
-    const { id } = this.status
-    const sequence = this.status.sequence++
+    // A server-requested restart replaces the cursor. Discard responses and
+    // retries from the old simulation even if it reused this sequence.
+    const cursor = this.status
+    const { id } = cursor
+    const sequence = cursor.sequence++
     const send = () => request('/' + id, { sequence, action, frames, pitch })
     const upload = send().catch(async () => {
       await new Promise(resolve => setTimeout(resolve, 1000))
-      return send()
+      if (this.status === cursor) return send()
     }).catch(async error => {
       // Only the most recent batch is replayable. A later commit proves the
       // server accepted this sequence; its own response will update the UI.
-      if (this.status && this.status.sequence > sequence + 1) {
+      if (this.status === cursor && cursor.sequence > sequence + 1) {
         const current = await request('/' + id)
         if (current.id === id && current.sequence > sequence + 1) return
       }
       throw error
     })
     this.queue = Promise.all([this.queue, upload]).then(([, status]) => {
-      if (!status || !this.status || this.needsRestart) return
+      if (!status || this.status !== cursor) return
       if (status.restart) {
         this.status = status
         this.frames = []
@@ -114,9 +118,9 @@ export class Campaign {
         return
       }
       if (!status.id || status.phase !== (end ?? 'running')) throw new Error('Replay diverged')
-      this.status = { ...status, sequence: this.status.sequence }
+      Object.assign(cursor, status, { sequence: cursor.sequence })
     }).catch(() => {
-      if (this.needsRestart) return
+      if (this.status !== cursor) return
       this.status = undefined
       this.recording = sound.storyClock = false
       this.message = 'Verification stopped. Your score is saved locally, but can’t be shared.'

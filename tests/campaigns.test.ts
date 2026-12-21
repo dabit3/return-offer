@@ -38,6 +38,35 @@ afterEach(() => {
 })
 
 describe('campaign verification', () => {
+  it('discards the queued retry when its preceding upload requests a restart', async () => {
+    const job = { id: 'localhost', type: 'story' } as Job
+    const career = new Career([job], [])
+    const { campaign } = career
+    const status = { id: 'a'.repeat(32), phase: 'running', sequence: 1, completed: 0, performance: career.performance }
+    const sound = { endedCues: 0 } as Sound
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json({ ...status, restart: { id: job.id, activeMs: 2000, errors: 1 } }))
+      .mockRejectedValueOnce(new Error('Late batch'))
+      .mockRejectedValue(new Error('Stale request'))
+    vi.stubGlobal('fetch', fetch)
+    await campaign.connect(career)
+    campaign.begin(job, career, sound)
+    campaign['action'] = 'play'
+    campaign['frames'] = Array(batchSize).fill(idle)
+    campaign.flush(sound)
+    const first = campaign.uploaded
+    campaign['frames'] = [idle]
+    campaign.flush(sound, 'running')
+    const stale = campaign.uploaded
+    await first
+    expect(campaign.needsRestart).toBe(true)
+    campaign.begin(job, career, sound)
+    await stale
+    expect(campaign.recording).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(3)
+  })
+
   it('keeps verification when a newer acknowledgement overtakes a lost one', async () => {
     const job = { id: 'localhost', type: 'story' } as Job
     const career = new Career([job], [])
