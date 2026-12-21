@@ -2885,7 +2885,7 @@ await p.addInitScript(
         const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Help Bay Bikes') :
           site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
-          site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
+          site === 'renewal' ? labels.includes('Bank 30 days') :
           site === 'notafeature' ? labels.includes('2 / 2 SLOTS') :
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :

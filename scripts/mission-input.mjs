@@ -286,29 +286,19 @@ export function installMissionInput() {
           } else if (time - approached > 1.25) down('KeyA')
         }
       } else if (site === 'renewal') {
-        const signal = labels.find(text => /^SIGNAL \d+$/.test(text))
-        if (signal) {
-          const level = Number(signal.slice(7))
-          const invoiced = labels.some(text => text.startsWith('Invoice sent'))
-          const risk = labels.includes('90 DAYS OR NOTHING')
-          const saved = risk || labels.includes('30 DAYS AVAILABLE')
-          const release = cut.includes('bridge') || risk && cut.split('-')[0].endsWith('miss')
-          const target = saved ? (release ? 0 : 50) : invoiced ? 18 : 82
-          if (level >= 12 && !approached) {
-            press('Space')
-            approached = 1
-          }
-          if (!taken && level <= target - 6) {
-            down('KeyE')
-            taken = 1
-          } else if (taken && (!target || level >= target + 6)) {
-            up('KeyE')
-            taken = 0
-          }
-        } else if (taken) {
-          up('KeyE')
-          taken = 0
-        }
+        const offer = labels.includes('BANK 30 DAYS')
+        const risk = labels.includes('The 30-day offer is gone.')
+        const connected = labels.some(text => text.startsWith('ON THE LINE'))
+        const bank = cut.includes('bridge')
+        const ready = labels.includes(bank ? 'Bank 30 days' : 'Risk it for 90 days')
+        const playing = offer || risk || connected || labels.some(text => text.startsWith('INVOICE +'))
+        // Take the invoice and Dispatch on the left, then cross to the desk or Shift.
+        const giveUp = risk && cut.split('-')[0].endsWith('miss')
+        const move = !playing || (offer ? ready : connected && !giveUp) ? '' : offer ? 'KeyD' : risk && !giveUp ? '' : 'KeyA'
+        for (const key of ['KeyA', 'KeyD']) if (key !== move && taken) up(key)
+        taken = move ? 1 : 0
+        if (move) down(move)
+        if (offer && ready) press('KeyE')
       } else {
         if (site === 'runwayweather' && action === 2 && cut !== 'miss') {
           const queue = labels.find(label => /^\d+ \/ \d+ waiting$/.test(label))

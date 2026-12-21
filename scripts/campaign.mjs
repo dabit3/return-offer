@@ -271,9 +271,9 @@ async function checkBranches() {
   for (const [days, crews] of [[90, 16], [30, 28]]) {
     await resume('renewal', true)
     await run('renewal', days === 90 ? 'ok' : 'bridge', days === 90 ? [
-      { name: 'renewal-before', labels: ['30 DAYS AVAILABLE', 'When this bar fills: 90 days or nothing'] },
-      { name: 'renewal-after', labels: ['90 DAYS OR NOTHING', 'The 30-day offer is gone.'] },
-    ] : [{ name: 'renewal-bridge', labels: ['30 DAYS AVAILABLE', 'Banking 30 days…'] }])
+      { name: 'renewal-before', labels: ['BANK 30 DAYS', 'Risk it for 90 days'] },
+      { name: 'renewal-after', labels: ['ON THE LINE · STAY IN THE RING', 'The 30-day offer is gone.'] },
+    ] : [{ name: 'renewal-bridge', labels: ['BANK 30 DAYS', 'Bank 30 days'] }])
     assert.deepEqual((await get()).renewal, { days, first: 'dispatch' })
     await press('Enter')
     const result = 'Buyer +$120k · ' + crews + ' crews waiting on shift coverage'
@@ -322,7 +322,7 @@ async function playCampaign() {
     boardbudget: ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes'],
     morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
-    renewal: ['30 DAYS AVAILABLE'],
+    renewal: ['BANK 30 DAYS', 'RISK 90 DAYS'],
     notafeature: ['SHIFT BACKUP', 'Hold Test and fly forward with the shift boat'],
     secondshift: ['Patch Jobs to Toni'],
     showyourwork: ['H-204', 'Project proof'],

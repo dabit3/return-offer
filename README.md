@@ -19,7 +19,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 14 · The Morning After | Find the lie in the recovery dashboard. Photograph the dispatch dates, robot job numbers and owner board at Ferry Plaza in any order. |
 | 15 · Paid Pilot | Catch Kim in South Park, match her stride while she signs, then beat a duplicate delivery through or around the coffee line. |
-| 16 · The Renewal | Tune one line between three callers. After the first rescue, drop to zero for 30 days. Once the second crew’s red bar fills, it’s 90 days or nothing. |
+| 16 · The Renewal | Run between three phones and stay in a crew’s ring until its bar fills. Then bank 30 days at Toni’s desk, or answer the second crew and risk it for 90. The invoice is optional. |
 | 17 · Not a Feature | Fly Mei’s drone over the bay. Stop a duplicate dispatch, escort a relief boat or stream a $120k buyer demo. Return to the H pad to ship two tests. |
 
 **Act IV: Grow without breaking it (18–21)** follows the sprint at Crissy Field:
@@ -189,7 +189,7 @@ npm run record -- retry-paidpilot 30 1280 32 3000
 npm run record -- mission-notafeature 30 1280 30 3000
 npm run record -- relay-notafeature 30 1280 30 3000
 
-# Mission 16: the same switchboard, three different outcomes
+# Mission 16: the same three phones, three different outcomes
 npm run record -- mission-renewal 30 1280 28 3000
 npm run record -- bridge-renewal 30 1280 25 3000
 npm run record -- miss-renewal 30 1280 34 3000

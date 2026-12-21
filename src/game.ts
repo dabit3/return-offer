@@ -1437,7 +1437,6 @@ export class Game {
     const objective = this.objective
     this.controls.choosing = !!objective?.choices
     this.controls.tape = objective?.tape
-    this.controls.switchboard = !!objective?.switchboard
     this.controls.dialogue = !!objective?.dialogue || (this.active?.status === 'done' && this.active.job.id === 'returnoffer')
     this.controls.actionOnly = !!(objective?.actionOnly || objective?.timing ||
       (objective?.dialogue && objective.prompt && !objective.choices))
