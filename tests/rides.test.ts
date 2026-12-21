@@ -52,7 +52,7 @@ it('measures the route to the curb, not past it to the landmark', () => {
     name: 'Test St', length, halfWidth: 5, grade: 4, sidewalk: 3, oneWay: false,
     points: [{ x, z: 0 }, { x: x + length, z: 0 }], lengths: [0, length],
     crosswalk: (end: number) => end ? length - 14 : 14,
-    sample: (s: number) => ({ x: x + s, z: 0 }), closest: () => ({ s: 100 }),
+    sample: (s: number) => ({ x: x + s, z: 0 }), closest: () => ({ s: 100, distance: 0 }),
   })
   const start = street(0, 400), goal = street(400, 400)
   const place = { id: 'castro', name: 'Castro', x: 795, z: 0 }
