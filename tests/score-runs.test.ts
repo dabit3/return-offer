@@ -224,3 +224,46 @@ it('accepts a clear after a replay unlock reorders legacy save fields', () => {
   playing.complete(jobs[3], { x: 90, z: 42 }, 1)
   expect(load().state).toMatchObject({ completed: playing.state.completed, failed: [jobs[0].id] })
 })
+
+it.each(['story', 'gig'])('keeps independent gig rewards and a verified story clear when %s finishes first', async first => {
+  await controls().action.onclick!()
+  const gig = { ...jobs[4], id: 'routine' }
+  const resume = () => new Career([...jobs, gig], [])
+  const playing = resume()
+  await playing.campaign.connect(playing)
+  playing.startAttempt(jobs[0]).activeMs = 13000
+  const other = resume()
+  other.state.assignment = gig.id
+  other.checkpoint({ x: 7, z: 8 }, 1)
+  const finishGig = () => other.complete(gig, { x: 22, z: 3 }, 2, true)
+  if (first === 'gig') finishGig()
+  playing.complete(jobs[0], { x: 12, z: 41 }, 1)
+  if (first === 'story') finishGig()
+  const merged = resume()
+  expect(merged.state.completed).toEqual(expect.arrayContaining(['localhost', 'routine']))
+  expect(merged.state.outfit).toBe('saltlake')
+  expect(merged.state.assignment).toBeUndefined()
+  expect(merged.performance).toEqual(playing.performance)
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...fresh, completed: 1, performance: playing.performance }))
+  await merged.campaign.connect(merged)
+  expect(merged.campaign.online).toBe(true)
+  playing.checkpoint({ x: 62, z: 2 }, 3)
+  expect(resume().state).toMatchObject({ completed: merged.state.completed, outfit: 'saltlake',
+    position: { x: 62, z: 2, yaw: 3 } })
+  expect(localStorage.getItem(original)).toBe(legacy)
+})
+
+it('keeps a changed side-job choice when the other tab verifies the next mission', async () => {
+  await controls().action.onclick!()
+  const gig = { ...jobs[4], id: 'exit' }
+  const resume = () => new Career([...jobs, gig], [])
+  const playing = resume()
+  await playing.campaign.connect(playing)
+  playing.complete(gig, { x: 10, z: 2 }, 1)
+  playing.startAttempt(jobs[0]).activeMs = 15000
+  resume().complete(gig, { x: 4, z: 2 }, 2, true)
+  playing.complete(jobs[0], { x: 12, z: 1 }, 2)
+  playing.checkpoint({ x: 13, z: 2 }, 2)
+  expect(resume().state).toMatchObject({ completed: ['exit', 'localhost'], angel: 2000 })
+  expect(resume().performance).toEqual(playing.performance)
+})
