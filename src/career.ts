@@ -554,10 +554,13 @@ export class Career {
     panel.className = 'restart-game score-runs'
     panel.ariaLabel = 'Restart game'
     const notice = document.createElement('p')
+    notice.id = 'restart-notice'
     notice.ariaLive = 'polite'
     notice.textContent = 'Restart at Mission 1 in a new save. Keep all previous saves.' +
       (inMission ? ' This interrupts the current mission.' : '')
     const restart = document.createElement('button')
+    restart.className = 'new-save'
+    restart.setAttribute('aria-describedby', notice.id)
     restart.textContent = 'Restart game'
     restart.onclick = () => {
       if (!this.stored) {

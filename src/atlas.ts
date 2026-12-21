@@ -146,6 +146,8 @@ export class Atlas {
       if (!this.visible) return
       e.stopImmediatePropagation()
       this.setGamepadHint(false)
+      // Holding Enter on the shortcut must not activate the newly focused button.
+      if (e.repeat && e.key === 'Enter') return e.preventDefault()
       if (this.confirmation) return
       if (e.key === 'Tab') return
       if (e.target === this.boarding && e.key !== 'Escape') return
@@ -171,6 +173,7 @@ export class Atlas {
       if (e.repeat && !e.code.startsWith('Arrow')) return
       if (e.code === 'Escape') this.selectAction('close')
       if (e.code === 'KeyP') this.selectAction('photo')
+      if (e.code === 'KeyN') this.selectAction('restart-game')
       if (e.code === 'KeyM') {
         if (this.page === 'map') this.selectAction('close')
         else this.show('map')
@@ -198,18 +201,21 @@ export class Atlas {
   get confirmation() { return this.menu.querySelectorAll<HTMLDialogElement>('#career dialog[open]')[0] }
 
   setGamepadHint(gamepad: boolean) {
-    const hint = element('[data-action="travel"] kbd')
-    hint.textContent = gamepad ? 'A' : 'Enter'
-    hint.classList.toggle('gamepad', gamepad)
-    const resume = element('[data-action="close"] kbd')
-    resume.textContent = gamepad ? 'Menu' : 'Esc'
-    resume.classList.toggle('gamepad', gamepad)
+    for (const [action, key, pad] of [['travel', 'Enter', 'A'], ['close', 'Esc', 'Menu'], ['restart-game', 'N', 'Y']]) {
+      const hint = element('[data-action="' + action + '"] kbd')
+      hint.textContent = gamepad ? pad : key
+      hint.classList.toggle('gamepad', gamepad)
+    }
     for (const hint of this.menu.querySelectorAll<HTMLElement>('[data-pad-tabs]')) hint.hidden = !gamepad
   }
 
   gamepadInput(action: AtlasInput) {
     this.setGamepadHint(true)
     const dialog = this.confirmation
+    if (action === 'restart-game') {
+      if (!dialog) this.selectAction(action)
+      return
+    }
     if (dialog) {
       const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
       if (action === 'travel') {
@@ -365,6 +371,12 @@ export class Atlas {
   }
 
   private selectAction(action: string) {
+    if (action === 'restart-game') {
+      this.show('career')
+      element('#career .restart-game').scrollIntoView({ block: 'center' })
+      element('#career .restart-game .new-save').focus()
+      return
+    }
     if (action === 'in') return this.zoom(1.65)
     if (action === 'out') return this.zoom(1 / 1.65)
     if (action === 'home') {

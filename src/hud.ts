@@ -859,7 +859,7 @@ export class Hud {
     const ink = '#0a2129ed', muted = '#c5d7d8'
     const small = innerHeight < 480, portrait = height > width
     const short = small || portrait
-    // Keep the three callouts in boat order, left of sound and MAP, even as the camera pans.
+    // Keep the three callouts in boat order, left of sound and MENU, even as the camera pans.
     const right = width - 120 / scale
     const column = Math.min(164, right / 3)
     const center = Math.min(width / 2, right - column * 1.5)
@@ -915,7 +915,7 @@ export class Hud {
     const slots = run.slots.size + ' / 2 SLOTS'
     const fly = touch || gamepad ? 'LEFT STICK' : 'WASD / Arrows'
     if (compact) {
-      // Use the strips above MAP and below ACT rather than covering the H pad.
+      // Use the strips above MENU and below ACT rather than covering the H pad.
       const narrow = innerWidth < 380
       const detail = narrow ? 138 : 204
       const font = '700 21px ' + condensed
@@ -2063,7 +2063,7 @@ export class Hud {
 
   private touchButton({ x, y, radius, text }: { x: number, y: number, radius: number, text: string }, pressed = false) {
     const primary = text === 'ACT' || text === 'HORN'
-    const utility = text === 'MAP' || text === 'VIEW'
+    const utility = text === 'MENU' || text === 'VIEW'
     const r = utility ? 11 : radius
     this.box(x - radius, y - radius, radius * 2, radius * 2, pressed ? mint : primary ? yellow : '#e6f3ff70', r)
     if (!pressed) this.box(x - radius + 1.5, y - radius + 1.5, radius * 2 - 3, radius * 2 - 3, primary ? '#142127ea' : '#0a151dc9', r - 1.5)

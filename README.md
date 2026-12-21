@@ -77,7 +77,13 @@ The Node server serves the game, the fundraising API and public receipt links at
 
 ## Restart or erase gameplay history
 
-Open **Map (M) → Career**. **Restart game** starts Mission 1 in a separate save, even without score verification. Use **Return to original career** and **Resume run** to switch saves. Restarting mid-mission interrupts that attempt just like reloading. **Restart mission** (R) still retries only the current mission.
+Choose **Restart game…** at the top of the pause menu. This opens the options without changing your save.
+
+- **Keyboard:** Esc or M → N → Enter.
+- **Touch:** MENU → Restart game… → Restart game.
+- **Gamepad:** Menu → Y → A. Use D-pad down to select **Erase history…** instead.
+
+**Restart game** starts Mission 1 in a separate save, even without score verification. In **Career**, use **Return to original career** and **Resume run** to switch saves. Restarting mid-mission interrupts that attempt just like reloading. **Restart mission** (R) still retries only the current mission.
 
 **Erase history… → Erase and restart** permanently removes every career, score run, recovery checkpoint and personal best for this site in the current browser profile. It also deletes campaigns and fundraising records linked to the current player cookie on the game server, so those receipt links stop working. Already shared signed score links are self-contained and remain valid. Settings, other sites and other browser profiles are untouched.
 
