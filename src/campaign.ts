@@ -94,9 +94,17 @@ export class Campaign {
     const upload = send().catch(async () => {
       await new Promise(resolve => setTimeout(resolve, 1000))
       return send()
+    }).catch(async error => {
+      // Only the most recent batch is replayable. A later commit proves the
+      // server accepted this sequence; its own response will update the UI.
+      if (this.status && this.status.sequence > sequence + 1) {
+        const current = await request('/' + id)
+        if (current.id === id && current.sequence > sequence + 1) return
+      }
+      throw error
     })
     this.queue = Promise.all([this.queue, upload]).then(([, status]) => {
-      if (!this.status || this.needsRestart) return
+      if (!status || !this.status || this.needsRestart) return
       if (status.restart) {
         this.status = status
         this.frames = []

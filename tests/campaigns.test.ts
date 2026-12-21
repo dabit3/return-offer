@@ -38,6 +38,34 @@ afterEach(() => {
 })
 
 describe('campaign verification', () => {
+  it('keeps verification when a newer acknowledgement overtakes a lost one', async () => {
+    const job = { id: 'localhost', type: 'story' } as Job
+    const career = new Career([job], [])
+    const { campaign } = career
+    const { scores } = setup()
+    const started = scores.start('owner', now)
+    const sound = { endedCues: 0 } as Sound
+    let committed = 0
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (!init.body || init.body === '{}') return Response.json({ ...started, sequence: committed })
+      const { sequence } = JSON.parse(String(init.body))
+      if (sequence !== committed) return new Response(null, { status: 409 })
+      committed++
+      if (sequence === 0) throw new Error('Acknowledgement lost')
+      return Response.json({ ...started, sequence: committed, phase: 'running' })
+    })
+    await campaign.connect(career)
+    campaign.begin(job, career, sound)
+    for (let i = 0; i < 2; i++) {
+      campaign['frames'] = Array(batchSize).fill(idle)
+      campaign.flush(sound)
+    }
+    await campaign['queue']
+    expect(committed).toBe(2)
+    expect(campaign.recording).toBe(true)
+    expect(campaign['status']?.sequence).toBe(2)
+  })
+
   it('can restart an evicted mission from the committed counters and sequence', async () => {
     const { scores, ledger } = setup()
     const { id } = scores.start('owner', now)
