@@ -353,9 +353,12 @@ export class Atlas {
     const zs = line.track.points.map(p => p.z)
     const left = Math.min(...xs), right = Math.max(...xs)
     const top = Math.min(...zs), bottom = Math.max(...zs)
-    // Keep the whole service visible above the route and fast travel buttons.
-    const height = this.canvas.clientHeight - element('#destination').offsetHeight - 36
-    const fit = Math.min((this.canvas.clientWidth - 140) / (right - left), (height - 90) / (bottom - top))
+    // In short landscape views the destination and zoom controls sit beside the canvas.
+    const card = element('#destination')
+    const beside = card.getBoundingClientRect().left >= this.canvas.getBoundingClientRect().right
+    const height = this.canvas.clientHeight - (beside ? 0 : card.offsetHeight + 36)
+    const width = this.canvas.clientWidth - (beside ? 48 : 140)
+    const fit = Math.min(width / (right - left), (height - 90) / (bottom - top))
     this.scale = Math.max(this.fit, fit)
     this.moveCenter((left + right) / 2, (top + bottom) / 2 + (this.midY - height / 2 - 14) / this.scale)
   }
@@ -492,6 +495,8 @@ export class Atlas {
     c.fillStyle = '#fff'
     c.fill()
     c.restore()
+    // On a short canvas the distance scale would cover the selected stop's label.
+    if (this.selected.platform && h < 180) return
     const measure = [10, 25, 50, 100, 200, 500, 1000, 2000].find(v => v * this.scale >= 48) ?? 2000
     c.fillStyle = '#ffffffc9'
     c.fillRect(22, 22, measure * this.scale, 2)
