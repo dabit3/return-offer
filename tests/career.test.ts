@@ -205,8 +205,10 @@ describe('Career saves', () => {
     const sound = { speaking: false, play: vi.fn(), score: vi.fn() }
     const raise = { pending: true, receipt: undefined as string | undefined }
     const round = replay ? 0 : 1, raised = replay ? 3_500_000 : 8_000_000
+    const attempt = career.startAttempt(pitch)
+    attempt.activeMs = 30_000
     const mission = Object.assign(Object.create(Pitch.prototype), {
-      job: pitch, crew: { runner, sound }, phase: 'seat', status: 'running', clock: 0, raise,
+      job: pitch, crew: { runner, sound }, phase: 'seat', status: 'running', clock: 0, raise, attempt,
       venture: { round, raised }, present: vi.fn(), say: vi.fn(), event: { show: vi.fn() },
     })
     const game = Object.assign(Object.create(Game.prototype), {
@@ -240,7 +242,8 @@ describe('Career saves', () => {
     expect(game.fastTravelTarget).toBe(firstHire)
     expect(reload().state.raised).toBe(raised)
     expect(reload().state.receipt).toBe(receipt)
-    expect(reload().earnings).toBe(lab.payout)
+    expect(attempt.activeMs).toBe(30_000)
+    expect(reload().earnings).toBe(lab.payout + (replay ? 0 : 500))
     if (receipt) expect(reload().state).toEqual(saved)
   })
 
