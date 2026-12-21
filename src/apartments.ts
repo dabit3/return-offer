@@ -110,6 +110,12 @@ export const apartmentGlass = `
     vec3 cloth = mix(vec3(.114,.084,.06),vec3(.28,.265,.23),variation.z);
     float band = mix(slats, .67, smoothstep(7.,22.,distanceToPane));
     color = mix(color,cloth * (.48+.76*band),blind*.93);
+    // Backlight the actual furniture and slats, not a solid rectangle
+    // in front of the glass. Keep the circuit tied to the sash.
+    float lamp = dusk * smoothstep(.28,.87,variation.x);
+    vec3 glow = mix(vec3(1.,.34,.085),vec3(1.,.69,.35),variation.z);
+    color = color * (1.-.74*dusk) + glow * lamp *
+      mix(.067 + 2.6*furniture,cloth * (.36+1.64*band),blind*.89);
     color *= .35 + .65*smoothstep(0.,.14,edge);
     return vec4(color, fade * .9);
   }

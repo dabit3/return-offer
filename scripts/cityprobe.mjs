@@ -55,7 +55,7 @@ try {
       'window.game = game; window.assets = assets; window.view = view;',
     )
     if (process.env.COMPACT_ASSETS === '1') {
-      const compactBody = body.replace('new Assets(controls.touch)', 'new Assets(true)')
+      const compactBody = body.replace('new Assets(controls.touch, sound)', 'new Assets(true, sound)')
       if (compactBody === body) throw Error('Could not force compact assets')
       body = compactBody
     }

@@ -7,6 +7,7 @@ import { touches } from './collision'
 import { legacy, rollback, shared } from './dialogue'
 import { atStop } from './locations'
 import type { Place } from './locations'
+import type { Lamps } from './lamps'
 import { angleDelta, clamp, damp, distance, offset, turn } from './math'
 import { Railcar } from './railcar'
 import { gripBar } from './reach'
@@ -46,7 +47,7 @@ export class Railway {
   nearby?: Railcar
   stop?: Place
 
-  constructor(assets: Assets, city: City, collision: Collision, sound: Sound, runner: Runner) {
+  constructor(assets: Assets, city: City, collision: Collision, sound: Sound, runner: Runner, private lamps: Lamps) {
     this.services = city.lines.map(line => ({ line, fleet: [], stops: line.stops.map(stop => atStop(line, stop)) }))
     this.assets = assets
     this.city = city
@@ -94,6 +95,7 @@ export class Railway {
     let car = fleet.find(item => !item.root.visible)
     if (!car) {
       car = new Railcar(this.assets, line)
+      this.lamps.addCar(car.root, line.electric)
       fleet.push(car)
       this.root.add(car.root)
     }

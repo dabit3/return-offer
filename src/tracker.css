@@ -94,10 +94,6 @@
   .tracker-checklist .tracker-row:nth-child(even) { border-left: 0; }
 }
 @media (max-width: 360px) {
-  #menu header { padding: 0 4px; }
-  #menu header button { padding-inline: 0.35em; }
-  #menu header [data-action="photo"] span { display: none; }
-  #menu header [data-action="photo"]::after { content: 'Photo'; }
   #menu .tracker-tabs { gap: 0; }
   #menu .tracker-tabs button { padding-inline: 0.45em; }
 }

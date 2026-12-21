@@ -53,9 +53,9 @@ it.each([[1016, 645], [667, 262], [480, 176]])('wraps the full briefing above th
 })
 
 it('keeps details, bold feedback, progress and countdown below wrapped lines', () => {
-  const goal = 'Release 3 batches. Wait for green.'
-  const detail = '0 / 3 batches released'
-  const feedback = 'Last release missed green · 2 misses left until shutdown'
+  const goal = 'Aim ahead of green cart 02.'
+  const detail = '1 / 3 landed · 1 / 3 misses'
+  const feedback = 'Overload! Pull back farther and aim for the next green cart.'
   const { lines, bottom, boxes } = draw({ title: 'Controlled Launch', goal, detail, feedback, progress: 0.5, seconds: 20 })
   const [, progress, timer] = boxes
   expect(lines[0][0]).toBe(goal)
@@ -209,6 +209,22 @@ it('keeps the pager action badge clear of a high portrait grip', () => {
   expect((left + width) * scale).toBeLessThanOrEqual(390)
 })
 
+it('shows the active retry label for a monitor footer, including on compact touch', () => {
+  const task = { title: 'Controlled Launch', goal: 'Short. Pull farther back.', prompt: 'Retry cart 02',
+    actionOnly: true, monitor: true, cue: { text: 'Short. Pull farther back.', footer: true } }
+  const { hud, controls, text, box, scale } = setup(task, 480, 262)
+  for (const [touch, gamepad, label] of [[true, false, 'ACT'], [false, false, 'E'], [false, true, 'A']] as const) {
+    Object.assign(controls, { touch, gamepad, monitor: true })
+    text.mockClear()
+    box.mockClear()
+    hud['challenge'](task, 126 / scale)
+    expect(text.mock.calls.map(([value]) => value)).toEqual([label, task.prompt])
+    const [, y, , height] = box.mock.calls[0]
+    expect(y * scale).toBeGreaterThan(242)
+    expect((y + height) * scale).toBeLessThanOrEqual(262)
+  }
+})
+
 it.each([[480, 176], [667, 262], [320, 180]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
   const { hud, controls, text, box, scale } = setup(patchLead, width, height)
   const act = controls.touchLayout().get('KeyE')!
@@ -293,9 +309,9 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       monitor: true, actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026' }, progress: 0.1 },
     { title: 'The Keynote', goal: 'Stream stuttered. 2 misses left before the feed drops.',
       timing, progress: 0.25, cue: { text: 'HOLD STREAM' }, prompt: 'Trigger cue' },
-    { title: 'Controlled Launch', goal: 'Release 3 batches. Wait for green.', detail: '0 / 3 batches released',
-      feedback: 'Last release missed green · 2 misses left until shutdown', timing, progress: 0.5,
-      cue: { text: 'HOLD' }, prompt: 'Release batch' },
+    { title: 'Controlled Launch', goal: 'Aim ahead of green cart 02.', detail: '1 / 3 landed · 1 / 3 misses',
+      feedback: 'Overload! Aim for the next cart.', actionOnly: true, monitor: true, progress: 1 / 3,
+      cue: { text: 'Stick: aim & pull back   ·   ACT launch', footer: true } },
   ]
   for (const task of tasks) {
     const { hud, panel, boxes, text, scale, controls, box } = draw(task, width, height)

@@ -136,7 +136,8 @@ export class SecondShift extends Assignment {
         goal = this.covered ? this.covered + '/3 live · Unplug ' + names : 'Unplug an amber post.'
         if (target && this.backups[near] < 0) prompt = 'Unplug ' + target.owner
         cue = prompt ? 'Now ' + prompt : target ? target.owner + ' covered / ' + move :
-          this.covered ? move + ' / unplug' : move + (controls.touch ? ' / drag left stick' : ' / WASD or arrows')
+          this.covered ? move + ' / unplug' : move +
+            (controls.touch ? ' / drag left stick' : controls.gamepad ? ' / left stick' : ' / WASD or arrows')
       } else {
         goal = (swap ? 'Swap ' + source.alert + ' at ' : 'Run ' + source.alert + ' to ') + names
         cue = (swap ? 'Swap' : 'Patch') + ' / ' + move
