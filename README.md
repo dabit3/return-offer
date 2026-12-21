@@ -174,7 +174,7 @@ npm run record -- castroslalom 30 1280 30 3000
 # Allow for the longest voiced takes in each reel.
 npm run record -- actii 30 1280 95 3000
 npm run record -- mission-firsthire 30 1280 30 3000
-npm run record -- mission-publicbeta 30 1280 24 3000
+npm run record -- mission-publicbeta 30 1280 32 3000
 npm run record -- mission-boardbudget 30 1280 38 3000
 # Same dispatches, but split the credits between Support and Growth.
 npm run record -- split-boardbudget 30 1280 38 3000

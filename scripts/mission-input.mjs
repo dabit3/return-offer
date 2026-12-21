@@ -102,7 +102,7 @@ export function installMissionInput() {
         } else {
           // Pull to the parked cart, steer to the slow one, then lead the fast one.
           if (at(.5) || at(3.1) || at(5.8)) down('KeyS')
-          if (at(.9) || at(3.75) || at(6.45)) up('KeyS')
+          if (at(1.1) || at(4) || at(6.7)) up('KeyS')
           if (at(2.7)) down('ArrowRight')
           if (at(3.29)) up('ArrowRight')
           if (at(5.7)) down('KeyA')

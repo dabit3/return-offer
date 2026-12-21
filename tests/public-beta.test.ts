@@ -57,6 +57,16 @@ it('locks the shot, judges the fast cart at touchdown and previews it after a mi
   expect(run.advance(1.1, 0, 0, false)).toBe('hit')
 })
 
+it('gives a held pull most of a second over the parked cart', () => {
+  const run = new InviteLaunch()
+  let ready = 0
+  for (let i = 0; i < 180; i++) {
+    run.advance(1 / 60, 0, 4 / 60, false)
+    if (run.step === 'launch') ready += 1 / 60
+  }
+  expect(ready).toBeGreaterThan(.7)
+})
+
 it('distinguishes an overshoot from missing to the left', () => {
   const run = new InviteLaunch()
   run.advance(0, 0, 10, true)
@@ -195,16 +205,16 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
     fire()
     move(.8)
     expect(mission.objective?.progress).toBe(1 / 3)
-    move(.65, 0, 1)
+    move(.8, 0, 1)
     expect(mission.objective?.goal).toBe('Steer the ring over cart 02.')
     move(.59, 1)
     fire()
     move(.94)
     expect(mission.objective?.progress).toBe(2 / 3)
-    move(.65, 0, 1)
+    move(.8, 0, 1)
     expect(mission.objective?.goal).toContain('Aim where it’s going')
     move(.22, 1)
-    while (mission['run'].time < 4.4) move(1 / fps)
+    while (mission['run'].time < 4.6) move(1 / fps)
     fire()
     move(1.1)
     expect(mission.objective?.progress).toBe(1)

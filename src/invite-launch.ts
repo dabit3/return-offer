@@ -54,7 +54,9 @@ export class InviteLaunch {
       return this.land(arrival)
     }
     this.aim.x = clamp(this.aim.x + across, -4.2, 4.2)
-    this.aim.range = clamp(this.aim.range + pull, 1.6, 9.4)
+    // Slow down over the open cart's rails so a held stick doesn't overshoot.
+    const over = Math.abs(this.aim.range - lanes[this.landed].range) <= tray.depth / 2
+    this.aim.range = clamp(this.aim.range + pull * (over ? .4 : 1), 1.6, 9.4)
     if (fire) {
       this.fired = this.time
       this.feedback = ''
