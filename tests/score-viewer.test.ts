@@ -7,7 +7,7 @@ import score from '../score-viewer/api/score'
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const spki = { format: 'der', type: 'spki' } as const
 const run = {
-  v: 1, id: '0123456789abcdef0123456789abcdef', score: 1475328, bonus: 12300,
+  v: 1, id: '0123456789abcdef0123456789abcdef', score: 1475328, bonus: 368832,
   activeMs: 3723004, errors: 2, missions: 25, finishedAt: Date.UTC(2026, 11, 18, 22, 31, 55),
 }
 
@@ -49,21 +49,21 @@ describe('public score receipts', () => {
     expect(html).toContain('>25 / 25</dd>')
     expect(html).toContain('>01:02:03.004</dd>')
     expect(html).toContain('>2</dd>')
-    expect(html).toContain('Performance bonus</dt><dd>$12,300')
+    expect(html).toContain('Performance bonus</dt><dd>$368,832')
     expect(html).toContain('2026-12-18T22:31:55.000Z')
     expect(html).toContain(run.id)
     expect(html).not.toMatch(/777777|888888|<script|<form/)
     expect(html).not.toContain(token)
   })
 
-  it('keeps zeroes and does not wrap active time at 24 hours', async () => {
-    const data = { ...run, activeMs: 90000000, bonus: 0, errors: 0 }
+  it('shows a clean run and does not wrap active time at 24 hours', async () => {
+    const data = { ...run, activeMs: 90000000, score: 20650, bonus: 5163, errors: 0 }
     const response = await fetch(origin + path + '?proof=' + proof(JSON.stringify(data)))
     expect(response.status).toBe(200)
     const html = await response.text()
     expect(html).toContain('25:00:00.000')
     expect(html).toContain('Errors</dt><dd>0')
-    expect(html).toContain('Performance bonus</dt><dd>$0')
+    expect(html).toContain('Performance bonus</dt><dd>$5,163')
   })
 
   async function rejected(url: string, status = 404) {
