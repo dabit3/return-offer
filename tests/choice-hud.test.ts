@@ -3,8 +3,16 @@ import { ClosingWires, wireCols, wireRows } from '../src/closing-wires'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
 import { plans, RunwayForecast } from '../src/runway-forecast'
+import { decisionSheet } from '../src/decision-sheet'
+import { wrap } from '../src/hud-layout'
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('breaks long words and compound names without dropping characters or overflowing', () => {
+  const measure = (line: string) => line.length * 10
+  expect(wrap('Pre-seed AAAAAAAAAA', 50, measure)).toEqual(['Pre-', 'seed', 'AAAAA', 'AAAAA'])
+  expect(wrap('', 50, measure)).toEqual([])
+})
 
 it.each([320, 390, 1280])('keeps the projector cue clear of the countdown at %ipx', width => {
   vi.stubGlobal('innerWidth', width)
@@ -23,7 +31,8 @@ it.each([320, 390, 1280])('keeps the projector cue clear of the countdown at %ip
   const task = { title: 'Series A Room', goal: '', seconds: 30, cue: { text: 'BOTH PADDLES UP AT ONCE' } }
   hud['mission']({ title: task.title } as Display, task)
   hud['challenge'](task, hud['height'] - 94)
-  const [, [x, y, w, h], [left, top, span, height]] = box.mock.calls
+  const { x, y, w, h } = hud['missionBounds']!
+  const [left, top, span, height] = box.mock.lastCall!
   expect(left >= x + w || top >= y + h || top + height <= y).toBe(true)
   expect(left + span).toBeLessThan(hud['width'])
   if (width === 1280) expect(left + span / 2).toBeCloseTo(hud['width'] / 2)
@@ -63,7 +72,8 @@ it.each([[390, 844], [568, 320]])('previews both offers above tappable controls 
   const fillText = vi.fn<CanvasRenderingContext2D['fillText']>()
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
     controls, box: vi.fn(), canvas: { parentElement: { style: { setProperty: vi.fn() } } },
-    c: { setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(), restore: vi.fn(), fillText },
+    c: { setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(), restore: vi.fn(), fillText,
+      measureText: (text: string) => ({ width: text.length * 8 }) },
   })
   hud['resize']()
   const preview = (terms: 'founder' | 'team') => {
@@ -101,17 +111,49 @@ function touchHud(width: number, height: number) {
   const fillText = vi.fn<CanvasRenderingContext2D['fillText']>()
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
     controls, canvas, box: vi.fn(),
-    c: { setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(), restore: vi.fn(), fillText },
+    c: { setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(), restore: vi.fn(), fillText,
+      measureText: (text: string) => ({ width: text.length * 8 }) },
   })
   hud['resize']()
   return { controls, canvas, fillText, hud }
 }
 
-it.each([[390, 640], [568, 320]])('traces both wires on touch and rejects jumps through blocks at %i×%i', (width, height) => {
+it.each([[240, 135], [480, 176], [320, 640]])('keeps the podcast edit window above its own tap target at %i×%i', (w, h) => {
+  const { controls, canvas, fillText, hud } = touchHud(w, h)
+  controls.choosing = true
+  const waveform = { peaks: Float32Array.of(.2, .8, .3), start: .4, end: .8, cursor: .6 }
+  const question = 'Bleep the name when the line hits green.'
+  const sheet = decisionSheet({
+    title: 'In Residence', goal: '', prompt: 'Bleep name',
+    choices: { items: [], selected: 0, recording: { question, waveform } },
+  })!
+  hud['decision'](sheet, 0)
+  const draws = fillText.mock.calls
+  expect(draws.map(([label]) => label).join(' ')).toContain(question)
+  expect(draws.at(-1)![0]).toBe('Bleep name')
+  const [, top, , height] = vi.mocked(hud['box']).mock.calls.find(([, , , , color]) => color === '#17624c')!
+  const label = draws.find(([text]) => text === 'Parallax Research')!
+  expect(height).toBeGreaterThanOrEqual(22)
+  expect(top + height).toBeLessThan(label[2])
+  expect(label[2]).toBeLessThan(draws.at(-1)![2] - 22)
+  const { x, width, confirm } = controls.panel!
+  expect(confirm!.h).toBeGreaterThanOrEqual(44)
+  expect(confirm!.y + confirm!.h).toBeLessThan(h)
+  canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
+    pointerType: 'touch', pointerId: 1, clientX: x + width / 2, clientY: confirm!.y + confirm!.h / 2,
+  }))
+  expect(controls.pressed('KeyE')).toBe(true)
+})
+
+it.each([[240, 135], [320, 176], [390, 640], [480, 176], [568, 320]])('traces both wires on touch and rejects jumps through blocks at %i×%i', (width, height) => {
   const { controls, canvas, fillText, hud } = touchHud(width, height)
   const wires = new ClosingWires('independent', 'founder')
   hud['closingWires'](wires)
   const area = controls.dragArea!, undo = controls.panel!
+  expect(area.width / wireCols).toBeGreaterThanOrEqual(30)
+  expect(area.height / wireRows).toBeGreaterThanOrEqual(13)
+  expect(undo.step).toBeGreaterThanOrEqual(25)
+  expect(fillText.mock.calls.filter(([label]) => label === 'Redwood')).toHaveLength(width < 390 ? 0 : 1)
   expect(area.y + area.height).toBeLessThan(undo.y)
   expect(undo.y + undo.step).toBeLessThan(height)
   expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
@@ -179,6 +221,40 @@ it.each([[390, 844], [844, 390]])('maps taps to sprint cards and shipping at %i�
   }
 })
 
+it.each([[240, 135], [320, 176]])('keeps both plans, their prices and a separate boost target at %i×%i', (width, height) => {
+  const { controls, canvas, fillText, hud } = touchHud(width, height)
+  const run = new RunwayForecast({ buyer: true, deferred: 'shift', crews: 28 })
+  controls.choosing = true
+  hud['runway'](run, 'Start quarter')
+  const panel = controls.panel!
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  expect(panel.x + panel.width).toBeLessThan(controls.touchLayout().get('KeyM')!.x)
+  expect(panel.y + panel.step * 3).toBeLessThan(height)
+  expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
+    'Quarter hire', '$60k/mo locked', 'Flex cloud', '$40k/mo base',
+  ]))
+  const tap = (row: number) => {
+    const { x, y, width, step } = controls.panel!
+    canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
+      pointerType: 'touch', pointerId: 1, clientX: x + width / 2, clientY: y + (row + .5) * step,
+    }))
+  }
+  tap(1)
+  expect(controls.choice).toBe(1)
+  expect(controls.pressed('KeyE')).toBe(false)
+  controls.endFrame()
+  tap(2)
+  expect(controls.pressed('KeyE')).toBe(true)
+  controls.endFrame()
+  controls.choosing = false
+  controls.actionOnly = true
+  run.plan = plans[1]
+  hud['runway'](run, 'Hold to boost')
+  tap(0)
+  controls.endFrame()
+  expect(controls.down('KeyE')).toBe(true)
+})
+
 it.each([
   [390, 844], [844, 390], [768, 432], [560, 380], [430, 380], [480, 320], [480, 176],
 ])('selects a plan and holds the boost on touch at %i×%i', (width, height) => {
@@ -192,7 +268,7 @@ it.each([
   }
   controls.choosing = true
   hud['runway'](run, 'Start quarter')
-  expect(fillText.mock.calls.map(([text]) => text)).toContain('Buyer +$120k · 28 crews waiting on shift coverage')
+  expect(fillText.mock.calls.map(([text]) => text).join(' ')).toContain('Buyer +$120k · 28 crews waiting on shift coverage')
   const { x, y, width: w, step } = controls.panel!
   expect(step).toBeGreaterThanOrEqual(32)
   expect(y + 3 * step).toBeLessThan(height)
@@ -297,19 +373,24 @@ it.each([
   }, (height - (width <= 550 ? 136 : 106)) / scale)
   const tape = controls.touchLayout().get('Space')!
   const act = controls.touchLayout().get('KeyE')!
-  const [badge, meter] = box.mock.calls
+  const [panel, badge, meter] = box.mock.calls
   const panelBottom = 189 * Math.min(scale, height / 320)
   expect(tape.y - tape.radius).toBeGreaterThan(panelBottom)
-  expect(fillText.mock.calls[0][3]! * scale).toBeGreaterThan(50)
-  expect(badge[1] * scale).toBeGreaterThan(height * 0.77)
+  expect(fillText.mock.calls[0][0]).toBe('HOLD STREAM')
+  expect(fillText.mock.calls[0]).toHaveLength(3)
+  expect(badge[2] * scale).toBeGreaterThan(50)
   expect(badge[1] + badge[3]).toBeLessThan(meter[1])
-  for (const [x, y, w, h] of [badge, meter]) {
-    expect(y * scale).toBeGreaterThan(panelBottom)
+  expect(panel[1] * scale).toBeGreaterThan(panelBottom)
+  const checkBounds = ([x, y, w, h]: number[]) => {
+    expect(x).toBeGreaterThan(0)
+    expect((x + w) * scale).toBeLessThan(width)
     expect((y + h) * scale).toBeLessThan(height)
-    if (tape.x < width / 2) expect(x * scale).toBeGreaterThan(tape.x + tape.radius)
-    else expect((x + w) * scale).toBeLessThan(tape.x - tape.radius)
-    expect((x + w) * scale).toBeLessThan(act.x - act.radius)
+    for (const { x: cx, y: cy, radius } of [act, tape]) {
+      expect((y + h) * scale < cy - radius || x * scale > cx + radius ||
+        (x + w) * scale < cx - radius).toBe(true)
+    }
   }
+  for (const rect of [panel, badge, meter]) checkBounds(rect.slice(0, 4) as number[])
 
   box.mockClear()
   controls.secondary = undefined
@@ -318,46 +399,141 @@ it.each([
     cue: { text: 'YESTERDAY · DEC 19, 2026', warning: true },
   }, 0)
   const [timestamp] = box.mock.calls
-  expect(timestamp[1] * scale).toBeGreaterThan(height * 0.88)
+  expect(timestamp[1] * scale).toBeGreaterThan(panelBottom)
   expect((timestamp[1] + timestamp[3]) * scale).toBeLessThan(height)
 })
 
 it.each([
-  [1280, 720, false],
-  [560, 380, false],
-  [560, 380, true],
-  [390, 844, true],
+  [1280, 720, false], [560, 380, false], [560, 380, true], [390, 844, true],
+  [320, 640, true], [480, 176, true], [430, 260, true],
 ] as const)('wraps full choices without shifting the row at %i×%i (touch: %s)', (width, height, touch) => {
   const { hud, controls, box, fillText, measureText } = layout(width, height, touch)
   controls.choosing = true
   const items = ['Full-time with “flexibility”', 'Trial week, unpaid', 'Four days, paid']
-  const bottom = hud['height'] - (touch && width <= 550 ? 136 / hud['scale'] : 94)
+  const scale = hud['scale']
+  const action = 'Confirm choice'
   const draw = (selected: number) => {
     box.mockClear()
     fillText.mockClear()
-    hud['challenge']({ title: '', goal: '', choices: { items, selected } }, bottom)
-    const [panel, highlight] = box.mock.calls
-    return { panel, highlight, labels: fillText.mock.calls.slice(1) }
+    const fonts: string[] = []
+    fillText.mockImplementation(() => { fonts.push(hud.c.font) })
+    hud['challenge']({ title: '', goal: '', choices: { items, selected }, prompt: action },
+      hud['height'] - hud['layout'].unit * 34)
+    const [panel, ...blocks] = box.mock.calls
+    const cards = blocks.filter(([, , w, , color]) => w > 48 && (color === '#89f5c7' || color === '#20323e'))
+    const labels = fillText.mock.calls.slice(0, fillText.mock.calls.findIndex(([s]) => s === action ||
+      s === 'A / D   Select' || s === 'E'))
+    return { panel, cards, labels, fonts: fonts.slice(0, labels.length), hits: controls.panel! }
   }
-
-  const { panel, highlight: [left, top, cell, h], labels } = draw(0)
-  expect(labels.length).toBeGreaterThan(items.length)
+  const first = draw(0)
+  const { panel, cards, labels, fonts, hits } = first
+  expect(cards).toHaveLength(items.length)
+  expect(new Set(fonts).size).toBe(1)
+  expect(parseFloat(fonts[0].split(' ')[1]) * scale).toBeGreaterThanOrEqual(12)
+  expect(panel[1]).toBeGreaterThan(0)
+  expect((panel[1] + panel[3]) * scale).toBeLessThan(height)
+  if (hits.horizontal) expect(labels.length).toBeGreaterThan(items.length)
   for (const [i, item] of items.entries()) {
-    const lines = labels.filter(([, x]) => Math.abs(x - (left + (i + 0.5) * cell)) < 0.01)
+    const [left, top, w, h] = cards[i]
+    const lines = labels.filter(([, x, y]) => x > left && x < left + w && y > top && y < top + h)
     expect(lines.map(([line]) => line).join(' ')).toBe(item)
-  }
-  for (const [line, , y, max] of labels) {
-    expect(measureText(line).width).toBeLessThanOrEqual(Math.min(cell - 16, max ?? Infinity))
-    expect(y).toBeGreaterThan(top + 9)
-    expect(y).toBeLessThan(top + h - 9)
+    for (const [line, , y, max] of lines) {
+      expect(max).toBeUndefined()
+      expect(measureText(line).width).toBeLessThan(w)
+      expect(y).toBeGreaterThan(top + 9)
+      expect(y).toBeLessThan(top + h - 9)
+    }
+    if (touch) expect(h * scale).toBeGreaterThanOrEqual(44)
   }
   const switched = draw(2)
   expect(switched.labels).toEqual(labels)
+  expect(switched.fonts).toEqual(fonts)
   expect(switched.panel).toEqual(panel)
-  expect(switched.highlight.slice(0, 4)).toEqual([left + 2 * cell, top, cell, h])
-  if (!touch) expect(panel[0]).toBeGreaterThan(220)
-  if (touch && width > 550) {
-    const next = controls.touchLayout().get('Space')!
-    expect((panel[0] + panel[2]) * hud['scale']).toBeLessThan(next.x - next.radius)
+  expect(switched.hits).toEqual(hits)
+  expect(switched.cards[2][4]).toBe(cards[0][4])
+  expect(switched.cards[0][4]).toBe(cards[2][4])
+})
+
+it.each([[390, 844], [480, 176], [844, 390]])('selects without confirming until the separate action at %i×%i', (w, h) => {
+  const { hud, canvas, controls } = touchHud(w, h)
+  controls.choosing = true
+  hud['challenge']({ title: '', goal: '', choices: { items: ['OOO Labs', 'SyncHole', 'Per My Last'], selected: 0 },
+    prompt: 'File incorporation papers' }, hud['height'] - 44)
+  const { x, y, width, step, horizontal, confirm } = controls.panel!
+  const tap = (clientX: number, clientY: number) => {
+    canvas.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch', pointerId: 1, clientX, clientY }))
   }
+  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
+  for (const i of [2, 1, 0]) {
+    tap(x + width * (horizontal ? (i + .5) / 3 : .5), y + step * (horizontal ? .5 : i + .5))
+    expect(controls.choice).toBe(i)
+    expect(controls.pressed('KeyE')).toBe(false)
+    controls.endFrame()
+  }
+  expect(confirm!.h).toBeGreaterThanOrEqual(44)
+  tap(x + width / 2, confirm!.y + confirm!.h / 2)
+  expect(controls.choice).toBeUndefined()
+  expect(controls.pressed('KeyE')).toBe(true)
+})
+
+it('keeps the Second Shift feedback card left of ACT and above the patch prompt at 320×176', () => {
+  const { hud, controls, box, fillText } = layout(320, 176, true)
+  controls.actionOnly = true
+  const task = {
+    title: 'The Second Shift', goal: 'Run Jobs to another post.', seconds: 43.3,
+    cue: { text: 'ONE SPARE SOCKET PER POST' }, prompt: 'Patch Jobs to Toni',
+  }
+  hud['mission']({ title: task.title } as Display, task)
+  hud['challenge'](task, hud['height'] - 34 * hud['layout'].unit)
+  const act = controls.touchLayout().get('KeyE')!
+  const [x, y, w, h] = box.mock.calls.find(([, , , , color]) => color === '#89f5c7')!
+  expect((x + w) * hud['scale']).toBeLessThan(act.x - act.radius)
+  expect(y).toBeGreaterThan(hud['missionBottom'])
+  expect(y + h).toBeLessThan(fillText.mock.calls.find(([text]) => text === task.prompt)![2])
+})
+
+it.each([[320, 350], [480, 176], [844, 390]])('preserves tap-to-add and tap-to-ship on the compact sprint board at %i×%i', (w, h) => {
+  const { hud, controls, canvas, fillText } = touchHud(w, h)
+  controls.choosing = true
+  const items = ['Dispatch receipts', 'Shift backup', 'Buyer dashboard', 'Ship sprint']
+  const sheet = decisionSheet({
+    title: 'Not a Feature', goal: 'Fill two slots.', detail: 'Build two fixes or sell one slot.',
+    choices: { selected: 1, items, sprint: { crews: [8, 28], note: '30-day bridge', slots: [1] } },
+    prompt: 'Remove card',
+  })!
+  hud['decision'](sheet, 1)
+  const { x, y, width, step } = controls.panel!
+  expect(y).toBeGreaterThan(0)
+  expect(y + step * 4).toBeLessThan(h)
+  expect(x + width).toBeLessThan(w - 54)
+  expect(fillText.mock.calls.map(([s]) => s).join(' ')).toContain('✓   Shift backup')
+  for (let i = 0; i < items.length; i++) {
+    canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
+      pointerType: 'touch', pointerId: 1, clientX: x + width / 2, clientY: y + (i + .5) * step,
+    }))
+    expect(controls.choice).toBe(i)
+    expect(controls.pressed('KeyE')).toBe(true)
+    controls.endFrame()
+  }
+})
+
+it('keeps the locator, arrival subtitle and backpack action in separate rows at 240×135', () => {
+  const { hud, controls, fillText } = touchHud(240, 135)
+  controls.onFootMission = true
+  Object.assign(hud, { soundButton: { dataset: { state: 'on' } }, arrow: vi.fn() })
+  Object.assign(hud.c, { clearRect: vi.fn() })
+  hud.draw({
+    title: '', sound: 'on', person: { x: 0, z: 0 }, yaw: 0,
+    line: { speaker: 'Miles', text: 'That’s it! I can hear the alarm.' },
+    objective: {
+      title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 32.8,
+      prompt: 'Open backpack', locator: { point: { x: 0, z: 1.9 }, pulse: .2 },
+    },
+  } as Display)
+  const center = (label: string) => fillText.mock.calls.find(([text]) => text.includes(label))![2] * hud['scale']
+  expect(center('HERE')).toBeLessThan(center('MILES') - 12)
+  expect(center('MILES')).toBeGreaterThan(hud['missionBottom'] * hud['scale'])
+  expect(center('That’s it!')).toBeLessThan(controls.panel!.y - 5)
+  expect(center('Open backpack')).toBeCloseTo(controls.panel!.y + controls.panel!.step / 2)
+  expect(controls.panel!.y + controls.panel!.step).toBeLessThan(135)
 })

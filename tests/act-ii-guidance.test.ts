@@ -79,11 +79,15 @@ it('keeps the green launch cue clear of the timing bar and action prompt at 667Ã
     })
     expect(hud['text']).toHaveBeenCalledWith('SEND NOW', expect.any(Number), expect.any(Number),
       expect.any(String), expect.any(String), 'center', expect.any(Number))
-    const [, cueTop] = box.mock.calls.find(([, , , h, color]) => h === 46 && color === '#89f5c7')!
-    for (const height of [40, 48]) {
-      const [, top] = box.mock.calls.find(([, , , h, color]) => h === height && color === 'rgba(13,17,18,0.84)')!
-      expect(cueTop).toBeGreaterThan(top + height)
-    }
+    const cue = vi.mocked(hud['text']).mock.calls.find(([label]) => label === 'SEND NOW')!
+    const action = vi.mocked(hud['text']).mock.calls.find(([label]) => label === 'Release batch')!
+    const [x, top, w, h] = box.mock.calls.find(([, y, , , color]) => color === '#89f5c7' && y > hud['missionBottom'])!
+    const [, meterTop] = box.mock.calls.find(([, , , , color]) => color === '#445463')!
+    expect(cue[1]).toBeCloseTo(x + w / 2)
+    expect(action[1]).toBeGreaterThan(x + w)
+    expect(action[2]).toBeCloseTo(cue[2])
+    expect(top + h).toBeLessThan(meterTop)
+    expect(top).toBeGreaterThan(hud['missionBottom'])
   } finally {
     vi.unstubAllGlobals()
   }

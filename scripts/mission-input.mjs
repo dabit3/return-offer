@@ -6,6 +6,12 @@ export const actFour = ['runwayweather', 'secondshift', 'showyourwork', 'seriesa
 export const actFive = ['acquihirerumor', 'thekeynote', 'termsheetwar', 'returnoffer']
 
 export function installMissionInput() {
+  // The HUD draws wrapped instructions one line at a time. Match the entire
+  // instruction, not a substring that could also occur in dialogue.
+  window.hasHudLabel = (lines, text) => lines.some((line, i) => {
+    while (i + 1 < lines.length && text.startsWith(line + ' ')) line += ' ' + lines[++i]
+    return line === text
+  })
   window.playMissionFrame = async ({
     site,
     cut,
@@ -22,6 +28,7 @@ export function installMissionInput() {
     verified,
     taken,
   }) => {
+    const instruction = text => window.hasHudLabel(labels, text)
     const apex = cut.includes('acquired')
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
@@ -48,8 +55,8 @@ export function installMissionInput() {
       } else if (labels.includes('Dance now') && time - verified > .25) {
         press('KeyE')
         verified = time
-      } else if (labels.includes('Recover the demo laptop.') || labels.includes('Give the laptop to the new intern.') ||
-          labels.includes('Meet Asha at the bell.')) {
+      } else if (instruction('Recover the demo laptop.') || instruction('Give the laptop to the new intern.') ||
+          instruction('Meet Asha at the bell.')) {
         if (labels.includes('Take laptop') || labels.includes('Hand laptop to Asha') || labels.includes('Ring together')) {
           up('KeyW')
           press('KeyE')
@@ -242,7 +249,7 @@ export function installMissionInput() {
         }
       }
     } else if (site === 'paidpilot') {
-      const running = labels.includes('Sprint to Carmen before #204 ships twice.')
+      const running = instruction('Sprint to Carmen before #204 ships twice.')
       const retry = cut.endsWith('retry-paidpilot')
       if (action === 0 && !running) {
         if (!taken) {
@@ -321,7 +328,7 @@ export function installMissionInput() {
         }
       }
     } else if (site === 'incidentreview') {
-      const ready = labels.includes('Move left or right along the rail.') || labels.includes('Drag your left thumb to move.')
+      const ready = instruction('Move left or right along the rail.') || instruction('Drag your left thumb to move.')
       if (!action && cut !== 'miss' && ready) {
         down(cut.includes('safe') ? 'KeyA' : 'KeyD')
         action = 1
@@ -329,29 +336,29 @@ export function installMissionInput() {
         up('KeyA')
         down('KeyE')
         action = 2
-      } else if (action === 2 && labels.includes('Move right to the rollback switch →')) {
+      } else if (action === 2 && instruction('Move right to the rollback switch →')) {
         up('KeyE')
         down('KeyD')
         action = 1
-      } else if (action === 1 && labels.includes('Grab the switch and pull left.')) {
+      } else if (action === 1 && instruction('Grab the switch and pull left.')) {
         up('KeyD')
         down('KeyE')
         action = 3
-      } else if (action === 3 && labels.includes('Let go before the switch jams!')) {
+      } else if (action === 3 && instruction('Let go before the switch jams!')) {
         down('KeyA')
         action = 4
-      } else if (action === 3 && labels.includes('Keep holding and move left')) {
+      } else if (action === 3 && instruction('Keep holding and move left')) {
         if (!verified) verified = time
         if (time - verified > 0.25 && (!cut.includes('jam') || taken)) {
           down('KeyA')
           action = 4
         }
-      } else if (action === 4 && labels.includes('Jammed! Let go and try again.')) {
+      } else if (action === 4 && instruction('Jammed! Let go and try again.')) {
         up('KeyA')
         verified = time
         taken = 1
         action = 5
-      } else if (action === 4 && !labels.includes('Keep holding and move left') && !labels.includes('Let go before the switch jams!')) {
+      } else if (action === 4 && !instruction('Keep holding and move left') && !instruction('Let go before the switch jams!')) {
         up('KeyA')
         up('KeyE')
         action = 6
@@ -401,7 +408,7 @@ export function installMissionInput() {
           verified = 0
           action++
         }
-      } else if ((action === 1 || action === 2) && labels.includes('ON AIR')) {
+      } else if ((action === 1 || action === 2) && (labels.includes('ON AIR') || instruction('Answer') || instruction('E   Answer'))) {
         if (!verified) verified = time
         if (time - verified > 0.74 && cut.includes('alt') && taken !== action) {
           press('KeyD')
@@ -412,14 +419,14 @@ export function installMissionInput() {
           verified = 0
           action++
         }
-      } else if (action === 3 && labels.includes('EDIT')) {
+      } else if (action === 3 && (labels.includes('EDIT') || instruction('Bleep name') || instruction('E   Bleep name'))) {
         if (!verified) verified = time
         if (time - verified > 2.29) {
           press('KeyE')
           verified = 0
           action++
         }
-      } else if (action === 4 && labels.includes('Publish and send to Mei')) {
+      } else if (action === 4 && instruction('Publish and send to Mei')) {
         if (!verified) verified = time
         if (time - verified > 1.73) {
           press('KeyE')
@@ -500,7 +507,7 @@ export function installMissionInput() {
           action++
           verified = 0
         }
-      } else if (labels.includes('Collect the production laptop.') && action === 3) {
+      } else if (instruction('Collect the production laptop.') && action === 3) {
         down('KeyW')
         action++
       } else if (labels.includes('Take laptop') && action === 4) {
@@ -601,13 +608,13 @@ export function installMissionInput() {
         press('KeyE')
         action++
         down('KeyW')
-      } else if (labels.includes('Hold Space to stop in the box.') && action % 2 === 1) {
+      } else if (instruction('Hold Space to stop in the box.') && action % 2 === 1) {
         down('Space')
         up('KeyW')
         action++
-      } else if (labels.includes('Yield to the other autonomous vehicle.')) {
+      } else if (instruction('Yield to the other autonomous vehicle.')) {
         approached = time
-      } else if (labels.includes('W to drive. Stop in the green box.') && action === 2 && approached) {
+      } else if (instruction('W to drive. Stop in the green box.') && action === 2 && approached) {
         up('Space')
         down('KeyW')
         action++

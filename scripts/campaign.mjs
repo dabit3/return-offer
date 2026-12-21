@@ -157,15 +157,15 @@ try {
        ;({ action, approached, verified, taken } = state)
      }
      await window.step(1)
-     if(frames.length && frames[0].labels.every(label=>labels.includes(label))){
+     if(frames.length && frames[0].labels.every(label=>window.hasHudLabel(labels,label))){
        const frame=frames.shift()
        console.log(frame.name+': '+frame.labels.join(' / '))
        await window.captureFrame(frame.name)
      }
      if(cut==='miss'&&labels.includes('Skip intro'))throw Error('Unexpected first-attempt skip: '+site)
      if(guidance&&guidanceShots<2&&labels.includes(guidance.prompt)&&
-         (guidanceShots===0||labels.includes(guidance.feedback))){
-       if(!labels.includes(guidance.goal)||!labels.includes(guidance.detail))
+         (guidanceShots===0||window.hasHudLabel(labels,guidance.feedback))){
+       if(!window.hasHudLabel(labels,guidance.goal)||!window.hasHudLabel(labels,guidance.detail))
          throw Error('missing guidance '+site+' '+labels.join(' '))
        await window.captureFrame(site+(guidanceShots===0?'-normal':'-rejected'))
        if(guidanceShots===0&&site==='boardbudget')press('KeyE')
@@ -184,7 +184,7 @@ try {
         console.log('finished '+site+' at '+time.toFixed(1)+' '+labels.slice(-2).join(' '))
         if(cut.includes('miss')||cut.includes('late'))throw Error('unexpected success')
         if(site==='pitch'&&cut==='ok'&&!skipped)throw Error('Missing pitch retry skip')
-        if(site==='boardbudget'&&!labels.includes('1 credit saved · Waiting: Fog Cabs & Surf Club'))
+        if(site==='boardbudget'&&!window.hasHudLabel(labels,'1 credit saved · Waiting: Fog Cabs & Surf Club'))
           throw Error('Wrong budget outcome: '+labels.join(' '))
         if(site==='incidentreview'){
           if(cut==='jam'&&!taken)throw Error('Missed the live rollback jam')

@@ -1,28 +1,32 @@
 #menu #tracker {
   padding: clamp(16px,3.5vh,42px) var(--pad);
   overscroll-behavior: contain;
-  background: linear-gradient(155deg, #182124f2, #0f1417f2 70%);
 }
 
 .tracker-shell { max-width: 1520px; margin: auto; }
-.tracker-intro { border-left: 4px solid var(--gold); padding-left: 0.9rem; }
+.tracker-intro { display: flex; flex-direction: column; gap: 0.4em; }
 .tracker-intro .tracker-kicker {
   color: var(--gold);
   font: var(--mono);
   letter-spacing: 0.2em;
 }
 #menu .tracker-intro h2 {
-  font: italic 800 clamp(30px,5.2vw,76px)/1.03 'Barlow Condensed', sans-serif;
+  font: italic 800 clamp(30px,4vw,72px)/1.03 'Barlow Condensed', sans-serif;
   text-transform: uppercase;
 }
 
-.tracker-tabs { display: flex; flex-wrap: wrap; border-bottom: var(--rule); margin: 1em 0; gap: 0.3em; }
+.tracker-tabs { display: flex; flex-wrap: wrap; margin: 1.2em 0; gap: 0.5em; }
 #menu .tracker-tabs button {
   min-height: 44px;
-  font: 700 clamp(15px,1.6vw,24px) 'Barlow Condensed', sans-serif;
+  font: 700 clamp(16px,1.35vw,23px) 'Barlow Condensed', sans-serif;
+  border: var(--rule);
+  border-radius: 8px;
+  background: var(--glass);
   text-transform: uppercase;
 }
-#menu .tracker-tabs button[aria-pressed="true"] { color: var(--gold); box-shadow: inset 0 -3px var(--gold); }
+#menu .tracker-tabs button:hover { background: #234355; }
+#menu .tracker-tabs button[aria-pressed="true"] { color: var(--slate); background: var(--gold); }
+#menu .tracker-tabs button[aria-pressed="true"] small { color: inherit; }
 .tracker-tabs small { color: var(--dim); font: var(--mono); }
 #menu .tracker-note { color: var(--dim); margin: 0 0 1em; }
 
@@ -34,14 +38,14 @@
   align-items: start;
 }
 .tracker-card:first-child { grid-row: span 2; }
-.tracker-card, .tracker-board { border: var(--rule); background: #0d1519; }
+.tracker-card, .tracker-board { border: var(--rule); background: var(--glass); border-radius: 12px; overflow: hidden; }
 .tracker-card-title {
   display: flex;
   align-items: center;
   gap: 0.65em;
   padding: 0.46em 0.7em;
-  background: #202a2c;
-  border-top: 2px solid var(--gold);
+  background: #1a303e;
+  padding-block: 0.78em;
 }
 #menu .tracker-card-title h3 { margin-right: auto; color: var(--gold); font-size: 1.65em; }
 .tracker-tally { color: var(--dim); font: var(--mono); }
@@ -61,10 +65,10 @@
   padding: 0.22em 0.45em 0.22em 0.68em;
   border-top: var(--rule);
 }
-.tracker-row:is(.tracker-active,.tracker-next) { background: #302716; box-shadow: inset 3px 0 var(--gold); }
-.tracker-number { font: var(--mono); color: var(--gold); }
+.tracker-row:is(.tracker-active,.tracker-next) { background: #ffc34f20; box-shadow: inset 4px 0 var(--gold); }
+.tracker-number { font: var(--mono); color: var(--dim); }
 .tracker-detail { min-width: 0; flex: 1; }
-.tracker-detail b { display: block; font: 700 clamp(15px,1.48vw,22px)/1 'Barlow Condensed', sans-serif; }
+.tracker-detail b { display: block; font: 600 clamp(13px,1vw,17px)/1.25 Inter, sans-serif; }
 .tracker-detail small { display: block; margin-top: 0.24em; color: var(--dim); font: var(--mono); }
 .tracker-mark { min-width: 0.95em; color: var(--dim); }
 .tracker-mark[aria-label="Completed"], .tracker-checklist .tracker-mark { color: var(--mint); }
@@ -72,8 +76,9 @@
   padding: 0.35em 0.55em;
   border: 1px solid #ffffff2b;
   min-height: 36px;
+  border-radius: 6px;
   color: var(--gold);
-  font: 700 0.95em 'Barlow Condensed', sans-serif;
+  font: 700 1.1em 'Barlow Condensed', sans-serif;
   text-transform: uppercase;
 }
 #menu button.tracker-travel:disabled { color: var(--dim); }
@@ -88,18 +93,23 @@
   .tracker-card:first-child { grid-row: auto; }
 }
 @media (max-width: 640px) {
+  #menu #tracker { padding: 14px 10px; }
+  .tracker-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0.8em 0; }
+  #menu .tracker-tabs button { padding: 0.3em; justify-content: space-evenly; }
   .tracker-acts, .tracker-checklist { display: block; }
   .tracker-card + .tracker-card { margin-top: 12px; }
   .tracker-checklist .tracker-row:nth-child(2) { border-top: var(--rule); }
   .tracker-checklist .tracker-row:nth-child(even) { border-left: 0; }
 }
-@media (max-width: 360px) {
-  #menu header { padding: 0 4px; }
-  #menu header button { padding-inline: 0.35em; }
-  #menu header [data-action="photo"] span { display: none; }
-  #menu header [data-action="photo"]::after { content: 'Photo'; }
-  #menu .tracker-tabs { gap: 0; }
-  #menu .tracker-tabs button { padding-inline: 0.45em; }
+@media (max-width: 320px) {
+  #menu .tracker-tabs button { font-size: 14px; white-space: normal; gap: 0.25em; }
+  .tracker-row { flex-wrap: wrap; }
+}
+@media (max-height: 360px) {
+  #menu #tracker { padding: 8px; }
+  .tracker-intro { display: none; }
+  .tracker-tabs { margin: 0 0 0.65em; }
+  #menu .tracker-tabs button { min-height: 36px; }
 }
 @media (pointer: coarse) {
   #menu button.tracker-travel { min-height: 44px; }

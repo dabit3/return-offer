@@ -5,11 +5,22 @@
 @import '@fontsource/barlow-condensed/latin-800-italic.css';
 @import '@fontsource/ibm-plex-mono/latin-500.css';
 
+:root {
+  --gold: #ffc34f;
+  --cream: #fffdf3;
+  --mint: #89f5c7;
+  --slate: #0a151d;
+  --dim: #bdcdd4;
+  --glass: rgb(10 21 29 / 92%);
+  --rule: 1px solid #d9ecfa30;
+  --accent: #ff9779;
+  --inset: max(10px, env(safe-area-inset-right));
+}
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  color: #fffbeb;
-  background: #141510;
+  color: var(--cream);
+  background: var(--slate);
   overflow: hidden;
   user-select: none;
   font-family: Inter, sans-serif;
@@ -46,9 +57,9 @@ canvas {
   min-height: 40px;
   padding: 0.35rem 0.65rem;
   color: inherit;
-  background: #161c1bea;
-  border: 1px solid #f5d89552;
-  border-radius: 4px;
+  background: var(--glass);
+  border: var(--rule);
+  border-radius: 10px;
   font: 700 14px Inter, sans-serif;
   cursor: pointer;
   pointer-events: auto;
@@ -56,58 +67,60 @@ canvas {
 }
 #tech-radio button:focus-visible { outline: 2px solid #ffc34f; }
 #tech-radio kbd { color: #e7cb91; font: 600 12px 'IBM Plex Mono', monospace; }
-.radio-lamp { width: 7px; height: 7px; border-radius: 50%; background: #9a9584; }
-[aria-pressed=true] > .radio-lamp { background: #ffc34f; box-shadow: 0 0 7px #ffc34f; }
+#tech-radio svg { color: var(--dim); }
+#tech-radio [aria-pressed=true] svg { color: var(--mint); }
 .radio-bulletin {
   width: 100%;
   padding: 0.45rem 0.75rem 0.6rem;
   margin-top: 4px;
-  background: #161c1bf2;
-  border-left: 2px solid #ffc34f;
+  background: var(--glass);
+  border-left: 3px solid var(--mint);
+  border-radius: 6px;
   font: 500 13px/1.35 Inter, sans-serif;
 }
 .radio-bulletin:has(strong:empty) { display: none; }
 .radio-bulletin strong {
   display: block;
   margin-bottom: 0.22rem;
-  color: #ffc34f;
+  color: var(--mint);
   font: 600 11px 'IBM Plex Mono', monospace;
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
-@media (pointer: coarse) {
-  #tech-radio button { min-height: 44px; }
-  #tech-radio kbd { display: none; }
+#travel-actions {
+  position: absolute;
+  left: var(--hud-edge);
+  top: calc(var(--mission-bottom) + 8px);
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  max-width: calc(100% - 2 * var(--hud-edge));
 }
-@media (max-width: 560px) {
-  #tech-radio:not([hidden]) { top: max(112px, env(safe-area-inset-top)); width: min(300px, 77vw); }
+#travel-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
+  top: var(--result-y);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
 }
 :is(#fast-travel, #fundraise):not([hidden]) {
-  position: absolute;
-  left: calc(38px * var(--hud-scale));
-  top: calc(148px * var(--hud-scale));
   display: flex;
   align-items: center;
   gap: 0.7em;
   padding: 0.55em 0.95em;
   min-height: 38px;
-  max-width: 90vw;
+  max-width: 100%;
   border: 0;
-  border-radius: 4px;
-  color: #15191b;
-  background: #ffc34f;
-  box-shadow: 0 2px 8px #100f0c42;
+  border-radius: 8px;
+  color: var(--slate);
+  background: var(--gold);
   font: 700 max(13px, 17px * var(--hud-scale)) Inter, sans-serif;
   cursor: pointer;
   touch-action: manipulation;
 }
-#fast-travel.next:not([hidden]), #fundraise:not([hidden]) {
-  left: 50%;
-  top: calc(24% + 126px * var(--hud-scale));
-  transform: translateX(-50%);
-  width: max-content;
-}
+#fundraise:not([hidden]) { color: var(--cream); background: var(--glass); border: var(--rule); }
+#fast-travel::after { content: '↗'; font-size: 1.15em; }
 :is(#fast-travel, #fundraise):hover { background: #ffd57c; }
+#fundraise:hover { color: var(--slate); }
 :is(#fast-travel, #fundraise):focus-visible { outline: 3px solid #fffdf3; }
 #sound:not([hidden]) {
   position: absolute;
@@ -127,11 +140,12 @@ canvas {
   -webkit-tap-highlight-color: transparent;
 }
 #sound svg {
-  width: 34px;
-  height: 34px;
-  padding: 7px;
-  border-radius: 50%;
-  background: rgb(8 14 17 / 35%);
+  width: 44px;
+  height: 44px;
+  padding: 11px;
+  border-radius: 11px;
+  border: var(--rule);
+  background: var(--glass);
   transition: background 120ms;
 }
 #sound path { filter: drop-shadow(0 1px 1px #0006); }
@@ -139,6 +153,7 @@ canvas {
 #sound:focus-visible { outline: 2px solid #ffc34f; outline-offset: -4px; }
 #sound:active svg, #sound:focus-visible svg { background: rgb(8 14 17 / 70%); }
 #sound:disabled { cursor: default; opacity: 0.55; }
+#sound[data-stacked=true]:not([hidden]) { top: 60px; right: 10px; }
 @media (hover: hover) {
   #sound:hover svg { background: rgb(8 14 17 / 60%); }
 }
@@ -149,16 +164,70 @@ canvas {
   font: 600 0.89em Inter, sans-serif;
   padding: 0.28em 0.55em;
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 700px) {
   :is(#fast-travel, #fundraise):not([hidden]) { min-height: 44px; }
-  #sound:not([hidden]) { top: 17px; right: 72px; }
   :is(#fast-travel, #fundraise) kbd { display: none; }
+  #tech-radio button { min-height: 44px; }
+  #tech-radio kbd { display: none; }
+  #tech-radio:not([hidden]) {
+    left: var(--hud-edge);
+    top: calc(var(--mission-bottom) + 60px);
+    width: min(320px, calc(100vw - 96px));
+    transform: none;
+    justify-items: start;
+  }
+  #sound:not([hidden]) { top: 10px; right: 60px; }
 }
-@media (max-width: 492px) {
-  #sound:not([hidden]) { top: 67px; right: 20px; }
+@media (max-width: 492px) and (min-height: 321px) {
+  #sound:not([hidden]) { top: 60px; right: 10px; }
 }
-@media (max-height: 320px) and (orientation: landscape) {
-  #sound:not([hidden]) { top: 17px; right: 72px; }
+@media (max-height: 480px) and (orientation: landscape) {
+  #tech-radio:not([hidden]) {
+    top: calc(var(--mission-bottom) + 8px);
+    left: calc(var(--hud-edge) + 136px);
+    width: min(320px, calc(100vw - 288px));
+    transform: none;
+    justify-items: start;
+  }
+  #tech-radio button { justify-content: center; width: 44px; min-height: 44px; }
+  #tech-radio :is(button span, kbd) { display: none; }
+  .radio-bulletin { font-size: 12px; }
+}
+@media (max-height: 320px) {
+  #travel-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
+    left: var(--hud-edge);
+    transform: none;
+    width: calc(100% - 120px);
+  }
+  :is(#fast-travel, #fundraise):not([hidden]) { padding: 5px 9px; font-size: 12px; }
+  #tech-radio:not([hidden]) { left: calc(var(--hud-edge) + 116px); }
+  .radio-bulletin { display: none; }
+}
+@media (width < 380px) and (height < 235px) {
+  #sound:not([hidden]), #phone-launch.phone-touch:not([hidden]), #tech-radio button,
+  :is(#fast-travel, #fundraise):not([hidden]) {
+    min-height: var(--thumb);
+    height: var(--thumb);
+    padding: 0 4px;
+  }
+  #sound:not([hidden]), #phone-launch.phone-touch:not([hidden]), #tech-radio button, #sound svg {
+    width: var(--thumb);
+    justify-content: center;
+  }
+  #sound svg { height: var(--thumb); padding: 6px; }
+  #sound:not([hidden]) { top: 5px; right: calc(var(--thumb) + 15px); }
+  #sound[data-stacked=true]:not([hidden]) { top: calc(var(--thumb) + 15px); right: 5px; }
+  #phone-launch.phone-touch:not([hidden]) { top: 5px; right: calc(var(--thumb) * 3 + 35px); }
+  #tech-radio:not([hidden]) { inset: auto auto 5px calc(var(--thumb) + 15px); }
+  #travel-actions { top: auto; bottom: 5px; left: 5px; }
+  #travel-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
+    width: calc(100% - 8px);
+    top: auto;
+    bottom: 5px;
+  }
+  #fast-travel:not([hidden]):not(.next) { width: var(--thumb); justify-content: center; }
+  #fast-travel:not(.next) span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; }
+  :is(#fast-travel, #fundraise):not([hidden]) { font-size: 10px; gap: 2px; }
 }
 #transit:not([hidden]) {
   position: absolute;
@@ -166,16 +235,33 @@ canvas {
   display: grid;
   align-content: end;
   padding: 6vh 5vw;
-  color: #ffbf46;
-  background: #0d1216ed;
-  font: italic 800 clamp(44px,6vw,107px)/1 'Barlow Condensed', sans-serif;
+  color: var(--cream);
+  background: linear-gradient(120deg,#0a151df9,#102938ed);
+  font: italic 800 clamp(26px,min(8vw,15vh),107px)/1 'Barlow Condensed', sans-serif;
   text-transform: uppercase;
 }
+#transit::before, .city-line {
+  color: var(--gold);
+  font: 500 clamp(10px,min(1.5vw,1.8vh),17px) 'IBM Plex Mono', monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 2.2vh;
+}
+#transit::before { content: 'San Francisco   /   Fast travel'; }
+.city-line { display: flex; align-items: center; gap: 0.8em; white-space: nowrap; }
+.city-line::before, #menu strong::before {
+  content: '';
+  background: repeating-linear-gradient(90deg, var(--gold) 0 22%, transparent 22% 38%);
+  width: 1.65em;
+  height: 1em;
+  transform: skew(-17deg);
+}
+#menu strong::before { font-size: .54em; margin-right: .35em; }
 #intro {
   pointer-events: none;
   display: flex;
   align-items: end;
-  background: linear-gradient(12deg, rgb(8 9 6 / 85%), transparent 56%),
+  background: linear-gradient(25deg, #06131ee8, transparent 56%),
     url('/art/cover.webp') center center / cover;
   transition: opacity 0.65s;
 }
@@ -190,10 +276,10 @@ h1 {
   margin: 0 0 4.2vh -0.033em;
   text-shadow: 0 0.04em 0.12em #0004;
 }
-em { color: #ffb83e; }
-#progress { background: #fffbeb42; height: 3px; }
+em { color: var(--gold); }
+#progress { background: #fffbeb42; height: 4px; }
 #bar {
-  background: #ffb83e;
+  background: var(--gold);
   height: 100%;
   width: 0;
   transition: width 0.32s ease;
@@ -204,4 +290,8 @@ em { color: #ffb83e; }
   font: 500 clamp(10px, 1.45vh, 17px) 'IBM Plex Mono', monospace;
   margin-top: 1.4vh;
   text-shadow: 0 1px 4px #000;
+}
+@media (max-width: 520px), (max-height: 360px) {
+  #logo { width: max(180px,55vw); margin-bottom: 7vh; }
+  #status { max-width: 240px; letter-spacing: 0.03em; }
 }

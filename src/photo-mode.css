@@ -1,14 +1,15 @@
 #photo-mode { position: absolute; inset: 0; z-index: 2; }
 #photo-mode canvas { pointer-events: none; }
-.photographing > :is(#hud, #fast-travel, #fundraise, #sound, #tech-radio, #transit) { visibility: hidden; }
+.photographing > :is(#hud, #travel-actions, #sound, #tech-radio, #transit) { visibility: hidden; }
 .photo-lens { position: absolute; inset: 0; cursor: grab; touch-action: none; outline: none; }
 .photo-lens:active { cursor: grabbing; }
 .photo-header, .photo-tools {
   position: absolute;
   padding: 12px 16px;
-  background: #10181bed;
-  border: 1px solid #fff3cd48;
-  box-shadow: 0 8px 28px #10181b66;
+  background: var(--glass);
+  border: var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px #06131e55;
 }
 .photo-header {
   inset: max(12px, env(safe-area-inset-top)) 12px auto;
@@ -17,8 +18,8 @@
   justify-content: space-between;
 }
 .photo-header small, .photo-help, .photo-status {
-  color: #ffd473;
-  font: 500 clamp(9px, 1.35vw, 12px) "IBM Plex Mono", monospace;
+  color: var(--dim);
+  font: 500 clamp(11px, 1.35vw, 13px) "IBM Plex Mono", monospace;
 }
 .photo-header h2 {
   margin: 0;
@@ -37,25 +38,43 @@
 .photo-options { flex-wrap: wrap; }
 .photo-preset {
   font: 700 19px "Barlow Condensed", sans-serif;
-  color: #ffd473;
+  color: var(--mint);
   min-width: 6.1em;
   text-transform: uppercase;
 }
 #photo-mode button {
-  color: #fff3cd;
-  background: #314043;
-  border: 1px solid #fff3cd38;
-  border-radius: 3px;
+  color: var(--cream);
+  background: #20323e;
+  border: var(--rule);
+  border-radius: 7px;
   padding: .55em .77em;
-  min-height: 34px;
+  min-height: 44px;
+  min-width: 44px;
   font: 700 13px Inter, sans-serif;
   cursor: pointer;
 }
-#photo-mode button:hover, #photo-mode button:focus-visible { outline: 2px solid #ffd473; }
-#photo-mode [data-photo="save"] { background: #ffd473; color: #15191b; }
+#photo-mode button:hover, #photo-mode button:focus-visible { outline: 2px solid var(--gold); }
+#photo-mode [data-photo="save"] { background: var(--gold); color: var(--slate); }
+#photo-mode button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); }
+#photo-mode .photo-switch button { font-size: 21px; padding: 0; }
 .photo-help { margin-top: 7px; }
-.photo-status:not(:empty) { display: block; margin-top: 5px; }
-@media (max-width: 420px) {
-  #menu [data-action="photo"] kbd { display: none; }
-  .photo-help { display: none; }
+.photo-status:not(:empty) { display: block; margin-top: 5px; color: var(--mint); }
+@media (pointer: coarse), (max-width: 640px), (max-height: 400px) {
+  .photo-help, #photo-mode kbd { display: none; }
+  .photo-tools, .photo-header { padding: 7px; }
+  .photo-preset { min-width: 5em; font-size: 17px; }
+  #photo-mode button { padding-inline: 0.6em; }
+}
+@media (max-width: 365px) {
+  .photo-header small { display: none; }
+}
+@media (max-height: 300px) {
+  .photo-header { inset: 5px 6px auto; background: none; box-shadow: none; border: 0; padding: 0; }
+  .photo-header small { display: none; }
+  .photo-header h2 { font-size: 22px; text-shadow: 1px 1px 5px #000; }
+  .photo-tools { bottom: 5px; padding: 4px; max-width: calc(100% - 8px); }
+  #photo-mode button { min-width: 32px; min-height: 32px; padding-inline: 5px; font-size: 11px; }
+  .photo-preset { font-size: 14px; }
+  .photo-options, .photo-switch { gap: 3px; }
+  .photo-status:not(:empty) { position: absolute; bottom: 100%; right: 0; background: var(--glass); padding: 4px; }
 }
