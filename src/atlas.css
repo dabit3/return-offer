@@ -414,7 +414,7 @@
   #menu .settings { grid-template-columns: repeat(4,1fr); }
   #menu .settings button { padding-inline: 3px; }
 }
-@media (max-width: 459px) and (max-height: 460px), (height < 320px) {
+@media (max-width: 459px) and (max-height: 460px), (280px < height < 320px), (min-width: 1031px) and (height < 320px), (height < 155px) {
   #destination:has(#boarding:not([hidden])) :is(#place,#county) { display: none; }
 }
 @media (max-width: 520px) and (height > 460px), (max-width: 459px) and (min-height: 260px) {
@@ -486,6 +486,32 @@
 }
 @media (max-width: 365px) {
   #menu nav:has(.gamepad:not([hidden])) button { font-size: clamp(11px, 4vw, 14px); }
+}
+@media (min-width: 460px) and (max-width: 1030px) and (max-height: 280px) {
+  #map {
+    grid-template-columns: min(28%, 192px) minmax(0,1fr) clamp(156px, 32.5%, 240px);
+    grid-template-rows: minmax(0,1fr);
+    grid-template-areas: 'places city dock';
+  }
+  #map .section { padding: 3px; }
+  #map .section button { padding-inline: 0.3em; }
+  #search:placeholder-shown::-webkit-search-cancel-button { display: none; }
+  #chart { display: flex; align-items: center; }
+  #streets { position: static; min-width: 0; flex: 1; }
+  #magnify { position: static; flex-direction: column; flex: none; }
+  #magnify button { width: 34px; height: min(40px, calc((100dvh - var(--nav) - 2px) / 3)); }
+  #destination {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: safe center;
+    gap: 4px;
+    padding: 4px;
+    font-size: 12px;
+    overflow-y: auto;
+  }
+  #destination > div { grid-column: 1 / -1; }
+  #boarding { width: 100%; }
+  #menu #destination button { padding-inline: 0.3em; }
 }
 @media (pointer: coarse) {
   #menu kbd { display: none; }

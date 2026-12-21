@@ -393,11 +393,14 @@ export class Atlas {
     const zs = line.track.points.map(p => p.z)
     const left = Math.min(...xs), right = Math.max(...xs)
     const top = Math.min(...zs), bottom = Math.max(...zs)
-    // Keep the whole service visible above the route and fast travel buttons.
+    // The travel card can sit over, below or beside the map.
     const map = this.canvas.getBoundingClientRect()
-    const height = Math.min(map.height, element('#destination').getBoundingClientRect().top - map.top)
-    const fit = Math.min(Math.max(map.width * .6, map.width - 140) / (right - left),
-      Math.max(height * .6, height - 90) / (bottom - top))
+    const card = element('#destination').getBoundingClientRect()
+    const beside = card.left >= map.right
+    const height = beside ? map.height : Math.min(map.height, card.top - map.top)
+    const width = beside ? map.width - 48 : Math.max(map.width * .6, map.width - 140)
+    const span = beside ? height - 90 : Math.max(height * .6, height - 90)
+    const fit = Math.min(width / (right - left), span / (bottom - top))
     this.scale = Math.max(this.fit, fit)
     this.moveCenter((left + right) / 2, (top + bottom) / 2 + (this.midY - height / 2 - 14) / this.scale)
   }
@@ -549,7 +552,7 @@ export class Atlas {
     c.fillStyle = '#fff'
     c.fill()
     c.restore()
-    if (w < 300 || h < 150) return
+    if (w < 300 || h < 150 || this.selected.platform && h < 180) return
     this.scaleBar(w, label)
   }
 
@@ -649,7 +652,8 @@ export class Atlas {
       c.fill()
     }
     c.restore()
-    if (this.canvas.clientHeight < 150 || y < size + 34 || !selected && (this.scale < 0.23 || this.selected.platform)) return
+    if (y < size + 34 || this.canvas.clientHeight < 150 && !(selected && place.platform)) return
+    if (!selected && (this.scale < 0.23 || this.selected.platform)) return
     c.font = (selected ? '700 15' : '600 12') + 'px Inter'
     const stop = place.platform
     const text = stop?.line.stops.find(([s]) => s === stop.s)?.[1] ?? place.name

@@ -4,6 +4,39 @@ import { Street } from '../src/city'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it.each([
+  { layout: 'beside', width: 154, height: 129, cardLeft: 154 },
+  { layout: 'over', width: 308, height: 278, cardLeft: 9 },
+  { layout: 'below', width: 308, height: 184, cardLeft: 0 },
+])('frames the transit line and stop label with the boarding card $layout the map', ({ width, height, cardLeft }) => {
+  const top = cardLeft === width ? 0 : cardLeft ? height - 105 : height
+  const card = { getBoundingClientRect: () => ({ left: cardLeft, top }) }
+  vi.stubGlobal('document', { querySelector: () => card })
+  const points = [{ x: 0, z: 0 }, { x: 2000, z: 300 }]
+  const line = { track: { points }, stops: [[0, 'Polk St']] }
+  const selected = { ...points[0], name: 'California Cable Car', type: 'place', platform: { line, s: 0 } }
+  const ctx = {
+    save: vi.fn(), translate: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), stroke: vi.fn(), fill: vi.fn(),
+    restore: vi.fn(), measureText: () => ({ width: 60 }), fillRect: vi.fn(), fillText: vi.fn(),
+  }
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    canvas: { clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ right: width, top: 0, width, height }) },
+    ctx, selected, paint: vi.fn(),
+  })
+  atlas.frameService(line)
+  const start = atlas.project(points[0]), end = atlas.project(points[1])
+  expect(start.x).toBeGreaterThanOrEqual(20)
+  expect(start.y).toBeGreaterThanOrEqual(46)
+  expect(end.x).toBeLessThanOrEqual(width - 20)
+  expect(end.y + 20).toBeLessThanOrEqual(cardLeft >= width ? height : top)
+  expect(end.x - start.x).toBeGreaterThan(width / 2)
+  const label = atlas.pin(selected)
+  expect(ctx.fillText).toHaveBeenCalledExactlyOnceWith('Polk St', expect.any(Number), expect.any(Number))
+  expect(label.top).toBeGreaterThanOrEqual(0)
+  expect(label.left).toBeGreaterThanOrEqual(0)
+  expect(label.right).toBeLessThanOrEqual(width)
+})
+
 it('dispatches the lighting action once per L press in Controls', () => {
   const listeners = new EventTarget()
   const menu = { hidden: false, addEventListener: vi.fn(), querySelectorAll: () => [] }
