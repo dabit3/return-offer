@@ -1,12 +1,41 @@
 import * as T from 'three'
 import { clamp, mix, smoothstep } from './math'
-import { brakeX, lastGoodX, rollbackX, type Rollback } from './rollback'
+import { brakeX, burst, gap, lastGoodX, rollbackX, type Rollback } from './rollback'
 import { label, paintedSurface, Scenery } from './scenery'
 
 const steel = '#adb7bb'
 const rubber = '#18212a'
 const yellow = '#ffc231'
 const mint = '#79f5bf'
+const red = '#ff755a'
+
+interface Meter { label: string, value: string, fill: number, mark?: number }
+
+export function incidentSign(r: Rollback, briefing = false): { message: string, detail: string, color: string, meter?: Meter } {
+  if (r.recovered) return { message: 'RECOVERED', detail: '50 OPEN TICKETS   /   OWNERS: 0', color: mint }
+  if (briefing) return { message: 'OUTAGE', detail: '50 TICKETS   /   1 BUG', color: red }
+  if (r.stopped) return r.gripping || r.atSwitch
+    ? { message: 'PULL LEFT', detail: 'NO MORE BURSTS', color: mint }
+    : { message: 'FEED OFF', detail: 'SAFE TO ROLL BACK   →', color: mint }
+  if (r.brake) return {
+    message: 'BRAKING', detail: 'KEEP HOLDING', color: yellow,
+    meter: { label: 'STOPPED', value: Math.floor(r.brake * 100) + '%', fill: r.brake },
+  }
+  const left = r.printing ? burst + r.untilBurst : r.untilBurst
+  const meter = {
+    label: r.printing ? 'ENDS IN' : 'BURST IN', value: (Math.ceil(left * 10 - 1e-6) / 10).toFixed(1),
+    fill: left / (r.printing ? burst : gap), mark: r.printing ? undefined : r.timeNeeded / gap,
+  }
+  if (r.jammed) return { message: 'JAMMED', detail: 'LET GO', color: red, meter }
+  if (r.printing) return { message: 'PRINTING', detail: 'HANDS OFF', color: red, meter }
+  if (r.gripping) return r.clearRun
+    ? { message: 'PULL LEFT', detail: 'BEAT THE BURST', color: mint, meter }
+    : { message: 'LET GO', detail: 'TOO LATE TO FINISH', color: red, meter }
+  if (r.atSwitch) return r.clearRun
+    ? { message: 'GRAB NOW', detail: 'HOLD, THEN PULL LEFT', color: mint, meter }
+    : { message: 'WAIT', detail: 'TOO LATE TO FINISH', color: yellow, meter }
+  return { message: 'OUTAGE', detail: '← SAFER    FASTER →', color: red, meter }
+}
 
 function placard(text: string, width: number, height: number, color: string) {
   return label(width, height, 512, (c, w, h) => {
@@ -101,7 +130,7 @@ export class IncidentDesk {
   private display = document.createElement('canvas')
   private screen = new T.CanvasTexture(this.display)
   private company = ''
-  private message = ''
+  private shown = ''
 
   constructor(root: T.Group) {
     cabinet(root)
@@ -115,43 +144,51 @@ export class IncidentDesk {
 
   reset(company: string) {
     this.company = company
-    this.message = ''
+    this.shown = ''
   }
 
-  private status(message: string, detail: string, color: string) {
-    if (this.message === message) return
-    this.message = message
+  private status({ message, detail, color, meter }: ReturnType<typeof incidentSign>) {
+    const key = [message, detail, meter?.label, meter?.value].join()
+    if (this.shown === key) return
+    this.shown = key
     const c = this.display.getContext('2d')!
     c.fillStyle = '#0d1822'
     c.fillRect(0, 0, 840, 312)
     c.fillStyle = color
     c.fillRect(0, 0, 840, 11)
     c.textAlign = 'center'
-    c.font = '600 34px "IBM Plex Mono"'
-    c.fillText(this.company.toUpperCase() + '   /   BETA', 420, 63, 770)
-    c.font = '800 158px "Barlow Condensed"'
-    c.fillText(message, 420, 207, 780)
-    c.fillStyle = '#f7f7ea'
-    c.font = '600 39px "IBM Plex Mono"'
-    c.fillText(detail, 420, 280, 780)
+    if (meter) {
+      c.font = '800 142px "Barlow Condensed"'
+      c.fillText(message, 285, 150, 500)
+      c.fillText(meter.value, 690, 180, 260)
+      c.fillStyle = '#f7f7ea'
+      c.font = '600 39px "IBM Plex Mono"'
+      c.fillText(detail, 285, 218, 500)
+      c.fillText(meter.label, 690, 58, 260)
+      c.fillStyle = '#34515e'
+      c.fillRect(30, 246, 780, 40)
+      c.fillStyle = color
+      c.fillRect(30, 246, 780 * clamp(meter.fill, 0, 1), 40)
+      if (meter.mark !== undefined) {
+        c.fillStyle = '#f7f7ea'
+        c.fillRect(26 + 780 * meter.mark, 236, 8, 60)
+      }
+    } else {
+      c.font = '600 34px "IBM Plex Mono"'
+      c.fillText(this.company.toUpperCase() + '   /   BETA', 420, 63, 770)
+      c.font = '800 158px "Barlow Condensed"'
+      c.fillText(message, 420, 207, 780)
+      c.fillStyle = '#f7f7ea'
+      c.font = '600 39px "IBM Plex Mono"'
+      c.fillText(detail, 420, 280, 780)
+    }
     this.screen.needsUpdate = true
   }
 
   update(r: Rollback, time: number, briefing: boolean) {
     this.brake.position.set(brakeX, mix(1.36, 0.82, r.brake), 0.56)
     this.handle.position.set(r.handleX, 1.15, 0.56)
-    const red = '#ff755a'
-    if (r.recovered) this.status('RECOVERED', '50 OPEN TICKETS   /   OWNERS: 0', mint)
-    else if (r.jammed) this.status('JAMMED', 'RELEASE THE HANDLE', red)
-    else if (r.gripping && !r.clearRun) this.status('LET GO', 'BURST INCOMING', red)
-    else if (r.gripping && !r.pile) this.status('PULL LEFT', '←   LAST GOOD BUILD', mint)
-    else if (r.stopped) this.status('FEED OFF', 'SAFE TO ROLL BACK   →', mint)
-    else if (r.brake) this.status('BRAKING', 'HOLD TO STOP FEED', yellow)
-    else if (r.printing) this.status('PRINTING', 'KEEP HANDS CLEAR', red)
-    else if (r.gripping) this.status('CLEARING', 'HOLD ONTO THE SWITCH', yellow)
-    else if (r.atSwitch && r.clearRun) this.status('GRAB NOW', 'HOLD TO CLEAR TICKETS', mint)
-    else if (r.atSwitch) this.status('STAND BY', 'MORE TICKETS INCOMING', yellow)
-    else this.status('OUTAGE', '50 TICKETS   /   1 BUG', red)
+    this.status(incidentSign(r, briefing))
 
     // Layer tickets from the tray up. Sweeping fans them off the right edge.
     const pile = briefing ? smoothstep(0.1, 1.8, time) : r.pile

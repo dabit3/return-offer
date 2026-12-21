@@ -59,30 +59,25 @@ export class IncidentReview extends Assignment {
     const title = this.job.name
     const r = this.rollback
     if (r.recovered) return { title, goal: '', dialogue: true }
-    const routes = '← Stop the feed   •   Roll back live →'
-    if (this.briefing) return {
-      title, goal: 'Tickets are burying the switch.', detail: routes, prompt: this.introPrompt, actionOnly: true,
-    }
+    const plan = { goal: '← Stop the feed first. It’s safer.', detail: 'Or go right: faster, but it can jam.' }
+    if (this.briefing) return { title, ...plan, prompt: this.introPrompt, actionOnly: true }
     const task = { title, seconds: r.left, actionOnly: true }
-    const detail = r.stopped ? 'Feed stopped  ·  No more jams' : r.printing ? 'Printing! Wait for a gap.'
-      : 'Next burst in ' + r.untilBurst.toFixed(1) + ' s'
-    if (r.jammed) return { ...task, goal: 'Jammed! Let go and try again.', detail: 'Stop the feed on the left to play safe.' }
-    if (r.gripping && !r.clearRun) return { ...task, goal: 'Let go before the switch jams!', detail }
-    if (r.gripping && !r.pile) return {
-      ...task, goal: 'Drag the switch to LAST GOOD.', detail, progress: r.pull, prompt: 'Keep holding and move left',
+    const pull = 'Hold, then move left'
+    if (r.stopped) return r.atSwitch || r.gripping ? {
+      ...task, goal: 'Pull the switch left to LAST GOOD.', detail: 'Feed stopped  ·  No more jams', progress: r.pull, prompt: pull,
+    } : { ...task, goal: 'Move right to the rollback switch →', detail: 'Feed stopped  ·  No more jams' }
+    if (r.jammed) return { ...task, goal: 'Jammed! Let go and try again.', detail: 'Or go left and stop the feed.' }
+    if (r.gripping || r.atSwitch) return {
+      ...task, goal: 'Pull left between ticket bursts.',
+      detail: r.printing ? 'Printing! Wait for a gap.' : r.clearRun ? 'Enough time. Pull now.'
+        : r.gripping ? 'Too late. Let go!' : 'Too late. Wait for the next gap.',
+      progress: r.pull, prompt: r.clearRun ? pull : undefined,
     }
-    if (r.atSwitch) return {
-      ...task,
-      goal: r.gripping ? 'Clearing the switch…' : r.clearRun ? 'Grab the switch and pull left.' : 'Wait for a fresh gap or go left.',
-      detail, prompt: !r.clearRun ? undefined : r.pile ? 'Hold to clear tickets' : 'Hold and pull left',
-    }
-    if (r.stopped) return { ...task, goal: 'Move right to the rollback switch →', detail }
     if (r.atBrake) return {
-      ...task, goal: 'Stop the printer to prevent jams.',
-      detail: r.brake ? 'Braking  ·  ' + Math.floor(r.brake * 100) + '%' : 'Or go right for a faster rollback.',
+      ...task, goal: 'Keep holding until the feed stops.', detail: 'Bursts can’t hurt you here.',
       progress: r.brake, prompt: 'Hold to stop feed',
     }
-    return { ...task, goal: routes, detail: this.crew.controls.touch ? 'Drag your left thumb to move.' : 'Move left or right along the rail.' }
+    return { ...task, ...plan }
   }
 
   protected play(dt: number) {
