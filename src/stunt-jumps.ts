@@ -1,7 +1,8 @@
+import { recordKeys } from './player-history'
 import type { StuntCrest } from './locations'
 import { clamp, distance, mix, type Point } from './math'
 
-export const stuntSaveKey = 'return-offer.stunt-jumps.v1'
+export const stuntSaveKey = recordKeys.jumps
 const gravity = 9.81
 const landingWindow = 0.16
 

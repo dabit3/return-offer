@@ -1,3 +1,4 @@
+import { recordKeys } from './player-history'
 import type { Objective } from './assignment'
 import { bearing, distance, type Point } from './math'
 import { hustlePay } from './wallet'
@@ -10,7 +11,7 @@ export const deckYaw = bearing(deckPickup, deckHandoff)
 const pickupRadius = 4.5
 const dropRadius = 11
 const limit = 35
-const saveKey = 'return-offer.deck-drop.best.v1'
+const saveKey = recordKeys.deckDrop
 const leaderboard = [
   { name: 'Series A Intern', seconds: 18.4 },
   { name: 'Stealth CTO', seconds: 24.0 },

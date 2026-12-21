@@ -1,3 +1,4 @@
+import { recordKeys } from './player-history'
 import * as T from 'three'
 import type { Objective } from './assignment'
 import type { City } from './city'
@@ -24,7 +25,7 @@ export const ferryDashLimit = 28
 const cleanBonus = 2
 const halfGate = 7.4
 const startRadius = 15
-const saveKey = 'return-offer.ferry-dash.best.v1'
+const saveKey = recordKeys.ferryDash
 const rivals = [18, 21, 24]
 const passenger = [
   'Bay Lights. Finally, some infrastructure with visible unit economics.',

@@ -1,3 +1,4 @@
+import { recordKeys } from './player-history'
 import * as T from 'three'
 import type { Objective } from './assignment'
 import type { City } from './city'
@@ -27,7 +28,7 @@ const limit = 32
 const styleBonus = 2
 const startRadius = 10
 const ringRadius = 3.9
-const saveKey = 'return-offer.twin-peaks-drift.best.v1'
+const saveKey = recordKeys.drift
 const rivalTimes = [21, 25, 29]
 const passenger = [
   'This is what blitzscaling feels like!',

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Career, type Job } from '../src/career'
 import { campaignScore } from '../src/scoring'
+import { activeRun, currentVersion, historyVersion, recordKeys, runPrefix } from '../src/player-history'
 import type { Sound } from '../src/sound'
 
 const original = 'return-offer.progress.v1'
@@ -19,8 +20,14 @@ class Element {
   className = ''
   textContent = ''
   children: Element[] = []
+  disabled = false
+  autofocus = false
   isConnected = true
   closest = () => null
+  setAttribute() {}
+  showModal = vi.fn()
+  close = vi.fn()
+  focus = vi.fn()
   onclick?: () => void | Promise<void>
   append(...items: Element[]) { this.children.push(...items) }
   appendChild(item: Element) { this.append(item) }
@@ -32,6 +39,20 @@ function controls(career = load(), inMission = false) {
   const panel = profile.children.find(child => child.className === 'score-runs')!
   const [notice, action, ...runs] = panel.children
   return { panel, notice, action, runs }
+}
+
+function restartControls(career = load(), inMission = false) {
+  const profile = career.profile(vi.fn(), { inMission }) as unknown as Element
+  const panel = profile.children.find(child => child.className.includes('restart-game'))!
+  const [notice, restart, erase] = panel.children
+  function open() {
+    erase.onclick!()
+    const dialog = panel.children.at(-1)!
+    const [, scope, status, actions] = dialog.children
+    const [cancel, confirm] = actions.children
+    return { dialog, scope, status, cancel, confirm }
+  }
+  return { notice, restart, open }
 }
 
 beforeEach(() => {
@@ -49,6 +70,152 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('restarts in a separate save without verification and can return to either career', async () => {
+  const old = load()
+  const { restart, notice } = restartControls(old, true)
+  expect(notice.textContent).toContain('interrupts')
+  expect(restart.textContent).toBe('Restart game')
+  localStorage.setItem(recordKeys.slalom, '[14]')
+  restart.onclick!()
+  expect(location.reload).toHaveBeenCalledOnce()
+  expect(fetch).not.toHaveBeenCalledWith('./api/history/erase', expect.anything())
+  expect(localStorage.getItem(original)).toBe(legacy)
+  expect(localStorage.getItem(recordKeys.slalom)).toBe('[14]')
+  const run = load()
+  expect(run.state).toEqual({ completed: [], discovered: [] })
+  expect(run.next).toBe(jobs[0])
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ enabled: false }))
+  await run.campaign.connect(run)
+  expect(run.campaign.online).toBe(false)
+  run.startAttempt(jobs[0]).activeMs = 12000
+  run.complete(jobs[0], { x: 1, z: 2 }, 0)
+  expect(load().state).toEqual(run.state)
+  controls().action.onclick!()
+  expect(load().state).toEqual(old.state)
+  controls().runs[0].onclick!()
+  expect(load().state).toEqual(run.state)
+})
+
+it('keeps an active verified run and its recovery data when restarting again', async () => {
+  vi.spyOn(Date, 'now').mockReturnValueOnce(100).mockReturnValue(200)
+  await controls().action.onclick!()
+  const run = load()
+  const key = runPrefix + localStorage.getItem(activeRun)
+  const saved = localStorage.getItem(key)
+  localStorage.setItem(key + '.clear', 'recovery')
+  restartControls(run).restart.onclick!()
+  expect(localStorage.getItem(key)).toBe(saved)
+  expect(localStorage.getItem(key + '.clear')).toBe('recovery')
+  expect(load().state).toEqual({ completed: [], discovered: [] })
+  controls().action.onclick!()
+  expect(controls().runs).toHaveLength(2)
+  controls().runs[0].onclick!()
+  expect(load().state.campaign).toBe(fresh.id)
+})
+
+it('rolls back the new slot if storage fills while selecting it', () => {
+  const write = localStorage.setItem
+  vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key === activeRun) throw Error('Full')
+    write(key, value)
+  })
+  const { restart, notice } = restartControls()
+  restart.onclick!()
+  expect(notice.textContent).toContain('storage')
+  expect(location.reload).not.toHaveBeenCalled()
+  expect(localStorage.length).toBe(1)
+  expect(localStorage.getItem(original)).toBe(legacy)
+})
+
+it('does not erase on opening or cancelling the warning, even mid-mission', () => {
+  const { dialog, scope, cancel } = restartControls(load(), true).open()
+  expect(dialog.showModal).toHaveBeenCalledOnce()
+  expect(cancel.autofocus).toBe(true)
+  expect(scope.textContent).toMatch(/browser profile.*receipts.*signed score links stay valid/)
+  cancel.onclick!()
+  expect(dialog.close).toHaveBeenCalledOnce()
+  expect(fetch).not.toHaveBeenCalledWith('./api/history/erase', expect.anything())
+  expect(localStorage.getItem(original)).toBe(legacy)
+  expect(location.reload).not.toHaveBeenCalled()
+})
+
+it('erases only gameplay records and prevents old tabs, pagehide and recovery writes from restoring them', async () => {
+  const old = load()
+  await controls(old).action.onclick!()
+  const run = load()
+  const key = runPrefix + localStorage.getItem(activeRun)
+  const other = [original + '.clear', key + '.clear', runPrefix + '5', runPrefix + '14.clear', ...Object.values(recordKeys)]
+  const keep = ['return-offer-weather', 'another-game', original + '.other', runPrefix + '5.notes']
+  for (const name of [...other, ...keep]) localStorage.setItem(name, 'value')
+  run.startAttempt(jobs[0]).activeMs = 12000
+  await run.campaign.connect(run)
+  await confirm(run, 12000)
+  const { confirm: erase } = restartControls(run, true).open()
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ erased: true }))
+  await erase.onclick!()
+  expect(fetch).toHaveBeenLastCalledWith('./api/history/erase', expect.objectContaining({
+    method: 'POST', mode: 'same-origin', body: '{"confirm":"erase"}',
+  }))
+  expect(location.reload).toHaveBeenCalledTimes(2)
+  expect(run.erased && old.erased).toBe(true)
+  run.interrupt(jobs[0])
+  run.complete(jobs[0], { x: 12, z: 0 }, 1)
+  old.recordFailure(jobs[3])
+  old.checkpoint({ x: 2, z: 3 }, 0)
+  for (const name of [original, key, activeRun, ...other]) expect(localStorage.getItem(name)).toBeNull()
+  for (const name of keep) expect(localStorage.getItem(name)).toBe('value')
+  const next = load()
+  expect(next.state).toEqual({ completed: [], discovered: [] })
+  expect(next.isScoreRun).toBe(false)
+  next.checkpoint({ x: 1, z: 3 }, 4)
+  old.complete(jobs[4], { x: 0, z: 3 }, 0)
+  expect(load().state).toEqual(next.state)
+})
+
+it('prevents a previously empty tab from re-saving an interrupted opening after erasure', async () => {
+  localStorage.removeItem(original)
+  const empty = load()
+  empty.startAttempt(jobs[0]).activeMs = 400
+  const { confirm } = restartControls().open()
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ erased: true }))
+  await confirm.onclick!()
+  empty.interrupt(jobs[0])
+  expect(localStorage.getItem(original)).toBeNull()
+})
+
+it('does not delete server records when browser storage cannot hold the reset marker', async () => {
+  const old = load()
+  const { confirm, status } = restartControls().open()
+  const write = localStorage.setItem
+  vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key === historyVersion) throw new DOMException('Full', 'QuotaExceededError')
+    write(key, value)
+  })
+  await confirm.onclick!()
+  expect(fetch).not.toHaveBeenCalledWith('./api/history/erase', expect.anything())
+  expect(status.textContent).toContain('storage')
+  expect(localStorage.getItem(original)).toBe(legacy)
+  expect(old.erased).toBe(false)
+  expect(location.reload).not.toHaveBeenCalled()
+})
+
+it.each(['server', 'bad reply', 'offline'])('keeps local saves when deletion fails: %s', async reason => {
+  const before = currentVersion()
+  const old = load()
+  const { confirm, cancel, status } = restartControls().open()
+  if (reason === 'offline') vi.mocked(fetch).mockRejectedValueOnce(new Error('Offline'))
+  else vi.mocked(fetch).mockResolvedValueOnce(Response.json({}, { status: reason === 'server' ? 500 : 200 }))
+  const pending = confirm.onclick!()
+  expect(cancel.disabled && confirm.disabled).toBe(true)
+  await pending
+  expect(status.textContent).toContain('try again')
+  expect(cancel.disabled || confirm.disabled).toBe(false)
+  expect(location.reload).not.toHaveBeenCalled()
+  expect(currentVersion()).toBe(before)
+  expect(old.erased).toBe(false)
+  expect(localStorage.getItem(original)).toBe(legacy)
 })
 
 it('starts at Mission 1 with only a fresh handle and keeps both checkpoints across switches and reloads', async () => {
