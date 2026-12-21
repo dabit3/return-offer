@@ -399,11 +399,20 @@ it('keeps the 235px square pager action below the deck when switching away from 
   }
 })
 
-it.each([[320, 176], [320, 180]])('clears the lower pager boxes and pulsing arrows with both thumbs down at %i×%i', (width, height) => {
-  const { hud, controls, box } = setup(patchLead, width, height)
-  const objective = { ...patchLead, prompt: 'Take Audit lead', cue: { text: 'TAKE AUDIT', footer: true } }
-  controls.stick = { id: 1, x: 54, y: 124, dx: 1, dy: 1 }
+it.each([
+  [176, 54, 124, 'Audit', 'right'], [176, 44, 80, 'Audit', 'right'],
+  [176, 54, 124, 'Outage', 'left'], [176, 44, 80, 'Outage', 'left'],
+  [180, 54, 124, 'Audit', 'right'],
+] as const)('keeps the stick high and the direction above the deck at 320×%i, grip (%i,%i), %s', (height, x, y, alert, side) => {
+  const { hud, controls, box, text, scale } = setup(patchLead, 320, height)
+  const goal = 'Take the ' + alert + ' lead · bottom ' + side
+  const objective = { ...patchLead, goal, prompt: 'Take ' + alert + ' lead', cue: { text: 'TAKE ' + alert, footer: true } }
+  controls.stick = { id: 1, x, y, dx: 1, dy: 1 }
   hud.draw({ title: objective.title, objective, sound: 'on' } as Display)
+  const header = text.mock.calls.filter(([, , top]) => top < hud['missionBottom'])
+  expect(header.map(([label]) => label).join(' ')).toContain(goal)
+  expect(hud['missionBottom'] * scale).toBeLessThan(height / 4)
+  expect(text.mock.calls.map(([label]) => label).join(' ')).toContain('ACT ' + objective.prompt)
   const buttons = controls.touchLayout()
   const act = buttons.get('KeyE')!, map = buttons.get('KeyM')!
   // The near row starts just below 5/8 of the overhead view.
@@ -411,6 +420,8 @@ it.each([[320, 176], [320, 180]])('clears the lower pager boxes and pulsing arro
   expect(act.radius).toBe(map.radius)
   expect(act.y - 30).toBeGreaterThan(map.y + map.radius)
   expect(act.y + 30).toBeLessThan(row)
+  const [, ringTop, , diameter] = box.mock.calls.at(-2)!
+  expect(ringTop + diameter / 2).toBeCloseTo(act.y)
   for (const [, top, , h] of box.mock.calls.slice(-2)) {
     expect(top + h).toBeLessThan(row)
   }
