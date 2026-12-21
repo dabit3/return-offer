@@ -72,7 +72,7 @@ export class Sound {
   private waiting = 0
   private aside?: { sample: string, channel?: Channel, until: number }
   private clock = 0
-  private remaining = 0
+  private lineDuration = 0
   private lineStart = 0
   private voiceStart = 0
   private playing = false
@@ -620,7 +620,6 @@ export class Sound {
     this.voice?.source.stop()
     this.voice = undefined
     this.line = undefined
-    this.remaining = 0
     this.waiting = 0
   }
 
@@ -641,8 +640,7 @@ export class Sound {
   }
 
   private advanceVoice(dt: number) {
-    this.remaining -= dt
-    if (this.remaining > 0) return
+    if (this.line && this.lineTime < this.lineDuration) return
     this.line = undefined
     this.voice = undefined
     const take = this.queue[0]
@@ -656,7 +654,7 @@ export class Sound {
     this.lineStart = this.clock
     this.voiceStart = this.context?.currentTime ?? 0
     this.voice = this.play(take.sample, 1.05)
-    this.remaining = Math.max(take.line.duration, this.buffers.get(take.sample)?.duration ?? 0) + 0.14
+    this.lineDuration = Math.max(take.line.duration, this.buffers.get(take.sample)?.duration ?? 0) + 0.14
     this.discard(take.sample)
   }
 
