@@ -9,7 +9,7 @@ const trees = ['cypress', 'hillcedar', 'eucalyptus', 'palmtree', 'sycamore', 'la
 // Heavy limbs start on the trunk's axis but are nearly as wide as the trunk, so
 // their open lower ends break through its far side. Tuck those ends inside.
 function seatLimbs(geometry: T.BufferGeometry) {
-  const position = geometry.attributes.position
+  const { position, normal } = geometry.attributes
   const index = geometry.index!
   const parent = Array.from({ length: position.count }, (_, i) => i)
   const root = (i: number) => {
@@ -21,35 +21,43 @@ function seatLimbs(geometry: T.BufferGeometry) {
     parent[root(index.getX(i + 1))] = a
     parent[root(index.getX(i + 2))] = a
   }
-  const parts = new Map<number, T.Vector3[]>()
+  const parts = new Map<number, number[]>()
   const points: T.Vector3[] = []
   for (let i = 0; i < position.count; i++) {
-    const point = new T.Vector3().fromBufferAttribute(position, i)
-    points.push(point)
+    points.push(new T.Vector3().fromBufferAttribute(position, i))
     const part = parts.get(root(i))
-    if (part) part.push(point)
-    else parts.set(root(i), [point])
+    if (part) part.push(i)
+    else parts.set(root(i), [i])
   }
   const [trunk, ...limbs] = [...parts.values()].sort((a, b) => b.length - a.length)
   const heights = 64
   const sections = Array.from({ length: heights + 1 }, (_, i) => {
     const y = i / heights * 2 - 1
-    const ring = trunk.toSorted((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y)).slice(0, 16)
+    const ring = trunk.map(i => points[i]).sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y)).slice(0, 16)
     const x = ring.reduce((sum, p) => sum + p.x, 0) / ring.length
     const z = ring.reduce((sum, p) => sum + p.z, 0) / ring.length
     return { x, z, radius: ring.reduce((sum, p) => sum + Math.hypot(p.x - x, p.z - z), 0) / ring.length }
   })
+  const section = (y: number) => sections[clamp(Math.round((y + 1) / 2 * heights), 0, heights)]
   for (const limb of limbs) {
-    for (const point of limb) {
-      if (point.y < -.75) continue
-      const { x, z, radius } = sections[clamp(Math.round((point.y + 1) / 2 * heights), 0, heights)]
-      const distance = Math.hypot(point.x - x, point.z - z)
-      if (distance > radius * 1.4 || distance < radius * .6) continue
-      point.x = x + (point.x - x) * radius * .6 / distance
-      point.z = z + (point.z - z) * radius * .6 / distance
+    const seated = limb.filter(i => {
+      const { x, z, radius } = section(points[i].y)
+      return points[i].y > -.75 && Math.hypot(points[i].x - x, points[i].z - z) < radius * 1.4
+    })
+    if (!seated.length || seated.length === limb.length) continue
+    // Shade the joint like the trunk so the bark blends instead of creasing.
+    const { x: cx, z: cz } = section(points[seated[0]].y)
+    const out = limb.reduce((sum, i) => sum.add(points[i]), new T.Vector3()).divideScalar(limb.length)
+    out.set(out.x - cx, 0, out.z - cz).normalize()
+    for (const i of seated) {
+      const point = points[i]
+      const { x, z, radius } = section(point.y)
+      const scale = Math.min(1, radius * .6 / Math.hypot(point.x - x, point.z - z))
+      position.setXYZ(i, x + (point.x - x) * scale, point.y, z + (point.z - z) * scale)
+      normal.setXYZ(i, out.x, 0, out.z)
     }
   }
-  points.forEach((point, i) => position.setXYZ(i, point.x, point.y, point.z))
+  normal.needsUpdate = true
   position.needsUpdate = true
 }
 
