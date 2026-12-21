@@ -132,6 +132,42 @@ it('lets the player hold action while passing but requires separate taps to danc
   expect(mission.objective?.progress).toBe(0)
 })
 
+it.each(['leaving', 'entering'])('honors E on the frame %s the laptop, Asha and bell prompts', direction => {
+  const { mission, runner, approach, act, frame } = start('independent')
+  approach()
+  act()
+  frame(1.1)
+  for (let beat = 0; beat < 3; beat++) {
+    for (let i = 0; i < 100 && mission.objective?.prompt !== 'Dance now'; i++) frame()
+    act()
+  }
+  frame(1.2)
+  function interact(label: string, radius: number) {
+    const target = mission.objective!.destination!
+    runner.travel({ x: target.x + radius + .04, z: target.z })
+    expect(mission.objective?.prompt).toBeUndefined()
+    act()
+    expect(mission.objective?.destination).toEqual(target)
+    const step = direction === 'leaving' ? .08 : -.08
+    runner.position.x = target.x + radius - step / 2
+    expect(mission.objective?.prompt).toBe(direction === 'leaving' ? label : undefined)
+    runner.move.mockImplementationOnce(() => { runner.position.x += step })
+    act()
+  }
+  interact('Take laptop', 1.55)
+  expect(mission.objective?.goal).toBe('Laptop recovered.')
+  frame(1.6)
+  interact('Hand laptop to Asha', 2.05)
+  expect(mission.objective?.goal).toBe('A return offer.')
+  frame(1.5)
+  approach()
+  act()
+  expect(mission.objective?.goal).toBe('Meet Asha at the bell.')
+  frame(3)
+  interact('Ring together', 2.25)
+  expect(mission.objective?.goal).toBe('Independent Series B')
+})
+
 it.each([
   ['keyboard', 'independent', 'team', 'Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],
   ['pad', 'acquired', 'founder', 'Apex acquisition  ·  You $3,000,000', 'Team: $7,000,000 in 90 days'],

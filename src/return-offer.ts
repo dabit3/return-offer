@@ -223,13 +223,16 @@ export class ReturnOffer extends Assignment {
     const { runner, sound, controls } = this.crew
     const taxi = this.taxi, intern = this.intern
     const time = this.clock
+    const use = this.use
+    // Walking can take Miles out of range on the same frame as the tap.
+    const promptBeforeMove = use && this.task.prompt
     switch (this.phase) {
       case 'chase': {
         const inReach = this.canFlag
         this.drive(dt)
         this.runIntern(dt)
         this.walk(dt, this.cutoff)
-        if ((inReach || this.canFlag) && (this.use || controls.down('KeyE'))) {
+        if ((inReach || this.canFlag) && (use || controls.down('KeyE'))) {
           taxi.speed = 0
           taxi.brake(true)
           intern.pose('idle')
@@ -257,7 +260,7 @@ export class ReturnOffer extends Assignment {
         this.scanner.position.copy(runner.position)
         this.scanner.position.y += .12 + 1.54 * this.timing(time).cursor
         this.missed = this.onBeat(time) ? 0 : Math.max(0, this.missed - dt)
-        if (this.use && !this.missed) {
+        if (use && !this.missed) {
           if (!this.onBeat(time - dt) && !this.onBeat(time)) {
             this.mistake()
             this.missed = .42
@@ -277,7 +280,7 @@ export class ReturnOffer extends Assignment {
         this.gate.open(time)
         if (time < 1.1) this.face(dt, taxi, 'idle')
         else this.walk(dt, this.trunk)
-        if (this.use && this.task.prompt) {
+        if (use && (promptBeforeMove || this.task.prompt)) {
           runner.travel(offset(taxi, taxi.yaw, -2.91, -.04), taxi.yaw)
           runner.pose('pick', 0, 0, .52)
           runner.carry(true)
@@ -304,7 +307,7 @@ export class ReturnOffer extends Assignment {
         this.walk(dt, intern.position)
         intern.yaw = turn(intern.yaw, bearing(intern.position, runner.position), 8, dt)
         if (distance(runner.position, this.trunk) > 1.25 && this.gate.close(dt)) sound.play('door', .46)
-        if (this.use && this.task.prompt) this.offer()
+        if (use && (promptBeforeMove || this.task.prompt)) this.offer()
         break
       case 'offer':
         this.face(dt, intern.position, sound.line?.speaker === 'Miles' ? 'talk' : 'listen')
@@ -330,7 +333,7 @@ export class ReturnOffer extends Assignment {
         const p = roadPose(this.route.road, this.internAt, 6.61 - 3.76 * aside)
         intern.place(this.crew.city, offset(p, p.yaw, -.65 * (1 - aside)), p.yaw + Math.PI)
         intern.locomotion(this.internAt > bellAt ? 6 : 0)
-        if (this.use && this.task.prompt) this.ring()
+        if (use && (promptBeforeMove || this.task.prompt)) this.ring()
         break
       }
       case 'ring':
