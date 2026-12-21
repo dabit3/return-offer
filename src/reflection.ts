@@ -4,10 +4,59 @@ import { clamp, type Point } from './math'
 
 const up = new T.Vector3(0, 1, 0)
 
+// Short screen-space reflections on the wet parts of the pavement and
+// foreshore. Keep the material's own specular lobe for misses and edges.
+export const surfaceFilm = `
+  uniform sampler2D weather;
+  vec3 reflectedFilm(vec3 color, vec3 p, vec3 n, float coat) {
+    vec2 world = eye.xz + (viewToWorld * p).xz;
+    vec2 grit = textureLod(weather,world*.28,log2(max(1.,-p.z*.3))).rg-.5;
+    n = normalize(n + vec3(grit.x,0.,grit.y) * viewToWorld * (.066-.058*coat));
+    vec3 v = normalize(-p);
+    vec3 ray = reflect(-v,n);
+    float fresnel = .021 + .979*pow(1.-clamp(dot(v,n),0.,1.),5.);
+    float weight = coat * fresnel * (1.-smoothstep(18.,38.,-p.z));
+    if (weight < .008) return color;
+    float stepSize = .16;
+    float t = .22;
+    for (int i=0; i<20; i++) {
+      vec3 q = p + ray*t;
+      if (q.z > -.12) break;
+      vec2 uv = .5 - .5*q.xy/(projectionScale*q.z);
+      vec2 edge = min(uv,1.-uv);
+      if (min(edge.x,edge.y) < 0.) break;
+      float gap = -q.z - viewDepth(uv);
+      if (gap > 0.) {
+        if (gap > stepSize+.24) break;
+        // Refine the first crossing rather than dragging the colour
+        // of a foreground silhouette across the ground behind it.
+        q -= ray * (stepSize*.5);
+        vec2 mid = .5 - .5*q.xy/(projectionScale*q.z);
+        if (-q.z > viewDepth(mid)) uv = mid;
+        vec2 blur = vec2(pixel.x,2.*pixel.y)*(2.4-1.9*coat);
+        vec3 hit = texture2D(frame,uv).rgb * 2.
+          + texture2D(frame,uv+blur).rgb + texture2D(frame,uv-blur).rgb;
+        weight *= smoothstep(0.,.06,min(edge.x,edge.y)) * (1.-smoothstep(12.,26.,t));
+        return mix(color,min(hit*.25,vec3(1.8)),weight);
+      }
+      stepSize *= 1.23;
+      t += stepSize;
+    }
+    return color;
+  }
+`
+
+// The projection already includes the eye's depth convention and the
+// oblique clip plane. Don't let the renderer rebuild it on first use.
+class MirrorCamera extends T.PerspectiveCamera {
+  reverse = false
+  override get reversedDepth() { return this.reverse }
+}
+
 class PlanarMirror {
   readonly target: T.WebGLRenderTarget
   readonly matrix = new T.Matrix4()
-  private camera = new T.PerspectiveCamera()
+  protected camera = new MirrorCamera()
   private clipPlane = new T.Plane()
   private clip = new T.Vector4()
   private corner = new T.Vector4()
@@ -25,6 +74,7 @@ class PlanarMirror {
     mirror.lookAt(this.focus.add(mirror.position))
     mirror.updateMatrixWorld()
 
+    mirror.reverse = eye.reversedDepth
     mirror.projectionMatrix.copy(eye.projectionMatrix)
     this.matrix.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
     this.clipPlane.set(normal, -level - 0.015).applyMatrix4(mirror.matrixWorldInverse)
@@ -63,6 +113,7 @@ class PlanarMirror {
 // The nearest lake takes precedence over the bay. Clip the terrain below
 // the reflected waterline and skip secondary views (mirrors and windows).
 export class BayReflection extends PlanarMirror {
+  readonly unproject = new T.Matrix4()
   private last = new T.Vector3(Infinity, Infinity, Infinity)
   private level = -1
   private lastEye = new T.Vector3(Infinity, Infinity, Infinity)
@@ -70,6 +121,11 @@ export class BayReflection extends PlanarMirror {
   private look = new T.Vector3()
   private lastLevel = -1
   private age = 0
+
+  constructor() {
+    super()
+    this.target.depthTexture = new T.DepthTexture(this.target.width, this.target.height)
+  }
 
   private shoreline(city: City, eye: T.Vector3) {
     if (eye.distanceToSquared(this.last) < 100) return this.level
@@ -119,6 +175,7 @@ export class BayReflection extends PlanarMirror {
     try {
       const ok = this.capture(gl, scene, eye, up, level)
       if (ok) {
+        this.unproject.multiplyMatrices(this.camera.matrixWorld, this.camera.projectionMatrixInverse)
         this.lastLevel = level
         this.lastEye.copy(eye.position)
         this.lastLook.copy(dir)

@@ -166,6 +166,9 @@ try {
     await run('near')
     await p.keyboard.up('w')
     await run('Sit down and record')
+    // The first touch after keyboard movement reveals ACT without pressing it.
+    assert.equal((await act()).phase, 'approach')
+    assert.equal(await p.evaluate(() => game.controls.touch), true)
     await act()
     const state = await run('cue')
     assert.equal(state.cue.number, 1)
@@ -184,6 +187,7 @@ try {
   await enter()
   await shot('landscape')
   assert.equal((await key('Enter')).cue.number, 1)
+  await shot('keyboard')
   await steer(1)
   const missed = (await run('turn')).cue
   assert.equal(missed.target, 'Miles')

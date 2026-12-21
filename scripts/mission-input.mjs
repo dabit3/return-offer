@@ -25,7 +25,6 @@ export function installMissionInput() {
     const apex = cut.includes('acquired')
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
-      publicbeta: [['SEND NOW'], ['SEND NOW'], ['SEND NOW']],
       boardbudget: [
         ['Place 2 extra credits', 'KeyD'], ['Place 1 more credit', cut.includes('split') ? 'KeyD' : null],
         ['DEMAND SPIKE  /  1 OF 2', cut.includes('split') ? 'KeyD' : 'KeyA'], ['DEMAND SPIKE  /  2 OF 2', 'KeyA'],
@@ -78,6 +77,35 @@ export function installMissionInput() {
             up(across)
             down('KeyW')
           }
+        }
+      }
+    } else if (site === 'publicbeta') {
+      const aiming = labels.includes('Aim ahead of green cart 01.')
+      if (!action && !aiming) {
+        down('KeyW')
+        if (labels.includes('Use invite launcher')) {
+          up('KeyW')
+          press('KeyE')
+          action++
+        }
+      } else if (aiming || action === 2) {
+        if (action !== 2) {
+          action = 2
+          verified = i
+        }
+        const at = t => i - verified === Math.round(t * fps)
+        if (cut === 'miss') {
+          // Firing without drawing the launcher must fall short every time.
+          if (at(.45) || at(2.45) || at(5.35)) press('KeyE')
+        } else {
+          // Lead each cart, drawing back a little further on each pass.
+          if (at(.25) || at(5.95)) down('KeyA')
+          if (at(.7) || at(7.55)) up('KeyA')
+          if (at(3.1)) down('ArrowRight')
+          if (at(4.35)) up('ArrowRight')
+          if (at(.77) || at(3.3) || at(6.05)) down('KeyS')
+          if (at(1.17) || at(3.95) || at(6.7)) up('KeyS')
+          if (at(2.08) || at(4.78) || at(7.7)) press('KeyE')
         }
       }
     } else if (site === 'morningafter') {
@@ -266,12 +294,10 @@ export function installMissionInput() {
             taken = 0
           }
         }
-        const choices = cut === 'miss' && site === 'publicbeta'
-          ? [['HOLD'], ['HOLD'], ['HOLD']] : founderChoices[site]
-        const choice = choices[action - 1]
+        const choice = founderChoices[site][action - 1]
         if (choice && labels.includes(choice[0])) {
           if (!verified) verified = time
-          const delay = site === 'termsheetwar' ? 1.8 : site === 'publicbeta' || site === 'thekeynote' ? 0 : 0.75
+          const delay = site === 'termsheetwar' ? 1.8 : site === 'thekeynote' ? 0 : 0.75
           if (time - verified >= delay) {
             if (choice[1] && !taken) {
               press(choice[1])

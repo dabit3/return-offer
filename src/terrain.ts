@@ -6,6 +6,7 @@ import type { Assets } from './assets'
 import { Lawn } from './lawn'
 import { Footprints, impressions } from './footprints'
 import type { addSky } from './sky'
+import type { Weather } from './weather'
 import { pavement } from './patina'
 import { clamp, distance } from './math'
 import type { Point } from './math'
@@ -24,6 +25,7 @@ uniform sampler2D cliffs;
 uniform sampler2D coarse;
 uniform sampler2D grit;
 uniform vec2 tileOrigin;
+uniform float dusk, fog;
 uniform bool detail;
 varying vec3 world;
 varying vec3 slope;
@@ -112,6 +114,13 @@ float seam = (1. - smoothstep(.018,.09,abs(tar.r + .34*small.b - .23)))
   * smoothstep(.47,.73,small.r + .21*fines.r) * fine;
 road *= 1. - track * (.058 + small.r*.13) - repair*.075 - .20*seam;
 float asphalt = max(paved,lot*(1.-edgeArea));
+// Moisture collects first in the wheel ruts and along the gutter.
+// Exposed aggregate breaks the film up, even on a level street.
+float hollow = .39*small.r + .32*fines.g + .21*wash.b + .08*small.g + .17*track + .26*runnel - .31*tar.g;
+float moisture = .14+.72*dusk+.86*fog;
+float damp = asphalt * fine * smoothstep(.973,.999,slope.y) *
+  smoothstep(.74,.84,hollow+.14*fog+.098*dusk) * moisture;
+road *= 1.-.39*damp;
 land = mix(land,road,asphalt);
 float wharf = step(3397.,p.x) * step(p.x,3525.) * step(p.y,-5402.) * smoothstep(1.1,2.0,world.y);
 if (wharf > 0.) {
@@ -131,11 +140,13 @@ land = mix(land,mix(survey,hills,border),smoothstep(560.,1130.,dist));
 diffuseColor.rgb = land;
 `
 
-function terrainMaterial(assets: Assets, tracks: Footprints, map?: T.Texture, x = 0, z = 0) {
+function terrainMaterial(assets: Assets, tracks: Footprints, weather: Weather, map?: T.Texture, x = 0, z = 0) {
   const art = assets.textures
   const material = new T.MeshStandardMaterial({ roughness: 0.93 })
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, {
+      dusk: weather.dusk,
+      fog: weather.fog,
       groundBase: { value: map || assets.region },
       peninsula: { value: assets.peninsula },
       tileOrigin: { value: new T.Vector2(x, z) },
@@ -160,6 +171,7 @@ function terrainMaterial(assets: Assets, tracks: Footprints, map?: T.Texture, x 
       .replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
         roughnessFactor -= wharf*.24 + asphalt*(.126+.13*small.g+.058*track+.092*seam);
+        roughnessFactor = mix(roughnessFactor,.29+.085*small.g,damp*(1.-wharf));
         roughnessFactor = mix(roughnessFactor,.44+ripple.g*.14,wetSand);
         roughnessFactor = mix(roughnessFactor,.214+.073*fines.b,film);
         roughnessFactor += printRelief.g * (.31*wetSand - .06);
@@ -174,7 +186,14 @@ function terrainMaterial(assets: Assets, tracks: Footprints, map?: T.Texture, x 
         surfaceHeight = mix(surfaceHeight,tar.g*.0041+road.g*.006,asphalt);
         surfaceHeight += printRelief.r * .013;
         normal = grainNormal(-vViewPosition,normal,surfaceHeight*fine);
-        normal = normalize(normal + mat3(viewMatrix)*vec3(bumps.x,0.,-bumps.y)*(.21*asphalt));
+        normal = normalize(normal + mat3(viewMatrix)*vec3(bumps.x,0.,-bumps.y)*(.21*asphalt*(1.-.87*damp)));
+      `)
+      .replace('#include <opaque_fragment>', `
+        #include <opaque_fragment>
+        // Negative alpha tags the thin film in the linear HDR buffer.
+        // Fixed-point targets clamp to zero and keep the PBR response.
+        float coat = max(damp,film*(1.-printRelief.g)) * (1.-wharf);
+        if (coat > .02) gl_FragColor.a = -coat;
       `)
   }
   return material
@@ -255,12 +274,13 @@ export class Terrain {
   private loading = new Map<string, Promise<void>>()
   private last = { x: Infinity, z: Infinity }
 
-  constructor(scene: T.Scene, city: City, assets: Assets, time: { value: number }, detailed: { value: boolean }, shore: ReturnType<typeof addSky>) {
+  constructor(scene: T.Scene, city: City, assets: Assets, time: { value: number }, detailed: { value: boolean },
+    shore: ReturnType<typeof addSky>, private weather: Weather) {
     this.lawn = new Lawn(scene, assets, time, detailed)
     this.tracks = new Footprints(city, time, shore, this.lawn)
     this.city = city
     this.assets = assets
-    this.distant = terrainMaterial(assets, this.tracks)
+    this.distant = terrainMaterial(assets, this.tracks, weather)
     for (let x = -32768; x < 32768; x += 4096) {
       for (let z = -32768; z < 32768; z += 4096) {
         if (x >= -HALF && z >= -HALF && x < HALF && z < HALF) continue
@@ -302,7 +322,7 @@ export class Terrain {
     const request = texture('city/land/' + name + '.webp', false, false, 8)
       .then(tex => {
         const [x, z] = name.split('_').map(Number)
-        const material = terrainMaterial(this.assets, this.tracks, tex, x * 1024, z * 1024)
+        const material = terrainMaterial(this.assets, this.tracks, this.weather, tex, x * 1024, z * 1024)
         this.tiles.set(name, { material, texture: tex })
         this.lawn.invalidate()
         for (const chunk of this.chunks) {
