@@ -44,16 +44,6 @@ export interface Result {
   rank: number
 }
 
-export type Step = 'demo' | 'traction' | 'model' | 'open' | number | 'sign'
-
-// Lower bounds allow for network jitter around the scripted dialogue before each prompt.
-export const pitchPrompts = new Map([
-  ['demo', { delay: 6800, next: 'traction' }],
-  ['traction', { delay: 8900, next: 'model' }],
-  ['model', { delay: 9400, next: 'open' }],
-  ['open', { delay: 5100, next: '0' }],
-])
-
 function quote(cash: number, fee: number): Quote {
   const gross = '$' + (cash + fee) / 1000 + 'k'
   const label = fee ? gross + ' − $' + fee / 1000 + 'k fee' : gross + ' cash'

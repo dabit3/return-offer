@@ -25,10 +25,6 @@ export function installMissionInput() {
     const apex = cut.includes('acquired')
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
-      boardbudget: [
-        ['Place 2 extra credits', 'KeyD'], ['Place 1 more credit', cut.includes('split') ? 'KeyD' : null],
-        ['DEMAND SPIKE  /  1 OF 2', cut.includes('split') ? 'KeyD' : 'KeyA'], ['DEMAND SPIKE  /  2 OF 2', 'KeyA'],
-      ],
       runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
     }
@@ -189,7 +185,8 @@ export function installMissionInput() {
           if (at(12.6)) press('KeyE')
         }
       }
-    } else if (site in founderChoices || site === 'renewal' || site === 'showyourwork' || site === 'thekeynote') {
+    } else if (site in founderChoices || site === 'renewal' || site === 'showyourwork' ||
+      site === 'boardbudget' || site === 'thekeynote') {
       if (action === 0) {
         if (!taken) {
           down('KeyW')
@@ -200,6 +197,30 @@ export function installMissionInput() {
           press('KeyE')
           action = 1
           taken = 0
+        }
+      } else if (site === 'boardbudget') {
+        const split = cut.includes('split')
+        const route = [
+          ['Place 2 staffing tokens', 'Fund Support', 'W'],
+          ['Place 1 more token', split ? 'Fund Growth' : 'Stack on Support', split ? 'D' : ''],
+          ['Wave 1/2 · Get the spare headset', 'Take headset', split ? 'SA' : 'S'],
+          ['Wave 1/2 · Deliver the headset', 'Already staffed', 'W'],
+          ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes', 'A'],
+          ['Wave 2/2 · Get the spare headset', 'Take headset', 'SD'],
+          ['Wave 2/2 · Deliver the headset', 'Help Mission Ink', 'WD'],
+        ]
+        const step = route[action - 1]
+        if (step && labels.includes(step[0])) {
+          if (labels.includes(step[1]) && !verified) verified = time
+          for (const key of step[2]) {
+            if (!verified || time - verified < .16) down('Key' + key)
+            else up('Key' + key)
+          }
+          if (verified && time - verified >= .55) {
+            press('KeyE')
+            verified = 0
+            action++
+          }
         }
       } else if (site === 'termsheetwar' && action >= 3) {
         if (labels.includes('WIRE 1 / 2') || labels.includes('WIRE 2 / 2')) {
@@ -303,7 +324,7 @@ export function installMissionInput() {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
-              if (site === 'boardbudget' || site === 'termsheetwar' || site === 'runwayweather') verified = time
+              if (site === 'termsheetwar' || site === 'runwayweather') verified = time
             } else {
               press('KeyE')
               action++
@@ -523,15 +544,17 @@ export function installMissionInput() {
       } else if (action === 2 && time - approached > 0.33) {
         press('KeyE')
         action++
-      } else if (action === 3 && labels.includes('Share screen')) {
+      } else if (action === 3 && labels.includes('Seat both bots')) {
         approached = time
         action++
-      } else if (action === 4 && time - approached > 0.697 && !cut.includes('late')) {
-        press('KeyE')
-        action++
+      } else if (action === 4 && time - approached > .92 && !cut.includes('late')) {
+        const slides = ['KeyA', 'KeyE', 'ArrowUp', 'KeyD', 'ArrowDown', 'ArrowLeft', 'KeyS', 'KeyA']
+        if (taken < (cut.startsWith('miss-') || cut === 'miss' ? 5 : slides.length)) {
+          press(slides[taken++])
+          approached = time
+        }
+        if (taken === slides.length) action = 11
       }
-      choice('Show traction', 5, 8, !cut.includes('small'))
-      choice('Pitch business model', 8, 11, !cut.includes('miss'))
       choice('Start the bidding', 11, 14, false, 1.55)
       const bids = labels.filter((label) => /^\$[0-9]+[kM] (GPU|in |of |cash|−)/.test(label))
       const cash = (label) => {
@@ -545,7 +568,7 @@ export function installMissionInput() {
           approached = time
           action++
         } else if (action === idx + 1 && time - approached > 0.71 && bids.length === 2) {
-          if (cash(bids[1]) > cash(bids[0])) press('KeyD')
+          if (cash(bids[1]) > cash(bids[0])) press(j % 2 ? 'ArrowLeft' : 'ArrowRight')
           console.log('bid', j, bids)
           action++
         } else if (action === idx + 2 && time - approached > 1.6 + j * 0.21) {
