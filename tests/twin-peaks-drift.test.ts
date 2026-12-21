@@ -85,6 +85,7 @@ describe('Twin Peaks Sunset Drift', () => {
     const { from, to } = poses[0]
     expect(trial.start(gate)).toBe(false)
     expect(trial.objective(twinPeaksDriftStart, false, false)?.prompt).toBeUndefined()
+    expect(trial.objective(twinPeaksDriftStart, false, false, 'Y')?.goal).toContain('Y to drive')
     expect(trial.objective(twinPeaksDriftStart, true, true)?.goal).toContain('Tap HORN')
     expect(trial.start(twinPeaksDriftStart)).toBe(true)
     expect(trial.start(twinPeaksDriftStart)).toBe(false)

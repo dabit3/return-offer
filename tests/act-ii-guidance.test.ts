@@ -8,7 +8,9 @@ import { InviteLaunch } from '../src/invite-launch'
 import { PublicBeta } from '../src/public-beta'
 
 function workstation<T extends BoardBudget | PublicBeta>(mission: { prototype: T }, state: object) {
-  const controls = { pressed: (key: string) => key === 'KeyE', choice: 0 }
+  const controls: Controls = Object.assign(Object.create(Controls.prototype), {
+    pressed: (key: string) => key === 'KeyE', choice: 0,
+  })
   const station = Object.assign(Object.create(mission.prototype), {
     crew: { controls, sound: { clear: vi.fn(), play: vi.fn() }, runner: { pose: vi.fn() } },
     status: 'running', hint: '', clock: 0, selected: 0, updateScreen: vi.fn(), ...state,

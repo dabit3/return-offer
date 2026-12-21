@@ -3,12 +3,78 @@ import { Controls, stickInput } from '../src/controls'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function input() {
-  const listener = { addEventListener: vi.fn() }
+function input(handlers = new Map<string, (event: object) => void>(), coarse = false) {
+  const listener = {
+    addEventListener: (type: string, handler: (event: object) => void) => handlers.set(type, handler),
+    setPointerCapture: vi.fn(),
+  }
   vi.stubGlobal('window', listener)
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', () => ({ matches: coarse }))
   return new Controls(listener as unknown as HTMLCanvasElement)
 }
+
+it('follows the last deliberate input and labels the corresponding bindings', () => {
+  const handlers = new Map<string, (event: object) => void>()
+  const controls = input(handlers, true)
+  const buttons = Array.from({ length: 10 }, () => ({ value: 0, pressed: false }))
+  const axes = [0.08, 0.08, 0, 0]
+  vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, mapping: 'standard', axes, buttons }] })
+  vi.stubGlobal('HTMLButtonElement', class {})
+  vi.stubGlobal('innerWidth', 960)
+  vi.stubGlobal('innerHeight', 540)
+
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('ACT')
+  expect(controls.choiceLabel).toBe('NEXT')
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('A')
+  expect(controls.pressed('KeyE')).toBe(true)
+  expect(['KeyB', 'Space', 'KeyF', 'KeyH', 'ShiftLeft', 'KeyM'].map(code => controls.label(code)))
+    .toEqual(['B', 'X', 'Y', 'LB', 'RB', 'Menu'])
+  expect(controls.choiceLabel).toBe('X')
+
+  handlers.get('keydown')!({ code: 'KeyW' })
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('E')
+  expect(controls.choiceLabel).toBe('A / D')
+  axes[0] = 0.7
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('A')
+
+  handlers.get('pointerdown')!({ pointerType: 'touch', clientX: 30, clientY: 400, pointerId: 1 })
+  controls.pollGamepad(0.016)
+  expect(controls.actionLabel).toBe('ACT')
+  controls.driving = true
+  expect(controls.actionLabel).toBe('HORN')
+  expect(controls.label('KeyF')).toBe('EXIT')
+})
+
+it('pans from a hidden EXIT button after gamepad use and can tap EXIT once touch is active', () => {
+  const handlers = new Map<string, (event: object) => void>()
+  const controls = input(handlers, true)
+  vi.stubGlobal('innerWidth', 960)
+  vi.stubGlobal('innerHeight', 540)
+  vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, mapping: 'standard', axes: [0.7], buttons: [] }] })
+  controls.driving = true
+  const { x, y } = controls.touchLayout().get('KeyF')!
+  controls.pollGamepad(0.016)
+  expect(controls.gamepad).toBe(true)
+  expect(controls.touch).toBe(false)
+
+  const pointer = { pointerType: 'touch', clientX: x, clientY: y, pointerId: 1 }
+  handlers.get('pointerdown')!(pointer)
+  expect(controls.touch).toBe(true)
+  expect(controls.pressed('KeyF')).toBe(false)
+  expect(controls.down('KeyF')).toBe(false)
+  handlers.get('pointermove')!({ ...pointer, clientX: x - 20 })
+  expect(controls.lookX).toBeCloseTo(-0.1)
+  handlers.get('pointerup')!(pointer)
+
+  handlers.get('pointerdown')!({ ...pointer, pointerId: 2 })
+  expect(controls.pressed('KeyF')).toBe(true)
+  expect(controls.down('KeyF')).toBe(true)
+})
 
 it('steers with the arrows when driving without changing on-foot look', () => {
   const controls = input()
@@ -76,13 +142,72 @@ it('allows the gamepad menu edge while paused without firing or buffering gamepl
   controls.pollGamepad(0.016)
   expect(controls.gamepadMenu).toBe(false)
   expect(controls.pressed('KeyM', 'KeyE')).toBe(false)
-  expect(controls.down('KeyE')).toBe(true)
+  expect(controls.down('KeyE')).toBe(false)
   buttons[0].pressed = false
   controls.pollGamepad(0.016)
   buttons[0].pressed = true
   controls.pollGamepad(0.016)
   expect(controls.pressed('KeyE')).toBe(true)
   expect(onAction).toHaveBeenCalledExactlyOnceWith('KeyE')
+})
+
+it('routes fresh A and D-pad edges to the map without leaking gameplay actions', () => {
+  const controls = input()
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false }))
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
+  const onAction = controls.onAction = vi.fn()
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016)
+  expect(controls.gamepadAction).toBe(true)
+  controls.reset()
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBeUndefined()
+  expect(controls.gamepadAction).toBe(false)
+  buttons[0].pressed = false
+  buttons[13].pressed = true
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBe('next')
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBeUndefined()
+  buttons[15].pressed = true
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBe('nextTab')
+  expect(controls.pressed('KeyE')).toBe(false)
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBeUndefined()
+  buttons[0].pressed = false
+  controls.pollGamepad(0.016, true, true)
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBe('travel')
+  expect(controls.pressed('KeyE')).toBe(false)
+  controls.reset()
+  controls.pollGamepad(0.016)
+  expect(controls.gamepadAction).toBe(false)
+  expect(controls.pressed('KeyE')).toBe(false)
+  expect(controls.down('KeyE')).toBe(false)
+  expect(onAction).toHaveBeenCalledExactlyOnceWith('KeyE')
+})
+
+it('requires release when action was held through a gameplay reset', () => {
+  const controls = input()
+  const buttons = [{ pressed: true }]
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
+  controls.pollGamepad(0.016)
+  expect(controls.pressed('KeyE')).toBe(true)
+  expect(controls.down('KeyE')).toBe(true)
+  controls.reset()
+  controls.pollGamepad(0.016)
+  expect(controls.gamepadAction).toBe(false)
+  expect(controls.pressed('KeyE')).toBe(false)
+  expect(controls.down('KeyE')).toBe(false)
+  buttons[0].pressed = false
+  controls.pollGamepad(0.016)
+  buttons[0].pressed = true
+  controls.pollGamepad(0.016)
+  expect(controls.pressed('KeyE')).toBe(true)
+  expect(controls.down('KeyE')).toBe(true)
 })
 
 it('restores a held gamepad brake after the map closes without replaying its press', () => {

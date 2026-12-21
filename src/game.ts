@@ -422,9 +422,10 @@ export class Game {
             verticalFarming, coldPlunge, windToken, beatPoet, artProvenance, copperArchitecture, philanthropy, defenseTech,
             biotechLongevity, courtside].map(encounter => encounter.place.id)),
           this.world.stuntCrests.map(({ approach }) => ({ place: approach, best: this.stuntProgress.best(approach.id) })),
-          this.stuntProgress.total)
+          this.stuntProgress.total, this.controls.touch ? 'Tap CAR' : 'Press ' + this.controls.label('KeyF'))
       },
     })
+    this.atlas.setGamepadHint(this.controls.gamepad)
   }
 
   private menuAction(action: MenuAction, place: Place) {
@@ -542,6 +543,14 @@ export class Game {
     }
     if (this.career.state.assignment) return
     if (this.target?.type === 'story' || this.target?.type === 'gig') return this.target
+  }
+
+  private get gamepadFastTravelTarget() {
+    const target = this.fastTravelTarget
+    if (!target || this.inOpening || this.active || this.driving.active || this.railway.aboard || this.sound.speaking ||
+      distance(this.runner.position, target) < 5) return
+    const objective = this.objective
+    if (objective?.destination === target && !objective.prompt && !this.driving.nearest(this.traffic.parked)) return target
   }
 
   private async travel(place: Place, waitForCar = false) {
@@ -945,7 +954,15 @@ export class Game {
         } else if (this.founderMode.order(runner.position)) {
           this.sound.playMatchaChime()
         } else {
-          this.nearEncounter?.interact()
+          const encounter = this.nearEncounter
+          if (encounter) encounter.interact()
+          else {
+            const target = controls.gamepadAction && this.gamepadFastTravelTarget
+            if (target) {
+              this.started = true
+              return void this.travel(target)
+            }
+          }
         }
       }
       runner.look(dt, controls)
@@ -1254,20 +1271,23 @@ export class Game {
       return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
     const onFoot = !this.driving.active && !this.railway.aboard
+    const driveLabel = this.controls.label('KeyF', 'Tap CAR')
     const ferry = !this.railway.aboard
-      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch)
+      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch, driveLabel)
       : undefined
     if (ferry) return ferry
     const drift = !this.railway.aboard
-      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch)
+      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
       : undefined
     if (drift) return drift
     const demo = !this.railway.aboard
-      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch)
+      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
       : undefined
     if (demo) return demo
     const canStartLombard = !this.driving.active || !this.controls.touch
-    const lombard = !this.railway.aboard ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard) : undefined
+    const lombard = !this.railway.aboard
+      ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard, driveLabel)
+      : undefined
     if (lombard && (lombard.prompt || lombard.seconds !== undefined)) return lombard
     const deck = this.deckDrop.objective(this.runner.position, onFoot)
     if (deck?.prompt) return deck
@@ -1300,27 +1320,32 @@ export class Game {
     }
     if (place) return {
       title: place.name, goal: this.driving.active && distance(this.runner.position, place) < 20
-        ? 'Stop and exit the car with F.' : 'Follow the route to ' + place.area + '.', destination: place,
+        ? 'Stop and exit the car with ' + this.controls.label('KeyF') + '.'
+        : 'Follow the route to ' + place.area + '.', destination: place,
     }
   }
 
   private get hint() {
+    const { controls } = this
     if (this.viewer) return
     if (this.tipTime > 0) return this.tip
     if (this.inOpening) {
-      if (this.opening.stage === 'ready') return 'M  map & free roam    ·    F  drive    ·    B  view'
+      if (this.opening.stage === 'ready') {
+        return controls.label('KeyM') + '  map & free roam    ·    ' + controls.label('KeyF') + '  drive    ·    ' + controls.label('KeyB') + '  view'
+      }
       if (this.opening.stage === 'chase' && !this.controls.sprint && distance(this.runner.position, this.opening.taxi) > 10) {
-        return 'Hold Shift to sprint'
+        return 'Hold ' + controls.label('ShiftLeft') + ' to sprint'
       }
     } else if (this.active) {
-      if (this.active.status === 'failed') return 'M  map    ·    R  retry'
+      if (this.active.status === 'failed') return controls.label('KeyM') + '  map    ·    ' + (controls.gamepad ? controls.actionLabel : 'R') + '  retry'
     } else if (this.railway.aboard) {
-      const next = this.railway.aboard.requested ? 'Space  cancel stop' : 'Space  next stop'
-      const seat = this.railway.seated ? 'F  outside' : 'F  sit'
-      return next + '    ·    B  view' + (this.railway.aboard.line.electric ? '' : '    ·    ' + seat) + '    ·    H  bell'
+      const next = controls.label('Space') + (this.railway.aboard.requested ? '  cancel stop' : '  next stop')
+      const seat = controls.label('KeyF') + (this.railway.seated ? '  outside' : '  sit')
+      return next + '    ·    ' + controls.label('KeyB') + '  view' +
+        (this.railway.aboard.line.electric ? '' : '    ·    ' + seat) + '    ·    ' + controls.label('KeyH') + '  bell'
     } else if (!this.driving.active) {
       const car = this.driving.nearest(this.traffic.parked)
-      if (car) return 'F   /   Drive ' + modelNames[car.kind]
+      if (car) return controls.label('KeyF') + '   /   Drive ' + modelNames[car.kind]
     }
   }
 
@@ -1341,6 +1366,9 @@ export class Game {
       this.shortcut.classList.toggle('next', complete)
       const label = complete ? 'Fast travel to ' + target.name : 'Fast travel'
       if (this.shortcutLabel.textContent !== label) this.shortcutLabel.textContent = label
+      const key = this.shortcut.querySelector('kbd')!
+      const binding = this.controls.gamepad && this.gamepadFastTravelTarget ? this.controls.actionLabel : 'Enter'
+      if (key.textContent !== binding) key.textContent = binding
     }
     const player = objective?.tracking ?? runner.position
     const storySpeaking = this.active?.job.type === 'story' && this.sound.speaking
@@ -1413,11 +1441,14 @@ export class Game {
         this.view.uniforms.flash.value = 0
       }
     }
-    this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active || this.phone.open)
+    this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active || this.phone.open, this.atlas.visible)
     if (this.photo.active) {
       if (this.controls.pressed('Escape', 'KeyP') || this.controls.gamepadMenu) this.closePhoto()
       else if (!this.view.contextLost) this.photo.frame(this.controls, dt)
-    } else if (this.atlas.visible && this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
+    } else if (this.atlas.visible) {
+      if (this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
+      else if (this.controls.gamepadAtlasInput) this.atlas.gamepadInput(this.controls.gamepadAtlasInput)
+    }
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('KeyP')) this.openPhoto()
       else if (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
