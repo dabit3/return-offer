@@ -49,7 +49,7 @@
   display: flex;
   align-items: stretch;
 }
-#menu strong {
+#menu header > strong {
   display: flex;
   align-items: center;
   gap: 0.17em;
@@ -342,7 +342,7 @@
 @media (max-width: 1160px) {
   #menu kbd { display: none; }
   #menu { --rail: 270px; }
-  #menu strong { width: auto; margin-right: auto; }
+  #menu header > strong { width: auto; margin-right: auto; }
   #menu nav button { padding: 0 0.8em; }
   #destination > div { margin-right: 0.35em; }
 }
@@ -361,7 +361,7 @@
   #menu .settings button { flex: 1 1 9.5em; padding: 0.4em; }
 }
 @media (max-width: 860px) {
-  #menu strong { display: none; }
+  #menu header > strong { display: none; }
   #menu #destination button { padding: 0.6em; }
 }
 @media (max-width: 650px), (height < 390px) {
