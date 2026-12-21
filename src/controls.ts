@@ -44,7 +44,7 @@ export class Controls {
   choice?: number
   panel?: {
     x: number, y: number, width: number, step: number, count: number
-    direct?: boolean, hold?: boolean, embeddedActions?: boolean, confirm?: { y: number, h: number }
+    direct?: boolean, hold?: boolean, embeddedActions?: boolean
   }
   dragArea?: { x: number, y: number, width: number, height: number }
   swipe?: { id: number, startX: number, startY: number, x: number, y: number, ended?: boolean }
@@ -109,7 +109,7 @@ export class Controls {
       const panel = this.panel
       if (panel && x >= panel.x && x <= panel.x + panel.width) {
         const row = Math.floor((y - panel.y) / panel.step)
-        const confirm = panel.confirm ? y >= panel.confirm.y && y < panel.confirm.y + panel.confirm.h : row === panel.count
+        const confirm = row === panel.count
         if ((row >= 0 && row < panel.count) || confirm) {
           if (!confirm || panel.direct) this.choice = row
           if (confirm || panel.direct) this.presses.add('KeyE')
@@ -306,8 +306,8 @@ export class Controls {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
       const action = buttons.get('KeyE')!
-      action.text = this.choosing ? 'ACT' : 'RAISE'
-      buttons.set('Space', { ...action, x: x - action.x, text: this.choosing ? 'NEXT' : 'FREEZE' })
+      action.text = 'RAISE'
+      buttons.set('Space', { ...action, x: x - action.x, text: 'FREEZE' })
     } else if (this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {

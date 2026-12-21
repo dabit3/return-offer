@@ -1,7 +1,7 @@
 import type { PerspectiveCamera } from 'three'
 import { Assignment, frameShot, type Crew, type Objective } from './assignment'
-import { clamp, distance, mix, offset, smoothstep } from './math'
-import { buildPagerDeck, circuits, gate, rail, sparePosts } from './pager-deck'
+import { clamp, distance, mix, offset, smoothstep, type Point } from './math'
+import { buildPagerDeck, circuits, gate, rail, nextPosts } from './pager-deck'
 import { retakes } from './retakes'
 import type { Line } from './sound'
 import { spoken } from './voice'
@@ -23,6 +23,17 @@ const deckView = {
 }
 const posts = circuits.map(line => point(line.post, -rail))
 const boxes = circuits.map(line => point(line.box, rail))
+
+// Aim for the walkable face of a terminal, not the cable crossing or the back of the row.
+function direction(from: Point, to: Point) {
+  const dx = to.x - from.x, dz = to.z - from.z
+  const right = dx * Math.cos(across) + dz * Math.sin(across)
+  const down = dz * Math.cos(across) - dx * Math.sin(across)
+  const vertical = Math.abs(down) > 1.3 ? down > 0 ? 'DOWN' : 'UP' : ''
+  const horizontal = Math.abs(right) > 0.7 ? right > 0 ? 'RIGHT' : 'LEFT' : ''
+  return [vertical, horizontal].filter(Boolean).join(' + ')
+}
+
 const windowSeconds = 45
 const lines = [
   spoken('Priya', 'Unplug a pager. Follow the red pulse to its box, then run a lead to another post. You’ve got forty-five seconds to back up all three.'),
@@ -54,7 +65,6 @@ export class SecondShift extends Assignment {
   private backups = circuits.map(() => -1)
   private lost = -1
   private left = windowSeconds
-  private warning = ''
 
   constructor(crew: Crew) {
     super(crew, {
@@ -71,7 +81,6 @@ export class SecondShift extends Assignment {
     this.backups.fill(-1)
     this.left = windowSeconds
     this.lost = -1
-    this.warning = ''
     if (!this.deck) {
       this.deck = buildPagerDeck()
       this.deck.root.position.set(center.x, this.crew.city.ground(center), center.z)
@@ -103,32 +112,47 @@ export class SecondShift extends Assignment {
     const near = this.nearby
     const target = circuits[near]
     const source = circuits[this.lost]
-    let goal = 'Unplug an amber post.'
-    const { controls, sound } = this.crew
-    let cue = controls.touch ? 'DRAG UP ON THE LEFT' : 'MOVE UP  /  WASD, ARROWS OR STICK'
+    const { controls, sound, runner } = this.crew
+    let goal: string
+    let cue: string
     let prompt: string | undefined
-    if (this.phase === 'test') {
-      if (target && this.backups[near] < 0) prompt = 'Unplug ' + target.owner
-      if (this.covered) {
-        const remaining = circuits.filter((_, i) => this.backups[i] < 0)
-        cue = this.covered + ' / 3 LIVE  ·  ' + remaining.map(line => line.owner).join(' or ').toUpperCase()
+    if (this.phase === 'trace') {
+      const column = source.box < 0 ? 'left' : source.box > 0 ? 'right' : 'center'
+      goal = 'Take the ' + source.alert + ' lead · bottom ' + column
+      if (near === this.lost) {
+        prompt = 'Take ' + source.alert + ' lead'
+        cue = source.owner + ' lost ' + source.alert + ' · take lead'
+      } else {
+        const move = direction(runner.position, boxes[this.lost])
+        cue = target ? 'Not ' + target.alert + ' / ' + move + ' to ' + source.alert : move + ' / take ' + source.alert
       }
-    } else if (this.phase === 'trace') {
-      goal = 'Trace the red pulse to its box.'
-      const column = source.box < 0 ? 'LEFT' : source.box > 0 ? 'RIGHT' : 'CENTER'
-      cue = source.alert.toUpperCase() + ' LOST  /  BOTTOM ' + column
-      if (near === this.lost) prompt = 'Take ' + source.alert + ' lead'
     } else {
-      goal = 'Run ' + source.alert + ' to another post.'
-      const free = sparePosts(this.backups, this.lost)
-      cue = free.length ? 'TOP ROW  /  ' + free.map(line => line.owner).join(' or ').toUpperCase() : 'SWAP A LEAD TO MAKE ROOM'
-      if (target && near !== this.lost) {
-        const occupied = this.backups.indexOf(near)
-        if (occupied >= 0) {
-          cue = 'FULL  /  TAKE THE OLD LEAD'
-          prompt = 'Swap ' + circuits[occupied].alert + ' for ' + source.alert
-        } else {
-          prompt = 'Patch ' + source.alert + ' to ' + target.owner
+      const { options, swap } = nextPosts(this.backups, this.lost)
+      const names = options.map(i => circuits[i].owner).join(' or ')
+      const closest = options.reduce((a, b) =>
+        distance(runner.position, posts[a]) <= distance(runner.position, posts[b]) ? a : b)
+      const move = direction(runner.position, posts[closest]) + ' to ' + circuits[closest].owner
+      if (this.phase === 'test') {
+        goal = this.covered ? this.covered + '/3 live · Unplug ' + names : 'Unplug an amber post.'
+        if (target && this.backups[near] < 0) prompt = 'Unplug ' + target.owner
+        cue = prompt ? 'Now ' + prompt : target ? target.owner + ' covered / ' + move :
+          this.covered ? move + ' / unplug' : move +
+            (controls.touch ? ' / drag left stick' : controls.gamepad ? ' / left stick' : ' / WASD or arrows')
+      } else {
+        goal = (swap ? 'Swap ' + source.alert + ' at ' : 'Run ' + source.alert + ' to ') + names
+        cue = (swap ? 'Swap' : 'Patch') + ' / ' + move
+        if (near === this.lost) cue = source.owner + ' offline / ' + move
+        else if (target) {
+          const occupied = this.backups.indexOf(near)
+          if (occupied >= 0 && !swap) {
+            cue = target.owner + ' full / ' + move
+          } else if (occupied >= 0) {
+            cue = target.owner + ' full / take ' + circuits[occupied].alert
+            prompt = 'Swap ' + circuits[occupied].alert + ' for ' + source.alert
+          } else {
+            prompt = 'Patch ' + source.alert + ' to ' + target.owner
+            cue = prompt
+          }
         }
       }
     }
@@ -137,8 +161,8 @@ export class SecondShift extends Assignment {
     return {
       title, goal, prompt, actionOnly: true, seconds: this.left, progress: this.covered / circuits.length,
       cue: {
-        text: this.warning || cue,
-        warning: !!this.warning || this.phase === 'trace' || (near >= 0 && near === this.lost),
+        text: cue.toUpperCase(),
+        warning: this.phase === 'trace' || (!!target && !prompt),
         footer,
         caption: footer && sound.line ? briefingCaption(sound.line, sound.lineTime, heading) : undefined,
       },
@@ -163,26 +187,25 @@ export class SecondShift extends Assignment {
     }
 
     runner.move(dt, controls, deckView)
-    if (this.warning && (this.clock > 1.4 || this.nearby < 0)) this.warning = ''
     if (this.lost >= 0 || this.covered) this.left -= dt
     if (this.left <= 0) return this.fail('Shift ended. ' + this.covered + ' of 3 alerts had a backup.')
     if (!this.use) return
     const at = this.nearby
     if (at < 0) return
     this.clock = 0
-    this.warning = ''
+    if (this.phase === 'trace' ? at !== this.lost : !nextPosts(this.backups, this.lost).options.includes(at)) {
+      sound.play('decline', 0.65)
+      return
+    }
     if (this.phase === 'test') {
-      if (this.backups[at] >= 0) return this.reject('ALREADY COVERED')
       this.lost = at
       this.phase = 'trace'
       sound.play('breaker', 0.7)
       sound.play('pager', 0.58)
     } else if (this.phase === 'trace') {
-      if (at !== this.lost) return this.reject('WRONG BOX  /  FOLLOW THE PULSE')
       this.phase = 'carry'
       sound.play('click')
     } else {
-      if (at === this.lost) return this.reject('USE A DIFFERENT POST')
       // A reciprocal pair can leave only the failed post free. Give Miles the
       // displaced lead so even that wiring can be repaired without a restart.
       const displaced = this.backups.indexOf(at)
@@ -202,11 +225,6 @@ export class SecondShift extends Assignment {
       }
     }
     this.deck!.refresh(this.backups, this.lost, this.phase === 'carry')
-  }
-
-  private reject(text: string) {
-    this.warning = text
-    this.crew.sound.play('decline', 0.65)
   }
 
   override camera(cam: PerspectiveCamera) {

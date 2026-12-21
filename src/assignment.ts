@@ -17,6 +17,7 @@ import type { Runner } from './runner'
 import type { ReceiptReview } from './receipt-review'
 import type { Switchboard } from './renewal'
 import type { RunwayForecast } from './runway-forecast'
+import type { SprintFlight } from './sprint-flight'
 import type { Line, Music, Sound } from './sound'
 
 export interface Objective {
@@ -36,6 +37,7 @@ export interface Objective {
   switchboard?: Switchboard
   timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
   runway?: Readonly<RunwayForecast>
+  flight?: SprintFlight
   cue?: {
     text: string
     warning?: boolean
@@ -47,7 +49,6 @@ export interface Objective {
     selected: number
     budget?: BudgetBoard
     deal?: { terms: DealTerms, locked: boolean }
-    sprint?: { note: string, slots: number[], crews: [number, number] }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }

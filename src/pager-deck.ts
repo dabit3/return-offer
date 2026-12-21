@@ -14,9 +14,17 @@ const fault = '#ff4435'
 const mint = '#26ffb4'
 const dark = '#142433'
 
-export function sparePosts(backups: number[], lost: number) {
-  return circuits.filter((_, i) => i !== lost && !backups.includes(i))
+export function nextPosts(backups: number[], lost: number) {
+  const posts = circuits.map((_, i) => i)
+  if (lost < 0) return { options: posts.filter(i => backups[i] < 0), swap: false }
+  const others = posts.filter(i => i !== lost)
+  const free = others.filter(i => !backups.includes(i))
+  return { options: free.length ? free : others, swap: !free.length }
 }
+
+const chevron = new T.ShapeGeometry(new T.Shape()
+  .moveTo(-0.16, 0.33).lineTo(0.18, 0).lineTo(-0.16, -0.33)
+  .lineTo(-0.16, -0.1).lineTo(-0.05, 0).lineTo(-0.16, 0.1).closePath())
 
 function panel(width: number, name: string) {
   const canvas = document.createElement('canvas')
@@ -27,21 +35,38 @@ function panel(width: number, name: string) {
   map.colorSpace = T.SRGBColorSpace
   map.anisotropy = 4
   const mesh = new T.Mesh(new T.PlaneGeometry(width, width / 2), new T.MeshBasicMaterial({ map }))
-  function paint(color: string, status: string) {
+  const arrows = [-1, 1].map(side => {
+    const outline = new T.Mesh(chevron, new T.MeshBasicMaterial({ color: dark }))
+    const fill = new T.Mesh(chevron, new T.MeshBasicMaterial({ color: amber }))
+    fill.position.z = 0.015
+    fill.scale.setScalar(0.73)
+    outline.rotation.z = side > 0 ? Math.PI : 0
+    outline.add(fill)
+    mesh.add(outline)
+    return outline
+  })
+  function point(time: number) {
+    const x = width / 2 + 0.29 + 0.09 * Math.cos(time * 7)
+    arrows[0].position.set(-x, 0, 0.05)
+    arrows[1].position.set(x, 0, 0.05)
+  }
+  function paint(color: string, status: string, active: boolean) {
+    for (const arrow of arrows) arrow.visible = active
+    point(0)
     ctx.fillStyle = color
     ctx.fillRect(0, 0, 512, 256)
-    ctx.fillStyle = dark
+    ctx.fillStyle = active ? '#fff6cc' : dark
     ctx.fillRect(9, 9, 494, 153)
     ctx.textAlign = 'center'
     ctx.font = '800 141px "Barlow Condensed", sans-serif'
-    ctx.fillStyle = '#ffffff'
+    ctx.fillStyle = active ? dark : '#ffffff'
     ctx.fillText(name.toUpperCase(), 256, 135, 476)
     ctx.font = '800 70px "Barlow Condensed", sans-serif'
     ctx.fillStyle = dark
     ctx.fillText(status.toUpperCase(), 256, 234, 484)
     map.needsUpdate = true
   }
-  return { mesh, paint }
+  return { mesh, paint, point }
 }
 
 function hardware(frame: Scenery, root: T.Group, { post, box, alert, owner }: typeof circuits[number]) {
@@ -143,27 +168,32 @@ export function buildPagerDeck() {
   const wires = circuits.map(({ box }, i) => circuits.map(({ post }, j) => cable(root, box, post, i === j)))
   const lead = patchLead()
   root.add(frame.build(), lead.root)
-  const flashing: T.Mesh[] = []
   function refresh(backups: number[], lost: number, carrying: boolean) {
-    flashing.length = 0
-    const free = sparePosts(backups, lost)
+    const { options, swap } = nextPosts(backups, lost)
     lead.root.visible = carrying
     if (carrying) lead.start.set(circuits[lost].box + 0.34, 0.25, rail - 0.33)
     for (const [i, { upper, lower, beacon }] of terminals.entries()) {
       const failed = i === lost
       const spare = backups.indexOf(i)
       const backup = circuits[backups[i]]
+      const unplug = lost < 0 && !backup
+      const patch = carrying && options.includes(i)
+      const pickup = failed && !carrying
       const color = failed ? fault : backup ? mint : amber
       beacon.material.color.set(color)
-      beacon.scale.setScalar(1)
-      if (carrying ? !failed && (!free.length || spare < 0) : failed) flashing.push(beacon)
-      upper.paint(color, failed ? 'OFFLINE' : spare < 0 ? '+ SPARE' : '+ ' + circuits[spare].alert)
-      lower.paint(color, failed ? (carrying ? 'IN HAND' : 'LOST') : circuits[i].owner + (backup ? ' + ' + backup.owner : ''))
+      const status = failed ? 'OFFLINE' : spare < 0 ? '+ SPARE' : '+ ' + circuits[spare].alert
+      const action = swap ? 'SWAP HERE' : 'PATCH HERE'
+      upper.paint(patch ? mint : color, unplug ? 'UNPLUG' : patch ? action : status, unplug || patch)
+      lower.paint(color, failed ? carrying ? 'IN HAND' : 'TAKE LEAD' :
+        circuits[i].owner + (backup ? ' + ' + backup.owner : ''), pickup)
       for (const [j, wire] of wires[i].entries()) wire.set(i === j || backups[i] === j, failed && !carrying)
     }
   }
   function animate(time: number) {
-    for (const beacon of flashing) beacon.scale.setScalar(1.35 + 0.35 * Math.sin(time * 11))
+    for (const { upper, lower } of terminals) {
+      upper.point(time)
+      lower.point(time)
+    }
     for (const row of wires) for (const wire of row) wire.animate(time % 1)
   }
   return { root, refresh, animate, hold: lead.hold }

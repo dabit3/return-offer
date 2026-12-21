@@ -30,7 +30,6 @@ export function installMissionInput() {
         ['Place 2 extra credits', 'KeyD'], ['Place 1 more credit', cut.includes('split') ? 'KeyD' : null],
         ['DEMAND SPIKE  /  1 OF 2', cut.includes('split') ? 'KeyD' : 'KeyA'], ['DEMAND SPIKE  /  2 OF 2', 'KeyA'],
       ],
-      notafeature: [['0 / 2 SLOTS'], ['1 / 2 SLOTS', 'KeyD'], ['2 / 2 SLOTS']],
       runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       thekeynote: [['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE'], ['SHIP LIVE']],
       termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
@@ -100,6 +99,69 @@ export function installMissionInput() {
       if (at(13.45)) up('KeyD')
       if (at(15)) press('KeyE')
       action = 1
+    } else if (site === 'notafeature') {
+      if (!action) {
+        down('KeyW')
+        if (labels.includes('Launch test drone')) {
+          up('KeyW')
+          press('KeyE')
+          action++
+        }
+      } else if (labels.includes('SHIFT BACKUP')) {
+        if (!verified) verified = i
+        const at = t => i - verified === Math.round(t * fps)
+        const relay = cut.endsWith('relay-notafeature')
+        const out = relay ? 'KeyD' : 'KeyA'
+        const back = relay ? 'KeyA' : 'KeyD'
+        if (at(.35)) down(out)
+        if (at(1.35)) {
+          up(out)
+          down('KeyW')
+        }
+        if (at(1.57)) up('KeyW')
+        const escort = start => {
+          if (at(start)) {
+            down('KeyE')
+            down('KeyW')
+          }
+          if (at(start + 2.6)) {
+            up('KeyE')
+            up('KeyW')
+          }
+        }
+        if (relay) escort(1.8)
+        else {
+          // Scan the receipt, then intercept the duplicate across the bay.
+          if (at(2)) press('KeyE')
+          if (at(2.35)) down('KeyW')
+          if (at(3.35)) up('KeyW')
+          if (at(3.8)) press('KeyE')
+        }
+        const cross = relay ? 4.9 : 4.25
+        if (at(cross)) down(back)
+        if (cut.endsWith('-notafeature')) {
+          // Hover for the dashboard feed and return to the launch pad.
+          if (at(cross + 1)) up(back)
+          if (at(cross + 1.65)) down('KeyE')
+          if (at(cross + 3.25)) up('KeyE')
+          if (at(cross + 3.75)) down('KeyS')
+          if (at(cross + 4.97)) up('KeyS')
+          if (at(cross + 6.25)) press('KeyE')
+        } else {
+          // Meet the relief boat, then fly alongside it through the handoff.
+          if (at(4.25)) down('KeyS')
+          if (at(5.66)) up('KeyS')
+          if (at(6.66)) up('KeyD')
+          escort(7.2)
+          if (at(10.3)) {
+            down('KeyA')
+            down('KeyS')
+          }
+          if (at(11.71)) up('KeyA')
+          if (at(11.93)) up('KeyS')
+          if (at(12.6)) press('KeyE')
+        }
+      }
     } else if (site in founderChoices || site === 'renewal' || site === 'showyourwork') {
       if (action === 0) {
         if (!taken) {
@@ -144,16 +206,6 @@ export function installMissionInput() {
             verified = 0
           }
         }
-      } else if (site === 'notafeature' && cut.endsWith('-notafeature') && labels.includes('SPRINT BOARD')) {
-        // Preview both fixes, then trade shift backup for the buyer.
-        const steps = ['KeyE', 'KeyD', 'KeyE', 'KeyA', 'KeyA', 'KeyE', 'KeyD', 'KeyE', 'KeyE']
-        if (!verified) verified = time
-        const delay = action === 4 || action === 9 ? 2 : 0.68
-        if (time - verified >= delay && steps[action - 1]) {
-          press(steps[action - 1])
-          action++
-          verified = time
-        }
       } else if (site === 'showyourwork') {
         if (labels.includes('Project proof')) {
           // Try a leaky projection, clear the top row, then make room for the small mask.
@@ -178,22 +230,13 @@ export function installMissionInput() {
         }
       } else if (site === 'renewal') {
         const signal = labels.find(text => /^SIGNAL \d+$/.test(text))
-        if (labels.includes('CLOCK PAUSED')) {
-          if (taken) up('KeyE')
-          taken = 0
-          if (!verified) verified = time
-          if (action === 1 && time - verified > 1.2) {
-            if (!cut.includes('bridge')) press('KeyD')
-            action++
-          } else if (action === 2 && time - verified > 2.6) {
-            press('KeyE')
-            action++
-          }
-        } else if (signal) {
+        if (signal) {
           const level = Number(signal.slice(7))
           const invoiced = labels.some(text => text.startsWith('Invoice sent'))
-          const late = cut.split('-')[0].endsWith('miss') && time - verified < 4.8
-          const target = action === 3 ? (late ? 0 : 50) : invoiced ? 18 : 82
+          const risk = labels.includes('90 DAYS OR NOTHING')
+          const saved = risk || labels.includes('30 DAYS AVAILABLE')
+          const release = cut.includes('bridge') || risk && cut.split('-')[0].endsWith('miss')
+          const target = saved ? (release ? 0 : 50) : invoiced ? 18 : 82
           if (level >= 12 && !approached) {
             press('Space')
             approached = 1
@@ -201,7 +244,7 @@ export function installMissionInput() {
           if (!taken && level <= target - 6) {
             down('KeyE')
             taken = 1
-          } else if (taken && level >= target + 6) {
+          } else if (taken && (!target || level >= target + 6)) {
             up('KeyE')
             taken = 0
           }
@@ -214,10 +257,11 @@ export function installMissionInput() {
           const queue = labels.find(label => /^\d+ \/ \d+ waiting$/.test(label))
           const waiting = parseInt(queue, 10)
           const closing = labels.includes('ROLLOUT STALLS')
-          if (waiting >= (closing ? 8 : 14) && !taken) {
+          const outage = labels.includes('Boost now') || labels.includes('Keep holding')
+          if ((outage || waiting >= (closing ? 8 : 14)) && !taken) {
             down('KeyE')
             taken = 1
-          } else if ((!queue || waiting <= (closing ? 0 : 4)) && taken) {
+          } else if (!outage && (!queue || waiting <= (closing ? 0 : 4)) && taken) {
             up('KeyE')
             taken = 0
           }

@@ -20,6 +20,7 @@ const epsilon = 1e-7
 export class RunwayForecast {
   readonly sprint?: Sprint
   readonly openingCash: number
+  readonly outage?: { reading: number, name: string }
   private queue: number
   private served = 0
   private time = 0
@@ -31,6 +32,11 @@ export class RunwayForecast {
     this.sprint = readSprint(sprint)
     this.openingCash = this.sprint?.buyer ? 840 : 720
     this.queue = this.sprint?.buyer ? this.sprint.crews : 0
+    if (this.sprint?.buyer) {
+      this.outage = this.sprint.deferred === 'dispatch'
+        ? { reading: 3, name: 'Dispatch jam' }
+        : { reading: 7, name: 'Shift gap' }
+    }
   }
 
   // Both contracts prepay three months. Only the boost can be switched off.
@@ -53,11 +59,22 @@ export class RunwayForecast {
   get remaining() { return duration - this.time }
   get month() { return Math.min(months.length - 1, Math.floor(this.time / secondsPerMonth)) }
   get reading() { return Math.min(demand.length - 1, Math.floor(this.time / secondsPerReading)) }
+  get stalled() { return this.reading === this.outage?.reading }
+  get warning() {
+    if (!this.outage || this.reading > this.outage.reading) return
+    const { name, reading } = this.outage
+    if (this.stalled) return name + (this.boosting ? ' · covered' : ' · boost now')
+    return name + ' in ' + (reading * secondsPerReading - this.time).toFixed(1) + 's'
+  }
+
+  capacity(plan: typeof plans[number], reading = this.reading) {
+    if (this.boosting) return boostCapacity
+    return this.outage?.reading === reading ? 0 : plan.capacity
+  }
 
   advance(dt: number, boosting: boolean) {
     if (!this.plan) return
     this.boosting = boosting
-    const capacity = boosting ? boostCapacity : this.plan.capacity
     const until = Math.min(duration, this.time + dt)
     // Split frames at the forecast boundaries. Spare capacity never banks for a later rush.
     while (this.time < until) {
@@ -65,7 +82,7 @@ export class RunwayForecast {
       const step = next - this.time
       if (boosting) this.rented += step
       this.queue += demand[this.reading] * step / secondsPerMonth
-      const served = Math.min(this.queue, capacity * step / secondsPerMonth)
+      const served = Math.min(this.queue, this.capacity(this.plan) * step / secondsPerMonth)
       this.queue -= served
       this.served += served
       this.time = next
