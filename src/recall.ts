@@ -44,6 +44,7 @@ export class Recall {
   private clock = 0
   private at = 0
   private side = 0
+  private exit = 0
   private speed = 0
   private slowed = 0
   private sweeps = 0
@@ -82,7 +83,7 @@ export class Recall {
     this.sound.say(...recallLines.slice(0, 3))
   }
 
-  get pace() { return this.slowed > 0 ? 2.1 : undefined }
+  get pace() { return this.slowed > 0 ? 1.3 : undefined }
 
   get cue(): Objective['cue'] {
     if (this.slowed > 0) return { text: 'TAGGED   /   SLOWED', warning: true }
@@ -126,21 +127,24 @@ export class Recall {
         this.sound.play('horn', .4)
       }
     } else if (this.phase === 'overtake') {
-      pace = 18
-      if (gap > 6) side = across > 1.2 ? -2.7 : 5
+      if (gap > 6 || this.speed < 1.5) side = across > 1.2 ? -2.7 : 5
+      // Change lanes before reaching a slow or stopped player.
+      const blocked = gap > 0 && Math.abs(side - this.side) > .6
+      pace = blocked ? clamp((gap - 5.5) * 3, 1, 18) : 18
       if (gap < -lead + 2) this.enter('aim')
     } else if (this.phase !== 'retired') {
       pace = clamp((gap + lead) * 2.4 + runner.speed, 0, 15)
       if (this.phase === 'aim') side = clamp(across, -4.2, 6.4)
       if (this.phase === 'aim' && this.at < lastScan || this.at <= lastStop) {
         this.enter('retired')
+        this.exit = across > .5 ? -4.2 : 5.2
         this.sound.play('screech', .3)
         this.sound.say(recallLines[3])
       }
     } else {
-      // Give up in the lane the player isn't using, clear of the path to the plaza.
+      // Commit to the side the player wasn't using, so it never parks across the path to the plaza.
       pace = clamp((this.at - lastStop) * 1.8, 0, 9)
-      if (gap < -8 && this.at > lastStop + 1) side = across > .5 ? -4.2 : 5.2
+      side = this.exit
     }
 
     this.speed = damp(this.speed, pace, 4.5, dt)
@@ -213,8 +217,9 @@ export class Recall {
     const travelled = cart.travel
     if (!cart.moving && !cart.travel) {
       const player = plaza.closest(runner.position)
+      // Leave when the player is as far away in time as the middle of the plaza.
       const gap = cart.at - player.s
-      if (player.distance < 5 && player.s > 0 && gap > 0 && gap < 11) {
+      if (player.distance < 5 && player.s > 0 && gap > 0 && gap < Math.min(11, runner.speed * 1.4)) {
         cart.moving = true
         cart.robot.signal('escape')
         this.sound.play('bell', .55, 1.3)

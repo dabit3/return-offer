@@ -32,9 +32,9 @@ const dispose: (() => void)[] = []
 
 // Recorded opening: sprint out, verify, dance, collect, return, deliver.
 // Running straight takes every scan. The sidesteps in the second take miss them.
-function recording(deliver: number, sidesteps: number[][] = []) {
+function recording(deliver: number, quit: number, sidesteps: number[][] = []) {
   const use = new Set([721, 853, 1125, deliver])
-  const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 1770, 1867, 2094, 2302, deliver + 247, deliver + 354, deliver + 461])
+  const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 1770, 1867, 2094, quit, deliver + 247, deliver + 354, deliver + 461])
   const sprinting = (i: number) => i < 721 || (i >= 1221 && i < deliver)
   const tape = Array.from({ length: deliver + 462 }, (_, i) => {
     const sprint = Number(sprinting(i))
@@ -43,8 +43,8 @@ function recording(deliver: number, sidesteps: number[][] = []) {
   })
   return { use, cues, sprinting, tape }
 }
-const { use, cues, sprinting, tape } = recording(3150)
-const dodged = recording(2948, [[1510, 1560, -1], [1676, 1696, 1], [1834, 1858, 1], [2320, 2346, 1], [2467, 2495, -1],
+const { use, cues, sprinting, tape } = recording(3186, 2322)
+const dodged = recording(2948, 2302, [[1510, 1560, -1], [1676, 1696, 1], [1834, 1858, 1], [2320, 2346, 1], [2467, 2495, -1],
   [2675, 2702, 1], [2750, 2775, 1]])
 
 function setup() {
@@ -380,7 +380,7 @@ describe('campaign verification', () => {
         frames: tape.slice(i, i + batchSize) }, now + 1000 + Math.ceil((i + batchSize) * 1000 / 60))
     }
     expect(result).toMatchObject({ completed: 1, phase: 'ready', link: null,
-      performance: { activeMs: 47450, errors: 1 } })
+      performance: { activeMs: 48050, errors: 1 } })
     await expect(send({ ...begin, action: 'play', sequence: result.sequence }, now + 70_000)).rejects.toBeInstanceOf(Invalid)
   }, 30_000)
 
@@ -419,7 +419,7 @@ describe('campaign verification', () => {
     campaign.begin(first, career, sound)
     const controls = { forward: 0, side: 0, turn: 0, lookX: 0, lookY: 0, sprint: false,
       pressed: (_key: string) => false, down: () => false }
-    for (let i = 0; i < 3611; i++) {
+    for (let i = 0; i < 3647; i++) {
       controls.forward = Number(sprinting(i))
       controls.sprint = !!controls.forward
       controls.pressed = key => key === 'KeyE' && use.has(i)
