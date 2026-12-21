@@ -137,8 +137,8 @@ try {
      prompt:'Release batch', goal:'Release 3 batches. Wait for green.',
      detail:'0 / 3 batches released', feedback:'Last release missed green · 2 misses left until shutdown'
    } : site==='boardbudget' ? {
-     prompt:'Already covered', goal:'Send Miles to one open order',
-     detail:'1 IN RESERVE', feedback:'Switch to an open order.'
+     prompt:'Already staffed', goal:'Wave 1/2 · Deliver the headset',
+     detail:'1 in reserve', feedback:'Staffed. Follow the gold rings.'
    } : undefined
    let guidanceShots=0
    const start=performance.now()
@@ -171,7 +171,6 @@ try {
        if(!screen.includes(guidance.goal)||!screen.includes(guidance.detail))
          throw Error('missing guidance '+site+' '+screen)
        await window.captureFrame(site+(guidanceShots===0?'-normal':'-rejected'))
-       if(guidanceShots===0&&site==='boardbudget')press('KeyE')
        guidanceShots++
      }
      if(labels.includes('MISSION FAILED')){
@@ -288,7 +287,7 @@ async function checkBranches() {
 async function playCampaign() {
   await sampleMemory('initial')
   const evidence = {
-    boardbudget: ['SELECTED', 'Help Bay Bikes', 'Click or press E to dispatch'],
+    boardbudget: ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes'],
     morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
     renewal: ['30 DAYS AVAILABLE'],

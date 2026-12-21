@@ -1,53 +1,103 @@
-import { Group } from 'three'
+import { Group, PerspectiveCamera, Vector2 } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Crew } from '../src/assignment'
 import { BoardBudget } from '../src/board-budget'
+import type { City } from '../src/city'
+import { Collision } from '../src/collision'
 import { Controls } from '../src/controls'
-import { Hud } from '../src/hud'
+import type { Point } from '../src/math'
+import { Runner } from '../src/runner'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
     root = new Group()
-    place() {}
+    get position() { return this.root.position }
+    place(city: City, p: Point, yaw: number) {
+      this.position.set(p.x, city.ground(p), p.z)
+      this.root.rotation.y = -yaw
+    }
     pose() {}
+    animate() {}
   },
 }))
+vi.mock('../src/reach', () => ({ gripBar: () => vi.fn() }))
 
 afterEach(() => vi.unstubAllGlobals())
 
-function desk() {
+function setup(input = 'keyboard', fps = 30) {
+  vi.stubGlobal('innerWidth', 667)
+  vi.stubGlobal('innerHeight', 262)
   vi.stubGlobal('window', new EventTarget())
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', () => ({ matches: input === 'touch' }))
   vi.stubGlobal('HTMLButtonElement', class {})
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) })
-  const canvas = Object.assign(new EventTarget(), { setPointerCapture() {} }) as unknown as HTMLCanvasElement
+  const canvas = new EventTarget() as HTMLCanvasElement
+  canvas.setPointerCapture = vi.fn()
   const controls = new Controls(canvas)
-  const sound = { clear: vi.fn(), score: vi.fn(), say: vi.fn(), loop: vi.fn(), play: vi.fn(), speaking: false }
-  const runner = {
-    position: { x: 0, z: 0 },
-    travel(point: { x: number, z: number }) { this.position = point },
-    pose() {}, look() {}, move() {}, freeze() {}, carry() {},
+  const touch = (event: string, clientX: number, clientY: number) => {
+    canvas.dispatchEvent(Object.assign(new Event(event), { pointerType: 'touch', pointerId: 1, clientX, clientY }))
   }
-  const obstacles = new Set()
-  const mission = new BoardBudget({
-    scene: new Group(), controls, sound, runner, city: { ground: () => 1 }, collision: { objects: obstacles },
-  } as unknown as Crew)
-  const tick = (dt = 0.01) => {
+  const axes = [0, 0, 0, 0]
+  const action = { pressed: false, value: 0 }
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes, buttons: [action] }] })
+  const sound = { clear: vi.fn(), score: vi.fn(), say: vi.fn(), loop: vi.fn(), play: vi.fn(), speaking: false }
+  const city = { blocks: new Map(), ground: () => 1, nearby: () => [], waterLevel: () => 0 } as unknown as City
+  const collision = new Collision(city)
+  const runner: Runner = Object.assign(Object.create(Runner.prototype), {
+    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(),
+    locomotion: vi.fn(), carry: vi.fn(), yaw: 0,
+  })
+  const mission = new BoardBudget({ scene: new Group(), controls, sound, runner, city, collision } as unknown as Crew)
+  const tick = (dt = 1 / fps) => {
+    controls.pollGamepad(dt)
     mission.step(dt, 0)
     controls.endFrame()
   }
-  const key = (code = 'KeyE', dt?: number) => {
-    for (const event of ['keydown', 'keyup']) window.dispatchEvent(Object.assign(new Event(event), { code }))
+  const act = (dt?: number) => {
+    if (input === 'controller') action.pressed = true
+    else if (input === 'touch') {
+      controls.actionOnly = !!mission.objective?.actionOnly
+      const { x, y } = controls.touchLayout().get('KeyE')!
+      touch('pointerdown', x, y)
+      touch('pointerup', x, y)
+    } else for (const event of ['keydown', 'keyup']) window.dispatchEvent(Object.assign(new Event(event), { code: 'KeyE' }))
     tick(dt)
+    if (input === 'controller') {
+      action.pressed = false
+      tick()
+    }
+  }
+  const move = (seconds: number, forward = 0, side = 0) => {
+    if (input === 'touch') {
+      touch('pointerdown', 80, 180)
+      touch('pointermove', 80 + 64 * side, 180 - 64 * forward)
+    } else if (input === 'controller') {
+      axes[0] = side
+      axes[1] = -forward
+    } else {
+      const arrows = input === 'arrows'
+      if (forward) controls.held.add(arrows ? forward > 0 ? 'ArrowUp' : 'ArrowDown' : forward > 0 ? 'KeyW' : 'KeyS')
+      if (side) controls.held.add(arrows ? side > 0 ? 'ArrowRight' : 'ArrowLeft' : side > 0 ? 'KeyD' : 'KeyA')
+    }
+    for (let i = 0; i < Math.round(seconds * fps); i++) tick()
+    axes.fill(0)
+    if (input === 'touch') touch('pointerup', 80, 180)
+    controls.held.clear()
+    for (let i = 0; i < Math.round(.25 * fps); i++) tick()
   }
   const open = () => {
     mission.start({ completed: [], discovered: [] })
-    runner.position = mission.objective!.destination!
-    key()
+    runner.travel(mission.objective!.destination!, mission.spawn.yaw)
+    act()
   }
   open()
-  const board = () => mission.objective!.choices!.budget!
-  return { mission, tick, key, board, canvas, controls, open, sound, obstacles }
+  const rack = runner.position.clone()
+  const visit = (lane?: number) => {
+    if (lane === undefined) runner.travel(rack, 0)
+    else runner.travel({ x: rack.x - 4.2, z: rack.z - (lane - 1) * 4.2 }, 0)
+    act()
+  }
+  return { mission, tick, act, visit, controls, open, sound, collision, runner, move }
 }
 
 it.each([
@@ -59,25 +109,29 @@ it.each([
   { fund: [2, 0], help: [1, 1], wait: ['Fog Cabs', 'Mission Ink'] },
   { fund: [1, 1], help: [2, 0], wait: ['Bay Bikes', 'Mission Ink'] },
 ])('funds $fund, sends Miles to $help and leaves $wait waiting', ({ fund, help, wait }) => {
-  const { mission, key, board, tick, controls, sound } = desk()
-  const choose = (lane: number) => { controls.choice = lane; key() }
+  const { mission, visit, tick, sound, runner } = setup()
   tick(60)
-  expect(board().lanes.map(row => row.credits)).toEqual([1, 1, 1])
-  fund.forEach(choose)
-  expect(board().lanes.reduce((sum, row) => sum + row.credits, 0)).toBe(5)
+  expect(mission.objective?.seconds).toBeUndefined()
+  expect(mission['credits']).toEqual([1, 1, 1])
+  fund.forEach(visit)
+  expect(mission['credits'].reduce((sum, credits) => sum + credits, 0)).toBe(5)
   for (const [wave, lane] of help.entries()) {
-    expect(board()).toMatchObject({ stage: 'rush', wave })
+    expect(mission.objective?.goal).toBe('Wave ' + (wave + 1) + '/2 · Get the spare headset')
+    expect(mission.objective?.seconds).toBeUndefined()
+    expect(runner.rightGrip).toBeUndefined()
+    visit()
     expect(mission.objective?.seconds).toBe(8)
-    choose(lane)
-    expect(board().lanes[lane].orders[wave].status).toBe('miles')
-    choose((lane + 1) % 3)
-    expect(board().stage).toBe('dispatch')
+    expect(runner.rightGrip).toBeDefined()
+    visit(lane)
+    expect(mission.objective?.goal).toContain('Miles is helping')
+    expect(runner.rightGrip).toBeUndefined()
+    visit((lane + 1) % 3)
+    expect(mission['dispatches']).toEqual(help.slice(0, wave + 1))
     tick(1.5)
   }
-  expect(board().stage).toBe('report')
-  const orders = board().lanes.flatMap(row => row.orders)
-  expect(orders.filter(order => order.status === 'covered')).toHaveLength(2)
-  expect(orders.filter(order => order.status === 'waiting').map(order => order.customer)).toEqual(wait)
+  const windows = mission['windows']!
+  expect(windows.banner.visible).toBe(true)
+  expect(windows.lanes.flatMap(lane => lane.people).filter(person => person.root.visible)).toHaveLength(2)
   expect(mission.result).toBe('1 credit saved · Waiting: ' + wait.join(' & '))
   tick(3.3)
   expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: 'Mei', audio: 'vo-wzylyz' }))
@@ -85,100 +139,78 @@ it.each([
   expect(mission.status).toBe('done')
 })
 
-it('times out before accepting late input, retries only that wave, and clears the board on replay', () => {
-  const { mission, key, tick, board, open, obstacles } = desk()
-  key('ArrowDown')
-  key('Enter')
-  key()
-  key('KeyA')
-  key('KeyE', 8)
+it.each([['keyboard', 15], ['arrows', 30], ['controller', 30], ['touch', 60]] as const)(
+  'requires movement on %s for both waves and redirects a staffed window', (input, fps) => {
+    const { mission, act, move, controls, tick } = setup(input, fps)
+    const pace = input === 'touch' ? 7.92 : 4.32
+    expect(mission.objective?.choices).toBeUndefined()
+    expect(mission.camera(new PerspectiveCamera())).toBe(true)
+    controls.choice = 2
+    act()
+    expect(mission['credits']).toEqual([1, 1, 1])
+    move(4.6 / pace, 1)
+    expect(mission.objective?.prompt).toBe('Fund Support')
+    act()
+    expect(mission.objective?.prompt).toBe('Stack on Support')
+    act()
+    move(4.6 / pace, -1)
+    expect(mission.objective?.prompt).toBe('Take headset')
+    act()
+    controls.choice = 0
+    act()
+    expect(mission.objective?.feedback).toBe('Stand in a gold ring first.')
+    expect(mission['dispatches']).toEqual([])
+    move(4.6 / pace, 1)
+    if (input === 'touch') {
+      expect(mission.objective?.prompt).toBeUndefined()
+      expect(mission.objective?.cue).toMatchObject({ text: expect.stringMatching(/^STAFFED · /), footer: true })
+    } else expect(mission.objective?.prompt).toBe('Already staffed')
+    act()
+    expect(mission.objective?.cue?.warning).toBe(true)
+    expect(mission['dispatches']).toEqual([])
+    move(4.2 / pace, 0, -1)
+    expect(mission.objective?.prompt).toBe('Help Bay Bikes')
+    act()
+    tick(1.5)
+    move(6 / pace, -1, 1)
+    expect(mission.objective?.prompt).toBe('Take headset')
+    act()
+    act()
+    expect(mission['dispatches']).toEqual([0])
+    move(6 / pace, 1, 1)
+    expect(mission.objective?.prompt).toBe('Help Mission Ink')
+    act()
+    tick(1.5)
+    expect(mission.result).toContain('Fog Cabs & Surf Club')
+  },
+)
+
+it('rejects late input, retries only the missed wave and clears props and funding on replay', () => {
+  const { mission, act, visit, tick, open, collision, runner } = setup()
+  visit(1)
+  visit(1)
+  visit()
+  runner.travel({ x: 254.6, z: -4768.3 }, 0)
+  act(8)
   expect(mission.objective?.prompt).toBe('Retry wave')
-  key()
-  expect(board()).toMatchObject({ stage: 'rush', wave: 0 })
-  key()
+  act()
+  expect(mission.objective?.seconds).toBe(8)
+  act()
+  expect(mission['dispatches']).toEqual([])
+  visit(0)
   tick(1.5)
+  visit()
   tick(9)
-  expect(board().stage).toBe('retry')
-  key()
-  expect(mission.objective).toMatchObject({ seconds: 8, detail: 'Already waiting: Surf Club' })
-  expect(board().lanes.map(row => row.credits)).toEqual([1, 3, 1])
-  key('KeyA')
-  key()
-  tick(1.5)
-  expect(mission.result).toContain('Fog Cabs & Surf Club')
+  expect(mission.objective?.prompt).toBe('Retry wave')
+  act()
+  expect(mission.objective).toMatchObject({ goal: 'Wave 2/2 · Deliver the headset', seconds: 8 })
+  expect(mission['credits']).toEqual([1, 3, 1])
+  expect(mission['dispatches']).toEqual([0])
   mission.leave()
-  expect(obstacles.size).toBe(0)
+  expect(runner.rightGrip).toBeUndefined()
+  expect(collision.objects.size).toBe(0)
   open()
-  expect(board().lanes.map(row => row.credits)).toEqual([1, 1, 1])
-  expect(board().lanes.every(row => row.orders.every(order => order.status === 'open'))).toBe(true)
+  expect(mission['credits']).toEqual([1, 1, 1])
+  expect(mission['dispatches']).toEqual([])
   expect(mission.objective?.seconds).toBeUndefined()
-})
-
-it('can split credits and cover both waves with gamepad X and A', () => {
-  const { controls, mission, tick } = desk()
-  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }))
-  vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, mapping: 'standard', buttons, axes: [] }] })
-  const press = (index: number) => {
-    for (const pressed of [true, true, false]) {
-      buttons[index].pressed = pressed
-      controls.pollGamepad(0.01)
-      tick()
-    }
-  }
-  ;[2, 0, 2, 0, 2, 0].forEach(press)
-  tick(1.5)
-  ;[2, 2, 0].forEach(press)
-  tick(1.5)
-  expect(mission.result).toContain('Fog Cabs & Hayes Café')
-})
-
-it.each([
-  [390, 844, true], [480, 176, true], [667, 262, true], [844, 390, true], [1280, 720, false],
-])('distinguishes selecting and dispatching on the board at %i×%i', (width, height, touch) => {
-  vi.stubGlobal('innerWidth', width)
-  vi.stubGlobal('innerHeight', height)
-  vi.stubGlobal('devicePixelRatio', 1)
-  const { canvas, controls, mission, tick } = desk()
-  controls.touch = touch
-  controls.choosing = !!mission.objective?.choices
-  controls.dialogue = !!mission.objective?.dialogue
-  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
-  const text = vi.fn<(label: string) => void>()
-  const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    controls, box: vi.fn(), text, canvas: { parentElement: { style: { setProperty() {} } } },
-    c: { setTransform() {}, save() {}, restore() {}, translate() {}, scale() {} },
-  })
-  hud['resize']()
-  const draw = () => {
-    text.mockClear()
-    hud['budget'](mission.objective!)
-    return text.mock.calls.map(([label]) => label)
-  }
-  const tap = (row: number) => {
-    draw()
-    const panel = controls.panel!
-    expect(panel.x).toBeGreaterThan(0)
-    expect(panel.x + panel.width).toBeLessThan(width)
-    if (touch && width > height) expect(panel.x + panel.width).toBeLessThan(width - 116)
-    expect(panel.y + panel.step * (panel.count + 1)).toBeLessThan(height)
-    canvas.dispatchEvent(Object.assign(new Event('pointerdown'), {
-      pointerType: touch ? 'touch' : 'mouse', pointerId: 1,
-      clientX: panel.x + panel.width / 2, clientY: panel.y + panel.step * (row + 0.5),
-    }))
-    tick()
-  }
-  ;[1, 3, 1, 3].forEach(tap)
-  expect(draw()).toEqual(expect.arrayContaining([
-    'Already covered', touch ? 'TAP TO SELECT' : 'CLICK TO SELECT', touch ? 'Tap an OPEN row' : 'Click an OPEN row',
-  ]))
-  tap(0)
-  expect(draw()).toEqual(expect.arrayContaining([
-    'SELECTED', 'Help Bay Bikes', touch ? 'Tap here to dispatch' : 'Click or press E to dispatch',
-  ]))
-  tap(3)
-  expect(draw()).toContain('DISPATCHED')
-  tick(1.5)
-  ;[2, 3].forEach(tap)
-  tick(1.5)
-  expect(mission.result).toContain('Fog Cabs & Surf Club')
 })
