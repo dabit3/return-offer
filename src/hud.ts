@@ -1822,9 +1822,9 @@ export class Hud {
     }
   }
 
-  private actionButton(message: string, x: number, y: number, w: number, h: number) {
+  private actionButton(message: string, x: number, y: number, w: number, h: number, hold = false) {
     const { controls, scale } = this
-    controls.panel = { x: x * scale, y: y * scale, width: w * scale, step: h * scale, count: 0, embeddedActions: true }
+    controls.panel = { x: x * scale, y: y * scale, width: w * scale, step: h * scale, count: 0, embeddedActions: true, hold }
     this.box(x, y, w, h, yellow, 8)
     if (controls.touch) {
       this.text(message, x + w / 2, y + h / 2, '700 ' + 19 * this.layout.unit + 'px ' + sans, ink, 'center', w - 18)
@@ -1975,7 +1975,7 @@ export class Hud {
       data.line && !data.objective?.choices && data.objective?.prompt
     if (inline) {
       const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
-      this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h)
+      this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
     }
     if (data.line && !(result && short)) bannerBottom = this.subtitle(data.line) - 10
     const promptY = Math.min(bannerBottom - 35 * unit, this.height - (short ? 34 : 67) * unit)

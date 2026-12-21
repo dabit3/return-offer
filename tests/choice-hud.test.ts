@@ -539,6 +539,31 @@ it.each([[320, 350], [480, 176], [844, 390]])('preserves tap-to-add and tap-to-s
   }
 })
 
+it.each(['pointerup', 'pointercancel'])('holds the inline action alongside movement until %s while Kim speaks', end => {
+  const { hud, controls, canvas } = touchHud(480, 176)
+  controls.onFootMission = true
+  Object.assign(hud, { soundButton: { dataset: { state: 'on' } } })
+  Object.assign(hud.c, { clearRect: vi.fn() })
+  hud.draw({
+    title: '', sound: 'on', line: { speaker: 'Kim', text: 'Walk with me.' },
+    objective: { title: 'Paid Pilot', goal: 'Move forward with Kim while she signs.', prompt: 'Hold to match stride' },
+  } as Display)
+  const { x, y, width, step } = controls.panel!
+  const point = (type: string, pointerId: number, clientX: number, clientY: number) =>
+    canvas.dispatchEvent(Object.assign(new Event(type), { pointerType: 'touch', pointerId, clientX, clientY }))
+  point('pointerdown', 1, 50, 130)
+  point('pointermove', 1, 50, 80)
+  point('pointerdown', 2, x + width / 2, y + step / 2)
+  expect(controls.pressed('KeyE')).toBe(true)
+  controls.endFrame()
+  expect(controls.pressed('KeyE')).toBe(false)
+  expect(controls.down('KeyE')).toBe(true)
+  expect(controls.forward).toBeGreaterThan(0)
+  point(end, 2, x, y)
+  expect(controls.down('KeyE')).toBe(false)
+  expect(controls.forward).toBeGreaterThan(0)
+})
+
 it('keeps the locator, arrival subtitle and backpack action in separate rows at 240×135', () => {
   const { hud, controls, fillText } = touchHud(240, 135)
   controls.onFootMission = true
