@@ -129,6 +129,40 @@ describe('Career saves', () => {
     expect(loaded.state.runs?.pitch).toEqual({ activeMs: 4000, errors: 1 })
   })
 
+  it('saves a settled retry even if both acknowledgements are lost', async () => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    career.state.campaign = 'c'.repeat(32)
+    const status = { id: career.state.campaign, sequence: 1, completed: 0, phase: 'running', performance: career.performance }
+    career.startAttempt(lab).activeMs = 3000
+    career.complete(lab, position, 0)
+    const retry = { id: lab.id, activeMs: 2000, errors: 1 }
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ ...status, restart: retry }))
+      .mockRejectedValue(new Error('Connection lost'))
+    vi.stubGlobal('fetch', fetch)
+    await career.campaign.connect(career)
+    const sound = { endedCues: 0 }
+    const mission = {
+      job: lab, status: 'running', clock: 0, venture: {}, settled: false, attempt: career.startAttempt(lab),
+      step() { this.attempt.activeMs += 2000; this.settled = true; this.status = 'done' },
+    }
+    const game = Object.assign(Object.create(Game.prototype), {
+      controls: { pressed: () => false, down: () => false }, sound, career, runner: { position, yawView: 0 }, active: mission,
+    })
+    career.campaign.begin(lab, career, game.sound)
+    game.updateAssignment(.016, mission)
+    await career.campaign.uploaded
+    expect(career.campaign.online).toBe(false)
+    const fresh = resume()
+    expect(fresh.state.runs?.[lab.id]).toEqual({ activeMs: 4000, errors: 1 })
+    fetch.mockResolvedValueOnce(Response.json({ ...status, completed: 1, sequence: 2, phase: 'ready',
+      performance: { score: 68182, bonus: 682, activeMs: 4000, errors: 1 } }))
+    await fresh.campaign.connect(fresh)
+    expect(fresh.campaign.online).toBe(true)
+    expect(fresh.next).toBe(found)
+  })
+
   it('does not reopen an earlier clear or a clear from a different run', () => {
     const career = resume()
     const empty = career.performance

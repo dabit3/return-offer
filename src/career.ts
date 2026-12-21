@@ -235,8 +235,8 @@ export class Career {
   }
 
   get next() {
-    const retry = this.campaign.online ? this.state.attempt?.id : undefined
-    return this.story.find(job => job.id === retry || !this.done(job))
+    // A lost response must not change which attempt is about to settle.
+    return this.story.find(job => job.id === this.state.attempt?.id || !this.done(job))
   }
 
   mission(place?: Place) {
