@@ -5,7 +5,8 @@ export const historyVersion = 'return-offer.history-version.v1'
 const initialVersion = '0000000000000'
 
 export function currentVersion() {
-  return localStorage.getItem(historyVersion) ?? initialVersion
+  const version = localStorage.getItem(historyVersion)
+  return version === initialVersion ? null : version
 }
 
 export const recordKeys = {
@@ -27,11 +28,11 @@ function historyKeys() {
   return keys
 }
 
-export async function eraseHistory(version: string) {
+export async function eraseHistory(version: string | null) {
   if (currentVersion() !== version) throw new Error('Reload to use the latest save.')
   // Reserve the fixed-size marker before deleting anything on the server.
   // Writing the initial version doesn't invalidate saves in other tabs.
-  localStorage.setItem(historyVersion, version)
+  localStorage.setItem(historyVersion, version ?? initialVersion)
   const response = await fetch('./api/history/erase', {
     method: 'POST', mode: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ confirm: 'erase' }), signal: AbortSignal.timeout(10_000),

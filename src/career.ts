@@ -195,7 +195,7 @@ export class Career {
   readonly campaign = new Campaign()
   // Bind writes once. pagehide can still checkpoint this game after a switch.
   private readonly saveKey?: string
-  private readonly version = ''
+  private readonly version: string | null = null
   private lastSave: string | null = null
   private stale = false
   readonly jobs: Job[]
