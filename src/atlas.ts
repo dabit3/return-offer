@@ -552,23 +552,26 @@ export class Atlas {
     c.fillStyle = '#fff'
     c.fill()
     c.restore()
-    if (w < 300 || h < 150 || this.selected.platform && h < 180) return
+    if (h < 150 || w < 300 && !this.selected.platform) return
     this.scaleBar(w, label)
   }
 
-  private scaleBar(width: number, label?: { left: number, right: number, top: number }) {
+  private scaleBar(width: number, label?: { left: number, right: number, top: number, bottom: number }) {
     const c = this.ctx
     const measure = [10, 25, 50, 100, 200, 500, 1000, 2000].find(v => v * this.scale >= 48) ?? 2000
     const span = measure * this.scale
-    const x = [22, width - 90 - span].find(left => !label || label.top > 48 ||
-      label.right < left - 10 || label.left > left + span + 10)
+    const caption = metric(measure)
+    c.font = '500 11px "IBM Plex Mono"'
+    const room = Math.max(span, c.measureText(caption).width)
+    const positions = width < 300 ? [22] : [22, width - 90 - room]
+    const x = positions.find(left => left + room + 8 <= width && (!label || label.top > 48 || label.bottom < 14 ||
+      label.right < left - 10 || label.left > left + room + 10))
     if (x === undefined) return
     c.fillStyle = '#0a151dcc'
-    c.fillRect(x - 8, 14, span + 16, 33)
+    c.fillRect(x - 8, 14, room + 16, 33)
     c.fillStyle = '#fffdf3'
-    c.fillRect(x, 22, span, 2)
-    c.font = '500 11px "IBM Plex Mono"'
-    c.fillText(metric(measure), x + span / 2, 36)
+    c.fillRect(x + (room - span) / 2, 22, span, 2)
+    c.fillText(caption, x + room / 2, 36)
   }
 
   private transitLine(line: RailLine) {
@@ -662,9 +665,10 @@ export class Atlas {
     const cx = clamp(x, width / 2 + 4, this.canvas.clientWidth - width / 2 - 4)
     if (Math.abs(cx - x) > width / 2) return
     c.fillStyle = selected ? dark : '#12191ad9'
-    c.fillRect(cx - width / 2, y - size - 34, width, 24)
+    const left = cx - width / 2, top = y - size - 34
+    c.fillRect(left, top, width, 24)
     c.fillStyle = colors[place.type]
-    c.fillText(text, cx, y - size - 22)
-    return { left: cx - width / 2, right: cx + width / 2, top: y - size - 34 }
+    c.fillText(text, cx, top + 12)
+    if (selected) return { left, top, right: left + width, bottom: top + 24 }
   }
 }
