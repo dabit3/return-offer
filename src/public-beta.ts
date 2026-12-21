@@ -86,7 +86,7 @@ export class PublicBeta extends FounderStation {
     this.stage!.update(run)
     if (event === 'fire') sound.play('click')
     if (event === 'miss' || event === 'overload') {
-      if (!run.failed) this.mistake()
+      this.mistake()
       sound.play('decline', .68)
     }
     if (event === 'hit' && !run.complete) {
@@ -94,7 +94,7 @@ export class PublicBeta extends FounderStation {
       this.updateScreen('BATCH 0' + (run.landed + 1) + '  /  03')
     }
     if (!run.dent || run.time - run.dent.time < .75) return
-    if (run.failed) return this.fail('Three misses. The queue fell over.')
+    if (run.failed) return this.showFailure('Three misses. The queue fell over.')
     if (!run.complete) return
     this.stage!.root.visible = false
     this.succeed('BETA LIVE', 'Three carts loaded. The server’s still up. I just lost twenty bucks.')

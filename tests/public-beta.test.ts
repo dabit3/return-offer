@@ -194,7 +194,10 @@ it.each(['keyboard', 'pad', 'touch'])('cannot clear by waiting and tapping; retr
   move(1, 0, -1)
   for (let i = 0; i < 2; i++) {
     fire()
-    move(1.5)
+    move(.8)
+    expect(mission.status).toBe('running')
+    expect(mission.attempt.errors).toBe(i + 2)
+    move(.7)
   }
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry cart 02')

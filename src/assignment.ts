@@ -278,6 +278,10 @@ export abstract class Assignment {
 
   protected fail(reason: string, line?: number) {
     this.mistake()
+    this.showFailure(reason, line)
+  }
+
+  protected showFailure(reason: string, line?: number) {
     const { runner, sound } = this.crew
     sound.clear()
     if (line) this.say(line)
