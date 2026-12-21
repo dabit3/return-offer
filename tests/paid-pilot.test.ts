@@ -110,8 +110,49 @@ it('requires a moving pickup and forward strides, pausing the ink when Miles sto
   controls.forward = 1
   step()
   expect(mission.objective?.progress).toBe(ink)
+  expect(mission.objective?.prompt).toBe('Hold to match stride')
+  expect(mission.objective?.cue).toBeUndefined()
   controls.act = true
   until(() => (mission.objective?.progress ?? 0) > ink!)
+})
+
+it('lifts the pen and looks up while stopped, then resumes the same signature without releasing', () => {
+  const { mission, controls, step, intercept, until } = pilot()
+  intercept()
+  until(() => (mission.objective?.progress ?? 0) > 0.2)
+  const ink = mission.objective!.progress!
+  const pen = mission['slip']['pen']
+  const writingHeight = pen.position.y
+  const animate = vi.spyOn(mission['kim'], 'animate')
+  controls.forward = 0
+  for (let i = 0; i < 10; i++) step()
+  mission.show(false, 0)
+  expect(mission.objective).toMatchObject({
+    progress: ink, prompt: 'Keep holding', cue: { text: 'PAUSED  /  MOVE FORWARD', warning: true },
+  })
+  expect(pen.position.y).toBeGreaterThan(writingHeight)
+  expect(animate.mock.lastCall?.[2]).toBeUndefined()
+  controls.forward = 1
+  until(() => (mission.objective?.progress ?? 0) > ink)
+  mission.show(false, 0)
+  expect(mission.objective?.cue).toEqual({ text: 'SIGNING  /  KEEP WALKING' })
+  expect(pen.position.y).toBe(writingHeight)
+  expect(animate.mock.lastCall?.[2]).toBeDefined()
+})
+
+it.each([
+  [-1.8, 0, 'CATCH UP TO KIM'],
+  [1.8, 0, 'LET KIM CATCH UP'],
+  [0, Math.PI / 2, 'TURN LEFT WITH KIM'],
+  [0, -Math.PI / 2, 'TURN RIGHT WITH KIM'],
+  [-3, 0, 'GET CLOSER TO KIM'],
+] as const)('explains a %f m offset and %f rad turn without adding ink', (offsetX, turn, hint) => {
+  const { mission, runner, controls, step, intercept } = pilot()
+  intercept()
+  runner.travel(offset(mission.objective!.destination!, parkYaw, offsetX, -1), parkYaw)
+  controls.lookX = turn
+  step()
+  expect(mission.objective).toMatchObject({ progress: 0, cue: { text: hint, warning: true } })
 })
 
 it('accepts action held on approach without taking the slip before reaching Carmen', () => {
