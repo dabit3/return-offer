@@ -127,7 +127,7 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
   if (warmup) {
     text('PRACTICE', rx + 20, ry + 36, 27, ink, 'left', mono)
     const lessons = ['One move slides both.', 'Walls stop a bot.', 'So park one, move one.']
-    lessons.forEach((lesson, i) => text(lesson, rx + 20, ry + (stacked ? 72 + i * 29 : 101 + i * 69), stacked ? 22 : 26, ink))
+    lessons.forEach((lesson, i) => text(lesson, rx + 20, ry + (stacked ? 68 + i * 28 : 101 + i * 69), stacked ? 22 : 26, ink))
   } else {
     text('INVOICE', rx + 20, ry + 36, 27, ink, 'left', mono)
     text(seated + ' / 2 seats', rx + rw - 20, ry + 36, 26, ink, 'right')

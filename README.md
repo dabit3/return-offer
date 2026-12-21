@@ -148,7 +148,9 @@ npm run record -- thumb 60 1920 60 3000
 npm run record -- retries-driver 24 1280 34 3000
 
 # Slide the meeting bots into seats, bid and sign the verified seed round.
-npm run record -- mission-pitch 24 1280 68 3000
+npm run record -- mission-pitch 24 1280 73 3000
+# Solve the board using only its in-game hints.
+npm run record -- hint-pitch 24 1280 110 3000
 
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000

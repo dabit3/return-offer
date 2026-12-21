@@ -544,6 +544,13 @@ export function installMissionInput() {
         taken = 0
         approached = time
         action++
+      } else if (action === 4 && cut.includes('hint')) {
+        // Solve the board from its own hints alone.
+        const key = labels.map(label => /^Stuck\? Next, press (\w)/.exec(label)?.[1]).find(Boolean)
+        if (key && time - approached > 1) {
+          press('Key' + key)
+          approached = time
+        } else if (labels.includes('Meeting in progress')) action = 11
       } else if (action === 4 && time - approached > .92 && !cut.includes('late')) {
         const slides = ['KeyA', 'KeyE', 'ArrowUp', 'KeyD', 'ArrowDown', 'ArrowLeft', 'KeyS', 'KeyA']
         if (taken < (cut.startsWith('miss-') || cut === 'miss' ? 5 : slides.length)) {

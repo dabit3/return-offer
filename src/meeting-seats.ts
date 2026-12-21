@@ -8,10 +8,10 @@ const room = [
 export const floorPlan = room.join('')
 // Right moves both bots, then Down moves only one. Nothing here can strand a bot.
 export const warmupPlan = [
-  '#######',
   '#A..S##',
   '#######',
   '#B...##',
+  '####.##',
   '####S##',
 ].join('')
 export const columns = room[0].length
