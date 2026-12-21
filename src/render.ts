@@ -12,6 +12,7 @@ import { Lamps } from './lamps'
 import { vaultLight } from './vault-light'
 import { CameraBlend, lens, LensHistory, metering } from './lens'
 import { releaseHiddenImageTextures } from './texture-residency'
+import { fringeName } from './assets'
 
 function updateDynamicMatrices(scene: T.Scene) {
   for (const child of scene.children) {
@@ -46,6 +47,12 @@ const finish = screenSpace + coastalAir + T.ShaderChunk.tonemapping_pars_fragmen
     float al = luma(a), bl = luma(b), cl = luma(c), dl = luma(d);
     float cmax = max(max(al,bl),max(cl,dl));
     float cmin = min(min(al,bl),min(cl,dl));
+    // Subpixel grass, twigs and stitches can miss all four corner taps. Pull
+    // a lone outlier back to its neighbours before the sharpen exaggerates it.
+    float ml = luma(center);
+    float spare = max(0.012, 0.1*cmax);
+    float held = clamp(ml, cmin-spare, cmax+spare);
+    if (held != ml) center = mix((a+b+c+d)*0.25, center, abs(held-(al+bl+cl+dl)*0.25) / max(abs(ml-(al+bl+cl+dl)*0.25),0.0001));
     if (cmax-cmin < max(0.016, 0.15*cmax)) return max(vec3(0.), center*1.21 - (a+b+c+d)*0.0525);
     vec2 edge = vec2(cl+dl-al-bl, al+cl-bl-dl);
     float reduce = max((al+bl+cl+dl)*0.042, 0.005);
@@ -440,9 +447,10 @@ export class View {
     // block the view when he turns to look over his shoulder.
     body?.traverseVisible(node => {
       if (!(node instanceof T.Mesh)) return
-      if (!node.castShadow || node.name === 'Palm') return
+      const fringe = node.name === fringeName
+      if (!fringe && (!node.castShadow || node.name === 'Palm')) return
       this.hidden.set(node, node.material)
-      node.material = node instanceof T.SkinnedMesh && node.material instanceof T.MeshStandardMaterial
+      node.material = !fringe && node instanceof T.SkinnedMesh && node.material instanceof T.MeshStandardMaterial
         ? this.firstPerson(node, node.material) : this.shadowOnly
     })
     try {

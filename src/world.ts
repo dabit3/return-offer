@@ -224,6 +224,7 @@ export class World {
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
       this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters,
       this.lombardTrial, this.slalomCourse, this.twinPeaksDrift, dusk)
+    view.lamps.fixtures = this.landmarks.lamps
     const bridge = goldenGate()
     this.beacons = bridgeBeacons(bridge, dusk, fog)
     const easternBridge = bayBridge(this.time, dusk)
