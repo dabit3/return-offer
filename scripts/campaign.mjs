@@ -161,7 +161,9 @@ try {
        ;({ action, approached, verified, taken } = state)
      }
      const screen=await window.step(1)
-     if(frames.length && frames[0].labels.every(label=>labels.includes(label))){
+     // The invoice updates on input. Capture the bots after their slide, not at its starting cells.
+     const settled=site!=='pitch'||time-approached>.2
+     if(settled && frames.length && frames[0].labels.every(label=>labels.includes(label))){
        const frame=frames.shift()
        console.log(frame.name+': '+frame.labels.join(' / '))
        await window.captureFrame(frame.name)
