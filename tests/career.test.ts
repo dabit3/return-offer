@@ -26,6 +26,31 @@ describe('Career saves', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it.each([false, true])('checkpoints a finished opening during upload without an error (cached: %s)', async persisted => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    const run = career.startAttempt(lab)
+    run.activeMs = 3000
+    const status = { id: 'c'.repeat(32), sequence: 0, completed: 0, phase: 'running', performance: career.performance }
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json({ ...status, phase: 'ready', completed: 1, sequence: 1 })))
+    await career.campaign.connect(career)
+    const opening = { stage: 'pitch', clock: 0, attempt: run, step() { this.stage = 'done' } }
+    const game = Object.assign(Object.create(Game.prototype), {
+      controls: { pressed: () => false, down: () => false }, sound: { endedCues: 0 }, career,
+      inOpening: true, opening, firstJob: lab, runner: { position, yawView: 0 },
+    })
+    window.addEventListener('pagehide', () => game.interruptMission(!persisted))
+    career.campaign.begin(lab, career, game.sound)
+    game.updateOpening(.016)
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+    const saved = resume().state.runs?.[lab.id]
+    await career.campaign.uploaded
+    expect(saved).toEqual({ activeMs: 3000, errors: 0 })
+    expect(career.next).toBe(found)
+  })
+
   it('keeps the mission eligible for verification if the final upload reports eviction', async () => {
     vi.stubGlobal('window', new EventTarget())
     const career = resume()

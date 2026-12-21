@@ -486,8 +486,10 @@ export class Game {
 
   private interruptMission(abandoned = true) {
     if (abandoned && (this.inOpening || this.active)) this.campaign.flush(this.sound, 'running')
-    if (this.active?.status === 'running') this.career.interrupt(this.active.job, abandoned && this.active.playing)
-    if (this.inOpening && this.opening.stage !== 'ready') this.career.interrupt(this.firstJob, abandoned && !this.opening.locked)
+    if (this.active?.status === 'running' && !this.active.settled) this.career.interrupt(this.active.job, abandoned && this.active.playing)
+    if (this.inOpening && this.opening.stage !== 'ready' && this.opening.stage !== 'done') {
+      this.career.interrupt(this.firstJob, abandoned && !this.opening.locked)
+    }
   }
 
   private roam(cancelHustles = true) {
@@ -640,16 +642,17 @@ export class Game {
     // An evicted simulation can request a restart even on its final frame.
     // Don't advance Career.next before the verifier has answered.
     this.busy = true
-    const leaving = (event: PageTransitionEvent) => {
-      if (!event.persisted && !this.campaign.needsRestart) complete()
+    const save = () => {
+      if (!this.campaign.needsRestart && !this.career.done(job)) complete()
     }
-    window.addEventListener('pagehide', leaving)
+    // A cached page may be discarded without another callback.
+    window.addEventListener('pagehide', save)
     void this.campaign.uploaded.then(() => {
-      window.removeEventListener('pagehide', leaving)
+      window.removeEventListener('pagehide', save)
       this.busy = false
       this.last = 0
       if (this.campaign.needsRestart) return void this.travel(job)
-      if (!this.career.done(job)) complete()
+      save()
     })
   }
 
