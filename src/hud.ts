@@ -1103,16 +1103,17 @@ export class Hud {
     const w = act
       ? Math.min(385, Math.max(this.width / 4, 2 * (act.x - act.radius) / this.scale - this.width - 24))
       : Math.min(385, this.width - 2 * inset)
-    // Keep the lower fifth of the live feed and the tape clock above the touch HUD.
-    const unit = betweenButtons ? Math.min(1, this.height / 430) : 1
+    // The pager deck uses the strip below ACT. In range, the action replaces the directions.
+    const footer = task.cue?.footer
+    const unit = footer ? 2 / 3 : betweenButtons ? Math.min(1, this.height / 430) : 1
     const timingY = betweenButtons ? this.height - 34 * unit : bottom - 66
-    if (task.cue) {
+    if (task.cue && !(footer && task.prompt)) {
       const preferredY = this.width < 1200 ? task.feedback ? 210 : 182 : 75
-      const y = betweenButtons ? this.height - (task.timing ? 72 : 27) * unit :
+      const y = footer || betweenButtons ? this.height - (task.timing ? 72 : 27) * unit :
         task.timing && preferredY + 23 > timingY - 10 ? bottom + 55 : preferredY
       const font = 'italic 800 ' + 29 * unit + 'px ' + condensed
       this.c.font = font
-      const left = task.seconds === undefined ? inset : missionLeft + timerWidth + 10
+      const left = footer || task.seconds === undefined ? inset : missionLeft + timerWidth + 10
       const available = Math.min(w, this.width - left - inset)
       const center = Math.max(x, left + available / 2)
       const width = Math.min(available, this.c.measureText(task.cue.text).width + 44)
@@ -1129,7 +1130,10 @@ export class Hud {
       this.box(left + cursor * w - 3, y - 6 * unit, 6, 32 * unit, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
-    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom, objectiveBottom)
+    if (task.prompt && !betweenButtons) {
+      const below = footer || (objectiveBottom !== undefined && bottom - 24 < objectiveBottom)
+      this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom, below)
+    }
   }
 
   private switchboard(task: Objective, time: number) {
@@ -1366,11 +1370,10 @@ export class Hud {
     c.restore()
   }
 
-  private prompt(key: string, message: string, y: number, objectiveBottom?: number) {
+  private prompt(key: string, message: string, y: number, below = false) {
     const c = this.c
     c.font = '700 18px ' + sans
     // The strip below ACT and JUMP has 20 CSS pixels and the full screen width.
-    const below = objectiveBottom !== undefined && y - 24 < objectiveBottom
     const w = Math.min(this.width - 40, c.measureText(message).width + 90)
     const x = (this.width - w) / 2
     if (below) y = this.height - 14

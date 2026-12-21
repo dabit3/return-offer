@@ -151,6 +151,30 @@ const backpack = { title: 'Local Changes', goal: 'Follow the signal to your back
 const patchLead = { title: 'The Second Shift', goal: 'Run Outage to another post.', seconds: 24, actionOnly: true,
   progress: 1 / 3, prompt: 'Patch Outage to Toni', cue: { text: 'ONE SPARE SOCKET PER POST' } }
 
+it.each([[480, 176], [667, 262], [320, 180]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
+  const { hud, controls, text, box, scale } = setup(patchLead, width, height)
+  const act = controls.touchLayout().get('KeyE')!
+  const bottom = (height - (width <= 550 ? 136 : 106)) / scale
+  for (const [direction, prompt] of [
+    ['JOBS LOST  /  BOTTOM CENTER', undefined],
+    ['JOBS LOST  /  BOTTOM CENTER', 'Take Jobs lead'],
+    ['TOP ROW  /  TONI OR DEV', undefined],
+    ['TOP ROW  /  TONI OR DEV', 'Patch Jobs to Toni'],
+    ['FULL  /  TAKE THE OLD LEAD', 'Swap Jobs for Outage'],
+  ] as const) {
+    box.mockClear()
+    text.mockClear()
+    hud['challenge']({ ...patchLead, prompt, cue: { text: direction, footer: true } }, bottom)
+    expect(text.mock.calls.map(([label]) => label)).toEqual(prompt ? ['ACT', prompt] : [direction])
+    for (const [x, y, w, h] of box.mock.calls) {
+      expect(y * scale).toBeGreaterThan(act.y + act.radius)
+      expect((y + h) * scale).toBeLessThanOrEqual(height)
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect((x + w) * scale).toBeLessThanOrEqual(width)
+    }
+  }
+})
+
 it.each([
   { task: backpack, width: 320, height: 180 },
   { task: backpack, width: 280, height: 157 },

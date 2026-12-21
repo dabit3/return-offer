@@ -353,6 +353,10 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   mission.step(0.1, 0)
   controls.endFrame()
   expect(mission.objective?.cue?.text).toContain('OUTAGE LOST')
+  expect(mission.objective?.cue?.footer).toBe(false)
+  vi.stubGlobal('innerWidth', 480)
+  vi.stubGlobal('innerHeight', 176)
+  expect(mission.objective?.cue?.footer).toBe(true)
   box(2)
   controls.actionOnly = !!mission.objective?.actionOnly
   const button = controls.touchLayout().get('KeyE')!
@@ -362,6 +366,10 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   }))
   mission.step(0.1, 0)
   expect(mission.objective?.goal).toContain('Run Outage')
+  expect(mission.objective?.cue?.footer).toBe(true)
+  vi.stubGlobal('innerWidth', 390)
+  vi.stubGlobal('innerHeight', 844)
+  expect(mission.objective?.cue?.footer).toBe(false)
 })
 
 it('rejects exposed details, requires the surviving backup’s origin, then replays the corrected purge', () => {

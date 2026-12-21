@@ -83,7 +83,8 @@ export class SecondShift extends Assignment {
     const target = circuits[near]
     const source = circuits[this.lost]
     let goal = 'Unplug an amber post.'
-    let cue = this.crew.controls.touch ? 'DRAG UP ON THE LEFT' : 'MOVE UP  /  WASD, ARROWS OR STICK'
+    const { controls } = this.crew
+    let cue = controls.touch ? 'DRAG UP ON THE LEFT' : 'MOVE UP  /  WASD, ARROWS OR STICK'
     let prompt: string | undefined
     if (this.phase === 'test') {
       if (target && this.backups[near] < 0) prompt = 'Unplug ' + target.owner
@@ -112,7 +113,11 @@ export class SecondShift extends Assignment {
     }
     return {
       title, goal, prompt, actionOnly: true, seconds: this.left, progress: this.covered / circuits.length,
-      cue: { text: this.warning || cue, warning: !!this.warning || this.phase === 'trace' || (near >= 0 && near === this.lost) },
+      cue: {
+        text: this.warning || cue,
+        warning: !!this.warning || this.phase === 'trace' || (near >= 0 && near === this.lost),
+        footer: controls.touch && controls.compactTouchLayout,
+      },
     }
   }
 
