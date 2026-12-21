@@ -538,9 +538,11 @@ export class Sound {
   }
 
   // Stop long loops once they have faded out, and free the decoded audio,
-  // including songs that loaded but were replaced before they played.
+  // including free-roam songs that were replaced before they played.
+  // Missions preload songs for later cues, so those stay until they have played.
   private rest(name: string, on: boolean, dt: number, after: number) {
-    const quiet = on || !this.buffers.has(name) ? 0 : (this.silence.get(name) ?? 0) + dt
+    const cue = !this.loops.has(name) && (tracks as readonly string[]).includes(name) && !(cruising as readonly string[]).includes(name)
+    const quiet = on || cue || !this.buffers.has(name) ? 0 : (this.silence.get(name) ?? 0) + dt
     this.silence.set(name, quiet)
     if (quiet < after) return
     this.loops.get(name)?.source.stop()

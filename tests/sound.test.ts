@@ -275,3 +275,19 @@ it('frees free-roam songs that loaded during mission restarts but never played',
     vi.unstubAllGlobals()
   }
 })
+
+it('keeps a preloaded mission song ready for its cue', async () => {
+  mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    await sound.load(['chase', 'valley'])
+    sound.score('chase')
+    sound.start()
+    for (let i = 0; i < 200; i++) sound.update(.1, point)
+    expect(sound.waveform('valley', 1)[0]).toBe(.5)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
