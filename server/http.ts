@@ -76,7 +76,7 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
         // No account IDs from the client. A local-only player may have no cookie.
         if (owner) {
           if (campaigns) campaigns.erase(owner, ledger)
-          else ledger.erase(owner)
+          else ledger.erase(owner, Campaigns.existingFile())
         }
         return json({ erased: true, scope: owner ? 'player' : 'local' })
       }

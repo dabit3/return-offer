@@ -1,5 +1,5 @@
 import { createPrivateKey, randomBytes, sign, type KeyObject } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -13,6 +13,7 @@ const uid = () => randomBytes(16).toString('hex')
 const validId = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
 const missionCount = 25
 const expiry = 90 * 86400_000
+const defaultFile = join(homedir(), '.local/share/return-offer/scores.sqlite')
 
 interface Row {
   id: string
@@ -55,7 +56,13 @@ export class Campaigns {
     return new Campaigns(key, origin, file)
   }
 
-  constructor(key: string, origin: string, file = join(homedir(), '.local/share/return-offer/scores.sqlite')) {
+  // Disabling new signatures doesn't remove the campaigns saved on disk.
+  static existingFile() {
+    const file = process.env.SCORE_DB ?? defaultFile
+    if (file !== ':memory:' && statSync(file, { throwIfNoEntry: false })) return realpathSync(file)
+  }
+
+  constructor(key: string, origin: string, file = defaultFile) {
     this.key = createPrivateKey({ key: Buffer.from(key, 'base64'), format: 'der', type: 'pkcs8' })
     const url = new URL(origin)
     if (this.key.asymmetricKeyType !== 'ed25519' || url.protocol !== 'https:' ||

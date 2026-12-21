@@ -73,16 +73,16 @@ export class Ledger {
 
   close() { this.db.close() }
 
-  erase(owner: string, scores?: DatabaseSync) {
+  erase(owner: string, scores?: DatabaseSync | string) {
     if (!scores) {
       this.db.prepare('DELETE FROM raises WHERE owner = ?').run(owner)
       return []
     }
     // Keep both deletes in the ledger's transaction, even for separate files.
     // A private in-memory database can't be attached; hold its changes until commit.
-    const file = scores.location()
+    const file = typeof scores === 'string' ? scores : scores.location()
     const attach = file && file !== this.db.location()
-    const memory = file ? undefined : scores
+    const memory = typeof scores !== 'string' && !file ? scores : undefined
     if (attach) this.db.prepare('ATTACH DATABASE ? AS history').run(file)
     try {
       this.db.exec('BEGIN IMMEDIATE')
