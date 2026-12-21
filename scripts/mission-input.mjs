@@ -210,7 +210,8 @@ export function installMissionInput() {
         const hires = cut.includes('split') ? ['Sales', 'Support'] : ['Support', 'Refunds']
         const hiring = instruction('Hire someone for one window') || instruction('Hire for one more window')
         const way = labels.find(text => /^(UP|DOWN|LEFT|RIGHT)\b.* TO [A-Z]+$/.test(text))
-        const useful = labels.some(text => /^(Serve|Spend reserve on) (Sales|Support|Refunds)$/.test(text))
+        const useful = labels.some(text => (cut.includes('split') ? /^Serve (Sales|Support|Refunds)$/ :
+          /^(Serve|Spend reserve on) (Sales|Support|Refunds)$/).test(text))
         const mistaken = action === 2 && !taken && instruction('Already staffed')
         const target = hires[action - 1]
         const teams = ['Sales', 'Support', 'Refunds']

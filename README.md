@@ -176,7 +176,7 @@ npm run record -- actii 30 1280 95 3000
 npm run record -- mission-firsthire 30 1280 30 3000
 npm run record -- mission-publicbeta 30 1280 24 3000
 npm run record -- mission-boardbudget 30 1280 52 3000
-# Hire for the short line first and lose customers.
+# Hire for the short line first, keep the last credit and lose customers.
 npm run record -- split-boardbudget 30 1280 52 3000
 npm run record -- mission-incidentreview 30 1280 23 3000
 npm run record -- safe-incidentreview 30 1280 26 3000

@@ -14,11 +14,11 @@ const hires = ['joy', 'nik', 'lou'] as const
 // One idea per rush: serve by hand, then hire, then spend the reserve.
 const rushes = [
   { queue: [1, 1, 1], seconds: 10 },
-  { queue: [2, 6, 2], seconds: 10 },
-  { queue: [5, 4, 8], seconds: 14 },
+  { queue: [2, 7, 2], seconds: 8.5 },
+  { queue: [5, 4, 8], seconds: 11.5 },
 ] as const
 const bus = { size: 10, seconds: 3 }
-const tooMany = 4
+const tooMany = 6
 const serveSeconds = .6, staffSeconds = 1.15
 const clearSeconds = 1.5, reportSeconds = 2.6
 type Stage = 'rush' | 'clear' | 'hire' | 'retry' | 'report'
@@ -155,7 +155,7 @@ export class BoardBudget extends FounderStation {
       return frameShot(cam, eye, ground + 1.6, middle, ground + 1.78, fov)
     }
     const fov = Math.max(43, Math.atan(.68 / cam.aspect) * 360 / Math.PI)
-    return frameShot(cam, offset(middle, yaw, -10.6), ground + 6.5, offset(middle, yaw, -1.2), ground + 1.45, fov)
+    return frameShot(cam, offset(middle, yaw, -11.3), ground + 6.7, offset(middle, yaw, -1.2), ground + 1.95, fov)
   }
 
   private get rush() { return rushes[this.wave] }

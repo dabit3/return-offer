@@ -214,7 +214,7 @@ try {
           if(!wire || wire.receipt!==saved.receipt || wire.raised!==saved.raised || wire.best!==saved.best)
             throw Error('Pitch changed between wire and completion')
         }
-        if(site==='boardbudget'&&!window.hasHudLabel(labels,'No notes · 40/40 served'))
+        if(site==='boardbudget'&&!window.hasHudLabel(labels,'No notes · 41/41 served'))
           throw Error('Wrong budget outcome: '+labels.join(' '))
         if(site==='incidentreview'){
           if(cut==='jam'&&!taken)throw Error('Missed the live rollback jam')

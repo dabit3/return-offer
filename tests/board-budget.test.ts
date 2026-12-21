@@ -171,9 +171,9 @@ it('waits for the first customer before it starts the clock', () => {
 })
 
 it.each([
-  { hires: [1, 2], reserve: true, result: 'No notes · 40/40 served' },
-  { hires: [1, 2], reserve: false, result: '38/40 served · 2 walked out' },
-  { hires: [0, 2], reserve: false, result: '37/40 served · 3 walked out' },
+  { hires: [1, 2], reserve: true, result: 'No notes · 41/41 served' },
+  { hires: [1, 2], reserve: false, result: '37/41 served · 4 walked out' },
+  { hires: [0, 2], reserve: false, result: '36/41 served · 5 walked out' },
 ])('hires for $hires with reserve $reserve and ends with $result', ({ hires, reserve, result }) => {
   const { mission, visit, serve, firstRush, tick, sound } = setup()
   firstRush()
@@ -252,13 +252,13 @@ it('retries only a failed rush, returns that hire and clears everything on repla
   firstRush()
   visit(0)
   for (let i = 0; i < 11 * 30; i++) tick()
-  expect(mission.objective).toMatchObject({ goal: '8 customers walked out', prompt: 'Retry rush' })
-  expect(mission['attempt']!.errors).toBe(4)
+  expect(mission.objective).toMatchObject({ goal: '9 customers walked out', prompt: 'Retry rush' })
+  expect(mission['attempt']!.errors).toBe(6)
   act()
   expect(mission.objective?.goal).toBe('Hire someone for one window')
   expect(mission['hired']).toEqual([])
   expect(mission['served']).toBe(3)
-  expect(mission['queue']).toEqual([2, 6, 2])
+  expect(mission['queue']).toEqual([2, 7, 2])
   visit(1)
   mission.leave()
   expect(runner.rightGrip).toBeUndefined()
