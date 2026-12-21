@@ -248,7 +248,7 @@ export class Hud {
     c.restore()
   }
 
-  private mission(data: Display, task: Objective) {
+  private mission(data: Display, task: Objective): Bounds | undefined {
     if (task.switchboard && this.controls.compactTouchLayout) return
     if (task.runway && !showRunwayHeader()) return
     const c = this.c
@@ -392,6 +392,7 @@ export class Hud {
       this.text('PROD', left + 79, top + 22, '700 15px ' + sans, white, 'center')
       this.text(d < 2.2 ? 'HERE' : Math.round(d) + ' m', left + span - 15, top + 22,
         '700 19px ' + mono, white, 'right', short ? 68 : 83)
+      if (short && task.prompt) return { x, y, w: right - x, h: top + 43 - y }
     }
   }
 
@@ -1082,7 +1083,7 @@ export class Hud {
     c.restore()
   }
 
-  private challenge(task: Objective, bottom: number) {
+  private challenge(task: Objective, bottom: number, objective?: Bounds) {
     const x = this.width / 2
     const inset = 33
     // On short screens, fit the badge and meter between the thumb buttons.
@@ -1117,7 +1118,7 @@ export class Hud {
       this.box(left + cursor * w - 3, y - 6 * unit, 6, 32 * unit, white, 1)
     }
     if (task.choices?.items.length) this.choiceRow(task.choices, bottom)
-    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom)
+    if (task.prompt && !betweenButtons) this.prompt(this.controls.touch ? 'ACT' : 'E', task.prompt, bottom, objective)
   }
 
   private switchboard(task: Objective, time: number) {
@@ -1354,11 +1355,15 @@ export class Hud {
     c.restore()
   }
 
-  private prompt(key: string, message: string, y: number) {
+  private prompt(key: string, message: string, y: number, objective?: Bounds) {
     const c = this.c
     c.font = '700 18px ' + sans
-    const w = Math.min(this.width - 40, c.measureText(message).width + 90)
-    const x = (this.width - w) / 2
+    // If the prompt would hide the objective, use the same button-free strip below it.
+    const below = objective && y - 24 < objective.y + objective.h
+    const w = Math.min(below ? objective.w : this.width - 40, c.measureText(message).width + 90)
+    const center = (this.width - w) / 2
+    const x = below ? Math.min(center, objective.x + objective.w - w) : center
+    if (below) y = objective.y + objective.h + 28
     this.box(x, y - 24, w, 48, black, 5)
     this.box(x + 10, y - 15, 42, 30, yellow, 4)
     this.text(key, x + 31, y + 1, '700 16px ' + sans, '#141611', 'center')
@@ -1646,6 +1651,7 @@ export class Hud {
     this.stuntBounds = undefined
     this.controls.panel = undefined
     this.controls.dragArea = undefined
+    let objectiveBounds: Bounds | undefined
     if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.controls.touch ? 'Drag to pan   ·   Left stick to lean   ·   ACT to exit'
@@ -1655,7 +1661,7 @@ export class Hud {
         this.mission(data, { ...data.objective, feedback: undefined })
       }
     } else if (!data.objective?.dialogue) {
-      if (data.objective) this.mission(data, data.objective)
+      if (data.objective) objectiveBounds = this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
       else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor) this.radar(data)
     }
@@ -1717,7 +1723,7 @@ export class Hud {
     } else if (data.objective?.runway) {
       this.runway(data.objective.runway, data.objective.prompt!, data.objective.choices?.selected)
     } else if (data.objective) {
-      this.challenge(data.objective, promptY)
+      this.challenge(data.objective, promptY, objectiveBounds)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : 'W', touch ? 'Drag left to run and right to look' : 'Run after the car', compact ? promptY : this.height - 89)
     if (data.tip && !touch && this.width > 900) {

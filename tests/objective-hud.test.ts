@@ -5,7 +5,7 @@ import { Hud, type Display } from '../src/hud'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function draw(task: Objective, width = 1016, height = 645, display: Partial<Display> = {}) {
+function setup(task: Objective, width: number, height: number) {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   vi.stubGlobal('devicePixelRatio', 1)
@@ -15,17 +15,23 @@ function draw(task: Objective, width = 1016, height = 645, display: Partial<Disp
     secondary: task.timing?.secondary,
   })
   const c = {
-    font: '', setTransform: vi.fn(), fillRect: vi.fn<CanvasRenderingContext2D['fillRect']>(),
+    font: '', setTransform: vi.fn(), clearRect: vi.fn(), fillRect: vi.fn<CanvasRenderingContext2D['fillRect']>(),
     save: vi.fn(), restore: vi.fn(), scale: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), stroke: vi.fn(),
     createLinearGradient: () => ({ addColorStop: vi.fn() }),
     measureText: (s: string) => ({ width: s.length * (c.font.startsWith('700') ? 11 : 9) }),
   }
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    c, box, controls, arrow: vi.fn(), marker: vi.fn(), canvas: { parentElement: { style: { setProperty: vi.fn() } } },
+    c, box, controls, arrow: vi.fn(), marker: vi.fn(), soundButton: { dataset: { state: 'on' } },
+    canvas: { parentElement: { style: { setProperty: vi.fn() } } },
   })
   const text = vi.fn<Hud['text']>()
   hud['text'] = text
   hud['resize']()
+  return { hud, controls, box, text, c, scale: hud['scale'] }
+}
+
+function draw(task: Objective, width = 1016, height = 645, display: Partial<Display> = {}) {
+  const { hud, controls, box, text, c } = setup(task, width, height)
   hud['mission']({ title: task.title, missionLabel: 'Act II · 13/25', person: { x: 0, z: 0 }, yaw: 0, ...display } as Display, task)
   const [, top, , h] = box.mock.calls[0]
   const lines = text.mock.calls.slice(2)
@@ -140,6 +146,34 @@ it.each([
   }
 })
 
+const backpack = { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 4.2,
+  prompt: 'Open backpack', locator: { point: { x: 1, z: 0 }, pulse: 0.8 } }
+
+it.each([
+  { task: backpack, width: 320, height: 180 },
+  { task: backpack, width: 280, height: 157 },
+])('keeps $task.prompt clear of the objective at $width×$height', ({ task, width, height }) => {
+  const { hud, controls, text, box, c, scale } = setup(task, width, height)
+  hud.draw({ objective: task, title: task.title, person: { x: 0, z: 0 }, yaw: 0, sound: 'on' } as Display)
+  const labels = text.mock.calls.map(([label]) => label)
+  expect(labels).toContain(task.prompt)
+  expect(labels).toContain('HERE')
+  const promptIndex = box.mock.calls.findIndex(([, , , h]) => h === 48)
+  const [x, y, w, h] = box.mock.calls[promptIndex]
+  expect(x).toBeGreaterThanOrEqual(0)
+  expect(y).toBeGreaterThanOrEqual(0)
+  expect((x + w) * scale).toBeLessThanOrEqual(width)
+  expect((y + h) * scale).toBeLessThanOrEqual(height)
+  for (const [left, top, span, depth] of [c.fillRect.mock.calls[0], ...box.mock.calls.slice(0, promptIndex)]) {
+    expect(x + w <= left || x >= left + span || y + h <= top || y >= top + depth,
+      task.prompt + ' overlaps ' + [left, top, span, depth]).toBe(true)
+  }
+  for (const { x: cx, y: cy, radius: r } of controls.touchLayout().values()) {
+    expect((x + w) * scale <= cx - r || x * scale >= cx + r ||
+      (y + h) * scale <= cy - r || y * scale >= cy + r).toBe(true)
+  }
+})
+
 it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch controls and the radar at %i×%i', (width, height) => {
   const tasks: Objective[] = [
     timedChoices,
@@ -157,8 +191,7 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       seconds: 15, actionOnly: true, prompt: 'Keep holding and move left', progress: 0.7 },
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
-    { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 4.2, prompt: 'Open backpack',
-      locator: { point: { x: 1, z: 0 }, pulse: 0.8 } },
+    backpack,
     { title: 'The Keynote', goal: 'Wi-Fi dropped. Switch to cellular.', detail: 'TAPE · Erase miss & skip',
       monitor: true, timing: { ...timing, secondary: 'TAPE' }, progress: 0, feedback: 'Stutter · 2 misses left',
       cue: { text: 'HOLD STREAM' }, prompt: 'Tap in green' },
