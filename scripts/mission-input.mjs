@@ -63,7 +63,8 @@ export function installMissionInput() {
           up('KeyW')
           action = muted
           verified = i
-          down(muted === 1 ? 'KeyS' : 'KeyD')
+          if (muted === 3) up('KeyD')
+          else down(muted === 1 ? 'KeyS' : 'KeyD')
         } else if (muted === 0) {
           if (!approached) approached = i
           if (i - approached === Math.round(0.45 * fps)) down('KeyW')
