@@ -116,6 +116,30 @@ const timedChoices = {
 }
 const timing = { cursor: 0.8, center: 0.34, tolerance: 0.115 }
 
+it.each([
+  { width: 280, height: 157, task: { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
+    locator: { point: { x: 56, z: 0 }, pulse: 0.5 } } },
+  { width: 240, height: 135, task: { title: 'Series A Room', goal: 'Drag or use the stick. Release on a table.',
+    seconds: 25, actionOnly: true, progress: 0.1, cue: { text: 'LEFT  /  RELEASE NOW' } } },
+])('keeps the objective and timer on screen at $width×$height', ({ width, height, task }) => {
+  const { panel, boxes, text, scale, controls } = draw(task, width, height)
+  const lines = text.mock.calls.filter(([, , , font]) => font.includes('18px Inter'))
+  expect(lines.map(([value]) => value).join(' ')).toBe(task.goal)
+  expect(lines.length).toBeLessThanOrEqual(3)
+  expect(text.mock.calls.some(([value]) => /^0:\d\d\.\d$/.test(value))).toBe(true)
+  if (task.locator) expect(text.mock.calls.map(([value]) => value)).toContain('56 m')
+  for (const [x, y, w, h] of [panel, ...boxes]) {
+    expect(w).toBeGreaterThan(0)
+    expect((x + w) * scale).toBeLessThanOrEqual(width)
+    expect((y + h) * scale).toBeLessThanOrEqual(height)
+    for (const button of controls.touchLayout().values()) {
+      const { x: cx, y: cy, radius } = button
+      expect((x + w) * scale <= cx - radius || x * scale >= cx + radius ||
+        (y + h) * scale <= cy - radius || y * scale >= cy + radius).toBe(true)
+    }
+  }
+})
+
 it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch controls and the radar at %i×%i', (width, height) => {
   const tasks: Objective[] = [
     timedChoices,

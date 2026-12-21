@@ -288,8 +288,6 @@ export class Hud {
     const picker = task.choices && !task.choices.sprint && !task.choices.deal
     const challengeTop = picker ? promptY - 160 : task.timing ? promptY - 76 : Infinity
     const dock = short && !task.monitor && challengeTop < 38 + (picker ? 3 : 4) * 21
-    // On the shortest screens, the raised action prompt leaves only two lines above it.
-    const column = inlineTimer && !dock && raised && promptY - 24 < 79 ? 190 : 0
     const inset = dock ? 6 : short ? 10 : 20
     const lineHeight = dock ? 19 : short ? 20 : 23
     let x = short ? 8 : missionLeft
@@ -300,9 +298,10 @@ export class Hud {
       if (this.radarRadius && (dock || (data.turn && data.remaining > 40))) {
         x = radarLeft + 2 * this.radarRadius + 28
       }
-      for (const button of this.controls.touchLayout().values()) {
+      for (const [key, button] of this.controls.touchLayout()) {
         if ((button.y > innerHeight / 2) !== dock) continue
-        if (button.x < innerWidth / 2) x = Math.max(x, (button.x + button.radius) / this.scale + 8)
+        // VIEW stays in the right-hand group even when it crosses the midpoint.
+        if (key !== 'KeyB' && button.x < innerWidth / 2) x = Math.max(x, (button.x + button.radius) / this.scale + 8)
         else right = Math.min(right, (button.x - button.radius) / this.scale - 5)
       }
     }
@@ -311,7 +310,10 @@ export class Hud {
     let maxWidth = inlineTimer || task.choices?.sprint ? 440 : 365
     if (task.timing || task.locator) maxWidth = 340
     if (task.monitor) maxWidth = 250
-    const w = short ? Math.min(maxWidth, right - x - column - 2 * inset) : Math.min(365, this.width - 124)
+    const available = right - x - 2 * inset
+    // Only put the timer beside the objective if a full line fits next to it.
+    const column = inlineTimer && !dock && raised && promptY - 24 < 79 && available >= 190 + 180 ? 190 : 0
+    const w = short ? Math.min(maxWidth, available - column) : Math.min(365, this.width - 124)
     const rows: { line: string, font: string, color: string }[] = []
     const add = (text: string, font = '600 18px ' + sans, color = white) => {
       c.font = font
@@ -321,9 +323,10 @@ export class Hud {
     if (!short || !repeatedFailure) add(task.goal)
     if (task.detail) add(task.detail)
     if (task.feedback) add(task.feedback, '700 18px ' + sans, '#ff8469')
-    const timerHeight = !inlineTimer ? 43 : column ? 20 : dock ? 24 : 30
-    const heading = !short ? 80 : column ? 20 : inlineTimer && !dock ? 30 : 23
-    const header = column ? 0 : heading + (dock && inlineTimer ? timerHeight : 0)
+    const timerRow = inlineTimer && !column && (dock || w < 2 * timerWidth)
+    const timerHeight = !inlineTimer ? 43 : column ? 20 : timerRow ? 24 : 30
+    const heading = !short ? 80 : column ? 20 : inlineTimer && !timerRow ? 30 : 23
+    const header = column ? 0 : heading + (timerRow ? timerHeight : 0)
     const height = Math.max(column ? 40 : 0, header + rows.length * lineHeight)
     const y = dock ? this.height - height - 8 : column ? 0 : short ? 3 : 36
     const width = column + w + (short ? 2 * inset : 55)
@@ -341,7 +344,7 @@ export class Hud {
       const titleFont = 'italic 800 23px ' + condensed
       c.font = titleFont
       const next = c.measureText(title).width + 14
-      const room = column || w - (inlineTimer && !dock ? timerWidth : 0)
+      const room = column || w - (inlineTimer && !timerRow ? timerWidth : 0)
       this.text(title, x + inset, y + heading / 2, titleFont, white, 'left', room)
       c.font = '500 14px ' + mono
       if (next + c.measureText(label).width <= room) {
@@ -360,7 +363,7 @@ export class Hud {
     if (task.seconds !== undefined) {
       const left = Math.max(0, task.seconds)
       const time = Math.floor(left / 60) + ':' + (left % 60).toFixed(1).padStart(4, '0')
-      const span = column || (dock ? width : timerWidth)
+      const span = column || (timerRow ? width : timerWidth)
       const tx = inlineTimer && !column ? x + width - span : x
       const ty = column ? y + heading : inlineTimer ? y + header - timerHeight : footerY
       this.box(tx, ty, span, timerHeight, black)
@@ -371,8 +374,10 @@ export class Hud {
       const { point, pulse } = task.locator
       const d = distance(data.person, point)
       const angle = bearing(data.person, point) - data.yaw
-      const left = x + 126, top = footerY
       const span = short ? 195 : 223
+      const stacked = short && right - x < timerWidth + 10 + span
+      const left = stacked ? x : x + timerWidth + 10
+      const top = stacked ? footerY + timerHeight : footerY
       this.box(left, top, span, 43, '#101b1bf2', 5)
       this.arrow(left + 24, top + 21.5, angle, 10, mint)
       c.save()
