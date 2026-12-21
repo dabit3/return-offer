@@ -42,7 +42,7 @@ export class Controls {
   actionOnly = false
   result = false
   footerCue?: 'pager' | 'standard'
-  secondary?: string
+  tape?: 'ready' | 'playing' | 'spent'
   passenger = false
   choice?: number
   panel?: {
@@ -129,7 +129,21 @@ export class Controls {
         }
       }
       const area = this.dragArea
-      if (area && x >= area.x && x <= area.x + area.width && y >= area.y && y <= area.y + area.height) {
+      // The keynote strip slides edge to edge, except under the TAPE and MAP buttons.
+      const sliding = area && y >= area.y && y <= area.y + area.height &&
+        (this.tape || x >= area.x && x <= area.x + area.width)
+      if (touchButtonsVisible && e.pointerType !== 'mouse' && (!sliding || this.tape)) {
+        for (const [code, button] of this.touchLayout()) {
+          // Don't spend a tape on a drag starting just outside its circle.
+          const hit = this.tape && code === 'Space' ? button.radius : button.radius * 1.25
+          if (Math.hypot(button.x - x, button.y - y) > hit) continue
+          this.buttons.set(id, code)
+          this.touchKeys.add(code)
+          this.presses.add(code)
+          return
+        }
+      }
+      if (sliding) {
         const startX = (x - area.x) / area.width, startY = (y - area.y) / area.height
         if (!this.swipe || this.swipe.ended) this.swipe = { id, startX, startY, x: startX, y: startY }
         return
@@ -137,15 +151,6 @@ export class Controls {
       if (e.pointerType === 'mouse') {
         this.drag = true
         return
-      }
-      if (touchButtonsVisible) {
-        for (const [code, button] of this.touchLayout()) {
-          if (Math.hypot(button.x - x, button.y - y) > button.radius * 1.25) continue
-          this.buttons.set(id, code)
-          this.touchKeys.add(code)
-          this.presses.add(code)
-          return
-        }
       }
       const finger = { id, x, y, dx: 0, dy: 0 }
       if (x < innerWidth * 0.45 && !this.stick) this.stick = finger
@@ -314,10 +319,9 @@ export class Controls {
     const thumb = thumbSize(x, y)
     const short = this.compactTouchLayout || (x <= 492 && y < 430 && !this.actionOnly && !this.choosing)
     const stackedView = !this.compactTouchLayout && x <= 492
-    const secondary = this.choosing ? 'NEXT' : this.secondary
     const buttons = new Map([
       [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? Math.min(52, y * .28) : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
-      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: secondary ?? (this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP') }],
+      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP' }],
       ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
       ['KeyM', { x: x - 32, y: 32, radius: 22, text: 'MAP' }],
       ['KeyB', { x: x - (stackedView ? 32 : 132), y: stackedView ? 132 : 32, radius: 22, text: 'VIEW' }],
@@ -325,7 +329,19 @@ export class Controls {
     if (this.riding) buttons.set('KeyH', {
       x: x - (short ? 274 : 138), y: y - (short ? 52 : 188), radius: 26, text: 'BELL',
     })
-    if (this.switchboard) {
+    if (this.tape) {
+      const action = buttons.get('KeyE')!
+      buttons.delete('KeyE')
+      buttons.delete('KeyB')
+      buttons.delete('KeyF')
+      if (this.tape === 'ready') {
+        const strip = this.dragArea
+        const fits = strip && (action.x - action.radius > strip.x + strip.width ||
+          action.y - action.radius > strip.y + strip.height)
+        buttons.set('Space', !short && fits ? { ...action, text: 'TAPE' }
+          : { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' })
+      } else buttons.delete('Space')
+    } else if (this.switchboard) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
       const action = buttons.get('KeyE')!
@@ -336,15 +352,12 @@ export class Controls {
     } else if (this.choosing || this.actionOnly) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
-      if (!secondary) buttons.delete('Space')
+      if (!this.choosing) buttons.delete('Space')
       else if (this.panel?.stackedActions) {
         const radius = clamp((y - 56) / 5.4, 22, 31)
         buttons.set('KeyE', { x: x - 54, y: y - radius - 8, radius, text: 'ACT' })
-        buttons.set('Space', { x: x - 54, y: y - radius * 3.6 - 8, radius, text: secondary })
-      } else if (x <= 550 && short && !this.choosing) {
-        const radius = Math.min(30, y * 0.17)
-        buttons.set('Space', { x: 48, y: y - radius - 8, radius, text: secondary })
-      } else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: secondary })
+        buttons.set('Space', { x: x - 54, y: y - radius * 3.6 - 8, radius, text: 'NEXT' })
+      } else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
     } else if (this.passenger) {
       buttons.delete('KeyF')
       buttons.delete('Space')
@@ -353,6 +366,7 @@ export class Controls {
       const pitch = thumb + 10
       let column = 0
       for (const [key, button] of buttons) {
+        if (this.tape && key === 'Space') continue
         const utility = key === 'KeyM' || key === 'KeyB'
         const slot = utility ? key === 'KeyM' ? 0 : 2 : column++
         button.x = x - (slot + .5) * pitch

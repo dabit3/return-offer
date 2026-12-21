@@ -315,6 +315,7 @@ async function playCampaign() {
     showyourwork: ['H-204', 'Project proof'],
     seriesaroom: ['RIGHT BID  /  SWING LEFT'],
     acquihirerumor: ['Dev stayed  ·  Toni +6s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
+    thekeynote: ['SHOT 4/4 · ON TARGET'],
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
     returnoffer: ['25/25 CAMPAIGN COMPLETE'],
   }
@@ -379,6 +380,12 @@ async function playCampaign() {
     if (site === 'renewal') {
       assert.match(await run(site, 'miss'), /Customer lost/)
       assert.equal((await get()).renewal, undefined)
+      assert.deepEqual((await get()).completed, list.slice(0, i))
+      assert.match(await press('e'), /Skip intro/)
+      assert.doesNotMatch(await press('e'), /Skip intro/)
+    }
+    if (site === 'thekeynote') {
+      assert.match(await run(site, 'miss'), /Three misses/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
       assert.match(await press('e'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)

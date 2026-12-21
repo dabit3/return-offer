@@ -22,6 +22,7 @@ import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
+import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
@@ -333,6 +334,31 @@ export class Hud {
     if (task.progress !== undefined) this.box(x, y + h - 3, w * task.progress, 3, mint, 1)
   }
 
+  private cameraHeader(task: Objective, available: number) {
+    const x = this.layout.edge, y = x
+    const strip = this.controls.dragArea
+    const margin = strip ? strip.x / this.scale - x * 2 : 0
+    const w = Math.min(available, margin > 210 ? margin : 460)
+    const limit = (strip?.y ?? innerHeight) / this.scale - y * 2
+    const rows = [
+      [task.goal, white], [task.detail, task.tape === 'ready' ? yellow : muted], [task.feedback, coral],
+    ] as const
+    let zoom = 1
+    const wrapRows = () => rows.flatMap(([text, color]) =>
+      this.lines(text ?? '', '600 18px ' + condensed, (w - 12) / zoom).map(line => ({ line, color })))
+    let lines = wrapRows()
+    while (zoom > .6 && 12 + lines.length * 20 * zoom > limit) {
+      zoom -= .05
+      lines = wrapRows()
+    }
+    const h = 12 + lines.length * 20 * zoom
+    this.missionBounds = { x, y, w, h }
+    this.box(x, y, w, h, black, 6)
+    lines.forEach(({ line, color }, i) =>
+      this.text(line, x + 6, y + 6 + (i + .5) * 20 * zoom, '600 ' + 18 * zoom + 'px ' + condensed, color))
+    if (task.progress !== undefined) this.box(x, y + h - 3, w * task.progress, 3, mint, 1)
+  }
+
   private mission(data: Display, task: Objective) {
     if (task.switchboard && this.controls.compactTouchLayout) return
     if (task.runway && !showRunwayHeader()) return
@@ -371,14 +397,15 @@ export class Hud {
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
     if (this.controls.footerCue === 'pager') return this.pagerHeader(task, available)
+    if (task.tape && tiny && touch) return this.cameraHeader(task, this.width - edge - 118 / this.scale)
     if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
     if (thumb && task.choices && innerHeight < 160) return
     const compactStats = tiny && task.cue && task.prompt && task.seconds !== undefined
     const sideClock = compactStats || tiny && task.choices && task.seconds !== undefined
     // In landscape the carts and the full sweep of the reticle fit inside the center square.
-    const launcher = task.monitor && task.cue?.footer
+    const launcher = task.monitor && !task.tape && task.cue?.footer
     const margin = (this.width - this.height) / 2 - edge
-    const column = launcher && margin >= 80 ? margin : available
+    const column = task.tape && touch ? this.width - edge - 118 / this.scale : launcher && margin >= 80 ? margin : available
     const w = Math.min(column, (sideClock ? 620 : header ? 415 : 375) * unit)
     const dense = launcher && (w < 200 * unit || margin < 80 && innerHeight < 480)
     const pad = (dense ? 5 : thumb ? 8 : compact ? 12 : 18) * unit
@@ -394,7 +421,7 @@ export class Hud {
       .map(text => ({ text, font, color: white }))
     const lines = [
       ...goal,
-      ...this.lines(task.detail ?? '', detail, span).map(text => ({ text, font: detail, color: muted })),
+      ...this.lines(task.detail ?? '', detail, span).map(text => ({ text, font: detail, color: task.tape === 'ready' ? yellow : muted })),
       ...this.lines(task.feedback ?? '', feedback, span).map(text => ({ text, font: feedback, color: coral })),
     ]
     const row = dense ? 20 : (compactStats ? 20 : short ? 22 : 25) * unit
@@ -409,7 +436,7 @@ export class Hud {
     const title = (header ? 20 : 54) * unit
     const head = title + (header ? 14 : 22) * unit
     const foot = (header ? 7 : 14) * unit
-    const hideTitle = dense || sideClock || short && task.fixedView || thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
+    const hideTitle = dense || sideClock || short && task.fixedView || task.tape && compact || thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
       y + head + lines.length * row + foot > limit
     const top = sideClock || hideTitle && !waypoint && task.seconds === undefined ? 6 * unit : head
     const visible = y + top + lines.length * row + foot > limit ? goal : lines
@@ -1218,17 +1245,31 @@ export class Hud {
     return stick ? (stick.x + stickTravel + thumbRadius + 3) / this.scale : this.layout.edge
   }
 
-  private pagerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
+  private footerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
     // A landscape grip can still reach the strip even when the stick is docked.
-    const left = this.controls.compactTouchLayout || !this.controls.pagerDock ? this.pagerLeft : this.layout.edge
-    const available = this.width - this.layout.edge - left
+    let left = this.controls.compactTouchLayout || !this.controls.pagerDock ? this.pagerLeft : this.layout.edge
+    let right = this.width - this.layout.edge
+    const y = this.height - 32
+    if (this.controls.touch) {
+      const button = this.controls.touchLayout().get(this.controls.tape ? 'Space' : 'KeyE')
+      if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
+      const stick = this.controls.stick
+      if (cue.compact && stick) {
+        const before = (stick.x - stickTravel - thumbRadius - 3) / this.scale
+        if (before - this.layout.edge > right - left) {
+          left = this.layout.edge
+          right = before
+        }
+      }
+    }
+    const available = right - left
     const cap = prompt ? 34 : 0
-    const message = prompt ?? cue.text
     this.c.font = '700 21px ' + condensed
+    const message = prompt ?? (this.controls.touch && cue.compact && this.c.measureText(cue.text).width + 16 > available
+      ? cue.compact : cue.text)
     const natural = this.c.measureText(message).width
     const w = Math.min(available, natural + cap + 16)
-    const x = Math.max(left, (this.width - w) / 2)
-    const y = this.height - 32
+    const x = clamp((this.width - w) / 2, left, right - w)
     const span = w - cap - 10
     const twoRows = natural * 15 / 21 > span
     const font = (twoRows ? '700 15px ' : '700 21px ') + condensed
@@ -1245,7 +1286,7 @@ export class Hud {
 
   private challenge(task: Objective, bottom: number, bannerBottom = this.height) {
     const { compact, unit } = this.layout
-    if (task.cue?.footer) return this.pagerStrip(task.cue, task.prompt)
+    if (task.cue?.footer) return this.footerStrip(task.cue, task.prompt)
     const key = this.controls.actionLabel
     if (task.choices?.items.length) {
       this.choiceRow(task.choices, task.prompt ?? 'Confirm', bottom)
@@ -1559,7 +1600,6 @@ export class Hud {
         if (code === 'KeyM' || code === 'KeyB') continue
         const { x, y, radius } = button
         if (narrow && (!short || thumb && !this.controls.actionOnly)) bottom = Math.min(bottom, (y - radius - 6) / this.scale)
-        else if (x < innerWidth / 2 && this.controls.secondary) left = Math.max(left, (x + radius + 10) / this.scale)
         else right = Math.min(right, (x - radius - 10) / this.scale)
       }
     }
@@ -1976,8 +2016,10 @@ export class Hud {
     const r = utility ? 11 : radius
     this.box(x - radius, y - radius, radius * 2, radius * 2, primary ? yellow : '#e6f3ff70', r)
     this.box(x - radius + 1.5, y - radius + 1.5, radius * 2 - 3, radius * 2 - 3, primary ? '#142127ea' : '#0a151dc9', r - 1.5)
-    this.text(text, x, y, '700 ' + (utility ? 11 : primary ? 14 : 12) + 'px ' + sans,
+    const tape = text === 'TAPE'
+    this.text(text, x, tape ? y - 6 : y, '700 ' + (utility ? 11 : primary ? 14 : 12) + 'px ' + sans,
       primary ? yellow : white, 'center', radius * 2 - 8)
+    if (tape) this.text('SKIP ×1', x, y + 8, '700 10px ' + sans, yellow, 'center')
   }
 
   private tip(message: string) {
@@ -2016,11 +2058,11 @@ export class Hud {
     this.stuntBounds = undefined
     this.missionBounds = undefined
     this.controls.panel = undefined
-    this.controls.dragArea = undefined
     const result = !!(data.failure || data.completion)
     const { edge, short, unit } = this.layout
     const touch = this.controls.touch
     const task = data.objective
+    this.controls.dragArea = task?.tape && task.tape !== 'playing' ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
     // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
     const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
     this.controls.result = result && this.controls.onFootMission && !retryWithAct

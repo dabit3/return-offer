@@ -12,7 +12,7 @@ function setup(task: Objective, width: number, height: number) {
   const box = vi.fn<Hud['box']>()
   const controls: Controls = Object.assign(Object.create(Controls.prototype), {
     touch: true, onFootMission: true, choosing: !!task.choices, actionOnly: !!(task.actionOnly || task.timing),
-    secondary: task.timing?.secondary,
+    tape: task.tape,
   })
   const c = {
     font: '', setTransform: vi.fn(), clearRect: vi.fn(), fillRect: vi.fn<CanvasRenderingContext2D['fillRect']>(),
@@ -34,7 +34,8 @@ function draw(task: Objective, width = 1016, height = 645, display: Partial<Disp
   const { hud, controls, box, text } = setup(task, width, height)
   hud['mission']({ title: task.title, missionLabel: 'Act II · 13/25', person: { x: 0, z: 0 }, yaw: 0, ...display } as Display, task)
   const [, top, , h] = box.mock.calls[0]
-  const lines = text.mock.calls.filter(([, , , font, color]) => font.includes('px Inter') && color !== '#89f5c7')
+  const lines = text.mock.calls.filter(([, , , font, color]) =>
+    (font.includes('px Inter') || task.tape && font.startsWith('600 ')) && color !== '#89f5c7')
     .filter(([value]) => value !== 'PROD')
   const [panel, ...boxes] = box.mock.calls.map(([x, y, w, h]) => [x, y, w, h])
   return { hud, controls, box, text, lines, bottom: top + h, panel, boxes, scale: hud['scale'] }
@@ -573,9 +574,49 @@ it.each([
   }
 })
 
+it.each([[240, 135], [240, 350], [320, 180], [390, 844], [480, 176], [956, 440]])(
+  'shows the full one-use warning above WIDE and labels the TAPE button at %i×%i', (width, height) => {
+    const task: Objective = {
+      title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.',
+      detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
+      feedback: 'Gold cut off · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
+    }
+    const { hud, controls, text, box, scale } = setup(task, width, height)
+    hud['touchButton'] = Hud.prototype['touchButton']
+    hud.draw({ objective: task, title: task.title, sound: 'on' } as Display)
+    const labels = text.mock.calls.map(([label]) => label)
+    expect(labels.join(' ')).toContain(task.goal)
+    expect(labels.join(' ')).toContain(task.detail)
+    expect(labels).toContain('TAPE')
+    expect(labels).toContain('SKIP ×1')
+    expect(labels).not.toContain('ACT')
+    const [x, y, w, h] = box.mock.calls[0]
+    expect((x + w) * scale).toBeLessThan(width - 116)
+    expect((y + h) * scale).toBeLessThan(controls.dragArea!.y)
+  },
+)
+
+it.each([undefined, 'Retry cart 02'])('keeps ACT on a monitor without a tape (prompt: %s)', prompt => {
+  const task: Objective = {
+    title: 'Controlled Launch', goal: 'Aim ahead.', monitor: true, actionOnly: true, prompt,
+    cue: prompt ? undefined : { text: 'Stick: aim & pull back   ·   ACT launch', footer: true },
+  }
+  const { controls, hud, box, scale } = setup(task, 320, 180)
+  const layout = controls.touchLayout()
+  const act = layout.get('KeyE')!
+  expect(act.text).toBe('ACT')
+  expect(layout.has('Space')).toBe(false)
+  if (task.cue) {
+    hud['challenge'](task, 0)
+    const [[x, , w]] = box.mock.calls
+    expect((x + w) * scale).toBeLessThan(act.x - act.radius)
+  }
+})
+
 it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch controls and the radar at %i×%i', (width, height) => {
   const tasks: Objective[] = [
     timedChoices,
+    { title: 'Whiteboard Interview', goal: 'Flip when the pointer hits green.', prompt: 'Invert tree', timing },
     { title: 'Paid Pilot', goal: 'Walk forward alongside Kim.', detail: 'Signature  ·  20%', progress: 0.2,
       prompt: 'Keep holding', cue: { text: 'PAUSED  /  MOVE FORWARD', warning: true } },
     { title: 'Series A Room', goal: 'Drag or use the stick. Release on a table.', seconds: 25, actionOnly: true,
@@ -591,13 +632,13 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
-    { title: 'The Keynote', goal: 'Wi-Fi dropped. Switch to cellular.', detail: 'TAPE · Erase miss & skip',
-      monitor: true, timing: { ...timing, secondary: 'TAPE' }, progress: 0, feedback: 'Stutter · 2 misses left',
-      cue: { text: 'HOLD STREAM' }, prompt: 'Tap in green' },
-    { title: 'The Keynote', goal: 'Stutter covered. One miss erased.', detail: '40,000 people saw that timestamp.',
-      monitor: true, actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026' }, progress: 0.1 },
-    { title: 'The Keynote', goal: 'Stream stuttered. 2 misses left before the feed drops.',
-      timing, progress: 0.25, cue: { text: 'HOLD STREAM' }, prompt: 'Trigger cue' },
+    { title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.', detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
+      monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Gold cut off · 2 misses left',
+      cue: { text: 'SHOT 2/4 · PAN RIGHT', footer: true } },
+    { title: 'The Keynote', goal: 'Backup rolling. One miss erased.', detail: '40,000 people saw that.',
+      monitor: true, tape: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026', footer: true }, progress: 0.1 },
+    { title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.', detail: 'Tape spent.',
+      monitor: true, tape: 'spent', actionOnly: true, progress: .25, cue: { text: 'SHOT 2/4 · TWO ROBOTS · PAN RIGHT', footer: true } },
     { title: 'Controlled Launch', goal: 'Aim ahead of green cart 02.', detail: '1 / 3 landed · 1 / 3 misses',
       feedback: 'Overload! Aim for the next cart.', actionOnly: true, monitor: true, progress: 1 / 3,
       cue: { text: 'Stick: aim & pull back   ·   ACT launch', footer: true } },

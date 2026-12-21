@@ -1,6 +1,10 @@
 // One crop for the lens, HUD brackets and the print, independent of screen shape.
 export const printAspect = 1.65
 
+export function inFrame(x: number, y = 0, z = 0) {
+  return Math.abs(x) <= 1 && Math.abs(y) <= 1 && Math.abs(z) <= 1
+}
+
 export function viewfinderSize(width: number, height: number) {
   const w = Math.min(width * .84, height * .91)
   return { w, h: w / printAspect }

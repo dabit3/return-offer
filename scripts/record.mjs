@@ -1008,6 +1008,7 @@ await p.addInitScript(
       let blankFrames = 0
       const parkLines = new Set()
       const missionLines = new Set()
+      let backupTape = ''
       const briefings = new Set()
       if (missionTour) for (const t of [1, 6, 10.5, 16, 21, 26.5]) shots.push(Math.round(t * fps))
       const marinaHayesLines = new Set()
@@ -2773,6 +2774,7 @@ await p.addInitScript(
             (action === 3 && time - taken < 1.61))
         if (!handoff && blankFrames > 0.28 * fps + 2) throw Error('Game paused at ' + time)
         const state = labels.filter((s) => !/^\d+ m$/.test(s) && !/^\d+:\d+\.\d$/.test(s)).join(' ')
+        if (site === 'thekeynote' && state.includes('YESTERDAY ·')) backupTape = state
         if (cut === 'retries-driver' && state.includes('waterfront')) {
           briefings.add(labels.find(label => label.includes('waterfront')))
         }
@@ -2887,6 +2889,7 @@ await p.addInitScript(
           site === 'notafeature' ? labels.includes('2 / 2 SLOTS') :
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :
+          site === 'thekeynote' ? labels.includes('SHOT 3/4 · ON TARGET') :
           site === 'termsheetwar' ? labels.includes('WIRE 2 / 2') :
           action === 1 && labels.includes('E')
         if ((herding || launching || projecting || (reel && (captureChoice || shuttleChase))) && !reelScreens.has(site)) {
@@ -2968,6 +2971,12 @@ await p.addInitScript(
         throw Error('Invites did not land in all three carts')
       if (cut.endsWith('-boardbudget') && duration >= 38 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('boardbudget'))
         throw Error('Headset deliveries did not finish both rushes')
+      if (cut.endsWith('-thekeynote') && duration >= 40) {
+        const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
+        if (!saved.completed.includes('thekeynote')) throw Error('The broadcast did not finish')
+        if (cut.includes('cover') && !backupTape.includes('One miss erased')) throw Error('Miss not covered')
+        if (cut.includes('save') && !backupTape.includes('Shot covered')) throw Error('Saved tape not used')
+      }
       if (cut.endsWith('-termsheetwar') && duration >= 36) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         const apex = cut.includes('acquired')
