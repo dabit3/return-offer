@@ -1,5 +1,5 @@
 import { distance, type Point } from './math'
-import { walletKey } from './player-history'
+import { currentVersion, walletKey } from './player-history'
 
 // Spending money for free roam. It never touches career earnings, mission
 // points or the verified score, so editing it can't change a shared result.
@@ -45,8 +45,12 @@ export class Wallet {
   private state: Saved = { cash: 0, rides: 0, owned: [], found: [] }
   private arrival?: { id: string, at: Point }
   private unsaved = false
+  private version: string | null | undefined
 
-  constructor(private storage?: Pick<Storage, 'getItem' | 'setItem'>) { this.load() }
+  constructor(private storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+    this.version = this.history
+    this.load()
+  }
 
   get cash() { return this.state.cash }
   get rides() { return this.state.rides }
@@ -54,6 +58,14 @@ export class Wallet {
 
   owns(id: string) { return this.state.owned.includes(id) }
   equipped(id: string) { return this.state.paint === id }
+
+  private get history() {
+    try {
+      return this.storage && currentVersion(this.storage)
+    } catch {
+      return this.version
+    }
+  }
 
   private load() {
     try {
@@ -72,6 +84,9 @@ export class Wallet {
   // Read first so a second tab's earnings and purchases aren't overwritten,
   // unless the last write failed and only memory has the latest balance.
   private change(edit: (state: Saved) => void) {
+    // Another tab erased this browser's history. This tab is about to reload,
+    // and writing now would bring the old wallet back.
+    if (this.history !== this.version) return
     if (!this.unsaved) this.load()
     edit(this.state)
     try {

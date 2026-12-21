@@ -54,6 +54,22 @@ it('keeps paint on when a stale buy button is pressed', () => {
   expect([b.cash, b.paint]).toEqual([0, paint.paint])
 })
 
+it('never restores an erased wallet from a tab that has not reloaded', () => {
+  const saved = storage('{"cash":650}')
+  const stale = new Wallet(saved)
+  stale.choose(paint.id)
+  saved.items.delete('return-offer.wallet.v1')
+  saved.items.set('return-offer.history-version.v1', '1797896000000')
+  stale.earn(50)
+  stale.completeRide(50)
+  expect(stale.choose(paint.id)).toBeUndefined()
+  expect(stale.explore([{ id: 'a', x: 0, z: 0 }], { x: 0, z: 0 })).toBeUndefined()
+  expect(saved.items.has('return-offer.wallet.v1')).toBe(false)
+  const fresh = new Wallet(saved)
+  fresh.earn(50)
+  expect([fresh.cash, fresh.paint]).toEqual([50, undefined])
+})
+
 it('writes only its own save, never the campaign or score records', () => {
   const saved = storage()
   const wallet = new Wallet(saved)

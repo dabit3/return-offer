@@ -5,8 +5,8 @@ export const historyVersion = 'return-offer.history-version.v1'
 export const walletKey = 'return-offer.wallet.v1'
 const initialVersion = '0000000000000'
 
-export function currentVersion() {
-  const version = localStorage.getItem(historyVersion)
+export function currentVersion(storage: Pick<Storage, 'getItem'> = localStorage) {
+  const version = storage.getItem(historyVersion)
   return version === initialVersion ? null : version
 }
 
