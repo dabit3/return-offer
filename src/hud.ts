@@ -481,58 +481,52 @@ export class Hud {
     c.restore()
   }
 
-  private podcast(choices: NonNullable<Objective['choices']>, action: string) {
-    const { items, selected, recording } = choices
-    if (!recording) return
-    const { waveform, question } = recording
+  private podcast(cue: NonNullable<Objective['boom']>) {
+    const { direction, target, hint, waveform, progress } = cue
     const c = this.c
-    const w = 480
-    const step = 49
-    const top = waveform ? 180 : 82
-    const confirm = top + items.length * step
-    const h = confirm + step + 12
-    const zoom = Math.min(Math.max(1, 0.84 / this.scale), (this.width - 36) / w, this.height * 0.46 / h)
-    const left = (this.width - w * zoom) / 2
-    const y = this.height - h * zoom - 27
-    this.controls.panel = {
-      x: (left + 14 * zoom) * this.scale, y: (y + top * zoom) * this.scale,
-      width: (w - 28) * zoom * this.scale, step: step * zoom * this.scale, count: items.length,
-    }
+    const ink = '#101b1b'
+    const color = direction ? yellow : mint
+    const zoom = Math.min(Math.max(1, .85 / this.scale), (this.width - 20) / 475, this.height * .34 / 148)
+    const w = Math.min(680, (this.width - 24) / zoom)
+    const h = 148
+    const span = w - 36
     c.save()
-    c.translate(left, y)
+    c.translate((this.width - w * zoom) / 2, this.height - (h + 15) * zoom)
     c.scale(zoom, zoom)
-    this.box(0, 0, w, h, '#101919f5', 14)
-    const live = action === 'Answer'
-    this.box(20, 19, 9, 9, live ? '#ff6951' : mint, 5)
-    this.text(live ? 'ON AIR' : 'EDIT', 38, 24, '500 14px ' + mono, live ? '#ff967e' : mint)
-    this.text('In Residence', w - 20, 24, 'italic 600 18px Georgia, serif', '#f7ba7b', 'right')
-    this.text(question, 20, 57, '600 20px ' + sans, white, 'left', w - 40)
+    this.box(0, 0, w, h, '#101b1bf2', 13)
+    this.box(18, 15, 10, 10, cue.live ? '#ff715c' : yellow, 5)
+    this.text(cue.live ? 'ON AIR' : hint ? 'RETAKE' : 'GET SET', 36, 21, '600 15px ' + mono, white)
+    this.text(cue.number + ' / ' + cue.total, 122, 21, '500 15px ' + mono, '#b3cbc6')
+    const controls = this.controls.touch ? 'Stick or drag on the right to aim' : 'Aim: A/D, ← →, stick or drag'
+    const correction = waveform && hint
+    this.text(correction || controls, w - 18, 21, '500 16px ' + sans,
+      correction ? '#ffa58b' : '#d6e7e2', 'right', w - 209)
+
+    this.box(18, 40, 120, 34, color, 5)
+    this.text(target.toUpperCase(), 78, 57, '800 24px ' + condensed, ink, 'center')
+    const motion = direction < 0 ? '← SWING LEFT' : direction > 0 ? 'SWING RIGHT →'
+      : target === 'Grinder' ? 'MASKING NAME' : target === 'Miles' && this.controls.steering ? 'RELEASE' : 'HOLD STEADY'
+    this.text(motion, 151, 57, '800 25px ' + condensed, color)
     if (waveform) {
-      const { cursor, peaks, start, end } = waveform
-      const span = w - 40
-      this.box(20, 79, span, 60, '#2a3939', 4)
-      this.box(20 + start * span, 79, (end - start) * span, 60, '#17624c', 2)
+      const { start, end, peaks } = waveform
+      const left = 18 + span * start
+      const width = span * (end - start)
+      this.box(18, 82, span, 29, '#314342', 4)
+      this.box(left, 82, width, 29, '#75432e', 3)
       peaks.forEach((peak, i) => {
         const t = i / peaks.length
-        const height = 2 + peak * 61
-        this.box(20 + t * span, 109 - height / 2, 2.4, height, t >= start && t <= end ? mint : '#93a6a6', 1)
+        const height = 2 + peak * 29
+        this.box(18 + t * span, 96 - height / 2, 2.6, height, t >= start && t <= end ? '#ffc38c' : '#adc6c5', 1)
       })
-      this.box(18 + cursor * span, 75, 4, 68, white)
-      this.text('Our first customer is', 24, 157, '500 15px ' + mono, white, 'left', span * start - 10)
-      this.text('Parallax Research', 20 + (start + end) / 2 * span, 157, '600 15px ' + sans, mint,
-        'center', span * (end - start))
-    }
-    items.forEach((item, i) => {
-      const row = top + i * step
-      const active = selected === i
-      this.box(14, row, w - 28, step - 6, active ? '#315449' : '#23302f', 6)
-      this.box(26, row + 15, 12, 12, active ? mint : '#52625e', 7)
-      this.text(item, 51, row + 22, '600 18px ' + sans, active ? white : '#bbc4c4', 'left', w - 78)
-    })
-    this.box(14, confirm, w - 28, step - 5, mint, 7)
-    this.text(this.controls.touch ? action : 'E    ' + action, w / 2, confirm + 22, '700 18px ' + sans, '#132321', 'center')
-    if (!this.controls.touch && items.length) {
-      this.text('A / D   Select', 26, confirm + 22, '500 14px ' + mono, '#24403c')
+      this.box(16 + progress * span, 79, 4, 35, white)
+      this.text('Our first customer is', 18, 129, '600 17px ' + sans, white, 'left', span * start - 9)
+      this.text('Parallax Research', left + width / 2, 129, '700 17px ' + sans, '#ffc38c', 'center', width)
+      this.text('Grinder → Toni', w - 18, 57, '600 16px ' + sans, white, 'right', w - 320)
+    } else {
+      this.text(cue.caption, 18, 95, '600 22px ' + sans, white, 'left', span)
+      this.box(18, 114, span, 3, '#405450')
+      this.box(18, 114, progress * span, 3, color)
+      this.text(hint || 'Next: ' + cue.next, 18, 132, '500 16px ' + sans, hint ? '#ffa58b' : '#bbd4ce', 'left', span)
     }
     c.restore()
   }
@@ -1726,7 +1720,7 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line && !data.objective?.cue?.caption) bannerBottom = this.subtitle(data.line) - 10
+    if (data.line && !data.objective?.cue?.caption && !data.objective?.boom) bannerBottom = this.subtitle(data.line) - 10
     const touch = this.controls.touch
     const compact = touch && this.controls.compactTouchLayout
     const aboveButtons = touch && innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -1744,8 +1738,8 @@ export class Hud {
       this.sprintFlight(data.objective.flight, data.camera, data.missionLabel ?? data.objective.title)
     } else if (data.objective?.choices?.devin) {
       this.devin(data.objective.choices, data.objective.prompt!)
-    } else if (data.objective?.choices?.recording) {
-      this.podcast(data.objective.choices, data.objective.prompt!)
+    } else if (data.objective?.boom) {
+      this.podcast(data.objective.boom)
     } else if (data.objective?.choices?.budget) {
       this.budget(data.objective)
     } else if (data.objective?.choices?.sheet) {

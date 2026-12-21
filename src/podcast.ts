@@ -4,34 +4,55 @@ import type { Crew, Objective } from './assignment'
 import { podcast } from './dialogue'
 import { clamp, distance } from './math'
 import type { Residence } from './residence'
-import { seatZ } from './studio'
+import { Shuffle } from './shuffle'
+import { micX, pickupRadius, seatZ } from './studio'
+import { VoiceDirector, type Take } from './voice'
 
 const title = 'In Residence'
-type Phase = 'approach' | 'intro' | 'product' | 'followup' | 'story' |
-  'customer' | 'edit' | 'playback' | 'publish' | 'reply'
+type Phase = 'approach' | 'cue' | 'live' | 'playback' | 'reply'
+const exchanges = [[5, 9, 10, 11], [5, 6, 7, 8], [12, 16, 17, 18], [12, 13, 14, 15]]
 
-// Word boundaries of the uncut answer, in seconds. Both ends snap to the
-// corresponding cut in the recorded playback, even on a slow phone.
-const answerDuration = podcast[19].duration
-const start = 1.23 / answerDuration
-const end = 2.52 / answerDuration
+// The name is the last phrase of podcast20. The return swing catches Toni's reply.
+const nameStart = 1.23
+const nameEnd = 2.52
+const minimumPickup = .62
+
+export interface BoomCue {
+  target: keyof typeof micX
+  direction: number
+  caption: string
+  next: string
+  hint: string
+  live: boolean
+  progress: number
+  number: number
+  total: number
+  waveform?: { peaks: Float32Array, start: number, end: number }
+}
 
 export class Podcast extends Assignment {
   private house: Residence
   private phase: Phase = 'approach'
   private peaks: Float32Array = new Float32Array()
-  private editHint = ''
-  private clip = ''
+  private director = new VoiceDirector()
+  private episodes = Shuffle.pitch(exchanges.length)
+  private script: Take[] = []
+  private index = 0
+  private aim = 0
+  private time = 0
+  private voice = 0
+  private mask = 0
+  private hint = ''
   private aisle
 
   constructor(crew: Crew, house: Residence) {
     super(crew, {
       id: 'podcast', name: title, type: 'story', area: 'Meridian House',
-      keywords: 'podcast Shotwell St Mission District hacker house Toni recording live interview',
+      keywords: 'podcast Shotwell St Mission District hacker house Toni recording live interview mic',
       ...house.point(1.13, -6.21), yaw: house.yaw,
       payout: 0, result: 'Pitch booked at Pier 39',
-      brief: 'Record a podcast with your roommate. Mei needs a link before she’ll hear your pitch.',
-    }, 'toni', podcast, 'valley', ['click', 'ding', 'decline'])
+      brief: 'Steer the boom mic between speakers. Cover the customer’s name with the coffee grinder.',
+    }, 'toni', podcast, 'valley', ['click', 'ding', 'decline', 'blend'])
     this.house = house
     this.aisle = house.point(-0.85, -6.52)
   }
@@ -42,8 +63,6 @@ export class Podcast extends Assignment {
 
   protected begin() {
     this.phase = 'approach'
-    this.editHint = ''
-    this.clip = ''
     this.say(1, 3)
     this.peaks = this.crew.sound.waveform('podcast20', 111)
     this.block(this.job, 0.31)
@@ -53,52 +72,43 @@ export class Podcast extends Assignment {
     return distance(this.crew.runner.position, this.aisle) < 1.52
   }
 
-  private get cursor() {
-    return clamp(((this.clock % 3.6) - 0.54) / answerDuration, 0, 1)
+  private get line() { return this.script[this.index].line }
+
+  private get customer() { return this.line.audio === 'podcast20' }
+
+  private get target(): BoomCue['target'] {
+    // Lead the cut by the time it takes to swing out of Miles's pickup zone.
+    if (this.customer && this.time >= nameStart - .25) return this.time < nameEnd ? 'Grinder' : 'Toni'
+    return this.line.speaker === 'Miles' ? 'Miles' : 'Toni'
+  }
+
+  private get direction() {
+    const offset = micX[this.target] - this.aim
+    return Math.abs(offset) <= pickupRadius ? 0 : Math.sign(offset)
+  }
+
+  private get cue(): BoomCue {
+    const { line, target } = this
+    const next = this.script[this.index + 1]?.line
+    return {
+      target, direction: this.direction, caption: line.text, hint: this.hint,
+      next: line.audio === 'podcast19' ? 'Miles  /  Our first customer is… → grinder on the name → Toni'
+        : next ? next.speaker + '  /  ' + next.text : 'Playback  /  Send the cut to Mei',
+      live: this.phase === 'live', progress: this.time / line.duration,
+      number: this.index + 1, total: this.script.length,
+      waveform: this.customer ? { peaks: this.peaks, start: nameStart / line.duration, end: nameEnd / line.duration } : undefined,
+    }
   }
 
   protected get task(): Objective {
-    const task: Objective = { title, goal: 'Take the guest mic.', dialogue: true }
-    switch (this.phase) {
-      case 'approach':
-        task.dialogue = false
-        task.destination = this.aisle
-        task.direct = true
-        task.lift = 1.22
-        if (this.near && !this.crew.sound.speaking) task.prompt = 'Sit down and record'
-        break
-      case 'product':
-        task.choices = {
-          items: ['We’re still in stealth.', 'We’re disrupting meetings.'], selected: this.selected,
-          recording: { question: 'What are you building?' },
-        }
-        task.prompt = 'Answer'
-        break
-      case 'story':
-        task.choices = {
-          items: ['Burning Man changed my life.', 'I did a ten-day silent retreat.'], selected: this.selected,
-          recording: { question: 'When did you know you had to quit?' },
-        }
-        task.prompt = 'Answer'
-        break
-      case 'edit':
-        task.choices = {
-          items: [], selected: 0, recording: {
-            question: this.editHint || 'Bleep the name when the line hits green.',
-            waveform: { cursor: this.cursor, start, end, peaks: this.peaks },
-          },
-        }
-        task.prompt = 'Bleep name'
-        break
-      case 'publish':
-        task.choices = {
-          items: ['Publish and send to Mei', 'Listen to the edit again'], selected: this.selected,
-          recording: { question: this.clip },
-        }
-        task.prompt = 'Confirm'
-        break
+    if (this.phase === 'approach') {
+      return {
+        title, goal: 'Take the guest mic.', destination: this.aisle, direct: true, lift: 1.22,
+        prompt: this.near && !this.crew.sound.speaking ? 'Sit down and record' : undefined,
+      }
     }
-    return task
+    const recording = this.phase === 'cue' || this.phase === 'live'
+    return { title, goal: 'Follow the speaker.', dialogue: true, boom: recording ? this.cue : undefined }
   }
 
   private record() {
@@ -111,10 +121,69 @@ export class Podcast extends Assignment {
     this.contact.place(city, host, host.yaw)
     this.contact.sitAtTable(this.crew.assets, 4.41)
     this.house.studio.live(true)
-    this.phase = 'intro'
-    this.clock = 0
     sound.play('click')
-    this.say(4, 5)
+    const exchange = exchanges[this.episodes.next()]
+    this.script = this.director.cast([...exchange, 19, 20, 21].map(i => podcast[i - 1]))
+    this.index = this.aim = 0
+    this.prepareLine()
+  }
+
+  private prepareLine(hint = '') {
+    this.phase = 'cue'
+    this.hint = hint
+    this.clock = this.time = this.voice = this.mask = 0
+    this.pointMic()
+  }
+
+  private pointMic() {
+    this.house.studio.pointMic(this.aim, micX[this.target], !this.direction, this.elapsed)
+  }
+
+  private operate(dt: number) {
+    const { controls, sound } = this.crew
+    // Give digital controls room to stop on Miles, between the two end stops.
+    const speed = this.target === 'Miles' && !this.direction ? 1.6 : 3.8
+    this.aim = clamp(this.aim + controls.steering * dt * speed + controls.lookX * 2.5, micX.Grinder, micX.Toni)
+    if (this.phase === 'cue') {
+      this.pointMic()
+      const delay = this.hint ? 1.35 : this.line.audio === 'podcast21' ? .2 : .72
+      if (this.clock < delay || ((!this.index || this.hint) && this.direction)) return
+      this.phase = 'live'
+      this.hint = ''
+      sound.sayTakes(this.script[this.index])
+      return
+    }
+
+    if (sound.speaking && !sound.line) return
+    const { duration, speaker } = this.line
+    const until = this.customer ? nameStart : duration
+    const previous = this.time
+    this.time = sound.line ? clamp(sound.lineTime, previous, duration) : duration
+    // Integrate overlap on the actual take's clock, including frames straddling a word boundary.
+    const heard = Math.abs(this.aim - (speaker === 'Miles' ? micX.Miles : micX.Toni)) <= pickupRadius
+    if (heard) this.voice += Math.min(this.time, until) - Math.min(previous, until)
+    const grinding = this.customer && Math.abs(this.aim - micX.Grinder) <= pickupRadius
+    if (grinding) this.mask += clamp(this.time, nameStart, nameEnd) - clamp(previous, nameStart, nameEnd)
+    const covering = grinding && this.time >= nameStart && this.time < nameEnd
+    sound.loop('blend', covering ? .58 : 0, 1.23, -.4)
+    sound.setVoicePickup(covering ? 0 : heard ? 1 : .5)
+    this.pointMic()
+    if (sound.speaking) return
+
+    const missed = this.voice < until * minimumPickup
+    if (missed || (this.customer && this.mask < (nameEnd - nameStart) * minimumPickup)) {
+      sound.play('decline', .56)
+      this.prepareLine(!this.customer ? 'Missed ' + speaker + '. Keep the cone on the speaker.'
+        : missed ? 'Too early. Keep “Our first customer is”.'
+        : 'Name leaked. Grind through both words.')
+    } else if (++this.index < this.script.length) {
+      this.prepareLine()
+    } else {
+      this.house.studio.live(false)
+      sound.play('click')
+      this.phase = 'playback'
+      this.say(27)
+    }
   }
 
   protected play(dt: number) {
@@ -125,75 +194,16 @@ export class Podcast extends Assignment {
       return
     }
     runner.attention = this.contact
+    if (this.phase === 'cue' || this.phase === 'live') return this.operate(dt)
     if (sound.speaking) return
-    switch (this.phase) {
-      case 'intro':
-        this.phase = 'product'
-        break
-      case 'product':
-        if (this.select(2)) {
-          this.clip = this.selected ? '“We’re disrupting meetings”' : '“We’re still in stealth”'
-          if (this.selected) this.say(9, 11)
-          else this.say(6, 8)
-          this.say(12)
-          this.phase = 'followup'
-          this.selected = 0
-        }
-        break
-      case 'followup':
-        this.phase = 'story'
-        break
-      case 'story':
-        if (this.select(2)) {
-          if (this.selected) this.say(16, 18)
-          else this.say(13, 15)
-          this.say(19, 23)
-          this.phase = 'customer'
-          this.selected = 0
-        }
-        break
-      case 'customer':
-        this.house.studio.live(false)
-        sound.play('click')
-        this.phase = 'edit'
-        this.clock = 0
-        break
-      case 'edit':
-        if (this.use) {
-          if (this.cursor >= start && this.cursor <= end) {
-            this.playEdit()
-          } else {
-            this.editHint = this.cursor < start ? 'Too early. Keep “customer is”.' : 'Too late. The name is still in.'
-            sound.play('decline', 0.62)
-            this.clock = 0
-          }
-        }
-        break
-      case 'playback':
-        this.phase = 'publish'
-        break
-      case 'publish':
-        if (this.select(2)) {
-          if (this.selected) this.playEdit()
-          else {
-            sound.play('ding')
-            this.say(24, 26)
-            this.phase = 'reply'
-          }
-        }
-        break
-      case 'reply':
-        this.stand()
-        this.finish()
-        break
+    if (this.phase === 'playback') {
+      sound.play('ding')
+      this.say(24, 26)
+      this.phase = 'reply'
+    } else {
+      this.stand()
+      this.finish()
     }
-  }
-
-  private playEdit() {
-    this.crew.sound.play('click')
-    this.phase = 'playback'
-    this.selected = 0
-    this.say(27)
   }
 
   private stand() {
@@ -215,10 +225,13 @@ export class Podcast extends Assignment {
     const line = this.crew.sound.line
     const floor = this.house.floor
     const sway = Math.sin(this.elapsed * 0.37)
+    if (this.phase === 'cue' || this.phase === 'live') {
+      const fov = Math.max(36, 2 * Math.atan(.565 / cam.aspect) * 180 / Math.PI)
+      return frameShot(cam, this.house.point(-.55, seatZ + 4.28), floor + 1.61,
+        this.house.point(-.55, seatZ), floor + 1.12, fov)
+    }
     const portrait = cam.aspect < 1
-    const wide = !line || line.audio === 'podcast04' || line.audio === 'podcast19' ||
-      line.audio === 'podcast23' || line.speaker === 'Playback'
-    if (wide) {
+    if (!line || line.speaker === 'Playback') {
       const eye = this.house.point(0.21 * sway, seatZ + (portrait ? 4.58 : 3.58) - 0.07 * sway)
       return frameShot(cam, eye, floor + 1.448, this.house.point(0, seatZ), floor + 1.105, portrait ? 80 : 37)
     }

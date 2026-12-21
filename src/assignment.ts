@@ -13,6 +13,7 @@ import type { DevinSession } from './devin'
 import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
+import type { BoomCue } from './podcast'
 import type { Runner } from './runner'
 import type { ReceiptReview } from './receipt-review'
 import type { Switchboard } from './renewal'
@@ -33,6 +34,7 @@ export interface Objective {
   lift?: number
   progress?: number
   seconds?: number
+  boom?: BoomCue
   wires?: ClosingWires
   switchboard?: Switchboard
   timing?: { cursor: number, center: number, tolerance: number, secondary?: string }
@@ -52,10 +54,6 @@ export interface Objective {
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }
-    recording?: {
-      question: string
-      waveform?: { peaks: Float32Array, cursor: number, start: number, end: number }
-    }
   }
   viewfinder?: boolean | 'aim' | 'locked'
   snapshot?: HTMLCanvasElement

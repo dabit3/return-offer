@@ -1,0 +1,72 @@
+import { Group, Scene } from 'three'
+import { expect, it, vi } from 'vitest'
+import type { Crew } from '../src/assignment'
+import { Podcast } from '../src/podcast'
+import type { Residence } from '../src/residence'
+import { Sound } from '../src/sound'
+
+vi.mock('../src/actors', () => ({
+  Actor: class {
+    root = new Group()
+    place() {}
+    pose() {}
+    sitAtTable() {}
+  },
+}))
+
+function recording(fps: number) {
+  const position = { x: 0, z: 0, yaw: 0 }
+  const house = {
+    point: () => position, seat: () => position, yaw: 0,
+    studio: { live: vi.fn(), pointMic: vi.fn() },
+  }
+  const sound = new Sound()
+  sound.score = vi.fn()
+  const controls = { steering: 0, lookX: 0, pressed: () => true }
+  const runner = { position, travel() {}, sitAtTable() {}, pose() {}, move() {}, look() {} }
+  const crew = { controls, runner, sound, scene: new Scene(), collision: { objects: new Set() } }
+  const mission = new Podcast(crew as unknown as Crew, house as unknown as Residence)
+  mission.start({ completed: [], discovered: [] })
+  sound.clear()
+  function tick(steering = 0) {
+    controls.steering = steering
+    mission.step(1 / fps, 0)
+    sound.update(1 / fps, position, true)
+    return mission.objective?.boom
+  }
+  tick()
+  return { mission, sound, tick }
+}
+
+it.each([15, 60])('can record the censored take from visual cues alone at %i fps', fps => {
+  const { mission, sound, tick } = recording(fps)
+  const turns: string[] = []
+  const lines: string[] = []
+  expect(sound.state).toBe('unavailable')
+  for (let i = 0; i < 40 * fps && mission.status === 'running'; i++) {
+    const cue = mission.objective?.boom
+    if (cue?.hint) throw Error(cue.hint)
+    if (cue && turns.at(-1) !== cue.target) turns.push(cue.target)
+    if (sound.line && lines.at(-1) !== sound.line.audio) lines.push(sound.line.audio)
+    tick(cue?.direction)
+  }
+  expect(turns).toEqual(['Toni', 'Miles', 'Toni', 'Miles', 'Toni', 'Miles', 'Grinder', 'Toni'])
+  expect(lines.slice(-6)).toEqual(['podcast20', 'podcast21', 'podcast-cut', 'podcast24', 'podcast25', 'podcast26'])
+  expect(mission.status).toBe('done')
+})
+
+it('cannot advance by confirming, and leaving the mic on Miles retakes only the customer line', () => {
+  const { mission, tick } = recording(30)
+  for (let i = 0; i < 90; i++) tick()
+  expect(mission.objective?.choices).toBeUndefined()
+  expect(mission.objective?.boom).toMatchObject({ number: 1, live: false })
+  for (let i = 0; i < 30 * 30; i++) {
+    const cue = mission.objective!.boom!
+    if (cue.hint) break
+    tick(cue.waveform && cue.target !== 'Miles' ? 0 : cue.direction)
+  }
+  expect(mission.objective?.boom).toMatchObject({
+    number: 6, live: false, target: 'Miles', progress: 0,
+    caption: 'Our first customer is Parallax Research.', hint: expect.stringContaining('Name leaked'),
+  })
+})

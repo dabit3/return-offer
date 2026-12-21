@@ -362,6 +362,10 @@ async function playCampaign() {
     }
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
     const frames = evidence[site] ? [{ name: site, labels: evidence[site] }] : []
+    if (site === 'podcast') frames.push(
+      { name: 'grinder', labels: ['ON AIR', 'MASKING NAME', 'Parallax Research'] },
+      { name: 'playback', labels: ['PLAYBACK', 'Our first customer is [bleep].'] },
+    )
     if (site === 'showyourwork') frames.push(
       { name: 'rewind', labels: ['DAY 30', 'KEPT FOREVER', '←  Rewind to the gold ring'] },
       { name: 'stamp', labels: ['DAY 18', 'Stamp expiry'] },
