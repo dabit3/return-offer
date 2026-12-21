@@ -60,6 +60,7 @@ import { TermSheetWar } from '../src/term-sheet-war'
 import { TheKeynote } from '../src/the-keynote'
 import { encounterProgress } from '../src/tracker'
 import { twinPeaksDriftId } from '../src/twin-peaks-drift'
+import { frontSteps } from '../src/steiner'
 import { wharfWalk } from '../src/warming-hut'
 import { zeroDisengagementId } from '../src/zero-disengagement'
 
@@ -152,6 +153,17 @@ it('keeps the whole herding area on flat paving clear of stalls, trees and traff
       expect(roads.some(r => r.closest(point).distance < r.halfWidth + 0.85)).toBe(false)
     }
   }
+})
+
+it('counts a player as indoors under a roof, but not on the apron outside or on covered front steps', () => {
+  const collision = new Collision(city)
+  wharfWalk(city, collision)
+  expect(collision.indoors({ x: -1824.25, z: -5365.625 })).toBe(true)
+  expect(collision.indoors({ x: -1850, z: -5385 })).toBe(false)
+  const steps = new Collision(city)
+  frontSteps({ x: 0, z: 0 }, { terrainHeight: () => 0, addSurface() {} } as unknown as City, steps)
+  expect(steps.interiors.length).toBeGreaterThan(0)
+  expect(steps.interiors.some(room => steps.indoors(room))).toBe(false)
 })
 
 it('keeps the whole incident rail on dry ground and clear of the Warming Hut', () => {

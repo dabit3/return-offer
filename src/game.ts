@@ -793,6 +793,10 @@ export class Game {
     }
   }
 
+  private get indoors() {
+    return this.viewer === this.obscura || this.runner.collision.indoors(this.runner.position)
+  }
+
   private get heatSuppressed() {
     return !!(this.inOpening || this.active || this.viewer)
   }
@@ -1086,7 +1090,7 @@ export class Game {
       this.pedestrians.reserveCrosswalk(runner, this.time)
     }
     this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
-      this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, !!this.viewer)
+      this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, this.indoors)
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
     if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
@@ -1199,7 +1203,7 @@ export class Game {
     this.displayRadio(radioAvailable, radioInterrupted)
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
-    this.sound.update(dt, runner.position, !!this.viewer && !(this.viewer instanceof SutroOverlook), runner.yawView,
+    this.sound.update(dt, runner.position, this.indoors, runner.yawView,
       roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined,
       roaming && !driving.active && !this.railway.aboard ? splashKayak : undefined,
       roaming && !driving.active && !this.railway.aboard ? oceanBonfire : undefined,
