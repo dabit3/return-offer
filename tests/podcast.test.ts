@@ -55,6 +55,23 @@ it('times the walk and boom controls, but not waiting at the mic for Toni', () =
   expect(mission.attempt.activeMs).toBe(100)
 })
 
+it('freezes the boom and the clock while a queued take is loading', () => {
+  const { mission, sound, tick } = recording(20)
+  const pending = vi.spyOn(sound, 'update').mockImplementation(() => {})
+  for (let i = 0; i < 40 && !sound.speaking; i++) tick(mission.objective?.boom?.direction)
+  expect(sound.speaking).toBe(true)
+  expect(sound.line).toBeUndefined()
+  const { activeMs } = mission.attempt
+  for (let i = 0; i < 20; i++) tick(-1)
+  expect(mission.attempt.activeMs).toBe(activeMs)
+  expect(mission.objective?.boom?.direction).toBe(0)
+  pending.mockRestore()
+  tick()
+  expect(sound.line).toBeDefined()
+  tick()
+  expect(mission.attempt.activeMs).toBe(activeMs + 50)
+})
+
 it.each([15, 60])('can record the censored take from visual cues alone at %i fps', fps => {
   const { mission, sound, tick } = recording(fps)
   const turns: string[] = []
