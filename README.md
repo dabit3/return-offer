@@ -34,7 +34,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | Mission | What you do |
 | --- | --- |
 | 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
-| 23 · The Keynote | Pan with A/D, arrows, stick or drag. Keep the whole gold H-204 in frame and its double out for three seconds per shot. One backup tape (Space, gamepad X or TAPE) covers a shot and erases its latest miss. Three misses drop the stream. |
+| 23 · The Keynote | Slide the box along WIDE with the gold H-204, or pan with A/D, arrows or stick. Keep gold fully in frame and its double out for three seconds per shot. Spend your only tape (Space, gamepad X or TAPE) to skip the shot and erase its latest miss, but both robots and yesterday’s date go on air. Three misses drop the stream. |
 | 24 · Term Sheet War | Route two wires without crossing. Series B has separate banks; selling to Apex adds a key handover. Take the premium and route payroll through escrow, or pay the team first. |
 | 25 · Return Offer | Outrun the robotaxi on Marine Drive, dance through its human check, return Asha’s laptop and ring the bell together. Both deals lead to free roam and replay. |
 

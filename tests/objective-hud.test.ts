@@ -268,6 +268,25 @@ it.each([
   }
 })
 
+it.each([[240, 135], [240, 350], [320, 180], [390, 844], [956, 440]])(
+  'shows the full one-use warning above WIDE and labels the TAPE button at %i×%i', (width, height) => {
+    const task: Objective = {
+      title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.',
+      detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
+      feedback: 'Gold cut off · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
+    }
+    const { hud, controls, text, c, scale } = setup(task, width, height)
+    hud.draw({ objective: task, title: task.title, sound: 'on' } as Display)
+    const labels = text.mock.calls.map(([label]) => label)
+    expect(labels.join(' ')).toContain(task.detail)
+    expect(labels).toContain('SKIP ×1')
+    const [x, y, w, h] = c.fillRect.mock.calls[0]
+    const factor = Math.min(scale, height / 320)
+    expect((x + w) * factor).toBeLessThan(width - 116)
+    expect((y + h) * factor).toBeLessThan(controls.dragArea!.y)
+  },
+)
+
 it.each([undefined, 'Retry cart 02'])('keeps ACT on a monitor without a tape (prompt: %s)', prompt => {
   const task: Objective = {
     title: 'Controlled Launch', goal: 'Aim ahead.', monitor: true, actionOnly: true, prompt,
@@ -304,12 +323,12 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
-    { title: 'The Keynote', goal: 'Drag or steer to follow gold.', detail: 'Gold alone for 3s. TAPE: erase a miss.',
+    { title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.', detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
       monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Gold cut off · 2 misses left',
       cue: { text: 'SHOT 2/4 · PAN RIGHT', footer: true } },
     { title: 'The Keynote', goal: 'Backup rolling. One miss erased.', detail: '40,000 people saw that.',
       monitor: true, tape: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026', footer: true }, progress: 0.1 },
-    { title: 'The Keynote', goal: 'Drag or steer to follow gold.', detail: 'Gold alone for 3s. Tape spent.',
+    { title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.', detail: 'Tape spent.',
       monitor: true, tape: 'spent', actionOnly: true, progress: .25, cue: { text: 'SHOT 2/4 · TWO ROBOTS · PAN RIGHT', footer: true } },
     { title: 'Controlled Launch', goal: 'Release 3 batches. Wait for green.', detail: '0 / 3 batches released',
       feedback: 'Last release missed green · 2 misses left until shutdown', timing, progress: 0.5,

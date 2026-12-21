@@ -305,12 +305,25 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   expect(mission.objective).toMatchObject({ progress: 0, monitor: true, tape: 'ready' })
 })
 
+it.each([false, true])('explains the one-use skip and broadcast before spending the tape (touch: %s)', touch => {
+  const { mission, controls, open, loseShot, tape } = keynote()
+  controls.touch = touch
+  open()
+  const key = touch ? 'TAPE ×1' : 'Space / Pad X · TAPE ×1'
+  expect(mission.objective?.detail).toBe(key + ': skip shot. Air both robots & old date.')
+  loseShot()
+  expect(mission.objective?.detail).toBe(key + ': skip shot, erase 1 miss. Air both robots & old date.')
+  tape()
+  mission.step(3.2, 0)
+  expect(mission.objective).toMatchObject({ progress: .25, tape: 'spent', detail: 'Tape spent.' })
+})
+
 it('covers just the latest miss on this shot and ignores controls during the dated tape', () => {
   const { mission, open, tape, input, loseShot, controls } = keynote()
   open()
   loseShot()
   loseShot()
-  expect(mission.objective?.detail).toContain('erase a miss')
+  expect(mission.objective?.detail).toContain('erase 1 miss')
   vi.useFakeTimers()
   try {
     vi.setSystemTime(new Date(2027, 0, 1, 0, 15))

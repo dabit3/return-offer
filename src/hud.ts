@@ -278,13 +278,13 @@ export class Hud {
       return
     }
     const compact = this.controls.touch && task.monitor && this.height < 320
+    const zoom = compact ? this.height / 320 : 1
     if (compact) {
-      const zoom = this.height / 320
       c.save()
       c.scale(zoom, zoom)
     }
     const repeatedFailure = !!data.failure && data.failure === task.goal
-    const short = this.controls.touch && this.controls.compactTouchLayout && !task.runway
+    const short = this.controls.touch && (this.controls.compactTouchLayout || task.tape && innerHeight < 500) && !task.runway
     const inlineTimer = short && !task.locator && task.seconds !== undefined
     // Reserve a three-line picker or the timing meter even before feedback arrives.
     const raised = innerWidth <= 550 && (this.controls.choosing || this.controls.actionOnly)
@@ -295,7 +295,7 @@ export class Hud {
     const lineHeight = dock ? 19 : short ? 20 : 23
     let x = short ? 8 : missionLeft
     // The sound button is a separate 44px control 72px from the right edge.
-    let right = short && !dock ? (innerWidth - 72 - 44) / this.scale - 5 : this.width
+    let right = short && !dock ? (innerWidth - 72 - 44) / (this.scale * zoom) - 5 : this.width
     if (short) {
       // The turn card extends beyond both sides of the radar.
       if (this.radarRadius && (dock || (data.turn && data.remaining > 40))) {
@@ -314,7 +314,7 @@ export class Hud {
     if (dock) x = Math.max(x, Math.min(this.width / 2 + 80, right - 180 - 2 * inset))
     let maxWidth = inlineTimer ? 440 : 365
     if (task.timing || task.locator) maxWidth = 340
-    if (task.monitor) maxWidth = 250
+    if (task.monitor && !task.tape) maxWidth = 250
     const available = right - x - 2 * inset
     const caption = task.cue?.caption
     // Only put the timer beside the objective if a full line fits next to it.
@@ -336,7 +336,7 @@ export class Hud {
       const first = clamp(page * 2, 0, Math.max(0, lines.length - 2))
       for (const line of lines.slice(first, first + 2)) rows.push({ line, font, color: white })
     } else if (!short || !repeatedFailure) add(task.goal)
-    if (task.detail) add(task.detail)
+    if (task.detail) add(task.detail, undefined, task.tape === 'ready' ? yellow : white)
     if (task.feedback) add(task.feedback, '700 18px ' + sans, '#ff8469')
     const timerRow = inlineTimer && !column && (dock || w < 2 * timerWidth)
     const timerHeight = narrowLocator || timerRow ? 24 : !inlineTimer ? 43 : column ? 20 : 30
@@ -1804,7 +1804,9 @@ export class Hud {
       for (const button of touchButtons.values()) {
         const { x, y, radius, text } = button
         this.box(x - radius, y - radius, radius * 2, radius * 2, 'rgba(10,16,19,0.54)', radius)
-        this.text(text, x, y, '700 12px ' + sans, white, 'center')
+        const tape = this.controls.tape && button === touchButtons.get('Space')
+        this.text(text, x, tape ? y - 6 : y, '700 12px ' + sans, white, 'center')
+        if (tape) this.text('SKIP ×1', x, y + 8, '700 10px ' + sans, yellow, 'center')
       }
       const stick = this.controls.stick
       if (stick) {

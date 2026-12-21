@@ -178,6 +178,21 @@ it('lets a finger reverse across WIDE without driving the stick or accumulating 
   expect(controls.steering).toBe(1)
 })
 
+it.each([[240, 135], [240, 223], [240, 350], [320, 180], [320, 320], [390, 360], [480, 360], [956, 440]])(
+  'starts a return trip on gold without spending TAPE at %ix%i', (width, height) => {
+    const { surface, controls } = touchSurface(width, height)
+    const area = controls.dragArea!
+    const shot = new KeynoteShot(1)
+    surface.dispatchEvent(Object.assign(new Event('pointerdown'), {
+      pointerType: 'touch', pointerId: 1, clientX: area.x + area.width * shot.gold / routeWidth,
+      clientY: area.y + area.height / 2,
+    }))
+    expect(controls.pressed('Space')).toBe(false)
+    shot.step(0, controls.steering, controls.lookX, controls.swipe?.x)
+    expect(shot.live).toBe(true)
+  },
+)
+
 it.each([[240, 135], [320, 180], [390, 844], [852, 393], [956, 440]])('offers a separate one-shot tape button at %ix%i', (width, height) => {
   const { surface, controls } = touchSurface(width, height)
   const layout = controls.touchLayout()

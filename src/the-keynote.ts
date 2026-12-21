@@ -62,11 +62,11 @@ export class TheKeynote extends FounderStation {
       monitor: true, tape, actionOnly: true,
     }
     const touch = this.crew.controls.touch
-    const key = touch ? 'TAPE' : 'Space/X'
+    const key = touch ? 'TAPE ×1' : 'Space / Pad X · TAPE ×1'
     return {
-      goal: touch ? 'Drag or steer to follow gold.' : 'Pan with A/D, ←/→, stick or drag.',
-      detail: 'Gold alone for ' + airTarget + 's. ' + (tape === 'ready'
-        ? key + (this.missedHere ? ': erase a miss.' : ': cover shot.') : 'Tape spent.'),
+      goal: touch ? 'Drag on WIDE. Gold only, ' + airTarget + 's.' : 'Track gold ' + airTarget + 's: A/D, ←/→, stick or drag.',
+      detail: tape === 'ready'
+        ? key + ': skip shot' + (this.missedHere ? ', erase 1 miss' : '') + '. Air both robots & old date.' : 'Tape spent.',
       feedback: this.hint,
       monitor: true, tape, actionOnly: true,
       cue: {

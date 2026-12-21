@@ -110,7 +110,9 @@ export class Controls {
         (this.tape || x >= area.x && x <= area.x + area.width)
       if (e.pointerType !== 'mouse' && (!sliding || this.tape)) {
         for (const [code, button] of this.touchLayout()) {
-          if (Math.hypot(button.x - x, button.y - y) > button.radius * 1.25) continue
+          // Don't spend a tape on a drag starting just outside its circle.
+          const hit = this.tape && code === 'Space' ? button.radius : button.radius * 1.25
+          if (Math.hypot(button.x - x, button.y - y) > hit) continue
           this.buttons.set(id, code)
           this.touchKeys.add(code)
           this.presses.add(code)
@@ -246,8 +248,8 @@ export class Controls {
       buttons.delete('KeyE')
       buttons.delete('KeyB')
       buttons.delete('KeyF')
-      if (this.tape === 'ready') buttons.set('Space', short
-        ? { x: x - 34, y: y - 34, radius: 26, text: 'TAPE' }
+      if (this.tape === 'ready') buttons.set('Space', short || y < 500 && x < 580
+        ? { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' }
         : { ...action, text: 'TAPE' })
       else buttons.delete('Space')
     } else if (this.switchboard) {
