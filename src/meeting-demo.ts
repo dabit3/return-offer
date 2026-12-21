@@ -12,7 +12,7 @@ export class MeetingDemo {
   hint = ''
   aiming?: Direction
   private held?: Direction
-  private queued?: Slide
+  private queued: Slide[] = []
 
   private input(controls: Controls): Slide | undefined {
     const { swipe, steering, forward } = controls
@@ -37,10 +37,11 @@ export class MeetingDemo {
   update(dt: number, controls: Controls) {
     this.motion = Math.min(1, this.motion + dt / .18)
     if (this.game.seated === 2) return
-    this.queued = this.input(controls) ?? this.queued
-    if (this.motion < 1 || !this.queued) return
-    const action = this.queued
-    this.queued = undefined
+    const input = this.input(controls)
+    if (input) this.queued.push(input)
+    if (this.motion < 1) return
+    const action = this.queued.shift()
+    if (!action) return
     this.previous = this.game.bots
     const result = this.game.move(action)
     if (result === 'blocked') {

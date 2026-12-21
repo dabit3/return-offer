@@ -75,6 +75,14 @@ it.each([
   expect(demo.game.seated).toBe(2)
 })
 
+it('plays quick directional taps in order while both bots are sliding', () => {
+  const demo = new MeetingDemo()
+  for (const key of ['KeyW', 'KeyD', 'KeyS', 'KeyA', 'KeyS', 'KeyA']) demo.update(.04, controls(key))
+  for (let i = 0; i < 5; i++) demo.update(.2, controls())
+  expect(demo.game.moves).toBe('URDLDL')
+  expect(demo.game.seated).toBe(2)
+})
+
 it('previews a swipe before release, undoes by action and debounces a held stick', () => {
   const demo = new MeetingDemo()
   const touch = controls()
