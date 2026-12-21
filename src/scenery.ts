@@ -41,6 +41,8 @@ export function alphaFringe(material: T.Material, reach: number) {
   fringe.alphaTest = 0
   fringe.transparent = true
   fringe.depthWrite = false
+  // Split passes flip back-face normals differently from the opaque leaf.
+  fringe.forceSinglePass = true
   const base = material.onBeforeCompile
   fringe.onBeforeCompile = (shader, renderer) => {
     base.call(fringe, shader, renderer)
