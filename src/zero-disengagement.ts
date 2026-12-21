@@ -1,3 +1,4 @@
+import { recordKeys } from './player-history'
 import * as T from 'three'
 import type { Objective } from './assignment'
 import type { City } from './city'
@@ -30,7 +31,7 @@ const postDepth = 0.44
 const lightDepth = 0.5
 const lightOffset = 0.03
 const startRadius = 12
-const saveKey = 'return-offer.zero-disengagement.best.v1'
+const saveKey = recordKeys.zeroDisengagement
 const leaderboard = [15.5, 19.5, 24]
 const passenger = [
   'Our safety driver is just a very expensive cup holder.',

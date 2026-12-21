@@ -8,6 +8,7 @@ import type { MenuAction, Page } from './atlas'
 import { Attendance } from './attendance'
 import { CameraObscura } from './camera-obscura'
 import { Career } from './career'
+import { historyVersion } from './player-history'
 import { tick } from './story-input'
 import { Pitch } from './pitch'
 import type { Job } from './career'
@@ -245,6 +246,13 @@ export class Game {
     })
     controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active) this.pause('map') }
     window.addEventListener('pagehide', event => this.interruptMission(!event.persisted))
+    const reloadIfErased = () => {
+      if (!this.career.erased) return
+      this.busy = true
+      location.reload()
+    }
+    window.addEventListener('storage', event => { if (event.key === historyVersion) reloadIfErased() })
+    window.addEventListener('pageshow', reloadIfErased)
   }
 
   async prepare() {
@@ -270,7 +278,7 @@ export class Game {
     await this.view.warmup()
     this.view.render(this.runner.firstPerson ? this.runner.model : undefined)
     this.busy = false
-    if (this.career.isScoreRun && !this.campaign.online) this.pause('career')
+    if (this.career.isScoreRun && this.career.state.campaign && !this.campaign.online) this.pause('career')
   }
 
   private get locked() {
@@ -493,6 +501,7 @@ export class Game {
   }
 
   private interruptMission(abandoned = true) {
+    if (this.career.erased) return
     if (abandoned && (this.inOpening || this.active)) this.campaign.flush(this.sound, 'running')
     if (this.active?.status === 'running' && !this.active.settled) this.career.interrupt(this.active.job, abandoned && this.active.playing)
     if (this.inOpening && this.opening.stage !== 'ready' && this.opening.stage !== 'done') {
@@ -1534,8 +1543,10 @@ export class Game {
       if (this.controls.pressed('Escape', 'KeyP') || this.controls.gamepadMenu) this.closePhoto()
       else if (!this.view.contextLost) this.photo.frame(this.controls, dt)
     } else if (this.atlas.visible) {
-      if (this.controls.gamepadMenu) this.menuAction('close', this.firstJob)
-      else if (this.controls.gamepadAtlasInput) this.atlas.gamepadInput(this.controls.gamepadAtlasInput)
+      if (this.controls.gamepadMenu) {
+        if (this.atlas.confirmation) this.atlas.confirmation.requestClose()
+        else this.menuAction('close', this.firstJob)
+      } else if (this.controls.gamepadAtlasInput) this.atlas.gamepadInput(this.controls.gamepadAtlasInput)
     }
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('KeyP')) this.openPhoto()

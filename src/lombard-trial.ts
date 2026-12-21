@@ -1,3 +1,4 @@
+import { recordKeys } from './player-history'
 import * as T from 'three'
 import type { Objective } from './assignment'
 import type { City } from './city'
@@ -28,7 +29,7 @@ export const lombardTrialSite: Site = {
 const startRadius = 8.5
 const ringRadius = 6.8
 const limit = 25
-const saveKey = 'return-offer.lombard-trial.best.v1'
+const saveKey = recordKeys.lombard
 const leaderboard = [
   { name: 'Waymo Test Driver', seconds: 11.8 },
   { name: 'Russian Hill Valet', seconds: 15.6 },

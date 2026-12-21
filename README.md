@@ -75,6 +75,14 @@ For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and th
 
 The Node server serves the game, the fundraising API and public receipt links at `/raise/:id`. Set `PORT` to change the port. Set `FUNDRAISE_DB` to choose a persistent SQLite file. The default is `~/.local/share/return-offer/raises.sqlite`. Use `FUNDRAISE_DB=:memory: npm start` for a temporary test database.
 
+## Restart or erase gameplay history
+
+Open **Map (M) → Career**. **Restart game** starts Mission 1 in a separate save, even without score verification. Use **Return to original career** and **Resume run** to switch saves. Restarting mid-mission interrupts that attempt just like reloading. **Restart mission** (R) still retries only the current mission.
+
+**Erase history… → Erase and restart** permanently removes every career, score run, recovery checkpoint and personal best for this site in the current browser profile. It also deletes campaigns and fundraising records linked to the current player cookie on the game server, so those receipt links stop working. Already shared signed score links are self-contained and remain valid. Settings, other sites and other browser profiles are untouched.
+
+People sharing a browser profile share one player. Erasing requires a connection to the game server; the browser waits for confirmation before clearing its saves. Choose **Cancel** or press Escape to back out before confirming.
+
 ## Verified campaign finishes
 
 Already have story progress? Open **Map → Career → Start verified run** while between missions. The game checks that verification is available, then starts Mission 1 in a separate save. Reloading keeps the selected save. Use **Career → Return to original career** to switch back, or **Resume run** there to reopen a saved run. On a controller, press Menu, use D-pad left/right for Career, then up/down to choose a save and A to confirm. Switching during a score run interrupts the current mission just like reloading. Previous clears and receipts stay with their original career and never count toward the new score.
