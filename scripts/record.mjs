@@ -2880,7 +2880,7 @@ await p.addInitScript(
         const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
         const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
         const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
-        const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Place 2 extra credits') :
+        const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Help Bay Bikes') :
           site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
           site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
@@ -2966,6 +2966,8 @@ await p.addInitScript(
         throw Error('Meeting bots did not reach the conference room')
       if (cut === 'mission-publicbeta' && duration >= 24 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('publicbeta'))
         throw Error('Invites did not land in all three carts')
+      if (cut.endsWith('-boardbudget') && duration >= 38 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('boardbudget'))
+        throw Error('Headset deliveries did not finish both rushes')
       if (cut.endsWith('-termsheetwar') && duration >= 36) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         const apex = cut.includes('acquired')

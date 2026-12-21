@@ -24,7 +24,7 @@ import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
-import { decisionSheet, type DecisionSheet, waveTitle } from './decision-sheet'
+import { decisionSheet, type DecisionSheet } from './decision-sheet'
 import { drawMeeting } from './meeting-screen'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
@@ -370,7 +370,7 @@ export class Hud {
     const rail = thumb ? (thumb + 10) * (!touch ? 1 : actions ? 2 : task.locator || this.controls.onFootMission ? 3 : 4) :
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
-    if (task.cue?.footer && !task.monitor) return this.pagerHeader(task, available)
+    if (this.controls.footerCue === 'pager') return this.pagerHeader(task, available)
     if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
     if (thumb && task.choices && innerHeight < 160) return
     const compactStats = tiny && task.cue && task.prompt && task.seconds !== undefined
@@ -409,7 +409,7 @@ export class Hud {
     const title = (header ? 20 : 54) * unit
     const head = title + (header ? 14 : 22) * unit
     const foot = (header ? 7 : 14) * unit
-    const hideTitle = dense || sideClock || thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
+    const hideTitle = dense || sideClock || short && task.fixedView || thumb && (task.timing || !actions || compactLocator || innerHeight < 160) ||
       y + head + lines.length * row + foot > limit
     const top = sideClock || hideTitle && !waypoint && task.seconds === undefined ? 6 * unit : head
     const visible = y + top + lines.length * row + foot > limit ? goal : lines
@@ -604,7 +604,7 @@ export class Hud {
 
   private decision(sheet: DecisionSheet, selected: number) {
     const { c, controls, scale } = this
-    const { heading, badge, rows, detail, action, inactive, waveform } = sheet
+    const { heading, rows, detail, action, waveform } = sheet
     const { touch } = controls
     const edge = innerHeight < 160 ? 3 : 6
     const portrait = innerHeight >= 480 && innerWidth < innerHeight
@@ -617,8 +617,6 @@ export class Hud {
     const caption = '500 ' + (tiny ? 10 : small ? 11 : 12) + 'px ' + sans
     const line = tiny ? 11 : small ? 14 : 17
     const header = this.lines(heading, font, span)
-    const inlineBadge = badge && c.measureText(header[0]).width + c.measureText(badge).width + 12 <= span
-    if (badge && !inlineBadge) header.push(badge)
     const notes = detail?.split('\n').flatMap(value => this.lines(value, caption, span)) ?? []
     const inset = tiny ? 3 : 5
     const intro = 2 * inset + (header.length + notes.length) * line
@@ -640,14 +638,9 @@ export class Hud {
     const count = rows.length
     const maxLines = Math.max(1, ...labels.map(item => item.lines.length + item.below.length))
     c.font = font
-    const showHint = !touch && !sheet.dispatch && count > 0 && c.measureText(action).width + 140 < span
-    const captionText = (touch || inactive || sheet.dispatch ? '' : controls.actionLabel + '   ') + action
+    const showHint = !touch && count > 0 && c.measureText(action).width + 140 < span
+    const captionText = (touch ? '' : controls.actionLabel + '   ') + action
     const button = this.lines(captionText, font, span - (showHint ? 100 : 0))
-    if (sheet.dispatch) {
-      const hint = inactive ? (touch ? 'Tap an OPEN row' : controls.gamepad ? 'X to pick an OPEN row' : 'Click an OPEN row')
-        : (touch ? 'Tap here to dispatch' : controls.gamepad ? 'A to dispatch' : 'Click or press E to dispatch')
-      button.unshift(...this.lines(hint, font, span))
-    }
     const space = innerHeight - 2 * edge - top - inset
     const step = Math.max(maxLines * line + (tiny ? 3 : 5), Math.min(49, space / (count + 1)))
     const confirm = Math.max(button.length * line + 5, Math.min(step, space - count * step))
@@ -666,7 +659,6 @@ export class Hud {
     c.scale(zoom / scale, zoom / scale)
     this.box(0, 0, w, h, '#0a151df7', 11)
     header.forEach((text, i) => this.text(text, gap, inset + (i + .5) * line, font, white))
-    if (badge && inlineBadge) this.text(badge, w - gap, inset + line / 2, font, mint, 'right')
     notes.forEach((text, i) => this.text(text, gap, inset + (header.length + i + .5) * line, caption, muted))
     if (waveform) this.waveform(waveform, gap, intro, span, chart)
     labels.forEach(({ lines, below, right, dense }, i) => {
@@ -679,22 +671,21 @@ export class Hud {
       below.forEach((text, j) => this.text(text, gap + 2, first + (lines.length + j) * line, caption, active ? ink : muted))
       if (right) this.text(right, w - gap, mid, caption, active ? ink : muted, 'right')
     })
-    this.box(6, bottom, w - 12, confirm - 2, inactive ? '#354a52' : yellow, 6)
+    this.box(6, bottom, w - 12, confirm - 2, yellow, 6)
     const mid = bottom + confirm / 2 - 1
-    const color = inactive ? white : ink
-    if (showHint) this.text(controls.choiceLabel + '   Select', gap, mid, caption, color)
+    if (showHint) this.text(controls.choiceLabel + '   Select', gap, mid, caption, ink)
     button.forEach((text, i) => this.text(text, showHint ? w - gap : w / 2,
-      mid + (i - (button.length - 1) / 2) * line, font, color, showHint ? 'right' : 'center'))
+      mid + (i - (button.length - 1) / 2) * line, font, ink, showHint ? 'right' : 'center'))
     c.restore()
   }
 
-  private choicePanel(top: number, count: number, { step = 50, direct = false, embeddedActions = false, besideControls = false } = {}) {
+  private choicePanel(top: number, count: number, { step = 50, direct = false, embeddedActions = false } = {}) {
     const c = this.c
     const w = 476
     const bottom = top + count * step
     const h = bottom + step + 14
-    const rail = besideControls || innerWidth >= innerHeight && innerHeight < 480
-    const available = this.width - (rail ? (besideControls ? 124 : 62) / this.scale : 0)
+    const rail = innerWidth >= innerHeight && innerHeight < 480
+    const available = this.width - (rail ? 62 / this.scale : 0)
     const zoom = Math.min(Math.max(1, 0.86 / this.scale), (available - 32) / w,
       (this.height - (rail ? 24 : 106)) / h)
     const portrait = this.height > this.width
@@ -712,97 +703,6 @@ export class Hud {
     c.shadowBlur = 26
     c.shadowColor = '#0e15157a'
     return { w, h, step, bottom }
-  }
-
-  private budget(task: Objective) {
-    if (!task.choices?.budget) return
-    const { items, selected, budget: { stage, lanes, wave } } = task.choices
-    const ledger = stage === 'fund' || stage === 'report'
-    const top = 119
-    const besideControls = this.controls.touch && innerWidth >= innerHeight && innerHeight < 440
-    const { w, h, step, bottom } = this.choicePanel(top, items.length, { step: 64, besideControls })
-    const ink = '#101c24', muted = '#b3c7ce', orange = '#ff997d'
-    const small = '500 14px ' + mono
-    this.box(0, 0, w, h, ink, 17)
-    this.c.shadowBlur = 0
-    const title = ledger ? stage === 'fund' ? 'BOARD BUDGET' : 'RUSH REPORT' : waveTitle(wave)
-    this.text(title, 21, 25, '600 16px ' + mono, yellow)
-    this.text(ledger ? '6 CREDITS  ·  1 IN RESERVE' : '1 IN RESERVE', w - 21, 25, small, muted, 'right')
-    this.box(20, 45, w - 40, 3, '#38505a')
-    if (task.seconds !== undefined) {
-      const color = task.seconds < 3 ? orange : yellow
-      this.box(20, 45, (w - 40) * (1 - task.progress!), 3, color)
-      this.text(task.seconds.toFixed(1) + 's', w - 21, 72, '600 21px ' + mono, color, 'right')
-    }
-    this.text(task.goal, 20, 72, '700 23px ' + sans, white, 'left', w - (task.seconds === undefined ? 40 : 121))
-    this.text(task.feedback || task.detail!, 21, 100, '500 17px ' + sans, task.feedback ? orange : muted, 'left', w - 42)
-    const colors = { covered: mint, open: white, miles: yellow, waiting: orange }
-    lanes.forEach(({ credits, orders }, i) => {
-      const y = top + step * i + step / 2
-      const active = selected === i && (stage === 'fund' || stage === 'rush')
-      this.box(12, y - 29, w - 24, 58, active ? '#49412d' : '#1c2d37', 8)
-      if (active) this.box(12, y - 23, 4, 46, yellow)
-      this.text(items[i], 26, y - 10, '700 18px ' + sans, active ? yellow : white)
-      for (let n = 0; n < 3; n++) this.box(27 + 16 * n, y + 8, 11, 11, n < credits ? mint : '#546166', 6)
-      this.text(credits + ' cr', 82, y + 13, small, muted)
-      if (ledger) {
-        orders.forEach(({ customer, status }, j) => {
-          const x = 218 + j * 159
-          const next = active && j === credits - 1
-          const color = next ? yellow : colors[status]
-          this.box(x - 73, y - 24, 146, 48, color + '18', 6)
-          this.text(customer, x, y - 9, '600 17px ' + sans, white, 'center')
-          this.text(next ? '+ FUND' : status.toUpperCase(), x, y + 12, small, color, 'center')
-        })
-      } else {
-        const { customer, status } = orders[wave]
-        const color = colors[status]
-        this.text(customer, 390, y - 10, '700 18px ' + sans, white, 'center')
-        this.text(status.toUpperCase(), 390, y + 13, small, color, 'center')
-        this.box(144, y - 2, 172, 4, '#536673')
-        if (status === 'covered') {
-          this.box(144, y - 2, 172, 4, mint)
-          this.text('✓', 302, y - 13, 'bold 19px sans-serif', mint, 'center')
-        } else if (status === 'miles') {
-          const x = 158 + task.progress! * 144
-          this.box(144, y - 2, x - 144, 4, yellow)
-          this.box(x - 14, y - 13, 19, 15, yellow)
-          this.box(x + 4, y - 8, 10, 10, yellow)
-          for (const wheel of [-8, 8]) this.box(x + wheel - 4, y, 8, 8, ink, 4)
-        } else if (stage === 'rush') {
-          const label = active ? 'SELECTED' : this.controls.touch ? 'TAP TO SELECT' : 'CLICK TO SELECT'
-          this.text(label, 230, y - 15, small, active ? yellow : muted, 'center')
-        }
-        if (status === 'open') this.box(174 + (1 - (task.progress ?? 1)) * 132, y - 6, 12, 12, orange, 3)
-      }
-    })
-    const disabled = stage === 'rush' && lanes[selected].orders[wave].status === 'covered'
-    const fill = disabled ? '#354a52' : stage === 'fund' ? yellow : mint
-    this.box(12, bottom + 4, w - 24, step - 5, task.prompt ? fill : '#1b3839', 8)
-    const y = bottom + 34
-    const color = disabled ? white : ink
-    if (stage === 'rush' && task.prompt) {
-      const touch = this.controls.touch
-      if (!touch) {
-        this.text('A / D   Select row', 27, y - 10, small, color)
-        this.text('Pad: X pick · A send', 27, y + 10, small, color)
-      }
-      const x = touch ? w / 2 : 328
-      const action = disabled ? (touch ? 'Tap an OPEN row' : 'Click an OPEN row')
-        : (touch ? 'Tap here to dispatch' : 'Click or press E to dispatch')
-      this.text(action, x, y - 10, '700 21px ' + sans, color, 'center', touch ? w - 44 : 250)
-      this.text(task.prompt, x, y + 13, '600 17px ' + sans, color, 'center')
-    } else if (task.prompt) {
-      if (!this.controls.touch) {
-        this.text(stage === 'retry' ? 'Enter / Pad A' : 'A / D   Switch', 27, y - 10, small, color)
-        this.text(stage === 'retry' ? 'Try again' : 'Pad: X switch · A act', 27, y + 10, small, color)
-        this.text('E', 247, y, '700 18px ' + mono, color, 'center')
-      }
-      this.text(task.prompt, this.controls.touch ? w / 2 : 362, y, '700 19px ' + sans, color, 'center', 192)
-    } else {
-      this.text(stage === 'report' ? 'BUDGET APPROVED' : 'DISPATCHED', w / 2, y, '600 17px ' + mono, mint, 'center')
-    }
-    this.c.restore()
   }
 
   private closingWires(wires: ClosingWires, feedback?: string) {
@@ -2138,7 +2038,7 @@ export class Hud {
     // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
     const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
     this.controls.result = result && this.controls.onFootMission && !retryWithAct
-    this.controls.footerCue = task?.cue?.footer || retryWithAct ? (task?.monitor ? 'monitor' : 'pager') : undefined
+    this.controls.footerCue = task?.cue?.footer || retryWithAct ? (task?.monitor || task?.fixedView ? 'standard' : 'pager') : undefined
     const compactPanel = (innerHeight < 480 || innerWidth < 375 || innerWidth < 780 && innerHeight < 630) &&
       !!(task?.wires || task?.choices && !task.runway && !task.switchboard)
     const sheet = compactPanel && task ? decisionSheet(task) : undefined
@@ -2165,7 +2065,7 @@ export class Hud {
       if (data.objective) this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
       else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor &&
-        !data.objective?.timing && !data.objective?.wires && !this.portraitPager(task)) this.radar(data)
+        !data.objective?.fixedView && !data.objective?.timing && !data.objective?.wires && !this.portraitPager(task)) this.radar(data)
     }
     this.canvas.parentElement!.style.setProperty('--mission-bottom', this.missionBottom * this.scale + 'px')
     if (!result && data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
@@ -2221,8 +2121,6 @@ export class Hud {
       this.devin(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.recording) {
       this.podcast(data.objective.choices, data.objective.prompt!)
-    } else if (data.objective?.choices?.budget) {
-      this.budget(data.objective)
     } else if (data.objective?.choices?.sheet) {
       this.sheet(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.choices?.meetup) {
@@ -2249,6 +2147,13 @@ export class Hud {
         const y = dock?.y ?? stick.y
         this.box(stick.x - ring, y - ring, 2 * ring, 2 * ring, '#0005', ring)
         this.box(stick.x + travel * stick.dx - thumb, y + travel * stick.dy - thumb, 2 * thumb, 2 * thumb, '#fffc', thumb)
+      }
+      if (!stick && data.objective?.cue?.stickHint) {
+        const x = 60, y = innerHeight - 70
+        this.box(x - 46, y - 46, 92, 92, '#0007', 46)
+        this.box(x - thumbRadius, y - thumbRadius, 2 * thumbRadius, 2 * thumbRadius, mint, thumbRadius)
+        this.arrow(x, y - 32, 0, 9, mint)
+        this.text('MOVE', x, y + 31, '700 12px ' + sans, white, 'center')
       }
       c.restore()
     }

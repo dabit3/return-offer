@@ -10,7 +10,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 10 · Headcount of One | Herd three meeting bots into a conference room at Ferry Plaza so Kim can finish a rollback. |
 | 11 · Controlled Launch | Aim ahead of each green server cart in South Park. Use A/D to aim, S to pull back for range and W to ease off (or arrows, stick or drag). Launch with E, gamepad A or ACT. Three misses retry the current cart. |
-| 12 · The Board Has Notes | Stack or split two extra credits at the Palace of Fine Arts. Send Miles to one uncovered customer per wave and see who waits. |
+| 12 · The Board Has Notes | Carry two staffing tokens to the Palace windows. Stack them for both waves or split them for the first. Run a headset from the desk to one unstaffed customer per wave. |
 | 13 · Everything Is Fine | Stop the Warming Hut ticket printer or pull the rollback switch between bursts. |
 
 **Act III: Find the customer (14–17)** picks up the morning after the outage:
@@ -151,9 +151,9 @@ npm run record -- castroslalom 30 1280 30 3000
 npm run record -- actii 30 1280 95 3000
 npm run record -- mission-firsthire 30 1280 30 3000
 npm run record -- mission-publicbeta 30 1280 24 3000
-npm run record -- mission-boardbudget 30 1280 31 3000
+npm run record -- mission-boardbudget 30 1280 38 3000
 # Same dispatches, but split the credits between Support and Growth.
-npm run record -- split-boardbudget 30 1280 31 3000
+npm run record -- split-boardbudget 30 1280 38 3000
 npm run record -- mission-incidentreview 30 1280 23 3000
 npm run record -- safe-incidentreview 30 1280 26 3000
 npm run record -- jam-incidentreview 30 1280 28 3000

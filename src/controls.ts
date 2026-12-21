@@ -41,7 +41,7 @@ export class Controls {
   switchboard = false
   actionOnly = false
   result = false
-  footerCue?: 'pager' | 'monitor'
+  footerCue?: 'pager' | 'standard'
   secondary?: string
   passenger = false
   choice?: number

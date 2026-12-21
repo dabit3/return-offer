@@ -31,20 +31,17 @@ it('keeps the launcher controls and target visible alongside a miss correction',
   expect(station.work).toMatchObject({ goal, cue, detail: '0 / 3 landed · 1 / 3 misses', feedback: 'Short. Pull farther back.' })
 })
 
-it('keeps the budget and dispatch goal visible when the selected customer is already covered', () => {
-  const { station, controls } = workstation(BoardBudget, { stage: 'fund', credits: [1, 1, 1], wave: 0, dispatches: [] })
-  expect(station.work).toMatchObject({ goal: 'Place 2 extra credits', prompt: 'Fund Reliability' })
+it('redirects a covered window to the nearest customer without hiding the timer or reserve', () => {
+  const { station } = workstation(BoardBudget, { stage: 'rush', credits: [3, 1, 1], wave: 0, dispatches: [],
+    crew: { runner: { position: { x: 254.6, z: -4768.3 }, move() {} }, controls: { pressed: () => true }, sound: { play() {} } },
+  })
+  const guidance = {
+    goal: 'Wave 1/2 · Deliver the headset', prompt: 'Already staffed', seconds: 8,
+    cue: { text: 'RIGHT TO PIER DELI', warning: true }, detail: '1 in reserve · Pier Deli / Surf Club',
+  }
+  expect(station.work).toMatchObject(guidance)
   station.interact(0)
-  expect(station.work.goal).toBe('Place 1 more credit')
-  station.interact(0)
-  const goal = 'Send Miles to one open order'
-  expect(station.work).toMatchObject({ goal, prompt: 'Already covered', seconds: 8 })
-  station.interact(0)
-  expect(station.work).toMatchObject({ goal, feedback: 'Switch to an open order.', seconds: 8 })
-  expect(station.work.choices?.budget?.lanes.map(lane => lane.credits)).toEqual([3, 1, 1])
-  controls.choice = 1
-  station.interact(0)
-  expect(station.work).toMatchObject({ goal: 'Miles is helping Pier Deli', detail: 'Waiting: Surf Club' })
+  expect(station.work).toMatchObject({ ...guidance, feedback: 'Staffed. Follow the gold rings.' })
 })
 
 it('keeps the aim and pull instructions between the touch controls at 667×262', () => {
