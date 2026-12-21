@@ -194,6 +194,29 @@ it('keeps a verified clear and discoveries when another tab checkpoints free roa
   expect(saved.campaign.online).toBe(true)
 })
 
+it('keeps the other tab’s replay checkpoint alongside a new verified clear', async () => {
+  await controls().action.onclick!()
+  const playing = load()
+  await playing.campaign.connect(playing)
+  playing.startAttempt(jobs[0]).activeMs = 13000
+  playing.complete(jobs[0], { x: 16, z: 4 }, 2)
+  playing.state.assignment = jobs[1].id
+  const attempt = playing.startAttempt(jobs[1])
+  playing.checkpoint({ x: 30, z: 42 }, 1)
+  const replay = load()
+  replay.state.assignment = jobs[0].id
+  replay.startAttempt(jobs[0])
+  replay.checkpoint({ x: 12, z: 2 }, 3)
+  attempt.activeMs = 8000
+  playing.complete(jobs[1], { x: 32, z: 46 }, 2)
+  const saved = load()
+  expect(saved.state).toMatchObject({ completed: ['localhost', 'found'], assignment: 'localhost',
+    position: { x: 12, z: 2, yaw: 3 } })
+  expect(saved.performance).toEqual(playing.performance)
+  expect(playing.state.assignment).toBeUndefined()
+  expect(localStorage.getItem(original)).toBe(legacy)
+})
+
 it('accepts a clear after a replay unlock reorders legacy save fields', () => {
   const playing = load()
   const replay = load()

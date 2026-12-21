@@ -308,19 +308,25 @@ export class Career {
     if (!this.saveKey) return
     try {
       const raw = localStorage.getItem(this.saveKey)
+      let progress = keepCheckpoint && raw ? readProgress(raw) : this.state
       if (raw !== this.lastSave) {
         const current = raw ? readProgress(raw) : undefined
         const previous = this.lastSave ? readProgress(this.lastSave) : undefined
         const failed = current?.failed ?? []
-        // A verified clear takes precedence over free-roam movement, never over another story checkpoint.
-        const clear = this.campaign.online && previous && this.story.some(job =>
+        const clear = !keepCheckpoint && this.campaign.online && previous && this.story.find(job =>
           this.state.runs?.[job.id] && !previous.completed.includes(job.id))
         const checkpoint = (state: Progress) => JSON.stringify({
           ...state, failed: undefined, ...(clear && { position: undefined, assignment: undefined, discovered: undefined }),
         })
         if (current && previous && checkpoint(current) === checkpoint(previous)) {
           if (failed.length) this.state.failed = [...new Set([...failed, ...(this.state.failed ?? [])])]
-          if (clear) this.state.discovered = [...new Set([...current.discovered, ...this.state.discovered])]
+          if (clear) {
+            this.state.discovered = [...new Set([...current.discovered, ...this.state.discovered])]
+            // Save the verified clear without moving a different mission's resume point.
+            if (current.assignment && current.assignment !== clear.id) {
+              progress = { ...this.state, assignment: current.assignment, position: current.position }
+            }
+          }
         } else {
           this.stale = true
           this.stored = false
@@ -330,7 +336,6 @@ export class Career {
           return
         }
       }
-      const progress = keepCheckpoint && raw ? readProgress(raw) : this.state
       if (keepCheckpoint) {
         if (!progress.campaign && this.state.campaign) progress.campaign = this.state.campaign
         const { failed, attempt } = this.state
