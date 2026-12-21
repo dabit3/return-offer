@@ -54,6 +54,7 @@ export class Actor {
 
   animate = noop
   pose = noop
+  borrow = noop
   locomotion = noop
   sitAtTable = noop
 }

@@ -1,0 +1,180 @@
+import { readFile } from 'node:fs/promises'
+import { Scene } from 'three'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { assets, Dialogue } from '../server/replay/headless'
+import { Replay } from '../server/replay/client'
+import type { ReplayState } from '../server/replay/protocol'
+import type { Crew } from '../src/assignment'
+import type { Progress } from '../src/career'
+import { City } from '../src/city'
+import { Collision } from '../src/collision'
+import type { Controls } from '../src/controls'
+import type { Driving } from '../src/driving'
+import { fogSeconds } from '../src/fog-run'
+import type { FogRun } from '../src/fog-run'
+import { Incident } from '../src/incident'
+import { bearing, distance } from '../src/math'
+import type { Point } from '../src/math'
+import { Runner } from '../src/runner'
+import type { Sound } from '../src/sound'
+import { storyCourse } from '../src/story-course'
+import { batchSize, Playback, tick } from '../src/story-input'
+
+vi.mock('../src/actors', async () => {
+  const { Group } = await import('three')
+  return {
+    laptop: () => new Group(),
+    Vehicle: class {},
+    modelNames: [],
+    Actor: class {
+      root = new Group()
+      model = new Group()
+      position = this.root.position
+      yaw = 0
+      lift = 0
+      place(city: City, p: Point, yaw: number) {
+        this.position.set(p.x, city.ground(p), p.z)
+        this.yaw = yaw
+      }
+      pose() {}
+      borrow() {}
+      animate() {}
+      locomotion() {}
+    },
+  }
+})
+vi.mock('../src/reach', () => ({ gripBar: () => vi.fn(), supportLaptop: () => vi.fn() }))
+
+const act = 1, jump = 4
+const shift = { idle: [0, 0], walk: [1, 0], sprint: [1, 1] }
+let city: City
+let map: ReturnType<typeof storyCourse>
+let runs = 0
+const server = new Replay()
+afterAll(() => server.close())
+
+beforeAll(async () => {
+  city = await City.load(async path => new Response(await readFile('public/' + path)))
+  map = storyCourse(city)
+}, 60_000)
+
+function save(): Progress {
+  return { completed: ['localhost', 'whiteboard'], discovered: [] }
+}
+
+function attempt() {
+  const collision = new Collision(city, map)
+  collision.objects = new Set(map.objects)
+  collision.interiors = [...map.interiors]
+  const input = new Playback(), voice = new Dialogue(), scene = new Scene()
+  const sound = voice as unknown as Sound
+  const runner = new Runner(assets, city, collision, sound, { imprint: () => 'gravel' })
+  const controls = input as unknown as Controls
+  const mission = new Incident({
+    scene, runner, driving: {} as Driving, sound, collision, city, assets, controls, groundContacts: new Map(),
+  } as Crew)
+  const run = { activeMs: 0, errors: 0 }
+  mission.start(save(), run)
+  const course = mission['course'] as FogRun
+  const frames: number[][] = []
+  function step(pace: keyof typeof shift = 'idle', { side = 0, press = 0, hold = 0 } = {}) {
+    const [forward, sprint] = shift[pace]
+    // Finish each spoken line a little after its longest take.
+    const cue = voice.line && voice['elapsed'] > voice.line.duration ? 1 : 0
+    const frame = [forward, side, 0, 0, 0, press, hold, -1, sprint, cue, 0]
+    frames.push(frame)
+    voice.sync(input.read(frame).cue)
+    mission.step(tick, 0)
+    voice.tick(tick)
+  }
+  function until(done: () => boolean, move: () => void, seconds = 70) {
+    for (let i = 0; i < seconds * 60 && !done(); i++) move()
+    expect(done(), JSON.stringify(mission.objective)).toBe(true)
+  }
+  const ready = () => until(() => mission.objective?.seconds !== undefined, () => step())
+  const racks = () => mission['index'] as number
+  // Someone who only follows the marker: no fog chasing, no jumps, no steering.
+  const newcomer = (pace: 'walk' | 'sprint') => () =>
+    mission.objective?.prompt ? step('idle', { hold: act }) : step(pace)
+  return { mission, course, runner, frames, step, until, ready, racks, newcomer }
+}
+
+async function verify(frames: number[][]) {
+  let state: ReplayState = { progress: save(), phase: 'ready' }
+  for (let at = 0, sequence = 0; at < frames.length; at += batchSize, sequence++) {
+    const result = await server.play({
+      ...state, id: 'cold-start-' + runs,
+      batch: { action: at ? 'play' : 'begin', sequence, frames: frames.slice(at, at + batchSize) },
+    })
+    if (result === 'restart') throw new Error('Replay lost its run')
+    state = result
+  }
+  runs++
+  return state
+}
+
+it.each(['walk', 'sprint'] as const)('lets a newcomer who only %ss after the marker finish, and the replay agrees', async pace => {
+  const { mission, frames, until, ready, newcomer, racks } = attempt()
+  ready()
+  until(() => racks() === 3, newcomer(pace))
+  expect(mission.status).toBe('running')
+  until(() => mission.settled, newcomer(pace), 30)
+  const { progress, phase } = await verify(frames)
+  expect(phase).toBe('ready')
+  expect(progress.completed).toContain('thermal')
+  expect(progress.runs?.thermal).toMatchObject({ errors: 0 })
+}, 60_000)
+
+it('pays fog in time and speed once per bank', () => {
+  const { mission, course, runner, step, until, ready } = attempt()
+  ready()
+  const bank = course['legs'][0].fog[0]
+  const before = mission.objective!.seconds!
+  let steps = 0
+  until(() => bank.caught, () => {
+    runner.yawView = bearing(runner.position, bank)
+    step('sprint')
+    steps++
+  }, 6)
+  expect(mission.objective?.seconds).toBeCloseTo(before - steps * tick + fogSeconds)
+  expect(mission.objective?.detail).toContain('Fog bank')
+  expect(course.pace(true)).toBeGreaterThan(7.92)
+  const paid = mission.objective!.seconds!
+  step()
+  expect(mission.objective?.seconds).toBeLessThan(paid)
+})
+
+it('slows a runner caught by steam, and spares one who jumps it', () => {
+  const { course } = attempt()
+  const joint = course['legs'][1].joints[0]
+  for (let i = 0; i < 80; i++) course.step(tick, 1, { x: 0, z: 0 }, 0)
+  expect(course.step(tick, 1, joint, 0.6)).toBeUndefined()
+  expect(course.pace(true)).toBeUndefined()
+  expect(course.step(tick, 1, joint, 0)).toBe('steam')
+  expect(course.pace(true)).toBeLessThan(4)
+  for (let i = 0; i < 30; i++) expect(course.step(tick, 1, joint, 0)).toBeUndefined()
+})
+
+it('jumps with the shared jump input during the run', () => {
+  const { runner, step, ready } = attempt()
+  ready()
+  step('sprint', { press: jump })
+  for (let i = 0; i < 6; i++) step('sprint')
+  expect(runner.lift).toBeGreaterThan(0.4)
+})
+
+it('fails at zero, then resumes from the last cooled rack with its breaker still thrown', () => {
+  const { mission, step, until, ready } = attempt()
+  ready()
+  until(() => mission.status === 'failed', () => step())
+  expect(mission.retryCheckpoint()).toBe(false)
+  const second = attempt()
+  second.ready()
+  second.until(() => second.racks() === 1, second.newcomer('sprint'))
+  second.until(() => second.mission.status === 'failed', () => second.step())
+  expect(second.mission.objective?.prompt).toBe('Retry from rack 2')
+  expect(second.mission.retryCheckpoint()).toBe(true)
+  expect(second.racks()).toBe(1)
+  expect(distance(second.runner.position, second.mission['stations'][0].rack.position)).toBeLessThan(3)
+  second.until(() => second.racks() === 3, second.newcomer('walk'))
+}, 60_000)
