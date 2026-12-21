@@ -166,7 +166,7 @@ it.each([[390, 844], [844, 390], [568, 320], [480, 176], [320, 176]])('keeps the
   const cam = new PerspectiveCamera(54, width / height)
   const run = new SprintFlight({ days: 30, first: 'dispatch' })
   const fleet = new SprintFleet({ object: () => new Group() } as unknown as Assets)
-  fleet.camera(cam, run)
+  fleet.camera(cam, run, controls)
   cam.updateMatrixWorld()
   hud['sprintFlight'](run, cam, '17/25')
   expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
@@ -198,18 +198,23 @@ it.each([320, 480])('keeps the escort and return readable with both thumbs down 
   const scale = hud['scale']
   controls.actionOnly = true
   controls.held.add('KeyE')
-  Object.assign(flight.drone, flight.shift)
-  for (let i = 0; i < 21; i++) flight.advance(1 / 15, 0, 1, true, false)
 
-  function draw(dy: number, hint: string) {
+  function draw(dy: number) {
     box.mockClear()
     text.mockClear()
     ellipse.mockClear()
     controls.stick = { id: 1, x: width * .19, y: height - 50, dx: 0, dy }
-    fleet.camera(camera, flight)
+    fleet.camera(camera, flight, controls)
     camera.updateMatrixWorld()
     hud.draw({ camera, objective: { flight }, sound: 'on' } as Display)
     // Touch controls are drawn last, in CSS pixels rather than scaled HUD units.
+    const [, , act, , base, thumb] = box.mock.calls.slice(-6)
+    const [[dispatchX, , dispatchRadius], [shiftX, , shiftRadius]] = ellipse.mock.calls
+    expect((shiftX + shiftRadius) * scale + 2).toBeLessThan(act[0])
+    expect((dispatchX - dispatchRadius) * scale - 2).toBeGreaterThan(Math.max(base[0] + base[2], thumb[0] + thumb[2]))
+  }
+
+  function checkLayout(hint: string) {
     const [header, footer, act, map, base, thumb] = box.mock.calls.slice(-6)
     const cards = box.mock.calls.slice(0, -6).filter(([, , w, h]) => w > 50 && h > 10).sort(([a], [b]) => a - b)
     expect(cards).toHaveLength(3)
@@ -230,10 +235,23 @@ it.each([320, 480])('keeps the escort and return readable with both thumbs down 
     expect(y).toBeGreaterThan(footer[1])
   }
 
-  draw(-1, 'Hold Test and fly forward with the shift boat')
-  flight.slots.add('shift').add('buyer')
+  draw(0)
+  Object.assign(flight.drone, flight.dispatch)
+  expect(flight.advance(1 / 15, 0, 0, true, true)).toBe('scan')
+  draw(0)
+  Object.assign(flight.drone, { x: -12, z: 0 }) // Full pan away from Shift
+  draw(-1)
+  Object.assign(flight.drone, flight.shift)
+  for (let i = 0; i < 40; i++) {
+    flight.advance(1 / 15, 0, 1, true, false)
+    draw(-1)
+    if (i === 20) checkLayout('Hold Test and fly forward with the shift boat')
+  }
+  expect(flight.slots.has('shift')).toBe(true)
+  flight.slots.add('buyer')
   Object.assign(flight.drone, launch)
-  draw(1, 'Release, then tap ACT to ship')
+  draw(1)
+  checkLayout('Release, then tap ACT to ship')
   const [, y, , radius] = ellipse.mock.calls[3]
   expect(y + radius).toBeLessThan(box.mock.calls.at(-5)![1])
 })
