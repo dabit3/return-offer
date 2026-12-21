@@ -97,6 +97,12 @@ Group a setup and its replies in one `sound.say(...lines)` call. Each column of 
 
 Keep the base cue when re-recording scripted lines. For scene-local dialogue, `spoken(speaker, text)` derives the cue from both fields, so edits need a new recording and track. Run `npm test -- tests/voice.test.ts` to check the local bank and retry behavior.
 
+### City sound, effects and music
+
+`src/soundscape.ts` picks an ambience bed from the current district, fades in crickets at dusk and schedules passing sounds such as sirens and trolley buses. `Sound` mixes voice, music, world and effects on separate buses and lowers the others while someone speaks.
+
+`scripts/soundscape.json` records the source, prompt or license of each built sound. With the source recordings in a local folder, `python3 scripts/soundscape.py /path/to/sources [name ...]` rebuilds them and the loop points in `src/loop-points.json`. It needs NumPy, SciPy and FFmpeg, and never uses the network.
+
 ### Author a voice line
 
 `scripts/voice-cast.json` records the actual ElevenLabs voice IDs and library names for this pass, the model (`eleven_v4`), English, seed 488, stability 0.5, similarity boost 0.85 and the 44.1 kHz / 192 kbps source format. IDs, not library names, identify a voice. The settings were checked against the synthesis requests; a seed does not guarantee identical future provider output. The previous recordings’ cast is unknown.

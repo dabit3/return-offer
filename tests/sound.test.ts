@@ -14,8 +14,9 @@ function mockAudio(duration = 1) {
     resume = resume
     suspend = suspend
     createGain() { return { gain: { value: 0, ...automation }, connect: (node: unknown) => node } }
-    createBufferSource() { return { playbackRate: {}, connect: (node: unknown) => node, start() {}, stop() {} } }
-    createStereoPanner() { return { pan: {}, connect: (node: unknown) => node } }
+    createBufferSource() { return { playbackRate: { ...automation }, connect: (node: unknown) => node, start() {}, stop() {} } }
+    createStereoPanner() { return { pan: { ...automation }, connect: (node: unknown) => node } }
+    createBiquadFilter() { return { frequency: { setTargetAtTime() {} }, connect: (node: unknown) => node } }
     createDynamicsCompressor() {
       return { threshold: {}, ratio: {}, knee: {}, connect() {} }
     }
@@ -197,6 +198,34 @@ it('swells a periodic foghorn inland during Karl, but not in clear air or while 
     expect(horns()[0][1]).toBeGreaterThan(0)
     sound.update(40, inland, false, 0, undefined, 1)
     expect(horns()).toHaveLength(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('dips music under speech, then fades out and frees the previous song', async () => {
+  const { automation } = mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    const line = { speaker: 'Priya', text: 'Go.', audio: 'briefing', duration: 3 }
+    await sound.load(['chase'])
+    await sound.loadMissionDialogue([line])
+    sound.start()
+    sound.update(.1, point)
+    expect(automation.setTargetAtTime).not.toHaveBeenCalledWith(.55, expect.anything(), expect.anything())
+    sound.say(line)
+    sound.update(.1, point)
+    sound.update(.1, point)
+    expect(automation.setTargetAtTime).toHaveBeenCalledWith(.55, expect.anything(), .09)
+    sound.score('mission')
+    await vi.waitFor(() => expect(sound.waveform('mission', 1)[0]).toBe(.5))
+    sound.update(1, point)
+    expect(sound.waveform('chase', 1)[0]).toBe(.5)
+    for (let i = 0; i < 7; i++) sound.update(1, point)
+    expect(sound.waveform('chase', 1)[0]).toBe(0)
+    expect(sound.waveform('mission', 1)[0]).toBe(.5)
   } finally {
     vi.unstubAllGlobals()
   }

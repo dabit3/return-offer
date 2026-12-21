@@ -1193,7 +1193,8 @@ export class Game {
     this.sound.update(dt, runner.position, !!this.viewer && !(this.viewer instanceof SutroOverlook), runner.yawView,
       roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined,
       roaming && !driving.active && !this.railway.aboard ? splashKayak : undefined,
-      roaming && !driving.active && !this.railway.aboard ? oceanBonfire : undefined)
+      roaming && !driving.active && !this.railway.aboard ? oceanBonfire : undefined,
+      this.district, this.view.weather.dusk.value)
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
