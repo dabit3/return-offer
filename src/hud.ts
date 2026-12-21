@@ -75,10 +75,17 @@ const sans = 'Inter, sans-serif'
 const circle = Math.PI * 2
 const tipTop = 39, tipHeight = 43
 const bannerGap = 10
+const stickTravel = 38, thumbRadius = 19
 const radarLeft = 40, radarBottom = 91
 const runwayColors = { ink: '#0b1a20', dim: '#adbfca', hot: '#ff8969', sky: '#7bdaff' }
 const runwayHeaderHeight = 104, runwayMinHeight = 164
 const showRunwayHeader = () => innerHeight >= runwayHeaderHeight + runwayMinHeight + 6
+
+function missionClock(seconds: number) {
+  const tenths = Math.max(0, Math.round(seconds * 10))
+  const time = Math.floor(tenths / 600) + ':' + (tenths % 600 / 10).toFixed(1).padStart(4, '0')
+  return { time, color: tenths < 50 ? coral : mint }
+}
 
 export class Hud {
   readonly soundButton = document.querySelector<HTMLButtonElement>('#sound')!
@@ -300,6 +307,29 @@ export class Hud {
     c.restore()
   }
 
+  // Keep the middle of the overhead view clear for both rows of pagers.
+  private pagerHeader(task: Objective, available: number) {
+    const caption = task.cue?.caption
+    const x = this.layout.edge, y = 4 / this.scale, w = Math.min(available, 560)
+    const column = Math.min(caption ? 100 : 158, w * .41)
+    const font = '700 18px ' + condensed
+    const lines = this.lines(caption?.text ?? task.goal, font, w - column - 20)
+    const page = caption ? Math.floor(caption.progress * lines.length / 2) : 0
+    const first = clamp(page * 2, 0, Math.max(0, lines.length - 2))
+    const rows = caption ? lines.slice(first, first + 2) : lines
+    const h = Math.max(2, rows.length) * 20 + 6
+    this.missionBounds = { x, y, w, h }
+    this.box(x, y, w, h, black, 6)
+    this.text(caption?.heading ?? task.title.toUpperCase(), x + column / 2, y + 11,
+      'italic 800 20px ' + condensed, yellow, 'center', column - 10)
+    if (task.seconds !== undefined) {
+      const { time, color } = missionClock(task.seconds)
+      this.text(time, x + column / 2, y + 31, '500 20px ' + mono, color, 'center')
+    }
+    rows.forEach((line, i) => this.text(line, x + column + 10, y + h / 2 - 1 + (i - (rows.length - 1) / 2) * 20, font))
+    if (task.progress !== undefined) this.box(x, y + h - 3, w * task.progress, 3, mint, 1)
+  }
+
   private mission(data: Display, task: Objective) {
     if (task.switchboard && this.controls.compactTouchLayout) return
     if (task.runway && !showRunwayHeader()) return
@@ -328,8 +358,6 @@ export class Hud {
     const { short, tiny, compact, edge, unit, thumb } = this.layout
     const { touch } = this.controls
     const waypoint = short && data.drive && !task.prompt && task.destination
-    if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
-    if (thumb && task.choices && innerHeight < 160) return
     const x = edge, y = edge
     const label = (data.transit ? 'MUNI  /  ' + data.transit : data.missionLabel ?? data.title).toUpperCase()
     const accent = data.transit && data.transit !== 'Stop requested' ? mint : yellow
@@ -340,6 +368,9 @@ export class Hud {
     const rail = thumb ? (thumb + 10) * (!touch ? 1 : actions ? 2 : task.locator || this.controls.onFootMission ? 3 : 4) :
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
+    if (task.cue?.footer) return this.pagerHeader(task, available)
+    if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
+    if (thumb && task.choices && innerHeight < 160) return
     const sideClock = tiny && task.choices && task.seconds !== undefined
     const w = Math.min(available, (sideClock ? 620 : header ? 415 : 375) * unit)
     const span = w - 2 * pad - (sideClock ? 89 * unit : 0)
@@ -402,9 +433,8 @@ export class Hud {
       this.box(x, y + h - 3, w * clamp(task.progress, 0, 1), 4, mint, 2)
     }
     if (task.seconds !== undefined) {
-      const tenths = Math.max(0, Math.round(task.seconds * 10))
-      const time = Math.floor(tenths / 600) + ':' + (tenths % 600 / 10).toFixed(1).padStart(4, '0')
-      this.text(time, right, y + 21 * unit, '500 ' + 20 * unit + 'px ' + mono, tenths < 50 ? coral : mint, 'right')
+      const { time, color } = missionClock(task.seconds)
+      this.text(time, right, y + 21 * unit, '500 ' + 20 * unit + 'px ' + mono, color, 'right')
     }
     if (task.destination && !waypoint && !(tiny && data.line)) this.marker(data, task.destination, task.lift ?? 2)
     if (task.locator) {
@@ -1258,7 +1288,39 @@ export class Hud {
     return (this.layout.short ? 34 : 46) * this.layout.unit
   }
 
+  private portraitPager(task?: Objective) {
+    // Only the pager drill sets footer explicitly; false keeps directions under the objective.
+    return task?.cue?.footer === false && this.controls.touch && this.layout.narrow && this.height > this.width
+  }
+
+  private pagerFooter(cue: NonNullable<Objective['cue']>, prompt?: string) {
+    // The action replaces directions in the 20 CSS pixels below ACT, beyond the full stick travel.
+    const { stick } = this.controls
+    const left = stick ? (stick.x + stickTravel + thumbRadius + 3) / this.scale : this.layout.edge
+    const available = this.width - this.layout.edge - left
+    const cap = prompt ? 34 : 0
+    const message = prompt ?? cue.text
+    this.c.font = '700 21px ' + condensed
+    const natural = this.c.measureText(message).width
+    const w = Math.min(available, natural + cap + 16)
+    const x = Math.max(left, (this.width - w) / 2)
+    const y = this.height - 32
+    const span = w - cap - 10
+    const twoRows = natural * 15 / 21 > span
+    const font = (twoRows ? '700 15px ' : '700 21px ') + condensed
+    const [first, ...rest] = twoRows ? this.lines(message, font, span) : [message]
+    this.box(x, y, w, 31, prompt ? black : cue.warning ? coral : mint, 5)
+    if (prompt) {
+      this.box(x + 3, y + 3, cap - 2, 25, yellow, 4)
+      this.text('ACT', x + cap / 2 + 2, y + 16, '700 18px ' + condensed, ink, 'center')
+    }
+    const center = x + (w + cap) / 2, color = prompt ? white : ink
+    this.text(first, center, y + (rest.length ? 8 : 16), font, color, 'center', span)
+    if (rest.length) this.text(rest.join(' '), center, y + 23, font, color, 'center', span)
+  }
+
   private challenge(task: Objective, bottom: number, bannerBottom = this.height) {
+    if (task.cue?.footer) return this.pagerFooter(task.cue, task.prompt)
     const { compact, unit } = this.layout
     const { touch } = this.controls
     const key = touch ? 'ACT' : 'E'
@@ -1314,7 +1376,8 @@ export class Hud {
       const center = this.width / 2
       const beside = !compact && (!panel || center - w / 2 > panel.x + panel.w + 14)
       const x = beside ? center : lane.x + lane.w / 2
-      const y = beside ? 77 : promptTop - h / 2 - (task.prompt ? 9 * unit : 0)
+      const y = this.portraitPager(task) ? this.missionBottom + bannerGap + h / 2 :
+        beside ? 77 : promptTop - h / 2 - (task.prompt ? 9 * unit : 0)
       this.box(x - w / 2, y - h / 2, w, h, task.cue.warning ? coral : mint, 5)
       this.text(task.cue.text, x, y, font, ink, 'center', w - 20)
     }
@@ -1990,6 +2053,7 @@ export class Hud {
     const { edge, short, unit } = this.layout
     const touch = this.controls.touch
     const task = data.objective
+    this.controls.footerCue = !!task?.cue?.footer
     const compactPanel = (innerHeight < 480 || innerWidth < 375 || innerWidth < 780 && innerHeight < 630) &&
       !!(task?.wires || task?.choices && !task.runway && !task.switchboard)
     const sheet = compactPanel && task ? decisionSheet(task) : undefined
@@ -1997,7 +2061,7 @@ export class Hud {
       !!task?.runway && !showRunwayHeader() && (innerWidth < 430 || innerHeight < 176))
     if (stacked !== (button.dataset.stacked === 'true')) button.dataset.stacked = String(stacked)
     const inline = !result && (short || innerHeight < 400 && this.layout.narrow) &&
-      data.line && !task?.choices && task?.prompt
+      data.line && !task?.cue?.caption && !task?.choices && task?.prompt
     if (inline) {
       const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
       this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
@@ -2015,7 +2079,7 @@ export class Hud {
       if (data.objective) this.mission(data, data.objective)
       if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
       else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor &&
-        !data.objective?.timing && !data.objective?.wires) this.radar(data)
+        !data.objective?.timing && !data.objective?.wires && !this.portraitPager(task)) this.radar(data)
     }
     this.canvas.parentElement!.style.setProperty('--mission-bottom', this.missionBottom * this.scale + 'px')
     if (!result && data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
@@ -2047,7 +2111,7 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line && !(result && short)) bannerBottom = this.subtitle(data.line) - bannerGap
+    if (data.line && !task?.cue?.caption && !(result && short)) bannerBottom = this.subtitle(data.line) - bannerGap
     const promptY = this.promptY(bannerBottom)
     if (result || inline) {
       if (inline && task?.cue && !task.timing) this.challenge({ ...task, prompt: undefined }, promptY, bannerBottom)
@@ -2089,7 +2153,8 @@ export class Hud {
       const stick = this.controls.stick
       if (stick) {
         this.box(stick.x - 48, stick.y - 48, 96, 96, '#0005', 48)
-        this.box(stick.x + 38 * stick.dx - 19, stick.y + 38 * stick.dy - 19, 38, 38, '#fffc', 19)
+        this.box(stick.x + stickTravel * stick.dx - thumbRadius, stick.y + stickTravel * stick.dy - thumbRadius,
+          2 * thumbRadius, 2 * thumbRadius, '#fffc', thumbRadius)
       }
       c.restore()
     }

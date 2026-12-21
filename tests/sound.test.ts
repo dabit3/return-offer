@@ -1,24 +1,71 @@
 import { expect, it, vi } from 'vitest'
 import { Sound } from '../src/sound'
 
-function mockAudio() {
+function mockAudio(duration = 1) {
   let state = 'suspended'
+  const clock = { time: 0 }
   const resume = vi.fn(async () => { state = 'running' })
   const suspend = vi.fn(async () => { state = 'suspended' })
-  const decode = vi.fn(async () => ({ getChannelData: () => new Float32Array([0.5]) }))
+  const decode = vi.fn(async () => ({ duration, getChannelData: () => new Float32Array([0.5]) }))
   vi.stubGlobal('AudioContext', class {
     get state() { return state }
+    get currentTime() { return clock.time }
     resume = resume
     suspend = suspend
     createGain() { return { gain: { value: 0 }, connect: (node: unknown) => node } }
+    createBufferSource() { return { playbackRate: {}, connect: (node: unknown) => node, start() {}, stop() {} } }
+    createStereoPanner() { return { pan: {}, connect: (node: unknown) => node } }
     createDynamicsCompressor() {
       return { threshold: {}, ratio: {}, knee: {}, connect() {} }
     }
     createBuffer(_: number, length: number) { return { getChannelData: () => new Float32Array(length) } }
     decodeAudioData = decode
   })
-  return { resume, suspend, decode }
+  return { resume, suspend, decode, clock }
 }
+
+it('keeps the caption and queued voice on the audio clock when frame time drifts', async () => {
+  const { clock } = mockAudio(8.88)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    const briefing = { speaker: 'Priya', text: 'Three backups, forty-five seconds.', audio: 'briefing', duration: 8.9 }
+    const next = { ...briefing, text: 'Everyone has backup.', audio: 'handoff' }
+    await sound.loadMissionDialogue([briefing, next])
+    sound.start()
+    clock.time = 10
+    sound.say(briefing, next)
+    sound.update(0, point)
+    clock.time += 8.09
+    sound.update(9.1, point)
+    expect(sound.line).toEqual(briefing)
+    clock.time += 1
+    sound.update(.01, point)
+    expect(sound.line).toEqual(next)
+    clock.time += 9.1
+    sound.update(.01, point)
+    expect(sound.speaking).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('still expires captions on simulation time when there is no audio device', () => {
+  vi.stubGlobal('AudioContext', undefined)
+  try {
+    const sound = new Sound()
+    sound.say({ speaker: 'Priya', text: 'Follow the red pulse.', audio: 'briefing', duration: 2 })
+    const point = { x: 0, z: 0 }
+    sound.update(0, point)
+    sound.update(2, point)
+    expect(sound.speaking).toBe(true)
+    sound.update(.15, point)
+    expect(sound.speaking).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('releases mission-only dialogue after leaving and reloads it for a replay', async () => {
   const { decode } = mockAudio()

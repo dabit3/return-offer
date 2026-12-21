@@ -34,14 +34,22 @@ it('keeps the red carpet walkable up to the closed theatre doors', async () => {
   }
   const premiere = new CastroPremiere()
   const collision = new Collision(city)
-  const yaw = -1.48
+  const road = city.streets.get('3790000')!
+  const yaw = road.sample(75).yaw + Math.PI / 2
+  expect(road.closest(castroTheatre).distance).toBeCloseTo(10.8)
   const carpet = offset(castroTheatre, yaw, 2.2, 2.46)
   const door = offset(castroTheatre, yaw, 0.44, 2.46)
   expect(collision.building(door, 0.32)).toBeUndefined()
-  buildCastroTheatre(new Group(), {} as Assets, city, collision, premiere)
+  buildCastroTheatre(new Group(), { textures: {} } as Assets, city, collision, premiere)
   expect(collision.blocked(premiere.place)).toBe(false)
   expect(collision.blocked(carpet)).toBe(false)
   expect(collision.blocked(door)).toBe(true)
+  expect(collision.blocked(offset(castroTheatre, yaw, 2.9, 2.45))).toBe(true)
+  expect(premiere.near(premiere.place)?.prompt).toBe('Ask about the film')
+  for (let s = 60; s < 91; s += .1) {
+    expect(collision.blocked(road.sample(s, -7.32))).toBe(false)
+    expect(collision.blocked(road.sample(s, -road.halfWidth + 1.1), 1)).toBe(false)
+  }
 
   const step = offset({ x: 0, z: 0 }, bearing(carpet, door), 0.05)
   let position = carpet

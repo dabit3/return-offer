@@ -2,6 +2,9 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import type { Building, City } from './city'
 import type { Collision } from './collision'
+import { lombardHomes } from './lombard-block'
+import { grantCorner, grantGallery, pagoda } from './grant-avenue'
+import { doolanLarson, haightHouse, haightWindows } from './haight-ashbury'
 import { roomProjection, paneReflection, type WindowReflection } from './reflection'
 import { clamp, distance, randomSource } from './math'
 import { Scenery } from './scenery'
@@ -10,6 +13,8 @@ import { apartmentGlass, openings, sashMap } from './apartments'
 import { architecturalPaint, patina } from './patina'
 import { bayTrim, windowTrim } from './ironwork'
 import { Hardware } from './hardware'
+import { ShopSigns, shopStreet } from './shop-signs'
+import { theatreLot } from './castro-block'
 
 // Each shop has a single room spanning both windows and the recessed door.
 // Indices are one-based, in reading order in the 4x3 interior atlas.
@@ -246,6 +251,7 @@ const offices = [30, 36, 39, 54, 55, 58, 61, 62]
 const chinatown = [28, 32, 34, 53, 56]
 const mission = [31, 34, 48, 49, 52, 54, 57, 59, 60, 32, 33, 35, 38, 39, 55, 56]
 const castro = [29, 32, 33, 34, 51, 52, 57, 60]
+const haight = [37, 29, 33, 32, 39, 52, 35, 60, 37, 56]
 const fabrics: Record<number, number> = {
   28: 0x236855, 29: 0x374643, 31: 0x923127, 32: 0x325755, 34: 0x315573,
   37: 0x732c3c, 38: 0x973928, 46: 0x244678, 47: 0xa23335, 48: 0x863526,
@@ -344,6 +350,7 @@ class Shells {
   private detail = new Scenery()
   private fittings = new Scenery()
   private hardware = new Hardware(this.fittings)
+  private signs = new ShopSigns()
   private masonry = 66
   private locations = new Map<number, T.Vector2[]>()
   private hue = new T.Color()
@@ -744,7 +751,9 @@ class Shells {
 
   add(city: City, b: Building, collision?: Collision) {
     const close = !!collision
-    const { polygon, x, z, height, code } = b
+    const { polygon, x, z, code } = b
+    const doolan = doolanLarson(b)
+    const height = doolan ? b.height - 2.3 : b.height
     const rng = randomSource(x * 9127 + z * 223)
     const points: T.Vector2[] = []
     let base = Infinity
@@ -761,13 +770,14 @@ class Shells {
     const presidio = x < -270 && z < -3500 && x > -3340
     const transmitter = distance(b, { x: -211.875, z: 536.375 }) < 1
     const pier = z < -5325 && z > -5970 && x > 2320 && x < 3820 && height < 21
-    const residential = !presidio && !pier && height < 14.5 && b.radius < 14 && height > 5
-    const market = !presidio && height > 6 && (x > 900 || rng() < 0.26) && !residential
+    const residential = !presidio && !pier && !doolan && height > 5 && (height < 14.5 && b.radius < 14 || lombardHomes(x, z))
+    const market = !presidio && height > 6 && (x > 900 || doolan || rng() < 0.26) && !residential
     const soma = x > 3320 && z > -3100 && z < -1090
     const palette = pier ? waterfront : presidio ? military : height >= 24 ? downtown
       : x < -1200 ? westSide : soma ? southOfMarket : walls
-    const tint = 0.79 + rng() * 0.36
-    const tile = height >= 56 ? officeTile(b, rng())
+    const tint = doolan ? 1.26 : 0.79 + rng() * 0.36
+    const corner = grantCorner(b)
+    const tile = doolan ? 2 : corner ? (corner === 'Sing Chong' ? 86 : 5) : height >= 56 ? officeTile(b, rng())
       : palette[Math.floor(rng() * palette.length)]
     const curtain = modules[tile - officesStart]
     const choice = Math.floor(rng() * houses.length)
@@ -780,8 +790,10 @@ class Shells {
     this.hue.set(paint[Math.floor(finish() * paint.length)])
       .lerp(new T.Color(0xffffff), curtain ? .56 : .13)
     this.hue.multiplyScalar(1.13)
-    const stores = storefronts(x, z, pier, height)
+    const stores = doolan ? [33, 37, 32] : storefronts(x, z, pier, height)
     const shop = Math.floor(rng() * stores.length)
+    if (corner) pagoda(this.detail, this.fittings, corner, top)
+    if (doolan) haightHouse(this.detail, this.fittings, this.signs, b, top)
     const baseIndex = this.positions.length / 3
     for (const p of points) {
       this.vertex(p.x, top, p.y, p.x / 9, p.y / 9, roofTint)
@@ -836,7 +848,6 @@ class Shells {
       const yaw = -Math.atan2(next.y - a.y, next.x - a.x)
       const cx = (a.x + next.x) / 2
       const cz = (a.y + next.y) / 2
-      const shopFront = market && len > 5.5
       // Keep modules continuous around serrated corners, and across
       // the change from the distant envelope to the detailed ground floor.
       const office = (left: T.Vector2, right: T.Vector2, bottom: number) => {
@@ -846,11 +857,15 @@ class Shells {
       }
       const exposed = close && len > 3.2 &&
         !collision.building({ x: cx + Math.sin(yaw), z: cz + Math.cos(yaw) }, 0.11)
-      if (exposed && front) {
+      const street = exposed && !pier && len > 5.5 && height > 5 && height < 31 && !theatreLot(polygon)
+        ? shopStreet(city, { x: cx, z: cz }, yaw) : undefined
+      const shopFront = market && len > 5.5 || !!street
+      if (exposed && front && !street) {
         this.frontage(city, a, next, top, yaw, house, tint, grade(city, a, next))
       } else if (pier || (shopFront && exposed)) {
         const rise = Math.abs(city.height(a.x, a.y) - city.height(next.x, next.y))
         const panels = Math.max(1, Math.round(len / (rise > len * 0.11 ? 5.6 : 8.25)))
+        const businesses = street === 'Haight St' && !doolan ? haight : stores
         const moduleHeight = (openings[tile]?.[1].length ?? 2) * 3.35
         let trimBase = -Infinity
         let highestCurb = -Infinity
@@ -861,13 +876,16 @@ class Shells {
           let lower = base - 1.3
           if (shopFront && exposed) {
             let storefront = height > 45 && n !== Math.floor(panels / 2) ? 61
-              : this.elevation(stores, index, left.clone().lerp(right, 0.5))
+              : this.elevation(businesses, index, left.clone().lerp(right, 0.5))
             const slope = grade(city, left, right)
-            const vestibule = n === Math.floor(panels / 2) && stores === shops && panels >= 2
+            const vestibule = n === Math.floor(panels / 2) && businesses === shops && panels >= 2
             if (vestibule && finish() < .58) storefront = this.elevation(vestibules, index, left)
             lower = this.frontage(city, left, right, top, yaw, storefront, tint, slope)
             trimBase = Math.max(trimBase, lower)
             highestCurb = Math.max(highestCurb, slope.high)
+            if (street && (n % 2 === 0 || street === 'Grant Ave')) {
+              this.signs.add(this.fittings, street, left, right, yaw, storefront, lower + .21, top, !!corner)
+            }
             const fabric = fabrics[storefront]
             if (fabric && lower - slope.high > 3.56 && (pier || rng() < 0.56)) {
               this.awning(left, right, yaw, lower - 0.61, fabric, rng() < 0.58)
@@ -894,6 +912,8 @@ class Shells {
         }
         if (exposed && !pier && !curtain) {
           windowTrim(this.fittings, a, next, yaw, trimBase, top, highestCurb, tile, repeats, moduleHeight)
+          if (corner) grantGallery(this.detail, this.fittings, a, next, yaw, trimBase, top, corner === 'Sing Chong')
+          if (doolan && (Math.sin(yaw) > .9 || Math.cos(yaw) > .9)) haightWindows(this.fittings, cx, cz, yaw, top)
         }
       } else if (curtain) {
         office(a, next, base - 1.3)
@@ -947,7 +967,7 @@ class Shells {
         const v = z - side * w * .27 * Math.sin(yaw)
         this.detail.box([u, top + rise + .56, v], [w * .41, 1.1, w * .54], 0x7d8281, yaw)
       }
-    } else if (close && height > 10 && b.radius > 10 && b.radius < 60) {
+    } else if (close && !doolan && height > 10 && b.radius > 10 && b.radius < 60) {
       const { x, z, radius } = roofSpace(points, triangles)
       if (radius < 1) return
       const w = Math.min(.21 * b.radius, 6.1, radius * 1.14)
@@ -971,6 +991,7 @@ class Shells {
     if (close && geometry.attributes.position.count) {
       const fittings = this.fittings.build(material.trim)
       this.hardware.build(fittings, material.hardware)
+      this.signs.build(fittings)
       if (fittings.children.length) {
         geometry.computeBoundingSphere()
         const near = new T.LOD()

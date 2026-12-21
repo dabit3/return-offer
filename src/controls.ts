@@ -33,6 +33,7 @@ export class Controls {
   switchboard = false
   actionOnly = false
   result = false
+  footerCue = false
   secondary?: string
   passenger = false
   choice?: number
@@ -280,6 +281,8 @@ export class Controls {
         button.radius = Math.min(thumb, 39) / 2
       }
     }
+    const act = buttons.get('KeyE')
+    if (this.footerCue && act) act.y = Math.min(act.y, y - act.radius - 20)
     return buttons
   }
 
