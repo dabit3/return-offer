@@ -95,6 +95,7 @@
 #map {
   height: calc(100% - var(--nav));
   display: grid;
+  overflow-y: auto;
   grid-template-columns: var(--rail) minmax(0, 1fr);
   grid-template-rows: minmax(0,1fr);
   grid-template-areas: 'places city';
@@ -364,7 +365,7 @@
   #menu header [data-action] :is(span,kbd) { display: none; }
   #menu header svg { width: 21px; height: 21px; }
   #menu nav { flex: 1; }
-  #menu nav button { padding-inline: 0.2em; flex: auto; font-size: clamp(14px, 4.3vw, 18px); }
+  #menu nav button { min-width: 44px; padding-inline: 0.2em; flex: auto; font-size: clamp(14px, 4.3vw, 18px); }
   #menu article { padding: 14px; }
   #menu #destination button { padding: 0.5em 0.75em; }
   #menu .settings { display: grid; grid-template-columns: 1fr 1fr; }
@@ -385,7 +386,7 @@
   #career .stats { gap: 0.5em 1.7em; }
   .stats small { margin-left: 0; }
 }
-@media (max-width: 650px) and (orientation: portrait) {
+@media (max-width: 650px) and (orientation: portrait) and (height > 460px) {
   #map {
     grid-template-columns: 100%;
     grid-template-rows: minmax(0,1fr) auto min(36dvh, 360px);
@@ -393,10 +394,10 @@
   }
   #map aside { border: 0; padding-bottom: env(safe-area-inset-bottom); }
 }
-@media (max-width: 650px) and (orientation: landscape), (height < 390px) and (orientation: landscape) {
-  #menu { --rail: min(38vw, 244px); --nav: 46px; }
+@media (max-width: 650px) and (orientation: landscape), (max-width: 650px) and (max-height: 460px), (height < 390px) {
+  #menu { --rail: min(38vw, 244px); --nav: 47px; }
   #map {
-    grid-template-rows: minmax(0,1fr) auto;
+    grid-template-rows: minmax(52px,1fr) auto;
     grid-template-areas: 'places city' 'dock dock';
   }
   #map .section h2 { display: none; }
@@ -408,10 +409,19 @@
   #stops small { display: none; }
   #magnify { top: 4px; right: 4px; }
   #destination { padding: 4px max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left)); }
-  #destination:has(#boarding:not([hidden])) :is(#place,#county) { display: none; }
+  #destination > div { margin-right: 0; }
   #boarding { margin: 0; min-height: 36px; }
   #menu .settings { grid-template-columns: repeat(4,1fr); }
   #menu .settings button { padding-inline: 3px; }
+}
+@media (max-width: 459px) and (max-height: 460px), (height < 320px) {
+  #destination:has(#boarding:not([hidden])) :is(#place,#county) { display: none; }
+}
+@media (max-width: 520px) and (height > 460px), (max-width: 459px) and (min-height: 260px) {
+  #menu { --nav: 93px; }
+  #menu header { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+  #menu nav { grid-column: 1 / -1; margin-right: 0; }
+  #menu header [data-action] span { display: inline; }
 }
 @media (max-width: 409px) {
   #menu .settings { grid-template-columns: 1fr 1fr; }
@@ -424,7 +434,7 @@
   #county { letter-spacing: normal; }
   #area { display: none; }
 }
-@media (max-width: 379px) and (orientation: landscape) {
+@media (max-width: 379px) and (max-height: 460px) {
   #menu { --rail: 46vw; }
   #map .section button { white-space: normal; width: 42px; padding: 2px; font-size: 11px; }
   #search { font-size: 12px; padding-inline: 4px; }
@@ -432,7 +442,6 @@
   #map aside:has(#search:focus) .section { visibility: hidden; }
 }
 @media (max-width: 319px) {
-  #menu header [data-action] { min-width: 30px; }
   #menu header svg { width: 17px; height: 17px; }
   #menu nav button { font-size: 12px; }
   #stops button { display: block; padding: 4px; font-size: 11px; }
@@ -441,10 +450,11 @@
   #destination h3 { font-size: 1.1em; }
   #county { display: none; }
 }
-@media (height < 260px) {
-  #menu { --nav: 40px; }
-  #menu header [data-action], #map .section button, #menu #destination button { min-height: 32px; }
+@media (height < 320px), (max-width: 520px) and (height < 515px) {
   #magnify { display: flex; }
+}
+@media (height < 260px) {
+  #map .section button, #menu #destination button { min-height: 32px; }
   #magnify button { width: 32px; height: 32px; }
   #map .section button { padding: 0 0.4em; }
   #menu .settings button { min-height: 36px; }
@@ -455,8 +465,13 @@
   #county { font-size: 10px; }
   #stops button { min-height: 36px; padding: 0.25em 0.55em; }
 }
+@media (max-width: 299px) and (height < 260px) {
+  #menu header [data-action] { min-width: 30px; }
+  #menu nav button { min-width: 0; }
+}
 @media (height < 155px) {
   #menu { --nav: 32px; }
+  #menu header [data-action] { min-height: 32px; }
   #menu #help h2 { display: none; }
   #map .section, #destination { padding: 2px; }
   #search { margin-block: 2px; padding-block: 2px; }
