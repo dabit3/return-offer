@@ -26,6 +26,33 @@ describe('Career saves', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('keeps the mission eligible for verification if the final upload reports eviction', async () => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    attempt.activeMs = 3000
+    const status = { id: 'c'.repeat(32), sequence: 0, completed: 0, phase: 'running', performance: career.performance }
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json({ ...status, restart: { id: lab.id, activeMs: 2000, errors: 1 } })))
+    await career.campaign.connect(career)
+    const sound = { endedCues: 0 }
+    const controls = { pressed: () => false, down: () => false }
+    const mission = {
+      job: lab, attempt, status: 'running', clock: 0, venture: {}, settled: false,
+      step() { this.settled = true; this.status = 'done' },
+    }
+    const game = Object.assign(Object.create(Game.prototype), {
+      controls, sound, career, runner: { position, yawView: 0 }, active: mission, travel: vi.fn(),
+    })
+    career.campaign.begin(lab, career, game.sound)
+    game.updateAssignment(.016, mission)
+    await career.campaign.uploaded
+    expect(career.next).toBe(lab)
+    expect(resume().next).toBe(lab)
+    expect(game.travel).toHaveBeenCalledWith(lab)
+  })
+
   it('saves a cached page’s live attempt without treating suspension as a restart', () => {
     const career = resume()
     const attempt = career.startAttempt(lab)

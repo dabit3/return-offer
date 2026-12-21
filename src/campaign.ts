@@ -37,6 +37,7 @@ export class Campaign {
   recording = false
   get online() { return !!this.status }
   get needsRestart() { return !!this.status?.restart }
+  get uploaded() { return this.queue }
 
   async connect(career: Career) {
     const { state } = career

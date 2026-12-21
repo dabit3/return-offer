@@ -60,7 +60,7 @@ describe('campaign verification', () => {
       campaign['frames'] = Array(batchSize).fill(idle)
       campaign.flush(sound)
     }
-    await campaign['queue']
+    await campaign.uploaded
     expect(committed).toBe(2)
     expect(campaign.recording).toBe(true)
     expect(campaign['status']?.sequence).toBe(2)
@@ -86,7 +86,7 @@ describe('campaign verification', () => {
     campaign['action'] = 'play'
     campaign['frames'] = [idle]
     campaign.flush(sound, 'running')
-    await campaign['queue']
+    await campaign.uploaded
     expect(campaign.online).toBe(true)
     expect(campaign.needsRestart).toBe(true)
     career.state.attempt = { id: job.id, activeMs: 1500, errors: 0 }
@@ -96,7 +96,7 @@ describe('campaign verification', () => {
     expect(campaign.needsRestart).toBe(false)
     campaign['frames'] = [idle]
     campaign.flush(sound, 'running')
-    await campaign['queue']
+    await campaign.uploaded
     expect(scores.read('owner', id)).toMatchObject({ sequence: 2, phase: 'running' })
   }, 30_000)
 
@@ -130,7 +130,7 @@ describe('campaign verification', () => {
     expect(resumed).toMatchObject({ sequence: 2, restart: { id: job.id, errors: 1 } })
     expect(resumed.restart?.activeMs).toBeCloseTo((batchSize + 1) * 1000 / 60)
     await Promise.all(uploads)
-    await campaign['queue']
+    await campaign.uploaded
     expect(scores.read('owner', started.id)).toMatchObject({ sequence: 2, phase: 'running' })
     expect(campaign.online).toBe(true)
   }, 30_000)

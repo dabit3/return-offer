@@ -635,6 +635,24 @@ export class Game {
     }
   }
 
+  private settle(job: Job, complete: () => void) {
+    if (!this.campaign.online || job !== this.career.next) return complete()
+    // An evicted simulation can request a restart even on its final frame.
+    // Don't advance Career.next before the verifier has answered.
+    this.busy = true
+    const leaving = (event: PageTransitionEvent) => {
+      if (!event.persisted && !this.campaign.needsRestart) complete()
+    }
+    window.addEventListener('pagehide', leaving)
+    void this.campaign.uploaded.then(() => {
+      window.removeEventListener('pagehide', leaving)
+      this.busy = false
+      this.last = 0
+      if (this.campaign.needsRestart) return void this.travel(job)
+      if (!this.career.done(job)) complete()
+    })
+  }
+
   private updateOpening(dt: number) {
     const { controls, opening, runner } = this
     if (opening.stage === 'ready' && (controls.forward || controls.side || controls.pressed('Space', 'KeyE', 'Enter'))) {
@@ -653,11 +671,11 @@ export class Game {
     opening.step(dt, controls)
     this.campaign.flush(this.sound, opening.stage === 'done' ? 'ready' : undefined)
     if (opening.stage === 'done') {
-      if (before !== 'done') {
+      if (before !== 'done') this.settle(this.firstJob, () => {
         const bonus = this.career.performance.bonus
         const first = this.career.complete(this.firstJob, runner.position, runner.yawView)
         this.scorecard = this.career.scorecard(this.firstJob, opening.attempt, first, bonus)
-      }
+      })
       if (opening.clock > 4.8) this.nextMission()
     }
   }
@@ -671,7 +689,7 @@ export class Game {
     assignment.step(dt, this.time)
     this.campaign.flush(this.sound, assignment.settled ? 'ready' : assignment.status === 'failed' ? 'failed' : undefined)
     if (before === 'running' && assignment.status === 'failed') career.recordFailure(assignment.job)
-    if (!wasSettled && assignment.settled) {
+    if (!wasSettled && assignment.settled) this.settle(assignment.job, () => {
       const { job } = assignment
       const best = career.state.best ?? 0
       const bonus = career.performance.bonus
@@ -687,7 +705,7 @@ export class Game {
         this.award = dollars(raised) + ' raised   ·   ' + (raised > best ? 'New personal best' : 'Best ' + dollars(best))
         this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
       }
-    }
+    })
     if (assignment.status === 'done' && assignment.clock > 4.4) this.nextMission()
   }
 
@@ -1097,6 +1115,10 @@ export class Game {
 
   private simulate(dt: number) {
     const { controls, opening, runner, driving } = this
+    if (this.campaign.needsRestart) {
+      const job = this.inOpening && opening.stage !== 'ready' ? this.firstJob : this.active?.job
+      if (job && job === this.career.next) return void this.travel(job)
+    }
     this.time += dt
     this.tipTime -= dt
     if (controls.pressed('KeyV')) this.view.weather.cycle()
