@@ -9,7 +9,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | Mission | What you do |
 | --- | --- |
 | 10 · Headcount of One | Herd three meeting bots into a conference room at Ferry Plaza so Kim can finish a rollback. |
-| 11 · Controlled Launch | Aim ahead of each green server cart in South Park. Use A/D to aim, S to pull back for range and W to ease off (or arrows, stick or drag). Launch with E, gamepad A or ACT. Three misses retry the current cart. |
+| 11 · Controlled Launch | Load three server carts in South Park: pull back to the parked cart, steer to the slow one, then aim ahead of the fast one. Use A/D to aim, S to pull back for range and W to ease off (or arrows, stick or drag). Launch with E, gamepad A or ACT. A miss outlines where the cart will be. Three misses retry the current cart. |
 | 12 · The Board Has Notes | Carry two staffing tokens to the Palace windows. Stack them for both waves or split them for the first. Run a headset from the desk to one unstaffed customer per wave. |
 | 13 · Everything Is Fine | Stop the Warming Hut ticket printer or pull the rollback switch between bursts. |
 

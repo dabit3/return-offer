@@ -144,7 +144,7 @@ try {
    let skipped=false
    let done=-1
    const guidance=site==='publicbeta'&&cut==='miss' ? {
-     prompt:'Aim ahead of green cart 01.', goal:'S pull back',
+     prompt:'Pull back to reach cart 01.', goal:'Pull back',
      detail:'0 / 3 landed', feedback:'Short. Pull farther back.'
    } : site==='boardbudget' ? {
      prompt:'Already staffed', goal:'Wave 1/2 · Deliver the headset',
@@ -318,7 +318,7 @@ async function checkBranches() {
 async function playCampaign() {
   await sampleMemory('initial')
   const evidence = {
-    publicbeta: ['Aim ahead of green cart 03.', 'INVITES IN FLIGHT'],
+    publicbeta: ['Invites away to cart 03.', 'INVITES IN FLIGHT'],
     boardbudget: ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes'],
     morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
@@ -365,7 +365,7 @@ async function playCampaign() {
       await press('e')
     }
     if (site === 'publicbeta') {
-      assert.ok(start.includes('Use Toni’s launcher. Land invites in three moving carts.'))
+      assert.ok(start.includes('Use Toni’s launcher. Land one batch in each cart.'))
       await shot('publicbeta-approach')
       assert.match(await run(site, 'miss'), /Retry cart 01/)
       assert.deepEqual((await get()).completed, list.slice(0, i))

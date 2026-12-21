@@ -16,29 +16,71 @@ vi.mock('../src/actors', () => ({
 
 afterEach(() => vi.unstubAllGlobals())
 
-it('locks the shot and judges the moving tray at touchdown, not on button press', () => {
+it('clears the parked cart with a pull alone', () => {
   const run = new InviteLaunch()
-  expect(run.advance(0, -1.8, 1.6, true)).toBe('fire')
-  expect(Math.abs(run.aim.x - cartX(lanes[0], 0))).toBeLessThan(tray.width / 2)
+  expect(run.step).toBe('pull')
+  run.advance(7.3, 0, 1.6, false)
+  expect(run.step).toBe('launch')
+  run.advance(0, 0, 0, true)
+  expect(run.advance(1, 0, 0, false)).toBe('hit')
+  expect(run.dent?.perfect).toBe(true)
+  expect(run.step).toBe('pull')
+})
+
+it('lets a shot aimed at the slow cart land without leading it, whenever it is fired', () => {
+  const { range } = lanes[1]
+  for (let time = 0; time < 9; time += .1) {
+    const run = new InviteLaunch(1)
+    run.advance(time, cartX(lanes[1], time), range - run.aim.range, false)
+    run.advance(0, 0, 0, true)
+    expect(run.advance(1, 0, 0, false)).toBe('hit')
+  }
+})
+
+it('locks the shot, judges the fast cart at touchdown and previews it after a miss', () => {
+  const { range } = lanes[2]
+  const run = new InviteLaunch(2)
+  expect(run.preview).toBe(false)
+  expect(run.advance(0, 0, range - run.aim.range, true)).toBe('fire')
+  expect(Math.abs(run.aim.x - cartX(lanes[2], 0))).toBeLessThan(tray.width / 2)
   run.advance(.5, -2, 2, true)
-  expect(run.aim).toEqual({ x: -1.8, range: 3.2 })
-  expect(run.landed).toBe(0)
-  expect(run.advance(.3, 0, 0, true)).toBe('miss')
-  expect(run.dent).toEqual({ x: -1.8, range: 3.2, time: run.duration, result: 'miss' })
+  expect(run.aim.x).toBe(0)
+  expect(run.landed).toBe(2)
+  const { landing } = run
+  expect(run.advance(.6, 0, 0, true)).toBe('miss')
+  expect(run.dent).toMatchObject({ x: 0, time: run.duration, result: 'miss' })
+  expect(landing).toBeCloseTo(cartX(lanes[2], run.dent!.time))
   expect(run.feedback).toContain('Aim left')
-  expect(run.flight).toBeUndefined()
-  run.advance(1, 1, 1, false)
-  expect(run.dent?.x).toBe(-1.8)
+  expect(run.preview).toBe(true)
+  run.advance(1, 0, 0, false)
+  run.advance(0, run.landing - run.aim.x, 0, true)
+  expect(run.advance(1.1, 0, 0, false)).toBe('hit')
 })
 
 it('distinguishes an overshoot from missing to the left', () => {
   const run = new InviteLaunch()
   run.advance(0, 0, 10, true)
+  expect(run.step).toBe('ease')
   expect(run.advance(1.2, 0, 0, false)).toBe('miss')
   expect(run.feedback).toContain('Ease forward')
   run.advance(1.8, -5, lanes[0].range - run.aim.range, true)
   expect(run.advance(1, 0, 0, false)).toBe('miss')
   expect(run.feedback).toContain('Aim right')
+})
+
+it('clears by following the prompts, aiming straight at the fast cart, then using the outline', () => {
+  const run = new InviteLaunch()
+  const dt = 1 / 30
+  let steps = 0
+  while (!run.complete && !run.failed && steps++ < 1800) {
+    const { step } = run
+    const target = run.preview ? run.landing : cartX(lanes[run.landed], run.time)
+    const across = step === 'aim' || step === 'lead' ? Math.max(-4 * dt, Math.min(4 * dt, target - run.aim.x)) : 0
+    const pull = step === 'pull' ? 4 * dt : step === 'ease' ? -4 * dt : 0
+    const ready = step === 'launch' || step === 'lead' && Math.abs(target - run.aim.x) < .1
+    run.advance(dt, across, pull, ready)
+  }
+  expect(run).toMatchObject({ landed: 3, misses: 1 })
 })
 
 it('rejects early deliveries and overloads without awarding an extra batch', () => {
@@ -62,7 +104,7 @@ it('rejects early deliveries and overloads without awarding an extra batch', () 
 function setup(input = 'keyboard', fps = 30) {
   const events = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
   vi.stubGlobal('window', events)
-  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ fillRect: vi.fn(), fillText: vi.fn() }) }) })
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ fillRect: vi.fn(), fillText: vi.fn(), strokeText: vi.fn() }) }) })
   vi.stubGlobal('matchMedia', () => ({ matches: input === 'touch' }))
   vi.stubGlobal('innerWidth', 667)
   vi.stubGlobal('innerHeight', 262)
@@ -74,7 +116,7 @@ function setup(input = 'keyboard', fps = 30) {
     position: { x: 0, z: 0 }, travel: vi.fn(), pose: vi.fn(), freeze: vi.fn(), carry: vi.fn(), move: vi.fn(), look: vi.fn(),
   }
   const crew = {
-    sound, runner, controls, assets: { object: () => new Group() }, scene: new Group(),
+    sound, runner, controls, assets: { object: () => new Group(), textures: {} }, scene: new Group(),
     collision: { objects: new Set() }, city: { ground: () => 2 },
   } as unknown as Crew
   const mission = new PublicBeta(crew)
@@ -127,7 +169,7 @@ it('teaches aim and range in every voiced briefing, even on the first visit', ()
   expect(new Set(takes.map(take => take.sample)).size).toBe(3)
   for (const { line, sample } of takes) {
     expect(line.speaker).toBe('Toni')
-    expect(line.text).toMatch(/aim .*green cart/i)
+    expect(line.text).toMatch(/parked|isn’t going anywhere/)
     expect(line.text).toMatch(/pull back/i)
     expect(mouthTracks[sample]).toBeTruthy()
   }
@@ -136,8 +178,8 @@ it('teaches aim and range in every voiced briefing, even on the first visit', ()
 it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
   'lands all three with %s aim, pull and launch, then clears the range on replay', (input, fps) => {
     const { mission, move, fire, crew, progress } = setup(input, fps)
-    const help = input === 'touch' ? 'Stick: aim & pull back   ·   ACT launch'
-      : input === 'pad' ? 'Stick: aim, pull back & ease forward   ·   A launch'
+    const help = input === 'touch' ? 'Pull the stick back'
+      : input === 'pad' ? 'L ↔ aim   ·   L ↓ pull back   ·   L ↑ ease   ·   A launch'
         : 'A/D aim   ·   S pull back   ·   W ease   ·   E launch'
     expect(mission.objective?.cue?.text).toBe(help)
     const camera = new PerspectiveCamera(55, input === 'touch' ? 390 / 844 : 16 / 9)
@@ -148,23 +190,27 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
       const p = stage.root.localToWorld(new Vector3(x, 1.45, z)).project(camera)
       expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(1)
     }
-    move(.45, -1)
     move(.4, 0, 1)
-    move(1.23)
+    expect(mission.objective?.goal).toBe('On target. Launch!')
     fire()
     move(.8)
     expect(mission.objective?.progress).toBe(1 / 3)
-    move(1.25, 1)
     move(.65, 0, 1)
+    expect(mission.objective?.goal).toBe('Steer the ring over cart 02.')
+    move(.59, 1)
     fire()
     move(.94)
     expect(mission.objective?.progress).toBe(2 / 3)
-    move(1.6, -1)
     move(.65, 0, 1)
+    expect(mission.objective?.goal).toContain('Aim where it’s going')
+    move(.22, 1)
+    while (mission['run'].time < 4.4) move(1 / fps)
     fire()
     move(1.1)
     expect(mission.objective?.progress).toBe(1)
-    move(1)
+    expect(crew.sound.play).toHaveBeenCalledWith('applause', .42)
+    expect(stage['confetti'].visible).toBe(true)
+    move(1.7)
     expect(mission.status).toBe('done')
     const [outro] = vi.mocked(crew.sound.say).mock.calls[1]
     expect(outro.text).toContain('Three carts loaded')
@@ -187,7 +233,6 @@ it.each(['keyboard', 'pad', 'touch'])('cannot clear by waiting and tapping; retr
   move(1)
   expect(run).toMatchObject({ landed: 0, misses: 1 })
   move(.4, 0, 1)
-  move(.5, -1)
   fire()
   move(.8)
   expect(run.landed).toBe(1)
@@ -224,9 +269,7 @@ it.each(['keyboard', 'pad', 'touch'])('cannot clear by waiting and tapping; retr
 it('spills tickets toward the open cart and leaves a dent after they disappear', () => {
   const { mission, move, fire } = setup()
   const stage = mission['stage']!
-  move(.45, -1)
   move(.4, 0, 1)
-  move(1.23)
   fire()
   move(.8)
   fire()
