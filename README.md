@@ -37,7 +37,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
 | 23 · The Keynote | Slide the box along WIDE with the gold H-204, or pan with A/D, arrows or stick. Keep gold fully in frame and its double out for three seconds per shot. Spend your only tape (Space, gamepad X or TAPE) to skip the shot and erase its latest miss, but both robots and yesterday’s date go on air. Three misses drop the stream. |
-| 24 · Term Sheet War | Pick a bigger cut or pay the team today, then run each bid across the lawn while the other side walks out. Time your crossings behind the lawyers, get the papers from Mei and sign with Series B or Apex. |
+| 24 · Term Sheet War | Pick a bigger cut or pay the team today, then run each bid across the lawn while the other side walks out. Time your crossings behind the lawyers, dodge their charges on the way back, then take the papers from Mei and chase down Series B or Apex to sign. |
 | 25 · Return Offer | Outrun the robotaxi on Marine Drive, dance through its human check, return Asha’s laptop and ring the bell together. Both deals lead to free roam and replay. |
 
 Existing Act I, Act II, Act III and Act IV saves continue at Missions 10, 14, 18 and 22 respectively; side gigs remain optional.

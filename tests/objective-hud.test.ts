@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { PerspectiveCamera } from 'three'
 import type { Objective } from '../src/assignment'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
@@ -755,4 +756,23 @@ it.each([[320, 568], [390, 844]])('keeps the launcher instruction readable under
     expect(value).toBe(cue)
     expect(parseFloat(font.slice(4)) * scale).toBeGreaterThan(12)
   }
+})
+
+it.each([
+  { name: 'an investor beside his board', target: { x: -5, z: 1 }, shown: 'on the grass' },
+  { name: 'an investor out of view', target: { x: 40, z: 0 }, shown: 'low at the edge' },
+])('keeps the distance marker off the prices for $name', ({ target, shown }) => {
+  const camera = new PerspectiveCamera(54, 16 / 9)
+  camera.position.set(0, 5, 10)
+  camera.lookAt(0, 1.4, -2)
+  camera.updateMatrixWorld()
+  const translate = vi.fn()
+  const c = new Proxy({ translate } as Record<string, unknown>, { get: (o, k) => o[k as string] ?? vi.fn(), set: () => true })
+  Hud.prototype['marker'].call({
+    c, city: { ground: () => 0 }, width: 1280, height: 720, layout: {}, box: vi.fn(), text: vi.fn(),
+  } as never, { person: { x: 5, z: -1 }, yaw: 0, camera, time: 0, objective: { goal: '', staged: true } } as never, target, .3)
+  const [x, y] = translate.mock.calls[0]
+  if (shown === 'on the grass') expect(x).toBeLessThan(640)
+  else expect(Math.abs(x - 640)).toBe(582)
+  expect(y).toBeGreaterThan(400)
 })

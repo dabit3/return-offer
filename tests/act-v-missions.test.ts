@@ -459,8 +459,12 @@ function negotiation(pace: number) {
     go(sign, lawn(runner.position).depth < 0 ? 1 : 0, ready)
     input()
   }
+  const papers = () => {
+    go(-Math.sign(lawn(runner.position).side), 0, ready)
+    input()
+  }
   const bid = () => { leg(-1); leg(1); dodge(-1) }
-  return { ...talks, go, leg, pick, bid, dodge, ready }
+  return { ...talks, go, leg, pick, bid, papers, dodge, ready }
 }
 
 it.each([
@@ -469,14 +473,14 @@ it.each([
   ['acquired', 'founder', 'Apex acquisition  ·  You $3,000,000  ·  Team $7,000,000 in 90 days'],
   ['acquired', 'team', 'Apex acquisition  ·  You $2,000,000  ·  Team $8,000,000 today'],
 ] as const)('negotiates the %s deal on %s terms at a walk without a mistake', (outcome, terms, receipt) => {
-  const { mission, pick, bid, leg, finish, obstacles } = negotiation(4.32)
+  const { mission, pick, bid, papers, dodge, finish, obstacles } = negotiation(4.32)
   pick(terms)
   bid()
   expect(mission.objective?.goal).toBe('Both payouts are final. Get the papers from Mei.')
   expect(mission.venture).toEqual({})
-  leg(1)
+  papers()
   expect(mission.objective?.seconds).toBeGreaterThan(0)
-  leg(outcome === 'acquired' ? 1 : -1)
+  dodge(outcome === 'acquired' ? 1 : -1)
   expect(mission.attempt.errors).toBe(0)
   finish()
   expect(mission.alternate).toBe(outcome === 'acquired')
@@ -496,17 +500,55 @@ it('costs one mistake and a second to hit a lawyer, then lets Miles past', () =>
   expect(mission.attempt.errors).toBe(1)
 })
 
-it('calls the lawyers off once both payouts are final', () => {
-  const { mission, runner, pick, bid, leg, go } = negotiation(7.92)
+it('gives Miles a break while Mei brings the papers, then sends both lawyers at once', () => {
+  const { mission, runner, pick, bid, papers, go } = negotiation(7.92)
   pick('team')
   bid()
   const { errors } = mission.attempt
-  go(1, 0, () => lawn(runner.position).side > 3.6)
+  const { side } = lawn(runner.position)
   for (let t = 0; t < 6; t += .1) mission.step(.1, 0)
-  leg(-1)
-  go(1, 0, () => lawn(runner.position).side > 3.6)
-  for (let t = 0; t < 4; t += .1) mission.step(.1, 0)
   expect(mission.attempt.errors).toBe(errors)
+  papers()
+  expect(lawn(runner.position).side * side).toBeGreaterThan(0)
+  mission.step(.3, 0)
+  expect(mission.objective?.detail).toContain('Both lawyers charge at once.')
+  go(0, 0, () => mission.attempt.errors > errors)
+  expect(mission.objective?.goal).toBe('A lawyer stopped you.')
+  go(0, 0, () => mission.objective?.goal === 'Both bidders walked out.')
+  expect(mission.attempt.errors).toBe(errors + 2)
+})
+
+it.each([['isaac', -1], ['kyle', 1]] as const)('makes %s run from Miles until he is caught', (name, sign) => {
+  const { mission, pick, bid, papers, dodge } = negotiation(7.92)
+  const at = () => lawn(mission.site.getObjectByName(name)!.position).side * sign
+  pick('team')
+  bid()
+  papers()
+  const from = at()
+  const seen: number[] = []
+  const step = mission.step.bind(mission)
+  mission.step = (dt, time) => {
+    step(dt, time)
+    seen.push(at())
+  }
+  dodge(sign)
+  expect(Math.max(...seen)).toBeGreaterThan(from + 1)
+  expect(mission.attempt.errors).toBe(0)
+  expect(mission.objective?.dialogue).toBe(true)
+})
+
+it('says what to do after a lawyer has stopped Miles on the way back', () => {
+  const { mission, runner, pick, leg, go } = negotiation(7.92)
+  pick('team')
+  leg(-1)
+  leg(1)
+  const { errors } = mission.attempt
+  expect(mission.objective?.detail).toContain('The lawyers charge now.')
+  go(0, 0, () => mission.attempt.errors > errors)
+  go(0, 0, () => mission.objective?.goal !== 'A lawyer stopped you.')
+  expect(mission.objective?.detail).toBe('He has billed you. Now run right past him.')
+  go(-1, -1, () => lawn(runner.position).side < -5)
+  expect(mission.objective?.detail).toBe('You are past the lawyers. Get to Series B.')
 })
 
 it('sends the lawyers charging down a straight line on the way back', () => {
@@ -523,14 +565,14 @@ it('sends the lawyers charging down a straight line on the way back', () => {
 })
 
 it.each([4 / 3, 16 / 9, 9 / 16])('keeps Miles in frame along the whole chase at aspect %f', aspect => {
-  const { mission, runner, pick, bid, leg, go } = negotiation(7.92)
+  const { mission, runner, pick, bid, papers, go } = negotiation(7.92)
   pick('team')
   bid()
-  leg(1)
+  papers()
   const camera = new PerspectiveCamera(50, aspect)
   for (const sign of [-1, 1]) {
     go(0, -1, () => lawn(runner.position).depth < -3)
-    go(sign, 0, () => lawn(runner.position).side * sign > 8.8)
+    go(sign, 0, () => lawn(runner.position).side * sign > 10)
     mission.camera(camera)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
@@ -540,14 +582,14 @@ it.each([4 / 3, 16 / 9, 9 / 16])('keeps Miles in frame along the whole chase at 
 })
 
 it('lets the bidders leave if Miles does not chase either one', () => {
-  const { mission, pick, bid, leg, input, finish } = negotiation(7.92)
+  const { mission, pick, bid, papers, dodge, input, finish } = negotiation(7.92)
   pick('team')
   bid()
-  leg(1)
-  for (let t = 0; t < 7.2; t += .1) mission.step(.1, 0)
+  papers()
+  for (let t = 0; t < 11.2; t += .1) mission.step(.1, 0)
   expect(mission.objective).toMatchObject({ goal: 'Both bidders walked out.', prompt: 'Call them back' })
   input()
-  leg(1)
+  dodge(1)
   finish()
   expect(mission.alternate).toBe(true)
   expect(mission.venture.terms).toBe('team')
@@ -568,12 +610,12 @@ it('keeps earlier bids when a bidder walks out', () => {
 })
 
 it('starts a replay with no extension, bids or signature', () => {
-  const { mission, start, pick, bid, leg, finish } = negotiation(7.92)
+  const { mission, start, pick, bid, leg, papers, dodge, finish } = negotiation(7.92)
   const play = (terms: 'founder' | 'team', sign: number) => {
     pick(terms)
     bid()
-    leg(1)
-    leg(sign)
+    papers()
+    dodge(sign)
     finish()
   }
   pick('team')

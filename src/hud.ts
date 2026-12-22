@@ -284,11 +284,12 @@ export class Hud {
     if (d < 3.3 || data.objective?.prompt) return
     const delta = bearing(data.person, target) - data.yaw
     const screen = new T.Vector3(target.x, this.city.ground(target) + height, target.z).project(data.camera)
-    const off = Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
+    const staged = data.objective?.staged
+    const off = !staged && Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
     const x = off ? Math.sin(delta) < 0 ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
     const panel = this.missionBounds
     const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
-    const y = Math.max(safe, off ? this.height * 0.5 : (0.5 - screen.y / 2) * this.height)
+    const y = Math.max(safe, off ? this.height * (staged ? .76 : .5) : (0.5 - screen.y / 2) * this.height)
     if (this.layout.short && y > this.height - 90) return
     const text = metric(data.remaining || d)
     const w = text.length * 9.5 + 19

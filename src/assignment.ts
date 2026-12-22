@@ -68,6 +68,8 @@ export interface Objective {
   actionOnly?: boolean
   flash?: number
   direct?: boolean
+  // The camera faces the stage, not the way Miles is facing. Keep the marker on the ground, clear of signs.
+  staged?: boolean
 }
 
 export interface Crew {
