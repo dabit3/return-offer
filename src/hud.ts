@@ -23,6 +23,7 @@ import type { Scorecard } from './career'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
 import { drawMeeting } from './meeting-screen'
 import { ReconnectNotice } from './reconnect-notice'
+import { unsavedFinish } from './update-notice'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -1805,7 +1806,8 @@ export class Hud {
       button.title = label + ' (U)'
     }
     c.clearRect(0, 0, this.width, this.height)
-    if (data.reconnecting) this.reconnectNotice.watch(c, Math.min(devicePixelRatio, 2))
+    const showNotice = data.reconnecting || data.tip === unsavedFinish
+    if (showNotice) this.reconnectNotice.watch(c, Math.min(devicePixelRatio, 2))
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.missionBounds = undefined
@@ -1893,7 +1895,7 @@ export class Hud {
       if (inline && task?.cue && !task.timing) this.challenge({ ...task, prompt: undefined }, promptY, bannerBottom)
     } else if (data.objective?.receipt) {
       drawReceipt(c, this.controls, data.camera, this.scale, data.objective)
-      if (data.reconnecting) this.reconnectNotice.avoid(receiptBounds(innerWidth, innerHeight, touch))
+      if (showNotice) this.reconnectNotice.avoid(receiptBounds(innerWidth, innerHeight, touch))
     } else if (sheet) {
       this.decision(sheet, data.objective!.choices!.selected)
     } else if (data.objective?.flight) {
@@ -1912,7 +1914,7 @@ export class Hud {
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',
       touch ? 'Drag left to run and right to look' : 'Run after the car', promptY)
     let tip = data.tip && !result && !touch && this.width > 900 ? this.tipLayout(data.tip) : undefined
-    if (tip && data.reconnecting && !this.tipFits(tip)) tip = undefined
+    if (tip && showNotice && !this.tipFits(tip)) tip = undefined
     if (tip) this.tip(tip)
     this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + (tip?.h ?? tipHeight)) * this.scale + 'px')
     const touchButtons = touch ? this.controls.touchLayout() : undefined
@@ -1942,9 +1944,9 @@ export class Hud {
     }
     if (!result && data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
     if (data.stunt) this.stunt(data.stunt, !!data.stuntCompleted)
-    if (data.reconnecting) {
+    if (showNotice) {
       this.reconnectNotice.stop(c)
-      if (!tip) this.reconnectNotice.draw(c, this.scale)
+      if (!tip) this.reconnectNotice.draw(c, this.scale, data.tip)
     }
   }
 }
