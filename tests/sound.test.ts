@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { Sound } from '../src/sound'
+import { streetReplies } from '../src/street-banter'
 
 function mockAudio(duration = 1) {
   let state = 'suspended'
@@ -25,6 +26,39 @@ function mockAudio(duration = 1) {
   })
   return { resume, suspend, decode, clock, automation }
 }
+
+it('reports only started reactions, distinguishing audio completion from mute and travel', async () => {
+  const { clock } = mockAudio(2)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    sound.start()
+    const played = vi.fn()
+    const comment = () => sound.comment('cyclist', streetReplies.cyclist[0], .67, played)
+    comment()
+    sound.clear()
+    expect(played).not.toHaveBeenCalled()
+    comment()
+    await vi.waitFor(() => expect(sound['aside']?.channel).toBeDefined())
+    clock.time = 1
+    sound.update(3, { x: 0, z: 0 })
+    expect(played).not.toHaveBeenCalled()
+    sound.toggle()
+    comment()
+    sound.toggle()
+    comment()
+    await vi.waitFor(() => expect(sound['aside']?.channel).toBeDefined())
+    clock.time = 1.5
+    sound.clear()
+    comment()
+    await vi.waitFor(() => expect(sound['aside']?.channel).toBeDefined())
+    clock.time = 3.6
+    sound.update(.1, { x: 0, z: 0 })
+    expect(played.mock.calls).toEqual([[false], [false], [true]])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('schedules a word cut relative to voice onset and cancels it when the boom moves away', async () => {
   const { clock, automation } = mockAudio(3)

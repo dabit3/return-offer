@@ -1167,7 +1167,7 @@ export class Game {
     if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt, this.driving.active)
   }
 
-  private updateStreetBanter(quiet: boolean) {
+  private updateStreetBanter(quiet: boolean, voiced = true) {
     const { time, runner, driving, streetBanter, streetRiders, pedestrians, traffic } = this
     streetBanter.update(time, quiet)
     if (quiet) return
@@ -1195,17 +1195,17 @@ export class Game {
     const onWheels = rider ? score(rider.root.position, 0.32) : Infinity
     const atWheel = driver ? driverScore(driver.car) : Infinity
     if (walker && onFoot <= Math.min(onWheels, atWheel)) {
-      streetBanter.show(time, 'pedestrian', walker.actor.position, true)
+      streetBanter.show(time, 'pedestrian', walker.actor.position, true, voiced)
       walker.flinch = { at: car, until: time + 0.65 }
     } else if (rider && onWheels <= atWheel) {
       rider.reactionAnchor ??= rider.root.position.clone()
-      streetBanter.show(time, rider.kind, rider.reactionAnchor, true)
+      streetBanter.show(time, rider.kind, rider.reactionAnchor, true, voiced)
       rider.flinch = 1
       const pan = Math.sin(bearing(car, rider.root.position) - runner.yawView) * 0.73
       this.sound.play('bell', 0.35, rider.kind === 'scooter' ? 1.46 : 1.18, false, pan)
       if (rider.kind === 'scooter') this.triggerHeat('scooter-smash')
     } else if (driver) {
-      streetBanter.show(time, 'driver', driver.car.root.position, true)
+      streetBanter.show(time, 'driver', driver.car.root.position, true, voiced)
       traffic.warningHorn(driver, car, runner.yawView, time)
       if (driver.scan && Math.abs(car.speed) >= 6) this.triggerHeat('robotaxi-near-miss')
     }
@@ -1357,11 +1357,13 @@ export class Game {
       cutaway = this.flyover.camera(this.view.camera, runner.position)
     }
     const previousBubble = this.streetBanter.line
+    const voiced = !this.radio.enabled && !this.sound.commenting && this.sound.state === 'on'
     this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking || this.passenger ||
-      this.railway.aboard || this.career.state.assignment))
+      this.railway.aboard || this.career.state.assignment), voiced)
     const bubble = this.streetBanter.line
-    if (bubble && bubble !== previousBubble && !this.radio.enabled && !this.sound.commenting) {
-      this.sound.comment(bubble.kind, bubble.text, bubble.reaction ? .67 : .48)
+    if (bubble && bubble !== previousBubble && voiced) {
+      this.sound.comment(bubble.kind, bubble.text, bubble.reaction ? .67 : .48,
+        bubble.reaction ? finished => this.streetBanter.played(bubble, finished) : undefined)
     }
     if (this.finish.visible) this.finish.frameShot(this.view.camera)
     this.pedestrians.clearShot(cutaway ? this.view.camera : undefined)

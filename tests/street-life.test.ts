@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { overhearDistance, reactionDistance, StreetBanter, streetReplies, type StreetSpeaker } from '../src/street-banter'
+import { overhearDistance, reactionDistance, StreetBanter, streetReplies } from '../src/street-banter'
 import { curbside, lane } from '../src/vehicle-motion'
 
 vi.mock('../src/scenery', async importOriginal => ({
@@ -72,7 +72,7 @@ describe('street banter', () => {
     expect(lines.length).toBeGreaterThanOrEqual(100)
     const banter = new StreetBanter()
     let time = 0
-    for (const kind of Object.keys(streetReplies) as StreetSpeaker[]) {
+    for (const kind of Object.keys(streetReplies) as (keyof typeof streetReplies)[]) {
       const replies = streetReplies[kind]
       const recent: string[] = []
       for (let round = 0; round < 4; round++) {
@@ -91,6 +91,37 @@ describe('street banter', () => {
         expect(heard).toEqual(new Set(replies))
       }
     }
+  })
+
+  it('keeps 18 finished clips between audible repeats despite radio, travel and interruptions', () => {
+    const banter = new StreetBanter()
+    const heard = new Map<string, number>()
+    let finished = 0
+    for (let i = 0; i < 400; i++) {
+      const voiced = i % 7 < 4
+      banter.clear(i)
+      banter.show(i, 'cyclist', at, true, voiced)
+      if (!voiced) continue
+      const line = banter.line!
+      const last = heard.get(line.text)
+      if (last !== undefined) expect(finished - last).toBeGreaterThanOrEqual(18)
+      const complete = i % 13 !== 0
+      banter.played(line, complete)
+      if (complete) finished++
+      heard.set(line.text, finished)
+    }
+    expect(heard.size).toBe(streetReplies.cyclist.length)
+  })
+
+  it('still finds a reply after a whole deck of interrupted clips', () => {
+    const banter = new StreetBanter()
+    const lines = new Set<string>()
+    for (let i = 0; i <= streetReplies.scooter.length; i++) {
+      banter.show(i * 10, 'scooter', at, true)
+      lines.add(banter.line!.text)
+      banter.played(banter.line!, false)
+    }
+    expect(lines.size).toBe(streetReplies.scooter.length)
   })
 
   it('interrupts chatter for one reaction, clears for dialogue, and observes both cooldowns', () => {

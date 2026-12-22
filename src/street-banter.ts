@@ -195,6 +195,17 @@ export class StreetBanter {
   private nextReaction = 0
   private chats = new Shuffle(overheard.length)
   private replies = new Map<StreetSpeaker, Shuffle>()
+  private heard = new Map<StreetSpeaker, { text: string, finished: boolean }[]>()
+
+  played(line: StreetLine, finished: boolean) {
+    const history = this.heard.get(line.kind) ?? []
+    history.push({ text: line.text, finished })
+    // Protect partial clips too, but only finished clips advance the gap.
+    if (history.filter(entry => entry.finished).length > 18) {
+      history.splice(0, history.findIndex(entry => entry.finished) + 1)
+    }
+    this.heard.set(line.kind, history)
+  }
 
   clear(clock: number) {
     this.line = undefined
@@ -206,7 +217,7 @@ export class StreetBanter {
     return reaction ? clock >= this.nextReaction : !this.line && clock >= this.nextChat
   }
 
-  show(clock: number, kind: StreetSpeaker, at: StreetLine['at'], reaction: boolean) {
+  show(clock: number, kind: StreetSpeaker, at: StreetLine['at'], reaction: boolean, voiced = true) {
     if (!this.ready(clock, reaction)) return false
     const lines = reaction ? streetReplies[kind] : overheard
     let deck = reaction ? this.replies.get(kind) : this.chats
@@ -214,7 +225,13 @@ export class StreetBanter {
       deck = new Shuffle(lines.length, Math.random, Math.floor(lines.length * .75))
       this.replies.set(kind, deck)
     }
-    const text = lines[deck.next()]
+    let text = lines[deck.next()]
+    const history = reaction && voiced && this.heard.get(kind)
+    if (history) {
+      // If every remaining clip was cut short, retry the oldest partial.
+      if (history.length >= lines.length) history.splice(history.findIndex(entry => !entry.finished), 1)
+      while (history.some(entry => entry.text === text)) text = lines[deck.next()]
+    }
     const until = clock + Math.max(2.6, spoken(kind, text).duration)
     this.line = { kind, at, text, reaction, until }
     this.nextChat = until + 4.4

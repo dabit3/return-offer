@@ -101,7 +101,7 @@ export class Sound {
   private queue: Take[] = []
   private sample = ''
   private waiting = 0
-  private aside?: { sample: string, channel?: Channel, until: number }
+  private aside?: { sample: string, channel?: Channel, until: number, played?: (finished: boolean) => void }
   private clock = 0
   private lineDuration = 0
   storyClock = false
@@ -506,6 +506,7 @@ export class Sound {
 
   toggle() {
     this.muted = !this.muted
+    if (this.muted && this.aside?.played) this.stopAside()
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.74
     if (!this.muted) this.resume()
     return this.muted
@@ -712,6 +713,7 @@ export class Sound {
 
   private stopAside() {
     if (!this.aside) return
+    if (this.aside.channel && this.context) this.aside.played?.(this.context.currentTime >= this.aside.until)
     this.aside.channel?.source.stop()
     this.discard(this.aside.sample)
     this.aside = undefined
@@ -723,22 +725,24 @@ export class Sound {
 
   // Timed race callouts and street bubbles cannot block mission input or
   // queue up to play long after the car has passed a checkpoint.
-  comment(speaker: string, text: string, gain = .8) {
+  comment(speaker: string, text: string, gain = .8, played?: (finished: boolean) => void) {
     const [{ line, sample }] = this.director.cast([spoken(speaker, text)])
     if (!this.speaking && this.context && !this.muted && this.playing && mouthTracks[sample]) {
-      void this.playAside(sample, gain)
+      void this.playAside(sample, gain, played)
     }
     return line
   }
 
-  private async playAside(sample: string, gain: number) {
+  private async playAside(sample: string, gain: number, played?: (finished: boolean) => void) {
     this.stopAside()
-    const aside = { sample, until: this.clock + 2 }
+    const aside = { sample, until: this.clock + 2, played }
     this.aside = aside
     await this.loadSamples([sample])
     if (this.aside !== aside) return
     this.aside.channel = this.play(sample, gain)
-    this.aside.until = this.clock + (this.buffers.get(sample)?.duration ?? 0)
+    // Loading times out on game time. Measure heard reactions on the audio clock.
+    const now = played && this.aside.channel ? this.context!.currentTime : this.clock
+    this.aside.until = now + (this.buffers.get(sample)?.duration ?? 0)
     this.discard(sample)
   }
 
@@ -823,7 +827,10 @@ export class Sound {
       this.voice = undefined
     }
     this.clock += dt
-    if (this.aside && this.clock >= this.aside.until) this.stopAside()
+    if (this.aside) {
+      const now = this.aside.played && this.aside.channel ? this.context!.currentTime : this.clock
+      if (now >= this.aside.until) this.stopAside()
+    }
     this.advanceVoice(dt)
     const coast = coastalMix(point)
     this.loop('surf', coast * (indoors ? .036 : .125))
