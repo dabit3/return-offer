@@ -43,7 +43,7 @@ function summary(row: Row, restart = false, forgiven = false) {
   const performance = campaignScore(Object.values(progress.runs ?? {}))
   return { id: row.id, sequence: row.sequence, completed: progress.completed.length, phase, link: row.link, performance,
     failed: progress.failed, restart: restart ? restartAttempt(state, forgiven) : undefined,
-    forgiven: forgiven && !!state.playing && phase === 'running' && !!progress.attempt?.activeMs }
+    forgiven: forgiven && phase !== 'ready' }
 }
 
 type Status = ReturnType<typeof summary> & { build: string, update?: true }

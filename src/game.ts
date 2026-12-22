@@ -570,7 +570,7 @@ export class Game {
       this.last = 0
       this.controls.reset()
       this.sound.pause(false)
-      this.notify('Playing without verification. Reload any time to pick it back up.', 6)
+      if (notice.kind !== 'replay') this.notify('Playing without verification. Reload any time to pick it back up.', 6)
     })
   }
 

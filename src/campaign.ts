@@ -172,6 +172,7 @@ export class Campaign {
         this.frames = []
         this.pitch = undefined
         this.recording = sound.storyClock = false
+        this.notice = { kind: 'replay', completed: status.completed, forgiven: !!status.forgiven }
         return
       }
       if (!status.id || status.phase !== (end ?? 'running')) throw new Diverged('Replay diverged')

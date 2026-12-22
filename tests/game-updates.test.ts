@@ -357,6 +357,75 @@ it('forgives only a mission the restart interrupted, and only once', async () =>
   expect(await status(career)).toMatchObject({ forgiven: false, restart: { errors: 1 } })
 }, 30_000)
 
+// Two outages from a live test. The first ends before the upload is retried.
+it.each([
+  [1800, 'replay'], [10_000, 'restart'],
+] as const)('explains a %i ms outage and keeps real errors and time without adding one', async (downtime, kind) => {
+  await release()
+  const career = resume()
+  await career.campaign.connect(career)
+  const { start, play } = tab(career)
+  start()
+  await play(batchSize)
+  // Abandoning the mission is a real error. An outage must not erase it.
+  start()
+  await play(batchSize * 3)
+  const { activeMs } = (await status(career)).restart
+  expect((await status(career)).restart.errors).toBe(2)
+
+  close!()
+  const playing = play(batchSize * 4)
+  await new Promise(resolve => setTimeout(resolve, kind === 'replay' ? 200 : 2500))
+  await release(undefined, downtime)
+  await playing
+  await vi.waitFor(() => expect(career.campaign.notice).toEqual({ kind, completed: 0, forgiven: true }), 9000)
+  expect(career.campaign.recording).toBe(false)
+  expect(career.campaign.needsRestart).toBe(kind === 'replay')
+  const restart = { id: first.id, activeMs, errors: 1 }
+  expect((await status(career)).restart).toEqual(restart)
+
+  const next = kind === 'replay' ? career : resume()
+  next.state.campaign = career.state.campaign
+  if (kind === 'restart') await next.campaign.connect(next)
+  const again = tab(next)
+  next.campaign.begin(first, next, again.sound)
+  expect(next.state.attempt).toEqual(restart)
+  await again.play(batchSize)
+  // The waiver is spent once the server accepts an upload.
+  expect((await status(next)).restart.errors).toBeLessThanOrEqual(2)
+  expect((await status(next)).forgiven).toBe(false)
+}, 30_000)
+
+it('shows the notice before the mission restarts', () => {
+  const buttons: { textContent: string, onclick?: () => void, focus(): void }[] = []
+  let text = ''
+  const element = (tag: string) => {
+    const node = {
+      textContent: '', setAttribute() {}, focus() {}, showModal() {}, remove() {}, onclose: undefined as undefined | (() => void),
+      append(...items: { textContent: string }[]) { for (const item of items) text += item.textContent + ' ' },
+      close() { this.onclose?.() },
+    }
+    if (tag === 'button') buttons.push(node)
+    return node
+  }
+  vi.stubGlobal('document', { createElement: element, body: element('body') })
+  const travel = vi.fn()
+  const career = { campaign: { notice: { kind: 'replay', completed: 2, forgiven: true }, needsRestart: true }, next: first }
+  const game = Object.assign(Object.create(Game.prototype), {
+    career, travel, busy: false, atlas: {}, photo: {}, view: {}, controls: { reset() {} }, sound: { pause() {} },
+    opening: {}, active: { job: first }, notify: vi.fn(),
+  })
+  game.checkVerification()
+  expect(game.busy).toBe(true)
+  expect(text).toContain('The score server restarted')
+  expect(text).not.toContain('Keep playing')
+  buttons.find(button => button.textContent === 'Start again')!.onclick!()
+  expect(game.busy).toBe(false)
+  expect(game.notify).not.toHaveBeenCalled()
+  game.simulate(1 / 60)
+  expect(travel).toHaveBeenCalledWith(first)
+})
+
 it('only follows failures the server saw, so a skipped intro still replays', () => {
   const career = resume()
   career.state.failed = ['localhost', 'whiteboard', 'found']
@@ -369,6 +438,9 @@ it('says what is safe, what restarts and what to do', () => {
   expect(update.title).toBe('The game just got an update')
   expect(update.body).toContain('Your 7 verified missions are safe.')
   expect(update.body).toContain('won’t count as an error')
+  expect(interruptionText({ kind: 'replay', completed: 0, forgiven: true }, false).body)
+    .toBe('To keep your run verified, you’ll start this mission again with the time already on its clock. The restart won’t count as an error.')
+  expect(interruptionText({ kind: 'replay', completed: 0, forgiven: false }, false).body).toContain('may count as one error')
   expect(interruptionText({ kind: 'restart', completed: 1, forgiven: false }, true).body)
     .toBe('Your 1 verified mission is safe. Reload to pick your verified run back up. ' +
       'This finish is saved on this device, but it still needs one more play to be verified.')
