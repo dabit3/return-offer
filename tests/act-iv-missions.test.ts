@@ -477,7 +477,7 @@ it('follows each recorded sentence through the last word of all three compact pa
     crew.sound.line = line
     const sentences = line.text.split(/(?<=\.) /)
     const first = sentences[0], middle = sentences.at(-2), last = sentences.at(-1)
-    const finalStart = sample.endsWith('-3') ? 7.87 : sample.endsWith('-2') ? 9.02 : 9.37
+    const finalStart = sample.endsWith('-3') ? 8.06 : sample.endsWith('-2') ? 9.56 : 9.5
     expect(captionAt(1)).toMatchObject({ heading: 'UNPLUG', text: 'Priya: ' + first })
     expect(captionAt(finalStart - .3)?.text).toBe(middle)
     expect(captionAt(finalStart)?.text).toBe(last)

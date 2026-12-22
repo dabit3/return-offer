@@ -43,9 +43,9 @@ const lines = [
 // Sentence breaks in the three recordings, in playback seconds. Retakes share the same cue ID.
 const [second, third] = retakes[lines[0].audio] ?? []
 const briefingPauses = new Map([
-  [lines[0].text, [2.1, 4.1, 9.2]],
-  [second, [2.3, 6.3, 8.8]],
-  [third, [3.6, 7.7]],
+  [lines[0].text, [2.1, 4.1, 9.3]],
+  [second, [2.3, 6.1, 9.3]],
+  [third, [3.7, 7.8]],
 ])
 
 function briefingCaption(line: Line, time: number, heading: string) {
