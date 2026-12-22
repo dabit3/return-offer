@@ -1,6 +1,7 @@
 import type { Point } from './math'
 import { distance } from './math'
 import type { Place } from './locations'
+import { creditsPanel } from './credits'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
 import { companies, dollars, maxExtra, offers, seriesA, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
@@ -767,6 +768,7 @@ export class Career {
       history.appendChild(button)
     }
     profile.append(subheading, title, details)
+    if (this.story.every(job => this.done(job))) profile.append(creditsPanel(this.summary))
     const restart = this.restartPanel(inMission)
     const switcher = this.runPanel(inMission, restart)
     if (switcher) profile.append(switcher)
