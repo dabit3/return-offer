@@ -79,7 +79,7 @@ export class Finish {
     const sharing = career.campaign.panel(career)
     find('share').replaceChildren(...(sharing ? [sharing] : []))
     if (sharing && !career.isScoreRun) void career.campaign.uploaded.then(() => {
-      if (sharing.querySelector('a')) return
+      if (!career.stored || sharing.querySelector('a, button')) return
       const button = element('button', 'Start a verified run')
       button.dataset.finish = 'career'
       const row = element('div')

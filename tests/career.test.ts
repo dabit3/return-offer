@@ -252,6 +252,66 @@ describe('Career saves', () => {
     expect(saved.completed).toContain(finale.id)
   })
 
+  const offer = 'The score server didn’t confirm this finish. Reload, then check Career for a score link.'
+  it.each([
+    { event: 'every last reply is lost', reload: true },
+    { event: 'the server comes back with the finish', reload: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
+    { event: 'the server verified a run the browser could not save', reload: false, unsaved: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
+    { event: 'the server comes back without the finish', reload: false, back: { completed: 1, link: null } },
+    { event: 'neither the server nor the browser saved the finish', reload: false, unsaved: true, back: { completed: 1, link: null } },
+    { event: 'an earlier upload fails with the last one queued', reload: true, gap: true },
+    { event: 'the connection drops before the last upload', reload: false, early: true },
+  ])('offers a reload to check for a score link only if the server can have it: $event', async ({ reload, back, gap, early, unsaved }) => {
+    if (unsaved) vi.stubGlobal('localStorage', undefined)
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('document', { createElement: (tag: string) => ({
+      tag, textContent: '', children: [] as unknown[], classList: { add() {} }, setAttribute() {}, append(...nodes: unknown[]) { this.children.push(...nodes) },
+    }) })
+    const deal: Job = { ...lab, id: 'termsheetwar', alternative: undefined, payout: 0 }
+    const finale: Job = { ...deal, id: 'returnoffer' }
+    const career = new Career([deal, finale], [])
+    career.state.campaign = 'd'.repeat(32)
+    career.startAttempt(deal).activeMs = 1000
+    career.complete(deal, position, 0)
+    const status = { id: career.state.campaign, sequence: 1, completed: 1, phase: 'ready', performance: career.performance, link: null }
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(status)).mockRejectedValue(new TypeError())
+    vi.stubGlobal('fetch', fetch)
+    await career.campaign.connect(career)
+    // The server turns the last upload away while the one before it is missing.
+    if (gap) fetch.mockImplementation(async (_, options?: { body?: string }) => {
+      if (options?.body && JSON.parse(options.body).sequence === 2) return new Response(null, { status: 409 })
+      throw new TypeError()
+    })
+    vi.useFakeTimers()
+    const sound = { endedCues: 0 } as unknown as Sound
+    const controls = { pressed: () => false, down: () => false } as unknown as Controls
+    career.campaign.begin(finale, career, sound)
+    career.startAttempt(finale).activeMs = 2000
+    for (const end of [undefined, 'ready'] as const) {
+      for (let i = 0; i < batchSize; i++) career.campaign.input(controls, sound)
+      career.campaign.flush(sound, end)
+      if (early) await vi.advanceTimersByTimeAsync(20_000)
+    }
+    await vi.advanceTimersByTimeAsync(20_000)
+    if (gap) expect(fetch.mock.calls.filter(([, options]) => options?.body && JSON.parse(options.body).sequence === 2)).toHaveLength(1)
+    career.complete(finale, position, 0)
+    if (back) {
+      fetch.mockResolvedValue(Response.json({ ...status, ...back }))
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(career.campaign.notice).toEqual({ kind: 'restart', completed: back.completed, forgiven: false, ...(back.link && { finished: true }) })
+    }
+    const panel = career.campaign.panel(career) as unknown as { children: { textContent: string, children: { textContent: string }[] }[] }
+    await vi.advanceTimersByTimeAsync(0)
+    const [notice, row] = panel.children
+    if (unsaved) {
+      expect(career.stored).toBe(false)
+      expect(notice.textContent).not.toMatch(/reload/i)
+      expect(notice.textContent).toContain('Keep this tab open')
+    }
+    expect(notice.textContent === offer).toBe(reload)
+    expect(row?.children.map(button => button.textContent)).toEqual(reload ? ['Reload to check'] : undefined)
+  })
+
   it('keeps the local deal when the finale is not verified', () => {
     const deal: Job = { ...lab, id: 'termsheetwar', alternative: undefined, payout: 0 }
     const finale: Job = { ...deal, id: 'returnoffer' }

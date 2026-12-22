@@ -69,7 +69,7 @@ import { expose } from './viewfinder'
 import { TwinPeaks } from './twin-peaks'
 import { outsideDriftRoad, twinPeaksDriftId } from './twin-peaks-drift'
 import { ViralityHeat, type HeatTrigger } from './virality-heat'
-import { showInterruption } from './update-notice'
+import { showInterruption, unsavedFinish } from './update-notice'
 import { canSummonValet } from './valet'
 import { NeighborhoodBanner } from './neighborhood-banner'
 import { World } from './world'
@@ -576,20 +576,21 @@ export class Game {
     if (!notice || notice === this.shownNotice || this.busy || this.atlas.visible || this.photo.active || this.view.contextLost) return
     this.shownNotice = notice
     if (!('completed' in notice)) {
-      this.notify(this.campaign.message, 8)
+      this.notify(this.career.stored ? this.campaign.message : unsavedFinish, 8)
       return
     }
     this.busy = true
     this.controls.reset()
     this.sound.pause(true)
     const finished = this.inOpening ? this.opening.stage === 'done' : !!this.active?.settled
-    this.updateNotice = showInterruption(notice, finished, () => location.reload(), () => {
+    const reload = this.career.stored ? () => location.reload() : undefined
+    this.updateNotice = showInterruption(notice, finished, reload, () => {
       this.updateNotice = undefined
       this.busy = false
       this.last = 0
       this.controls.reset()
       this.sound.pause(false)
-      if (notice.kind !== 'replay') this.notify('Playing without verification. Reload any time to pick it back up.', 6)
+      if (reload && notice.kind !== 'replay' && !notice.finished) this.notify('Playing without verification. Reload any time to pick it back up.', 6)
     })
   }
 
