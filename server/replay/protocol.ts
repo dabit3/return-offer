@@ -16,15 +16,16 @@ export interface ReplayState {
   playing?: boolean
 }
 
-export function restartAttempt({ progress, phase, playing }: ReplayState) {
+export function restartAttempt({ progress, phase, playing }: ReplayState, forgiven = false) {
   const attempt = progress.attempt
   if (!attempt) return
-  const abandoned = phase === 'running' && playing && attempt.activeMs > 0
+  const abandoned = !forgiven && phase === 'running' && playing && attempt.activeMs > 0
   return { ...attempt, errors: attempt.errors + (abandoned ? 1 : 0) }
 }
 
 export interface Request extends ReplayState {
   id: string
   batch: Batch
+  forgiven?: boolean
   funding?: ReturnType<Ledger['pitch']>
 }

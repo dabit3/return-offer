@@ -1,10 +1,14 @@
 import { defineConfig } from 'vite'
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fundraises } from './server/http.ts'
+import { replayBuild, workerFile } from './server/replay/build.ts'
 import { mobileAssets } from './tools/mobile.ts'
 
 export default defineConfig({
   base: './',
+  // The page names the simulation it was built with, so the server can tell when a tab is out of date.
+  define: { __REPLAY_BUILD__: JSON.stringify(existsSync(workerFile) ? replayBuild() : '') },
   plugins: [{
     name: 'return-offer-mobile-textures',
     async config(_config, { isPreview, mode }) {

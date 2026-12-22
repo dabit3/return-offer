@@ -5,7 +5,7 @@ import { creditsPanel } from './credits'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
 import { companies, dollars, maxExtra, offers, seriesA, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
-import { Campaign } from './campaign'
+import { Campaign, replayPrompt } from './campaign'
 import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
 import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
@@ -216,6 +216,7 @@ export class Career {
   private readonly version: string | null = null
   private lastSave: string | null = null
   private stale = false
+  private detached?: Progress['attempt']
   readonly jobs: Job[]
   private readonly story: Job[]
   readonly places: Place[]
@@ -323,6 +324,39 @@ export class Career {
     return true
   }
 
+  // An outdated or offline tab can finish several missions the server never
+  // verified. Keep them, and replay from the first one the server is missing.
+  catchUp(completed: number, verified: ReturnType<typeof campaignScore>, attempt?: Progress['attempt']) {
+    const cleared = this.story.filter(job => this.done(job)).length
+    if (cleared <= completed || this.story.some((job, i) => this.done(job) !== (i < cleared))) return false
+    const runs = this.story.slice(0, completed).flatMap(job => this.state.runs?.[job.id] ?? [])
+    const prior = campaignScore(runs)
+    const { id } = this.story[completed]
+    if (runs.length !== completed || prior.score !== verified.score || prior.activeMs !== verified.activeMs ||
+        prior.errors !== verified.errors || (attempt && attempt.id !== id)) return false
+    this.state.attempt = attempt ?? { id, activeMs: 0, errors: 0 }
+    this.state.assignment = id
+    return true
+  }
+
+  // Skipping an intro is only allowed after a failure the server saw.
+  matchFailures(completed: number, failed: string[]) {
+    const pending = new Set(this.story.slice(completed).map(job => job.id))
+    const known = [...(this.state.failed ?? []).filter(id => !pending.has(id)), ...failed.filter(id => pending.has(id))]
+    this.state.failed = known.length ? known : undefined
+  }
+
+  get unverified() {
+    const { next } = this
+    if (!this.campaign.online || !next || !this.done(next)) return 0
+    return this.story.slice(this.story.indexOf(next)).filter(job => this.done(job)).length
+  }
+
+  // The verifier hasn't seen the name picked in a clear it is missing.
+  missionState(job: Job): Progress {
+    return job.id === 'found' && this.campaign.recording ? { ...this.state, company: undefined } : this.state
+  }
+
   canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
     // pagehide may have checkpointed one clear while its replay was in flight.
     // Keep local awards and receipts until the retry actually settles.
@@ -366,9 +400,20 @@ export class Career {
 
   // Only the next story mission owns the saved attempt. Practice and gigs are detached.
   startAttempt(job: Job): MissionRun {
-    if (job !== this.next) return { activeMs: 0, errors: 0 }
+    if (job !== this.next) {
+      const run = { id: job.id, activeMs: 0, errors: 0 }
+      this.detached = run
+      return run
+    }
     if (this.state.attempt?.id !== job.id) this.state.attempt = { id: job.id, activeMs: 0, errors: 0 }
     return this.state.attempt
+  }
+
+  adoptAttempt(attempt: NonNullable<Progress['attempt']>) {
+    if (attempt.id !== this.state.attempt?.id) return false
+    this.state.attempt = { ...attempt }
+    this.save(true)
+    return true
   }
 
   interrupt(job: Job, abandoned = true) {
@@ -401,9 +446,10 @@ export class Career {
 
   get available() {
     const next = this.next
+    const unfinished = this.story.find(job => !this.done(job))
     // A story mission inserted before an existing save's last job must be
     // playable before that job can be resumed or replayed. Keep earned rewards.
-    const through = next ? this.jobs.indexOf(next) : this.jobs.length
+    const through = unfinished ? Math.max(this.jobs.indexOf(unfinished), next ? this.jobs.indexOf(next) : 0) : this.jobs.length
     return this.jobs.filter((job, i) => job.type === 'gig' || i <= through)
       .sort((a, b) => Number(a !== next) - Number(b !== next) || Number(this.done(a)) - Number(this.done(b)))
   }
@@ -528,10 +574,18 @@ export class Career {
     const first = !recorded || job === this.next
     if (!recorded) this.state.completed.push(job.id)
     const { attempt } = this.state
-    if (first && job.type === 'story' && attempt?.id === job.id) {
+    const scored = first && job.type === 'story' && attempt?.id === job.id
+    if (scored) {
       this.state.runs ??= {}
       this.state.runs[job.id] = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
-      this.state.attempt = undefined
+      const following = this.story[this.story.indexOf(job) + 1]
+      this.state.attempt = this.campaign.online && following && this.done(following)
+        ? { id: following.id, activeMs: 0, errors: 0 } : undefined
+    } else if (!recorded && job.type === 'story' && this.detached?.id === job.id) {
+      // Finished ahead of the replays. Score it here until its own replay is verified.
+      const { activeMs, errors } = this.detached
+      this.state.runs ??= {}
+      this.state.runs[job.id] = { activeMs: Math.round(activeMs), errors }
     }
     const result: Partial<Progress> = {}
     if (job.alternative) result.alternative = alternate ? job.id : undefined
@@ -555,7 +609,7 @@ export class Career {
     this.setPosition(p, yaw)
     this.save(false, { job, result })
     const sequence = this.campaign.submittedSequence
-    if (first && job.type === 'story' && this.isScoreRun && sequence && !this.erased) {
+    if (scored && this.isScoreRun && sequence && !this.erased) {
       // pagehide can run before the last reply. Only the server can authorize recovery on reload.
       const { campaign, runs } = this.state
       const key = this.saveKey + '.clear'
@@ -667,8 +721,9 @@ export class Career {
     button.className = 'primary'
     panel.append(button)
     if (this.isScoreRun) {
-      notice.textContent = this.campaign.online ? 'Verification active.' : this.state.campaign ?
-        'Verification unavailable. Reload to retry or continue for a local score.' : 'Scoring locally.'
+      notice.textContent = this.campaign.online
+        ? 'Verification active.' + (this.unverified ? ' ' + replayPrompt(this.unverified) : '') : this.state.campaign ?
+        this.campaign.notice ? this.campaign.message : 'Verification unavailable. Reload to retry or continue for a local score.' : 'Scoring locally.'
       if (inMission) notice.textContent += ' Switching restarts this mission.'
       if (!this.stored) notice.textContent += ' Your latest progress hasn’t been saved.'
       button.textContent = 'Return to original career'
