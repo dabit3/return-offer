@@ -2,6 +2,7 @@ import type { Career, Job } from './career'
 import type { Controls } from './controls'
 import type { Fundraiser } from './fundraiser'
 import { shareActions } from './fundraiser'
+import { reconnectMessage } from './reconnect-notice'
 import type { Sound } from './sound'
 import { batchSize, capture } from './story-input'
 import type { Interruption } from './update-notice'
@@ -214,7 +215,7 @@ export class Campaign {
       this.disconnect(sound)
       if (refused(error) || error instanceof Diverged) return this.stop()
       this.notice = { kind: 'message' }
-      this.message = 'Reconnecting to the score server. Your progress is saved here.'
+      this.message = reconnectMessage
       void this.reconnect(id, sound)
     })
   }

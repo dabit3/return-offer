@@ -8,6 +8,7 @@ import type { MenuAction, Page } from './atlas'
 import { Attendance } from './attendance'
 import { CameraObscura } from './camera-obscura'
 import { replayPrompt } from './campaign'
+import { reconnectMessage } from './reconnect-notice'
 import { Career } from './career'
 import { historyVersion } from './player-history'
 import { tick } from './story-input'
@@ -1541,7 +1542,7 @@ export class Game {
       neighborhoodBanner,
       stunt: flight ?? this.stuntBanner?.jump,
       stuntCompleted: !flight && !!this.stuntBanner,
-      tip: this.hint, sound: this.sound.state,
+      tip: this.hint, reconnecting: this.hint === reconnectMessage, sound: this.sound.state,
     })
   }
 

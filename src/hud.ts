@@ -24,10 +24,11 @@ import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
 import { compactFeed } from './keynote-feed'
 import { keynoteStrip } from './keynote-shot'
-import { drawReceipt, receiptLayout } from './receipt-projection'
+import { drawReceipt, receiptBounds, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
 import { drawMeeting } from './meeting-screen'
+import { ReconnectNotice } from './reconnect-notice'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -57,6 +58,7 @@ export interface Display {
   mood: Mood
   transit?: 'Boarding' | 'On board' | 'Stop requested' | 'Bell rung'
   tip?: string
+  reconnecting?: boolean
   sound: Sound['state']
   completion?: string
   failure?: string
@@ -109,6 +111,7 @@ export class Hud {
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
   private stuntBounds?: Bounds
+  private reconnectNotice = new ReconnectNotice()
 
   constructor(canvas: HTMLCanvasElement, assets: Assets, city: City, controls: Controls) {
     this.canvas = canvas
@@ -2073,18 +2076,26 @@ export class Hud {
     if (tape) this.text('SKIP ×1', x, y + 8, '700 10px ' + sans, yellow, 'center')
   }
 
-  private tip(message: string) {
+  private tipLayout(message: string) {
     const size = Math.max(16, 11 / this.scale)
     const font = '600 ' + size + 'px ' + sans
-    const right = this.width - 58 - 32 / this.scale
+    const right = (this.soundButton.offsetLeft - 10) / this.scale
     const left = this.missionBounds ? this.missionBounds.x + this.missionBounds.w + 14 : 260
     const lines = this.lines(message, font, right - left - 36)
-    const width = Math.max(...lines.map(line => this.c.measureText(line).width)) + 36
+    const w = Math.max(...lines.map(line => this.c.measureText(line).width)) + 36
     const step = size * 1.25
-    const height = tipHeight + (lines.length - 1) * step
-    this.box(right - width, tipTop, width, height, black, 6)
-    lines.forEach((text, i) => this.text(text, right - width / 2, tipTop + tipHeight / 2 + i * step, font, white, 'center'))
-    return height
+    return { x: right - w, y: tipTop, w, h: tipHeight + (lines.length - 1) * step, lane: right - left, lines, font, step }
+  }
+
+  private tip({ x, y, w, h, lines, font, step }: ReturnType<Hud['tipLayout']>) {
+    this.box(x, y, w, h, black, 6)
+    lines.forEach((text, i) => this.text(text, x + w / 2, y + tipHeight / 2 + i * step, font, white, 'center'))
+  }
+
+  // The reconnect message matters more than other tips, so it can't share its spot.
+  private tipFits({ x, y, w, h, lane }: ReturnType<Hud['tipLayout']>) {
+    const { scale } = this
+    return lane >= 330 && this.reconnectNotice.clears({ x: x * scale, y: y * scale, w: w * scale, h: h * scale })
   }
 
   draw(data: Display) {
@@ -2105,6 +2116,7 @@ export class Hud {
       button.title = label + ' (U)'
     }
     c.clearRect(0, 0, this.width, this.height)
+    if (data.reconnecting) this.reconnectNotice.watch(c, Math.min(devicePixelRatio, 2))
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.missionBounds = undefined
@@ -2196,6 +2208,7 @@ export class Hud {
       this.switchboard(data.objective, data.time)
     } else if (data.objective?.receipt) {
       drawReceipt(c, this.controls, data.camera, this.scale, data.objective)
+      if (data.reconnecting) this.reconnectNotice.avoid(receiptBounds(innerWidth, innerHeight, touch))
     } else if (sheet) {
       this.decision(sheet, data.objective!.choices!.selected)
     } else if (data.objective?.wires) {
@@ -2219,8 +2232,10 @@ export class Hud {
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',
       touch ? 'Drag left to run and right to look' : 'Run after the car', promptY)
-    const hint = !result && data.tip && !touch && this.width > 900 ? this.tip(data.tip) : tipHeight
-    this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + hint) * this.scale + 'px')
+    let tip = data.tip && !result && !touch && this.width > 900 ? this.tipLayout(data.tip) : undefined
+    if (tip && data.reconnecting && !this.tipFits(tip)) tip = undefined
+    if (tip) this.tip(tip)
+    this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + (tip?.h ?? tipHeight)) * this.scale + 'px')
     const touchButtons = touch ? this.controls.touchLayout() : undefined
     if (touchButtons) {
       c.save()
@@ -2248,5 +2263,9 @@ export class Hud {
     }
     if (!result && data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
     if (data.stunt) this.stunt(data.stunt, !!data.stuntCompleted)
+    if (data.reconnecting) {
+      this.reconnectNotice.stop(c)
+      if (!tip) this.reconnectNotice.draw(c, this.scale)
+    }
   }
 }
