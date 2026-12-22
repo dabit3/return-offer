@@ -9,6 +9,7 @@ const departure = -4
 const handoff = -6
 const relaySpeed = 3.6
 const feedSeconds = 1.4
+const chaseSeconds = 5
 const fixes = ['dispatch', 'shift'] as const
 export type Trial = typeof fixes[number] | 'buyer'
 
@@ -69,7 +70,7 @@ export class SprintFlight {
     if (this.full && this.near(launch)) return 'Ship sprint'
     if (target && this.slots.has(target)) return this.full ? 'Fly to H to ship or undo this test' : 'Undo ' + target + ' test'
     if (this.full) return 'Return to the H pad to ship or undo a test'
-    if (target === 'dispatch') return this.chase ? 'Cancel duplicate #204' : 'Scan receipt #204'
+    if (target === 'dispatch') return this.chase ? 'Cancel duplicate #204' : 'Scan #204, then catch its copy within ' + chaseSeconds + 's'
     if (target === 'shift') return 'Hold Test and fly forward with the shift boat'
     if (target === 'buyer') return this.stable ? 'Hold Test to stream the buyer demo' : 'Stop over the yacht to steady the feed'
     if (this.chase) return 'Catch the second #204 before it ships'
@@ -77,9 +78,9 @@ export class SprintFlight {
     return this.slots.size ? 'Fly to one more boat' : 'Fly over two boats to test their fixes'
   }
 
-  private notify(text: string) {
+  private notify(text: string, seconds = 1.25) {
     this.notice = text
-    this.timer = 1.25
+    this.timer = seconds
   }
 
   advance(dt: number, right: number, forward: number, held: boolean, pressed: boolean) {
@@ -97,7 +98,7 @@ export class SprintFlight {
     drone.x = clamp(drone.x + velocity.x * dt, -12, 12)
     drone.z = clamp(drone.z + velocity.z * dt, -9, 7)
     if (chasing && !this.chase) {
-      this.notify('Duplicate shipped: +1 error. Rescan the first boat.')
+      this.notify('Duplicate shipped: +1 error. Rescan the first boat.', 3)
       return 'missed'
     }
     // Settle over a boat when the stick is released. The handoff still has to be flown.
@@ -110,7 +111,10 @@ export class SprintFlight {
     const target = this.target
     if (target !== 'buyer' || !held || !this.stable) this.feed = 0
     if (this.full && this.near(launch) && pressed) return 'ship'
-    if (!target) return
+    if (!target) {
+      if (pressed && !this.full && !this.timer) this.notify('Out of range. Fly closer until the ring turns green.')
+      return
+    }
     if (slots.has(target)) {
       if (!pressed) return
       slots.delete(target)
@@ -126,7 +130,7 @@ export class SprintFlight {
       if (!pressed) return
       if (!this.chase) {
         this.duplicate.z = departure
-        this.chase = 5
+        this.chase = chaseSeconds
         this.timer = 0
         return 'scan'
       }
@@ -143,7 +147,7 @@ export class SprintFlight {
     const abandoned = this.full && target !== 'dispatch' && this.chase > 0
     if (target === 'dispatch' || this.full) this.chase = 0
     if (abandoned) {
-      this.notify((target === 'buyer' ? 'Dashboard live' : 'Shift covered') + '  ·  Duplicate shipped: +1 error')
+      this.notify((target === 'buyer' ? 'Dashboard live' : 'Shift covered') + '  ·  Duplicate shipped: +1 error', 3)
       return 'missed'
     }
     this.notify(target === 'buyer' ? 'Dashboard live  ·  +$120k' :

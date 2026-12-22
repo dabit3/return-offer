@@ -207,6 +207,22 @@ it.each(['buyer', 'shift'] as const)('counts a loose duplicate when %s fills the
   expect(mission.attempt.errors).toBe(1)
 })
 
+it('warns about the chase, flags a press out of range and leaves the miss on screen', () => {
+  const { mission, run, fly, tap } = station(30)
+  Object.assign(run.drone, { x: receipt.x + 3, z: receipt.z })
+  tap()
+  expect(run.hint).toMatch(/^Out of range/)
+  expect([run.chase, mission.attempt.errors]).toEqual([0, 0])
+  Object.assign(run.drone, receipt)
+  fly(0, 0, 1.5)
+  expect(run.hint).toBe('Scan #204, then catch its copy within 5s')
+  tap()
+  fly(0, 0, 7)
+  expect(run.hint).toMatch(/^Duplicate shipped: \+1 error/)
+  tap()
+  expect(run.hint).toBe('Catch the second #204 before it ships')
+})
+
 it('settles over the boat in range and lets go when the stick moves', () => {
   const { run, fly } = station(30)
   Object.assign(run.drone, { x: receipt.x + 2, z: receipt.z + 1 })
