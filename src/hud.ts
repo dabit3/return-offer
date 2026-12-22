@@ -2121,12 +2121,14 @@ export class Hud {
       const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
       this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
     }
+    let captioned = false
     if (result) this.result(data, retryWithAct, actionRail)
     else if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.viewerControls('lean'))
     } else if (data.objective?.meeting) {
-      drawMeeting(c, this.controls, this.scale, data.objective.meeting, data.objective.goal, data.objective.seconds)
+      captioned = drawMeeting(c, this.controls, this.scale, data.objective.meeting, data.objective.goal,
+        data.objective.seconds, data.line)
     } else if (data.objective?.receipt) {
       if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
         this.mission(data, { ...data.objective, feedback: undefined })
@@ -2167,7 +2169,7 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line && !task?.cue?.caption && !task?.boom && !(result && short)) {
+    if (data.line && !captioned && !task?.cue?.caption && !task?.boom && !(result && short)) {
       // When a route cue and dialogue displace the card, the deadline is already running.
       const deadline = !this.missionBounds && task?.cue && !result ? task.seconds : undefined
       bannerBottom = this.subtitle(data.line, deadline) - bannerGap

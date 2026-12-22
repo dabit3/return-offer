@@ -95,7 +95,7 @@ export abstract class Assignment {
   protected music: Music
   protected sounds: string[]
   private obstacles: Obstacle[] = []
-  private failedBefore = false
+  protected failedBefore = false
   readonly job: Job
   closedStreet?: string
   ride?: Vehicle

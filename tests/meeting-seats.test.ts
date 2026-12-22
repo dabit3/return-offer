@@ -161,3 +161,107 @@ it('previews a swipe before release, undoes by action and debounces a held stick
   expect(demo.update(.2, controls('', 1, 0))).toBe('moved')
   expect(demo.game.bots).toEqual([6, 5])
 })
+
+it('teaches the shared slide, then parking one bot, in a two-move warm-up nobody can get stuck in', () => {
+  const demo = new MeetingDemo({ warmup: true })
+  expect(demo.update(.2, controls('KeyS'))).toBe('blocked')
+  demo.update(.2, controls())
+  expect(demo.nudge).toBe('R')
+  const [a, b] = demo.game.bots
+  demo.update(.2, controls('ArrowRight'))
+  expect(demo.game.bots[0]).not.toBe(a)
+  expect(demo.game.bots[1]).not.toBe(b)
+  expect(demo.game.seated).toBe(1)
+  demo.update(.2, controls())
+  expect(demo.nudge).toBe('D')
+  const parked = demo.game.bots[0]
+  demo.update(.2, controls('ArrowDown'))
+  expect(demo.game.bots[0]).toBe(parked)
+  expect(demo.game.seated).toBe(2)
+})
+
+it('hints one useful slide only after a spell without progress, then sooner if the player is still stuck', () => {
+  const demo = new MeetingDemo()
+  demo.update(11.9, controls())
+  expect(demo.nudge).toBeUndefined()
+  demo.update(.2, controls())
+  expect(demo.nudge).toBe('U')
+  demo.update(.2, controls('KeyW'))
+  expect(demo.nudge).toBeUndefined()
+  demo.update(5.9, controls())
+  expect(demo.nudge).toBeUndefined()
+  demo.update(.2, controls())
+  expect(demo.nudge).toBe('R')
+})
+
+it('leads from every reachable position to both seats', () => {
+  const queue = [new MeetingSeats()]
+  const seen = new Set<string>()
+  for (const game of queue) {
+    if (seen.has(game.bots.join()) || game.seated === 2) continue
+    seen.add(game.bots.join())
+    const { steps, first } = game.route
+    for (const dir of Object.keys(directions) as Direction[]) {
+      const next = new MeetingSeats()
+      next.bots = game.preview(dir)
+      if (dir === first) expect(next.route.steps).toBe(steps - 1)
+      queue.push(next)
+    }
+  }
+})
+
+function mission(failedBefore = false) {
+  const crew = { controls: controls(), sound: { play: vi.fn(), speaking: false } }
+  const raise = { play: vi.fn() }
+  const attempt = { activeMs: 0, errors: 0 }
+  const pitch: Pitch = Object.assign(Object.create(Pitch.prototype), {
+    crew, raise, attempt, failedBefore, say: vi.fn(), present: vi.fn(), phase: 'intro', remaining: 60, clock: 0,
+    status: 'running', elapsed: 0,
+  })
+  const step = (dt: number, input = controls()) => {
+    crew.controls = input
+    pitch.step(dt, 0)
+  }
+  step(.1)
+  return { pitch, raise, attempt, step }
+}
+
+it.each(['keys', 'stick', 'swipe'])('keeps the warm-up out of the clock, the score and the receipt with %s', input => {
+  const { pitch, raise, attempt, step } = mission()
+  const move = (key: string, x: number, y: number) => {
+    if (input === 'keys') return controls(key)
+    if (input === 'stick') return controls('', x, -y)
+    return Object.assign(controls(), {
+      dragArea: { x: 0, y: 0, width: 300, height: 220 },
+      swipe: { id: 0, startX: .5, startY: .5, x: .5 + x * .3, y: .5 + y * .3, ended: true },
+    })
+  }
+  expect(pitch['task']).toEqual(expect.not.objectContaining({ seconds: expect.anything() }))
+  expect(pitch['task'].goal).toBe('Warm-up: seat both bots')
+  step(30)
+  step(.2, move('KeyA', -1, 0))
+  step(.2)
+  step(.2, move('KeyD', 1, 0))
+  step(.2)
+  step(.2, move('KeyS', 0, 1))
+  // Keep holding a stick through the handover: it must not slide the real board.
+  const held = input === 'stick' ? move('', 0, 1) : controls()
+  for (let i = 0; i < 12; i++) step(.2, held)
+  expect(pitch['task']).toMatchObject({ goal: 'Seat both bots', seconds: 60 })
+  expect(attempt.errors).toBe(0)
+  expect(raise.play).not.toHaveBeenCalled()
+  const { activeMs } = attempt
+  expect(activeMs).toBeLessThan(1000)
+  step(5, held)
+  expect(pitch['task'].seconds).toBe(60)
+  expect(attempt.activeMs).toBeCloseTo(activeMs + 5000)
+  step(.2)
+  step(.2, move('KeyW', 0, -1))
+  expect(raise.play).toHaveBeenCalledWith('demo', 'U')
+  step(1)
+  expect(pitch['task'].seconds).toBeCloseTo(59)
+})
+
+it('skips the warm-up on a retry', () => {
+  expect(mission(true).pitch['task'].goal).toBe('Seat both bots')
+})
