@@ -177,7 +177,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1pioc11': ['Rollback complete. June took the four-day offer. Her first commit deletes the daily stand-up.', 'We’re back online. June signed. First engineer, four days a week, zero recurring meetings.'],
 
   // publicbeta
-  'vo-1h8y76': ['Three carts, three batches. Pull back for range, then aim where the green cart’s going.', 'Aim just ahead of the green cart. Pull back farther for a longer shot. One batch per cart.'],
+  'vo-y8pa3i': ['Cart one isn’t going anywhere. Pull back to reach it, then launch. After that, they drive.', 'Start with the parked cart. Pull back for distance and launch. The other two won’t wait for you.'],
   'vo-v0wgjs': ['Three batches in. Someone asked if we can cancel the meeting about it.', 'We’re live. Our first five-star review just says, “Got an hour back.”'],
 
   // boardbudget

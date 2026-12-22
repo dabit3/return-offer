@@ -213,8 +213,6 @@ export class Opening {
         this.enter('verify')
         break
       case 'verify':
-        // Cut to the hatch's footing, so the swinging camera frames him from any approach.
-        runner.travel(offset(this.taxi, this.taxi.yaw, -4.82), this.taxi.yaw)
         this.danceAngle = runner.yawView
         runner.pose('dance', 0.16)
         this.sound.play('whoosh', 0.5)

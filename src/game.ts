@@ -255,7 +255,7 @@ export class Game {
     window.addEventListener('pageshow', reloadIfErased)
   }
 
-  async prepare() {
+  async prepare(onWait?: () => void) {
     const saved = this.career.state.position
     if (saved || this.career.done(this.firstJob)) {
       const resume = this.career.available.find(job => job.id === this.career.state.assignment)
@@ -268,7 +268,7 @@ export class Game {
       this.quality = 0
       this.view.resize(presets[this.quality][1])
     }
-    await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career)])
+    await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career, onWait)])
     if (this.inOpening && this.career.done(this.firstJob)) this.roam()
     if (!this.inOpening) {
       this.target = this.career.available.find(job => job.id === this.career.state.assignment) ?? this.career.next
@@ -576,7 +576,8 @@ export class Game {
 
   private get gamepadFastTravelTarget() {
     const target = this.fastTravelTarget
-    if (!target || this.inOpening || this.active || this.driving.active || this.railway.aboard || this.sound.speaking ||
+    if (this.inOpening || this.active) return target
+    if (!target || this.driving.active || this.railway.aboard || this.sound.speaking ||
       distance(this.runner.position, target) < 5) return
     const objective = this.objective
     if (objective?.destination === target && !objective.prompt && !this.driving.nearest(this.traffic.parked)) return target
@@ -1149,7 +1150,9 @@ export class Game {
     if (controls.pressed('KeyV')) this.view.weather.cycle()
     else if (controls.pressed('KeyL')) this.view.setDusk(!this.view.duskEnabled)
     this.view.updateDusk(dt)
-    if (controls.pressed('Enter', 'NumpadEnter') && this.fastTravelTarget) {
+    // Ignore A for a moment so a repeated final press doesn't skip the result card.
+    const cardClock = this.inOpening ? opening.clock : this.active?.clock ?? 0
+    if ((controls.pressed('Enter', 'NumpadEnter') || controls.gamepadAction && cardClock > 0.6) && this.fastTravelTarget) {
       this.started = true
       return void this.travel(this.fastTravelTarget)
     }

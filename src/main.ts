@@ -64,7 +64,9 @@ async function launch() {
   } })
   status.textContent = 'San Francisco  /  California'
   advance(6)
-  await game.prepare()
+  await game.prepare(() => {
+    status.textContent = 'Reconnecting your verified run. This can take up to 35 seconds.'
+  })
   bar.style.width = '100%'
   intro.classList.add('ready')
   intro.addEventListener('transitionend', e => { if (e.target === intro) intro.remove() })

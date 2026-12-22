@@ -122,6 +122,7 @@ export class Labeling extends Assignment {
         this.clock = 0
         this.selected = 0
         sound.play('take')
+        this.saveStage('Retry photo ' + (this.shot + 1), () => { this.selected = this.errors = this.retry = 0 })
       }
     } else {
       const focus = this.shot === 1 ? blake.position : this.subject()
