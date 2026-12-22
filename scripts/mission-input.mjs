@@ -63,8 +63,10 @@ export function installMissionInput() {
           up('KeyW')
           action = muted
           verified = i
-          if (muted === 3) up('KeyD')
-          else down(muted === 1 ? 'KeyS' : 'KeyD')
+          if (muted === 3) {
+            up('KeyA')
+            up('KeyD')
+          } else down(muted === 1 ? 'KeyS' : 'KeyD')
         } else if (muted === 0) {
           if (!approached) approached = i
           if (i - approached === Math.round(0.45 * fps)) down('KeyW')
@@ -80,9 +82,13 @@ export function installMissionInput() {
             down('KeyW')
           }
         } else if (muted === 2) {
-          // Stand in the doorway, then sidestep once the last cart locks on.
-          if (labels.includes('STEP ASIDE')) down('KeyD')
-          else if (i - verified === Math.round(0.55 * fps)) up('KeyD')
+          // Walk right into the doorway, sidestep left from each of the three charges, then walk back.
+          const dodging = labels.includes('STEP ASIDE')
+          const returning = labels.includes('STAND IN THE DOORWAY')
+          if (dodging) down('KeyA')
+          else up('KeyA')
+          if (returning) down('KeyD')
+          else up('KeyD')
         }
       }
     } else if (site === 'publicbeta') {
