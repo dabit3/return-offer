@@ -719,6 +719,7 @@ export class Pedestrians {
         actor.root.visible = false
         continue
       }
+      actor.detail(span)
       w.elapsed += dt
       w.clock += dt
       if (span < 44 || w.elapsed > 0.055) {

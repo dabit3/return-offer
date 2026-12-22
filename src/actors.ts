@@ -173,6 +173,11 @@ export class Actor {
     return this.eyes.fromArray(this.skull.userData.eyes ?? defaultEyes).applyMatrix4(this.skull.matrixWorld)
   }
 
+  detail(range: number) {
+    this.left?.detail(range)
+    this.right?.detail(range)
+  }
+
   place(city: City, p: Point, yaw: number) {
     this.terrain = city
     this.footing ??= new Footing(this.model)

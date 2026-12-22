@@ -150,6 +150,7 @@ export class World {
   private coast: T.Group
   private waterfront: Waterfront
   private bayTraffic = new BayTraffic()
+  private tracks: { section: T.Object3D, bounds: T.Sphere }[]
   private beacons: ReturnType<typeof bridgeBeacons>
   private northBeach: NorthBeach
   private landmarks: Landmarks
@@ -185,7 +186,7 @@ export class World {
   readonly stuntCrests: readonly StuntCrest[]
   private stuntMarkers: ReturnType<typeof launchMarkers>
 
-  constructor(view: View, city: City, assets: Assets, collision: Collision) {
+  constructor(private view: View, city: City, assets: Assets, collision: Collision) {
     const { scene } = view
     this.scene = scene
     this.time = view.uniforms.time
@@ -223,7 +224,7 @@ export class World {
     this.slalomCourse = slalomCourse(city)
     this.landmarks = new Landmarks(scene, assets, city, this.leaves, collision, view.windows,
       this.missionDistrict, this.neighborhoodSatire, this.palaceLongevity, this.optionalEncounters,
-      this.lombardTrial, this.slalomCourse, this.twinPeaksDrift, dusk)
+      this.lombardTrial, this.slalomCourse, this.twinPeaksDrift, dusk, view)
     view.lamps.fixtures = this.landmarks.lamps
     const bridge = goldenGate()
     this.beacons = bridgeBeacons(bridge, dusk, fog)
@@ -235,6 +236,7 @@ export class World {
     for (const staticGroup of [this.distant, this.coast, bridge, easternBridge, tower, cityCore, tracks, this.northBeach.neighborhood]) freeze(staticGroup)
     scene.add(this.distant, this.coast, this.waterfront.root, bridge, easternBridge, tower, cityCore, tracks, this.northBeach.neighborhood)
     scene.add(this.bayTraffic)
+    this.tracks = tracks.children.map(section => ({ section, bounds: new T.Box3().setFromObject(section).getBoundingSphere(new T.Sphere()) }))
     // The skyline remains visible across the bay. Swap just the blocks we
     // approach for full-height shadow casters with detailed lobbies.
     for (const [id, towers] of city.towers) {
@@ -249,6 +251,7 @@ export class World {
     this.update(p, this.time.value)
     await Promise.all([this.terrain.ready(p), this.landmarks.ready(p)])
     while (this.pending.length) this.loadBlock()
+    await this.view.upload(this.roadside.textures)
     this.roadside.update(p, this.blocks, this.buildings.walls)
   }
 
@@ -362,6 +365,8 @@ export class World {
     this.terrain.update(p)
     if (distance(p, this.last) > 33) {
       this.queue(p)
+      // Rails are thinner than a pixel well before the streets around them end.
+      for (const { section, bounds } of this.tracks) section.visible = distance(p, bounds.center) - bounds.radius < 520
       for (const { site, mesh } of this.stuntMarkers) mesh.visible = distance(site, p) < 165
       this.coast.visible = distance(p, { x: -2100, z: -5440 }) < 980
     }

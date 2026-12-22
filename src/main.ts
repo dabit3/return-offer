@@ -41,7 +41,7 @@ async function launch() {
     document.fonts.load('500 16px "IBM Plex Mono"'),
   ])
   const game = new Game(city, assets, controls, view, sound, canvas)
-  if (new URLSearchParams(location.search).has('profile-campaign')) Object.assign(window, { profileGame: () => {
+  if (new URLSearchParams(location.search).has('profile-campaign')) Object.assign(window, { game, profileGame: () => {
     let objects = 0, visible = 0
     const geometries = new Set(), materials = new Set(), textures = new Set()
     view.scene.traverse(node => {

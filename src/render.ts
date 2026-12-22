@@ -10,8 +10,9 @@ import { Weather } from './weather'
 import { Skylight } from './skylight'
 import { Lamps } from './lamps'
 import { vaultLight } from './vault-light'
+import { separateShadowMaterials } from './shadow-materials'
 import { CameraBlend, lens, LensHistory, metering } from './lens'
-import { releaseHiddenImageTextures } from './texture-residency'
+import { imageTextures, releaseHiddenImageTextures, uploadTextures } from './texture-residency'
 import { fringeName } from './assets'
 
 function updateDynamicMatrices(scene: T.Scene) {
@@ -175,6 +176,7 @@ export class View {
   private bodyMaterials = new Map<T.MeshStandardMaterial, T.MeshStandardMaterial>()
   private hidden = new Map<T.Mesh, T.Material | T.Material[]>()
   private contextRestored = false
+  private frames = 0
   readonly scene = new T.Scene()
   readonly camera = new T.PerspectiveCamera(55, 1, 0.12, 36000)
   readonly gl: T.WebGLRenderer
@@ -259,8 +261,45 @@ export class View {
   releaseHiddenTextures() {
     // Re-uploaded textures can still have Three.js dispose listeners from the lost context.
     if (this.contextLost || this.contextRestored) return
-    releaseHiddenImageTextures(this.scene, texture => this.gl.properties.has(texture))
+    releaseHiddenImageTextures(this.scene, texture => this.gl.properties.has(texture), this.uniformsOf)
   }
+
+  // Scenery the player has left behind can hold more texture memory than the
+  // rest of the city. Drop it during long drives as well as on fast travel.
+  releaseTextures(roots: Set<T.Object3D>) {
+    if (this.contextLost || this.contextRestored) return
+    releaseHiddenImageTextures(this.scene, texture => this.gl.properties.has(texture), this.uniformsOf, root => roots.has(root))
+  }
+
+  private uniformsOf = (material: T.Material) =>
+    (this.gl.properties.get(material) as { uniforms?: Record<string, { value: unknown }> }).uniforms
+
+  // Compile and upload scenery before it joins the scene. While the game is
+  // running, spread the uploads over successive frames.
+  async preload(root: T.Object3D, paced = false) {
+    if (this.contextLost) return
+    const previous = this.gl.getRenderTarget()
+    this.gl.setRenderTarget(this.target)
+    let compiled: Promise<unknown>
+    try {
+      compiled = this.gl.compileAsync(root, this.camera, this.scene)
+    } finally {
+      this.gl.setRenderTarget(previous)
+    }
+    await compiled
+    await uploadTextures(this.gl, imageTextures(root, this.uniformsOf), paced ? this.uploadTurn : undefined)
+  }
+
+  uploadVisible() {
+    return this.upload(imageTextures(this.scene, this.uniformsOf, true))
+  }
+
+  upload(textures: Iterable<T.Texture>) {
+    return uploadTextures(this.gl, textures)
+  }
+
+  private queued = Promise.resolve()
+  private uploadTurn = () => this.queued = this.queued.then(() => new Promise(resolve => requestAnimationFrame(() => resolve())))
 
   get duskEnabled() { return this.weather.mood === 'neon-dusk' }
 
@@ -371,6 +410,7 @@ export class View {
     this.gl.setRenderTarget(this.target)
     try {
       await this.gl.compileAsync(this.scene, this.camera)
+      await this.uploadVisible()
       if (!this.contextLost) {
         this.gl.setRenderTarget(this.clouds)
         this.marine.render(this.gl)
@@ -438,6 +478,8 @@ export class View {
     const sy = Math.tan(cam.fov * Math.PI / 360)
     this.uniforms.projectionScale.value.set(sy * cam.aspect, sy)
     this.gl.info.reset()
+    // People and scenery stream in throughout the game.
+    if (this.frames++ % 30 === 0) separateShadowMaterials(this.scene)
     if (this.uniforms.detailed.value) this.skylight.update(this.gl, this.scene, cam.position)
     this.gl.setRenderTarget(this.target)
     // The main view allocates the sun's comparison sampler on its first
