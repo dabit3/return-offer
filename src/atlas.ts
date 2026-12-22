@@ -17,6 +17,7 @@ export interface SessionMap {
   yaw: number
   driving: boolean
   activities: Place[]
+  pay: (place: Place) => string
   target?: Place
   locked: boolean
   riding: boolean
@@ -356,7 +357,7 @@ export class Atlas {
       const name = document.createElement('span')
       if (place.type !== 'place') {
         const category = document.createElement('sup')
-        category.textContent = labels[place.type]
+        category.textContent = [labels[place.type], this.options.pay(place)].filter(Boolean).join(' · ')
         name.appendChild(category)
       }
       name.append(place.name)

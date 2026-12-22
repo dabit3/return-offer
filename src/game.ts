@@ -425,7 +425,7 @@ export class Game {
     sound.pause(true)
     this.atlas.open(page, {
       player: runner.position, yaw: runner.yawView, driving: !!this.driving.active,
-      activities: career.available, locked: this.locked, riding: this.rides.engaged,
+      activities: career.available, pay: place => this.placePay(place), locked: this.locked, riding: this.rides.engaged,
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
       career: career.profile(place => this.atlas.locate(place), {
@@ -778,7 +778,7 @@ export class Game {
       const bonus = career.performance.bonus
       const first = career.complete(job, runner.position, runner.yawView, assignment.alternate, assignment.venture)
       this.scorecard = career.scorecard(job, assignment.attempt, first, bonus)
-      const reward = first && job.payout && job.id !== 'exit' ? '   +$' + job.payout.toLocaleString('en-US') : ''
+      const reward = first && job.payout && job.id !== 'exit' ? (job.type === 'gig' ? '   ·   Career earnings +$' : '   +$') + job.payout.toLocaleString('en-US') : ''
       this.award = (job.promotion ? career.role(job) : assignment.result) + reward
       const { raised, receipt } = assignment.venture
       if (job.id === 'returnoffer') {
@@ -788,8 +788,20 @@ export class Game {
         this.award = dollars(raised) + ' raised   ·   ' + (raised > best ? 'New personal best' : 'Best ' + dollars(best))
         this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
       }
+      if (job.type === 'gig') {
+        const cash = this.wallet.completeJob(job.id)
+        this.award += '   ·   ' + (cash ? 'Garage cash +$' + cash : 'Already paid')
+      }
     })
     if (assignment.status === 'done' && assignment.clock > 4.4) this.nextMission()
+  }
+
+  private placePay(place: Place) {
+    if (place.type !== 'gig') return ''
+    // Timed routes share the side job marker, but the finish time sets their pay.
+    if (!this.career.jobs.some(job => job.id === place.id)) return 'Faster pays more'
+    const cash = this.wallet.owed(place.id)
+    return cash ? '$' + cash + ' Garage cash' : 'Already paid'
   }
 
   private nearJob() {
@@ -1491,7 +1503,7 @@ export class Game {
     }
     const job = this.nearJob()
     if (job) return {
-      title: job.name, goal: job.area, prompt: (this.career.done(job) ? 'Replay ' : 'Start ') + job.name,
+      title: job.name, goal: [job.area, this.placePay(job)].filter(Boolean).join('   ·   '), prompt: (this.career.done(job) ? 'Replay ' : 'Start ') + job.name,
     }
     const viewer = this.nearViewer
     if (viewer === this.obscura) {

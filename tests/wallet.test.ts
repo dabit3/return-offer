@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { findersFee, fullTen, hustlePay, upgrades, Wallet } from '../src/wallet'
+import { findersFee, fullTen, hustlePay, sideJobFee, upgrades, Wallet } from '../src/wallet'
 
 function storage(value?: string) {
   const items = new Map(value === undefined ? [] : [['return-offer.wallet.v1', value]])
@@ -118,4 +118,20 @@ it('still withholds the landing fee after a reload', () => {
 it.each(['nope', '[]', '{"cash":-5,"owned":7,"paint":"paint-gold"}', '{"cash":1e99}'])('starts clean from a damaged save: %s', value => {
   const wallet = new Wallet(storage(value))
   expect([wallet.cash, wallet.paint, wallet.rides]).toEqual([0, undefined, 0])
+})
+
+it('pays each side job once, even after a reload or in another tab', () => {
+  const saved = storage()
+  const a = new Wallet(saved), b = new Wallet(saved)
+  expect(a.owed('dinner')).toBe(sideJobFee)
+  expect(a.completeJob('dinner')).toBe(sideJobFee)
+  expect(b.completeJob('dinner')).toBe(0)
+  expect(b.completeJob('theft')).toBe(sideJobFee)
+  const next = new Wallet(saved)
+  expect([next.cash, next.owed('dinner'), next.owed('theft')]).toEqual([2 * sideJobFee, 0, 0])
+})
+
+it('keeps a wallet saved before side jobs paid', () => {
+  const wallet = new Wallet(storage(JSON.stringify({ cash: 75, rides: 2, owned: [], found: ['pier'] })))
+  expect([wallet.cash, wallet.rides, wallet.owed('dinner')]).toEqual([75, 2, sideJobFee])
 })

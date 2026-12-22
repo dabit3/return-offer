@@ -228,7 +228,7 @@ export class FounderPhone {
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.item
     const source = document.createElement('li')
     const hint = document.createElement('p')
-    hint.textContent = 'Spend cash from rides, timed routes and first visits to new places. Career earnings are separate and can’t be spent here.'
+    hint.textContent = 'Spend cash from rides, side jobs, timed routes and first visits to new places. Career earnings are separate and can’t be spent here.'
     source.append(hint)
     this.feed.replaceChildren(source, ...garage.items.map(({ id, name, detail, price, paint, owned, equipped }) => {
       const entry = document.createElement('li')

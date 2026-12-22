@@ -21,6 +21,7 @@ export const upgrades: readonly Upgrade[] = [
 ]
 
 export const findersFee = 50
+export const sideJobFee = 250
 export const fullTen = 500
 const reach = 36
 const walkIn = 60
@@ -37,6 +38,7 @@ interface Saved {
   rides: number
   owned: string[]
   found: string[]
+  jobs: string[]
   paint?: string
   landing?: Landing
 }
@@ -50,7 +52,7 @@ function landed(value: unknown) {
 }
 
 export class Wallet {
-  private state: Saved = { cash: 0, rides: 0, owned: [], found: [] }
+  private state: Saved = { cash: 0, rides: 0, owned: [], found: [], jobs: [] }
   private unsaved = false
   private version: string | null | undefined
 
@@ -80,7 +82,7 @@ export class Wallet {
       if (!saved || typeof saved !== 'object') return
       const owned = texts(saved.owned)
       this.state = {
-        cash: amount(saved.cash), rides: amount(saved.rides), owned, found: texts(saved.found),
+        cash: amount(saved.cash), rides: amount(saved.rides), owned, found: texts(saved.found), jobs: texts(saved.jobs),
         paint: owned.includes(saved.paint) ? saved.paint : undefined, landing: landed(saved.landing),
       }
     } catch {
@@ -107,6 +109,19 @@ export class Wallet {
 
   earn(cash: number) {
     this.change(state => { state.cash += amount(Math.round(cash)) })
+  }
+
+  owed(id: string) { return this.state.jobs.includes(id) ? 0 : sideJobFee }
+
+  // Each side job pays once, however often it's replayed.
+  completeJob(id: string) {
+    let pay = 0
+    this.change(state => {
+      if (state.jobs.includes(id)) return
+      state.jobs.push(id)
+      state.cash += pay = sideJobFee
+    })
+    return pay
   }
 
   completeRide(cash: number) {

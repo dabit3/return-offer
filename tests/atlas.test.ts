@@ -196,7 +196,7 @@ it('distinguishes the direct distance from the drawn route including the walk to
   const street = new Street(['1', 'Waterfront', '', 3, 50, 15, 0, 40, 0, 240, 0])
   const find = vi.fn().mockReturnValueOnce([{ street, from: 0, to: 50 }]).mockReturnValue([])
   const atlas: Atlas = Object.assign(Object.create(Atlas.prototype), {
-    options: { player: { x: 0, z: 0 } }, roads: { find }, boarding: {}, paint: vi.fn(), list: [place],
+    options: { pay: () => '', player: { x: 0, z: 0 } }, roads: { find }, boarding: {}, paint: vi.fn(), list: [place],
   })
   atlas['buildList']()
   atlas['select'](place, false)
