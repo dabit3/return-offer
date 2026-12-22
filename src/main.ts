@@ -12,7 +12,21 @@ const intro = document.querySelector<HTMLElement>('#intro')!
 const bar = document.querySelector<HTMLElement>('#bar')!
 const status = document.querySelector<HTMLElement>('#status')!
 
+// After a reload, Chrome can keep the previous page's memory while this one loads.
+// It collects garbage before refusing a buffer it cannot allocate, so ask for one.
+function releasePreviousPage() {
+  try {
+    // The bundler drops an unused `new ArrayBuffer`.
+    Reflect.construct(ArrayBuffer, [16 * 1024 ** 3])
+  } catch {
+    // Expected: the buffer is too large to allocate.
+  }
+}
+
 async function launch() {
+  releasePreviousPage()
+  // The previous page may not have finished closing the first time.
+  setTimeout(releasePreviousPage, 1000)
   const canvas = document.querySelector<HTMLCanvasElement>('#hud')!
   const controls = new Controls(canvas)
   const world = document.querySelector<HTMLCanvasElement>('#world')!
