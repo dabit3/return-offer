@@ -20,6 +20,7 @@ export function interruptionText({ kind, completed, forgiven, finished: verified
     title: forgiven ? 'The score server restarted' : 'The score server lost this mission',
     body: safe + 'To keep your run verified, you’ll ' + again,
   }
+  if (!canReload) return { title: 'Verification stopped', body: safe + unsavedFinish }
   const reload = kind === 'update' ? 'Reload to get the new version and keep your verified run going. '
     : 'Reload to pick your verified run back up. '
   return {

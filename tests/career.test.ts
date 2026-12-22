@@ -198,6 +198,7 @@ describe('Career saves', () => {
     { event: 'the server comes back with the finish', reload: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
     { event: 'the server verified a run the browser could not save', reload: false, unsaved: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
     { event: 'the server comes back without the finish', reload: false, back: { completed: 1, link: null } },
+    { event: 'neither the server nor the browser saved the finish', reload: false, unsaved: true, back: { completed: 1, link: null } },
     { event: 'an earlier upload fails with the last one queued', reload: true, gap: true },
     { event: 'the connection drops before the last upload', reload: false, early: true },
   ])('offers a reload to check for a score link only if the server can have it: $event', async ({ reload, back, gap, early, unsaved }) => {
