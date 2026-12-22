@@ -25,8 +25,8 @@ export class InviteLaunch {
   feedback = ''
   private fired?: number
 
-  // A missed cart shows where it will be at touchdown until it's loaded.
-  constructor(public landed = 0, public preview = false) {}
+  // Outline the touchdown spot on the fast cart, and on any cart after a miss.
+  constructor(public landed = 0, public preview = landed === lanes.length - 1) {}
 
   get duration() { return .54 + this.aim.range * .055 }
   get flight() { return this.fired === undefined ? undefined : (this.time - this.fired) / this.duration }
@@ -37,8 +37,8 @@ export class InviteLaunch {
     const { range } = lanes[Math.min(this.landed, lanes.length - 1)]
     if (this.aim.range < range - tray.depth * .4) return 'pull'
     if (this.aim.range > range + tray.depth * .4) return 'ease'
-    if (this.landed === lanes.length - 1) return 'lead'
-    return Math.abs(this.aim.x - this.landing) < tray.width * .4 ? 'launch' : 'aim'
+    if (Math.abs(this.aim.x - this.landing) < tray.width * .4) return 'launch'
+    return this.landed === lanes.length - 1 ? 'lead' : 'aim'
   }
   get complete() { return this.landed === lanes.length }
   get failed() { return this.misses === missLimit }
@@ -74,7 +74,7 @@ export class InviteLaunch {
     if (result === 'hit') {
       this.dent.perfect = Math.hypot(x - cartX(target, time), range - target.range) < .36
       this.landed++
-      this.preview = false
+      this.preview = this.landed === lanes.length - 1
       return result
     }
     this.misses++

@@ -245,7 +245,7 @@ export class InviteStage {
     this.head.position.set(-Math.sin(-this.head.rotation.y) * recoil, 0, Math.cos(this.head.rotation.y) * recoil)
     this.ring.position.set(x, height + .04, -range)
     this.ring.visible = this.dots.visible = !run.complete && !run.failed
-    this.ring.material.color.set(run.step === 'pull' || run.step === 'ease' ? gold : mint)
+    this.ring.material.color.set(run.step === 'launch' ? mint : gold)
     this.ring.scale.setScalar(run.step === 'launch' && flight === undefined ? 1.12 + .1 * Math.sin(run.time * 9) : 1)
     // The next batch pops onto the rails after the last one settles.
     const reload = flight === undefined ? clamp((age - .22) / .18, 0, 1) : 1

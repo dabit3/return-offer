@@ -7,7 +7,7 @@ import { parkPoint } from './south-park'
 
 const touchHelp: Record<Step, string> = {
   pull: 'Pull the stick back', ease: 'Ease the stick forward', aim: 'Steer with the stick',
-  lead: 'Stick: aim ahead   ·   ACT launch', launch: 'Tap ACT to launch',
+  lead: 'Steer onto the outline', launch: 'Tap ACT to launch',
 }
 
 export class PublicBeta extends FounderStation {
@@ -71,7 +71,7 @@ export class PublicBeta extends FounderStation {
 
   protected get work(): Omit<Objective, 'title'> {
     if (this.phase === 'brief') return { goal: '', dialogue: true }
-    const { landed, misses, feedback, flight, complete, preview, step } = this.run
+    const { landed, misses, feedback, flight, complete, step } = this.run
     const { controls } = this.crew
     const cart = 'cart 0' + (landed + 1)
     const flying = flight !== undefined
@@ -79,7 +79,7 @@ export class PublicBeta extends FounderStation {
       pull: 'Pull back to reach ' + cart + '.',
       ease: 'Too far. Ease forward to ' + cart + '.',
       aim: 'Steer the ring over ' + cart + '.',
-      lead: preview ? 'Put the ring on the green outline.' : 'Cart 03 is fast. Aim where it’s going.',
+      lead: 'Cart 03 is fast. Aim at the green outline.',
       launch: 'On target. Launch!',
     }
     const pad = controls.gamepad

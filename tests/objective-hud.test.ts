@@ -732,7 +732,7 @@ it.each([[480, 400], [844, 390], [1280, 720], [2560, 1080]])('draws the launcher
 })
 
 it.each([[320, 568], [390, 844]])('keeps the launcher instruction readable under the mission panel at %i×%i', (width, height) => {
-  for (const cue of ['Pull the stick back', 'Stick: aim ahead   ·   ACT launch']) {
+  for (const cue of ['Pull the stick back', 'Steer onto the outline']) {
     const task = { title: 'Controlled Launch', goal: 'Pull back to reach cart 01.', monitor: true, actionOnly: true,
       cue: { text: cue, footer: true } }
     const { hud, controls, box, text, scale } = setup(task, width, height)

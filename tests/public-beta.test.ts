@@ -37,10 +37,10 @@ it('lets a shot aimed at the slow cart land without leading it, whenever it is f
   }
 })
 
-it('locks the shot, judges the fast cart at touchdown and previews it after a miss', () => {
+it('locks the shot, judges the fast cart at touchdown and outlines its touchdown from the start', () => {
   const { range } = lanes[2]
   const run = new InviteLaunch(2)
-  expect(run.preview).toBe(false)
+  expect(run.preview).toBe(true)
   expect(run.advance(0, 0, range - run.aim.range, true)).toBe('fire')
   expect(Math.abs(run.aim.x - cartX(lanes[2], 0))).toBeLessThan(tray.width / 2)
   run.advance(.5, -2, 2, true)
@@ -78,19 +78,18 @@ it('distinguishes an overshoot from missing to the left', () => {
   expect(run.feedback).toContain('Aim right')
 })
 
-it('clears by following the prompts, aiming straight at the fast cart, then using the outline', () => {
+it('clears by following the prompts, without a miss', () => {
   const run = new InviteLaunch()
   const dt = 1 / 30
   let steps = 0
   while (!run.complete && !run.failed && steps++ < 1800) {
     const { step } = run
-    const target = run.preview ? run.landing : cartX(lanes[run.landed], run.time)
+    const target = run.landing
     const across = step === 'aim' || step === 'lead' ? Math.max(-4 * dt, Math.min(4 * dt, target - run.aim.x)) : 0
     const pull = step === 'pull' ? 4 * dt : step === 'ease' ? -4 * dt : 0
-    const ready = step === 'launch' || step === 'lead' && Math.abs(target - run.aim.x) < .1
-    run.advance(dt, across, pull, ready)
+    run.advance(dt, across, pull, step === 'launch')
   }
-  expect(run).toMatchObject({ landed: 3, misses: 1 })
+  expect(run).toMatchObject({ landed: 3, misses: 0 })
 })
 
 it('rejects early deliveries and overloads without awarding an extra batch', () => {
@@ -212,7 +211,7 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
     move(.94)
     expect(mission.objective?.progress).toBe(2 / 3)
     move(.8, 0, 1)
-    expect(mission.objective?.goal).toContain('Aim where it’s going')
+    expect(mission.objective?.goal).toContain('Aim at the green outline')
     move(.22, 1)
     while (mission['run'].time < 4.6) move(1 / fps)
     fire()
@@ -292,4 +291,17 @@ it('spills tickets toward the open cart and leaves a dent after they disappear',
   move(1)
   expect(ticket.visible).toBe(false)
   expect(stage['mark'].visible).toBe(true)
+})
+
+it('offers the outline on moving carts only once the player needs it', () => {
+  const run = new InviteLaunch(1)
+  expect(run.preview).toBe(false)
+  run.advance(0, 0, 0, true)
+  expect(run.advance(1, 0, 0, false)).toBe('miss')
+  expect(run.preview).toBe(true)
+  run.advance(0, run.landing - run.aim.x, lanes[1].range - run.aim.range, false)
+  run.advance(0, run.landing - run.aim.x, 0, true)
+  expect(run.advance(1, 0, 0, false)).toBe('hit')
+  expect(run.preview).toBe(true)
+  expect(new InviteLaunch().preview).toBe(false)
 })
