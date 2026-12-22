@@ -27,7 +27,7 @@ export class ShowYourWork extends FounderStation {
   private floor?: CopyFloor
   private projector = new T.Group()
   private lens = new T.Vector3()
-  private framed?: { aspect: number, span: number }
+  private framed?: { aspect: number, edge: number, span: number }
 
   protected get intro() {
     return 'The buyer pulled sample H-204 at random. No slide deck. Trace the record and show them the controls doing their job.'
@@ -223,18 +223,20 @@ export class ShowYourWork extends FounderStation {
     const fov = clamp(Math.atan(0.62 / cam.aspect) * 360 / Math.PI, 42, 62)
     const end = deadline * dayWidth
     const shot = (x: number) => frameShot(cam, onFloor(x, 10.2), ground + 8.6, onFloor(x, -0.6), ground, fov)
-    if (this.framed?.aspect !== cam.aspect) {
-      // Widest centre offset that still keeps the DAY 0 label on screen.
+    // Touch buttons sit over the bottom corners in landscape.
+    const edge = this.crew.controls.touch && cam.aspect > 1 ? -0.72 : -0.97
+    if (this.framed?.aspect !== cam.aspect || this.framed.edge !== edge) {
+      // Widest centre offset that still keeps the floor's ends, and so the DAY 30 label, on screen.
       let lo = 0, hi = end / 2
       for (let i = 0; i < 14; i++) {
         const mid = (lo + hi) / 2
         shot(mid)
         cam.updateMatrixWorld()
-        const label = onFloor(-0.85, halfDepth + 0.55)
-        if (probe.set(label.x, ground, label.z).project(cam).x < -0.97) hi = mid
+        const label = onFloor(-1.6, halfDepth + 0.55)
+        if (probe.set(label.x, ground, label.z).project(cam).x < edge) hi = mid
         else lo = mid
       }
-      this.framed = { aspect: cam.aspect, span: lo }
+      this.framed = { aspect: cam.aspect, edge, span: lo }
     }
     const { span } = this.framed
     return shot(clamp(course.stage === 'verify' ? course.day * dayWidth : course.position.x, span, end - span))
