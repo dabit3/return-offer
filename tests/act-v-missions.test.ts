@@ -98,14 +98,16 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
   expect(mission.objective?.seconds).toBeUndefined()
   clearDialogue()
   mission.step(.1, 0)
-  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.objective).toMatchObject({ seconds: 16, progress: 0 })
   const dev = mission.objective!.destination!
   const startZ = dev.z
+  mission.step(3.9, 0)
+  expect(dev.z).toBe(startZ)
   input(undefined, 4)
   expect(dev.z).toBeGreaterThan(startZ)
   expect(mission.objective?.progress).toBe(0)
   expect(mission.objective?.choices).toBeUndefined()
-  mission.step(8, 0)
+  mission.step(8.1, 0)
   expect(mission.site.getObjectByName('dev')!.visible).toBe(false)
   const van = mission.site.getObjectByName('van')!
   const parked = van.position.clone()
@@ -113,8 +115,11 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
   expect(parked.distanceTo(van.position)).toBeGreaterThan(5)
   expect(mission.status).toBe('failed')
   expect(mission.objective).toMatchObject({
-    prompt: 'Retry mission', goal: 'Dev left with Parallax. Sprint toward the shortest timer.',
+    prompt: 'Retry chase', goal: 'Dev left with Parallax. Sprint toward the shortest timer.',
   })
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.objective).toMatchObject({ seconds: 16, progress: 0 })
+  expect(mission.attempt.errors).toBe(1)
   mission.leave()
   expect(obstacles.size).toBe(0)
 
@@ -122,7 +127,7 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
   expect(mission.objective).toMatchObject({ dialogue: true, prompt: 'Skip intro' })
   input()
   expect(sound.speaking).toBe(false)
-  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.objective).toMatchObject({ seconds: 16, progress: 0 })
   expect(dev.z).toBe(startZ)
   expect(mission.site.getObjectByName('dev')!.visible).toBe(true)
   expect(obstacles.size).toBe(3)
@@ -145,17 +150,17 @@ it('lets the player cut across the park and stall a more urgent shuttle by inter
   expect(mission.objective?.detail).toContain('Kim leaves next')
   expect(mission.objective?.destination).toBe(mission.site.getObjectByName('kim')!.position)
   const waiting = dev.z
-  mission.step(5, 0)
+  mission.step(9, 0)
   expect(dev.z).toBeCloseTo(waiting)
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  mission.step(7, 0)
+  mission.step(3, 0)
   expect(dev.z).toBeGreaterThan(waiting)
   expect(mission.status).toBe('running')
   intercept(mission.objective!.destination!)
   expect(mission.objective?.goal).toBe('Kim stayed  ·  Dev +6s')
   expect(mission.objective?.cue?.text).toBe('CATCH DEV NEXT')
   expect(mission.objective?.detail).toContain('Dev leaves next')
-  expect(mission.objective?.seconds).toBeCloseTo(11.8)
+  expect(mission.objective?.seconds).toBeCloseTo(15.8)
   expect(mission.objective?.progress).toBeCloseTo(2 / 3)
   intercept(dev)
   finish()
@@ -174,9 +179,9 @@ it('does not count a late intercept or carry any saved teammates into a retry', 
   expect(mission.objective?.cue?.text).toBe('CATCH KIM NEXT')
   expect(mission.objective?.detail).toContain('Kim leaves next')
   expect(mission.objective?.destination).toBe(mission.site.getObjectByName('kim')!.position)
-  expect(mission.objective?.seconds).toBeCloseTo(16.9)
-  mission.step(16.8, 0)
-  expect(mission.objective?.cue).toBeUndefined()
+  expect(mission.objective?.seconds).toBeCloseTo(20.9)
+  mission.step(20.8, 0)
+  expect(mission.objective?.cue?.text).toBe('HOLD SHIFT TO SPRINT')
   expect(mission.objective?.goal).toContain('in any order')
   expect(mission.objective?.detail).toContain('Kim leaves next')
   runner.position = { ...mission.objective!.destination! }
@@ -187,9 +192,28 @@ it('does not count a late intercept or carry any saved teammates into a retry', 
   start()
   clearDialogue()
   mission.step(.1, 0)
-  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.objective).toMatchObject({ seconds: 16, progress: 0 })
   expect(mission.objective?.detail).toContain('Dev leaves next')
+  expect(mission.objective?.cue?.text).toBe('HOLD SHIFT TO SPRINT')
+})
+
+it.each([
+  ['keyboard', 'HOLD SHIFT TO SPRINT'], ['gamepad', 'HOLD RB TO SPRINT'], ['touch', 'PUSH STICK FULLY TO SPRINT'],
+])('teaches the %s sprint until the player uses it', (device, text) => {
+  const { mission, controls, clearDialogue } = station(AcquiHireRumor)
+  Object.assign(controls, { [device]: true, sprint: false })
   expect(mission.objective?.cue).toBeUndefined()
+  clearDialogue()
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe(text)
+  Object.assign(controls, { sprint: true })
+  mission.step(.1, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  Object.assign(controls, { sprint: false })
+  mission.step(.3, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  mission.step(.2, 0)
+  expect(mission.objective?.cue?.text).toBe(text)
 })
 
 it.each([
@@ -203,12 +227,12 @@ it.each([
   mission.step(.1, 0)
   expect(mission.objective?.goal).toBe('Kim stayed  ·  Dev +6s')
   expect(mission.objective?.cue?.text).toBe('CATCH TONI NEXT')
-  expect(mission.objective?.seconds).toBeCloseTo(13.9)
+  expect(mission.objective?.seconds).toBeCloseTo(17.9)
   if (saved === 2) {
     runner.position = { ...mission.objective!.destination! }
     mission.step(.1, 0)
     expect(mission.objective?.cue?.text).toBe('CATCH DEV NEXT')
-    expect(mission.objective?.seconds).toBeCloseTo(23.8)
+    expect(mission.objective?.seconds).toBeCloseTo(27.8)
   }
   mission.step(mission.objective!.seconds!, 0)
   mission.step(2, 0)
@@ -314,8 +338,12 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   loseShot()
   expect(mission.status).toBe('failed')
   expect(mission.attempt.errors).toBe(3)
-  expect(mission.objective?.prompt).toBe('Retry mission')
+  expect(mission.objective?.prompt).toBe('Retry shot 2')
   expect(mission.camera(camera)).toBe(false)
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.objective).toMatchObject({ progress: .25, monitor: true })
+  expect(mission.objective?.cue?.text).toContain('SHOT 2/4')
+  expect(mission.attempt.errors).toBe(3)
   mission.leave()
   expect(obstacles.size).toBe(0)
   start()

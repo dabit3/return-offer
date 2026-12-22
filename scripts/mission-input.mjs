@@ -86,7 +86,7 @@ export function installMissionInput() {
         }
       }
     } else if (site === 'publicbeta') {
-      const aiming = instruction('Aim ahead of green cart 01.')
+      const aiming = instruction('Pull back to reach cart 01.')
       if (!action && !aiming) {
         down('KeyW')
         if (instruction('Use invite launcher')) {
@@ -104,14 +104,14 @@ export function installMissionInput() {
           // Firing without drawing the launcher must fall short every time.
           if (at(.45) || at(2.45) || at(5.35)) press('KeyE')
         } else {
-          // Lead each cart, drawing back a little further on each pass.
-          if (at(.25) || at(5.95)) down('KeyA')
-          if (at(.7) || at(7.55)) up('KeyA')
-          if (at(3.1)) down('ArrowRight')
-          if (at(4.35)) up('ArrowRight')
-          if (at(.77) || at(3.3) || at(6.05)) down('KeyS')
-          if (at(1.17) || at(3.95) || at(6.7)) up('KeyS')
-          if (at(2.08) || at(4.78) || at(7.7)) press('KeyE')
+          // Pull to the parked cart, steer to the slow one, then lead the fast one.
+          if (at(.5) || at(3.1) || at(5.8)) down('KeyS')
+          if (at(1.1) || at(4) || at(6.7)) up('KeyS')
+          if (at(2.7)) down('ArrowRight')
+          if (at(3.29)) up('ArrowRight')
+          if (at(5.7)) down('KeyA')
+          if (at(7.1)) up('KeyA')
+          if (at(1.4) || at(4.3) || at(7.55)) press('KeyE')
         }
       }
     } else if (site === 'morningafter') {
@@ -631,7 +631,7 @@ export function installMissionInput() {
       } else if (labels.includes('Start field test') && action === 6) {
         press('KeyE')
         action++
-        down('KeyW')
+        if (!cut.includes('miss')) down('KeyW')
         approached = time
       } else if (action === 7) {
         const t = time - approached

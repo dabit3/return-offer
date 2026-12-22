@@ -10,6 +10,8 @@ import { spoken } from './voice'
 const twentiethStreet = '1061000'
 const stall = 6
 const pace = 1.6
+// Time to find the first marker and learn to sprint before anyone starts walking.
+const headStart = 4
 const centerStop = 159
 
 export function acquiHireJob(city: City): Job {
@@ -64,6 +66,7 @@ export class AcquiHireRumor extends Assignment {
   private readonly team: Pickup[]
   private phase: 'intro' | 'chase' | 'miss' | 'outro' = 'intro'
   private message = ''
+  private slow = 1
 
   constructor(crew: Crew) {
     super(crew, acquiHireJob(crew.city), 'kim', [
@@ -98,19 +101,29 @@ export class AcquiHireRumor extends Assignment {
 
   protected begin() {
     this.phase = 'intro'
+    this.gather(-13)
+    for (const { van } of this.team) this.crew.collision.objects.add(van)
+    this.saveStage('Retry chase', () => {
+      this.crew.runner.travel(this.spawn, this.spawn.yaw)
+      this.phase = 'chase'
+      this.gather(0)
+    })
+    this.say(1)
+  }
+
+  private gather(vans: number) {
     this.message = ''
+    this.slow = 1
     for (const p of this.team) {
-      p.remaining = p.seconds
-      p.hold = 0
+      p.remaining = p.seconds + headStart
+      p.hold = headStart
       p.saved = false
       p.actor.root.visible = true
       p.marker.tag.visible = false
       this.positionWalker(p)
       p.actor.pose(p.actor === this.contact ? 'talk' : 'idle')
-      this.drive(p, -13)
-      this.crew.collision.objects.add(p.van)
+      this.drive(p, vans)
     }
-    this.say(1)
   }
 
   override leave() {
@@ -152,8 +165,13 @@ export class AcquiHireRumor extends Assignment {
       detail: `${saved} / 3 safe   ·   ${next.name} leaves next`,
       destination: next.actor.position, lift: 3.4, direct: true,
       seconds: next.remaining, progress: saved / this.team.length,
-      cue: recap ? { text: 'CATCH ' + next.name.toUpperCase() + ' NEXT' } : undefined,
+      cue: recap ? { text: 'CATCH ' + next.name.toUpperCase() + ' NEXT' } : this.slow > .4 ? { text: this.sprintHint } : undefined,
     }
+  }
+
+  private get sprintHint() {
+    const { controls } = this.crew
+    return controls.touch ? 'PUSH STICK FULLY TO SPRINT' : 'HOLD ' + controls.label('ShiftLeft').toUpperCase() + ' TO SPRINT'
   }
 
   private save(p: Pickup) {
@@ -199,6 +217,7 @@ export class AcquiHireRumor extends Assignment {
       this.crew.sound.play('door')
       return
     }
+    this.slow = this.crew.controls.sprint ? 0 : this.slow + dt
     this.walk(dt, urgent.actor.position)
     const caught = this.team.find(p => !p.saved && distance(this.crew.runner.position, p.actor.position) < 2.6)
     if (caught) this.save(caught)
@@ -233,7 +252,7 @@ export class AcquiHireRumor extends Assignment {
       marker.tag.position.copy(actor.position)
       marker.tag.position.y += 2.17 + distance(runner.position, actor.position) * .025
       const status = saved ? 'SAFE' : Math.ceil(remaining) + 's'
-      marker.update(name.toUpperCase() + '  ' + status, saved || hold ? '#99ffda' : remaining < 5 ? '#ff805e' : '#ffdc68')
+      marker.update(name.toUpperCase() + '  ' + status, saved || hold && this.team.some(p => p.saved) ? '#99ffda' : remaining < 5 ? '#ff805e' : '#ffdc68')
     }
   }
 
