@@ -54,7 +54,7 @@ const GIVE_UP = 19
 const CHASE_LIMIT = 15
 const DOWN_TIME = 3.4
 const LIE = 2.25
-const grime = [0x5b5548, 0x4c513f, 0x6a5a49, 0x434a52, 0x5d4f55, 0x6f6a5c]
+const grime = [0x7d7462, 0x6b7258, 0x8a7560, 0x5e6878, 0x7a6670, 0x8c8676]
 const sleepers: Character[] = ['lou', 'otto', 'kyle', 'max', 'isaac', 'nik', 'blake', 'dev']
 
 export function inTenderloin(p: Point) {
@@ -69,7 +69,7 @@ interface Spot {
   yaw: number
   wall: number
   hostile: boolean
-  bedding: 'cardboard' | 'bag' | 'tent' | 'cart'
+  bedding: 'cardboard' | 'bag' | 'tent' | 'pile'
   state: 'asleep' | 'out' | 'gone'
   cooldown: number
   mumbled: number
@@ -79,7 +79,7 @@ interface Slot {
   actor: Actor
   bed: T.Mesh
   tent: T.Object3D
-  cart: T.Object3D
+  pile: T.Object3D
   spot?: Spot
   arm: ReturnType<typeof reachArm>
 }
@@ -125,10 +125,17 @@ export class StreetFights {
       const bed = new T.Mesh(new T.BoxGeometry(0.85, 0.05, 2), i % 2 ? bag : cardboard)
       bed.visible = false
       const tent = assets.object('tent', 2.3)
-      const cart = assets.object('cart', 1.1, true)
-      tent.visible = cart.visible = false
-      this.root.add(bed, tent, cart)
-      this.slots.push({ actor, bed, tent, cart, arm: reachArm(actor.model, 'Right') })
+      const pile = new T.Group()
+      const crate = assets.object('crate', 0.7)
+      const sack = assets.object('trash', 0.8)
+      const box = assets.object('box', 0.55)
+      sack.position.set(0.75, 0, 0.1)
+      box.position.set(0.1, 0, 0.75)
+      box.rotation.y = 0.5
+      pile.add(crate, sack, box)
+      tent.visible = pile.visible = false
+      this.root.add(bed, tent, pile)
+      this.slots.push({ actor, bed, tent, pile, arm: reachArm(actor.model, 'Right') })
     }
   }
 
@@ -219,7 +226,7 @@ export class StreetFights {
       let seed = 0
       for (const ch of street.id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619)
       const random = randomSource(seed)
-      for (let s = 8 + random() * 20; s < street.length - 8; s += 22 + random() * 34) {
+      for (let s = 8 + random() * 20; s < street.length - 8; s += 13 + random() * 22) {
         const wall = random() < 0.5 ? -1 : 1
         const side = wall * (street.halfWidth + street.sidewalk - 0.55)
         const pose = roadPose(street, s, side)
@@ -228,7 +235,7 @@ export class StreetFights {
         spots.push({
           id: street.id + ':' + Math.round(s), x: pose.x, z: pose.z, y: 0, yaw: pose.yaw, wall,
           hostile: random() < 0.34,
-          bedding: pick < 0.22 ? 'tent' : pick < 0.4 ? 'cart' : pick < 0.7 ? 'bag' : 'cardboard',
+          bedding: pick < 0.22 ? 'tent' : pick < 0.4 ? 'pile' : pick < 0.7 ? 'bag' : 'cardboard',
           state: 'asleep', cooldown: 0, mumbled: 0,
         })
       }
@@ -276,30 +283,34 @@ export class StreetFights {
 
   private hide(slot: Slot) {
     slot.spot = undefined
-    slot.actor.root.visible = slot.bed.visible = slot.tent.visible = slot.cart.visible = false
+    slot.actor.root.visible = slot.bed.visible = slot.tent.visible = slot.pile.visible = false
   }
 
   private show(slot: Slot, spot: Spot) {
     slot.spot = spot
     spot.y = this.city.ground(spot)
     const along = spot.yaw
-    const bed = offset(spot, along, 0, 0)
+    this.lieDown(slot.actor, spot)
+    slot.actor.animate(0)
+    const hips = slot.actor.model.getObjectByName('Hips')!.getWorldPosition(this.fist)
+    const head = slot.actor.model.getObjectByName('Head')!.getWorldPosition(this.bend)
+    const length = bearing(hips, head)
+    const bed = offset(hips, length, 0.25)
     slot.bed.position.set(bed.x, spot.y + 0.03, bed.z)
-    slot.bed.rotation.y = -along
+    slot.bed.rotation.y = -length
     slot.bed.visible = spot.bedding !== 'tent'
     slot.tent.visible = spot.bedding === 'tent'
     if (slot.tent.visible) {
-      const at = offset(spot, along, 2.1, 0)
+      const at = offset(spot, along, 2.9, 0)
       slot.tent.position.set(at.x, this.city.ground(at), at.z)
       slot.tent.rotation.y = -along + Math.PI / 2
     }
-    slot.cart.visible = spot.bedding === 'cart'
-    if (slot.cart.visible) {
-      const at = offset(spot, along, -1.6, 0)
-      slot.cart.position.set(at.x, this.city.ground(at), at.z)
-      slot.cart.rotation.y = -along + 0.4
+    slot.pile.visible = spot.bedding === 'pile'
+    if (slot.pile.visible) {
+      const at = offset(spot, along, -1.8, 0)
+      slot.pile.position.set(at.x, this.city.ground(at), at.z)
+      slot.pile.rotation.y = -along + 0.4
     }
-    this.lieDown(slot.actor, spot)
     slot.actor.root.visible = true
   }
 
