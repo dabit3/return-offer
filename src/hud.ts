@@ -108,6 +108,7 @@ export class Hud {
   private missionBounds?: Bounds
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
+  private cueBounds?: Bounds
   private stuntBounds?: Bounds
 
   constructor(canvas: HTMLCanvasElement, assets: Assets, city: City, controls: Controls) {
@@ -1379,6 +1380,7 @@ export class Hud {
       const x = beside ? center : lane.x + lane.w / 2
       const y = this.portraitPager(task) ? this.missionBottom + bannerGap + h / 2 :
         beside ? 77 : promptTop - h / 2 - (task.prompt ? 9 * unit : 0)
+      this.cueBounds = { x: x - w / 2, y: y - h / 2, w, h }
       this.box(x - w / 2, y - h / 2, w, h, task.cue.warning ? coral : mint, 5)
       this.text(task.cue.text, x, y, font, ink, 'center', w - 20)
     }
@@ -1933,8 +1935,10 @@ export class Hud {
           bottom = Math.min(bottom, (stick.y - 60) / this.scale - 10)
         }
       }
-      if (bubble && x + w > bubble.x - 10 && x < bubble.x + bubble.w + 10 &&
-        bottom > bubble.y - 10 && bottom - h < bubble.y + bubble.h + 10) bottom = bubble.y - 10
+      for (const b of [bubble, this.cueBounds]) {
+        if (b && x + w > b.x - 10 && x < b.x + b.w + 10 &&
+          bottom > b.y - 10 && bottom - h < b.y + b.h + 10) bottom = b.y - 10
+      }
       if (data.objective && x < 458) top = Math.max(top, 205)
       if (data.objective?.cue && x < this.width / 2 + 203) top = Math.max(top, this.width < 1200 ? 214 : 107)
       if (bottom - h >= top) return { x, y: bottom - h, w, h }
@@ -2107,7 +2111,7 @@ export class Hud {
     c.clearRect(0, 0, this.width, this.height)
     this.bannerBounds = undefined
     this.stuntBounds = undefined
-    this.missionBounds = undefined
+    this.missionBounds = this.cueBounds = undefined
     this.controls.panel = undefined
     const result = !!(data.failure || data.completion)
     const { edge, short, unit } = this.layout

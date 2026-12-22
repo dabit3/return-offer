@@ -52,6 +52,18 @@ it('omits the banner if neither touch placement can fit', () => {
   expect(hud['bannerBounds']).toBeUndefined()
 })
 
+it('keeps the banner clear of a touch cue at 844×390', () => {
+  const { controls, hud, data } = transitHud(844, 390)
+  Object.assign(controls, { riding: false, passenger: false })
+  Object.assign(hud, { mission: vi.fn() })
+  Object.assign(hud['c'], { measureText: () => ({ width: 260 }) })
+  const cue = { text: 'PUSH STICK FULLY TO SPRINT' }
+  hud.draw({ ...data, transit: undefined, objective: { title: 'Acqui-Hire Rumor', goal: 'Run', cue } })
+  const [x, y, w, h] = vi.mocked(hud['box']).mock.calls.find(([, , , , color]) => color === '#89f5c7')!
+  const { x: left, y: top, w: width, h: height } = hud['bannerBounds']!
+  expect(left > x + w || left + width < x || top + height < y || top > y + h).toBe(true)
+})
+
 it('moves the sound button with the active input even when playback has not changed', () => {
   const { controls, hud, data } = transitHud(1016, 645)
   controls.touch = false
