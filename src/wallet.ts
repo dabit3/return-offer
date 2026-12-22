@@ -30,20 +30,27 @@ export function hustlePay(elapsed: number, limit: number) {
   return Math.round(limit * (2 + 8 * Math.max(0, 1 - elapsed / limit)) / 5) * 5
 }
 
+interface Landing extends Point { id: string }
+
 interface Saved {
   cash: number
   rides: number
   owned: string[]
   found: string[]
   paint?: string
+  landing?: Landing
 }
 
 const texts = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 const amount = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0 ? value as number : 0
 
+function landed(value: unknown) {
+  const { id, x, z } = (value ?? {}) as Partial<Landing>
+  return typeof id === 'string' && Number.isFinite(x) && Number.isFinite(z) ? { id, x: x!, z: z! } : undefined
+}
+
 export class Wallet {
   private state: Saved = { cash: 0, rides: 0, owned: [], found: [] }
-  private arrival?: { id: string, at: Point }
   private unsaved = false
   private version: string | null | undefined
 
@@ -74,7 +81,7 @@ export class Wallet {
       const owned = texts(saved.owned)
       this.state = {
         cash: amount(saved.cash), rides: amount(saved.rides), owned, found: texts(saved.found),
-        paint: owned.includes(saved.paint) ? saved.paint : undefined,
+        paint: owned.includes(saved.paint) ? saved.paint : undefined, landing: landed(saved.landing),
       }
     } catch {
       // Keep the balance from this session.
@@ -133,15 +140,20 @@ export class Wallet {
   }
 
   // Fast travel is free, so the place you land on doesn't pay until you
-  // leave and come back. Its neighbors pay once you walk toward them.
-  arrive(id: string, at: Point) { this.arrival = { id, at: { x: at.x, z: at.z } } }
+  // leave and come back. Its neighbors pay once you walk toward them. It's
+  // saved so a reload doesn't lift the wait.
+  arrive(id: string, at: Point) {
+    this.change(state => { state.landing = { id, x: at.x, z: at.z } })
+  }
 
   explore<P extends Point & { id: string }>(places: readonly P[], at: Point) {
-    if (this.arrival && distance(this.arrival.at, at) >= walkIn) this.arrival = undefined
-    const { arrival } = this
+    if (this.state.landing && distance(this.state.landing, at) >= walkIn) {
+      this.change(state => { state.landing = undefined })
+    }
+    const { landing } = this.state
     const place = places.find(item => {
-      if (item.id === arrival?.id || this.state.found.includes(item.id)) return false
-      return distance(item, at) < Math.min(reach, arrival ? distance(item, arrival.at) / 2 : reach)
+      if (item.id === landing?.id || this.state.found.includes(item.id)) return false
+      return distance(item, at) < Math.min(reach, landing ? distance(item, landing) / 2 : reach)
     })
     if (!place) return
     let pay = 0

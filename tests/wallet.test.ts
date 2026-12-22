@@ -105,6 +105,16 @@ it('pays for a neighbor of the landing spot after walking to it', () => {
   expect(wallet.explore(places, places[0])).toBeUndefined()
 })
 
+it('still withholds the landing fee after a reload', () => {
+  const saved = storage()
+  const places = [{ id: 'a', x: 0, z: 0 }]
+  new Wallet(saved).arrive('a', places[0])
+  const next = new Wallet(saved)
+  expect(next.explore(places, { x: 13, z: 0 })).toBeUndefined()
+  expect(next.explore(places, { x: 80, z: 0 })).toBeUndefined()
+  expect(new Wallet(saved).explore(places, places[0])?.pay).toBe(findersFee)
+})
+
 it.each(['nope', '[]', '{"cash":-5,"owned":7,"paint":"paint-gold"}', '{"cash":1e99}'])('starts clean from a damaged save: %s', value => {
   const wallet = new Wallet(storage(value))
   expect([wallet.cash, wallet.paint, wallet.rides]).toEqual([0, undefined, 0])
