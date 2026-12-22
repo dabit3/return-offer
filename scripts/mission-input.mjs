@@ -55,8 +55,7 @@ export function installMissionInput() {
         } else down('KeyW')
       }
     } else if (site === 'termsheetwar') {
-      // [goal, direction, lawn width to cross]. The lawyers mirror Miles's depth, so let
-      // them settle, then drop to the street edge and run across before they follow.
+      // [goal, direction, lawn width to cross]. A lawyer on the way costs an error and a second.
       const legs = [
         ['Pick one extension. It goes in both deals.', premium ? 'A' : 'D', 0],
         ['Show your extension to either side.', 'A', premium ? 3.7 : 8.3],
@@ -80,9 +79,9 @@ export function installMissionInput() {
         }
       } else if (leg) {
         const [goal, side, width] = legs[leg - 1]
-        const t = time - verified - (leg === 1 ? 0 : 3.8)
+        const t = time - verified
         const across = width / 7.92 + .3
-        keys = leg === 1 ? 'W' + side : t < 0 ? '' : t < .9 ? 'S' : t < .9 + across ? side :
+        keys = leg === 1 ? 'W' + side : t < across ? side :
           goal.includes('Mei') ? 'W' : 'W' + side
       }
       for (const key of 'WASD') (keys.includes(key) ? down : up)('Key' + key)

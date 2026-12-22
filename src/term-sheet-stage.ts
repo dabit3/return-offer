@@ -54,7 +54,25 @@ export function lawyerMark() {
   const root = new T.Group()
   const tag = card(1.05, .34, 'LAWYER', coral)
   tag.position.y = 2.12
-  root.add(tag, ring(.92, coral))
+  const arrow = new T.Group()
+  const tip = new T.Mesh(new T.CircleGeometry(.3, 3, Math.PI / 2), new T.MeshBasicMaterial({ color: coral }))
+  tip.rotation.x = -Math.PI / 2
+  tip.position.set(0, .06, -1.3)
+  arrow.add(tip)
+  root.add(tag, ring(.92, coral), arrow)
+  return { root, arrow }
+}
+
+export function lawyerRoute(near: number, far: number, at: (depth: number) => { x: number, y: number, z: number }) {
+  const root = new T.Group()
+  const shape = new T.CircleGeometry(.11, 16), paint = new T.MeshBasicMaterial({ color: coral })
+  for (let i = 0; i <= 8; i++) {
+    const p = at(near + (far - near) * i / 8)
+    const dot = new T.Mesh(shape, paint)
+    dot.rotation.x = -Math.PI / 2
+    dot.position.set(p.x, p.y + .05, p.z)
+    root.add(dot)
+  }
   return root
 }
 
@@ -94,7 +112,7 @@ export function offerBoard(outcome: DealOutcome) {
     text(apex ? 'Hand over the company' : 'Redwood + Harbor. Keep the company', 158, 46, ink, 700)
     if (share === 1 && terms) {
       const { founder, team, teamDays } = dealSplit(outcome, terms)
-      text('CASH PAID OUT AT CLOSE', 244, 54, paper, 700)
+      text(teamDays ? 'CASH PAID OUT' : 'CASH PAID OUT AT CLOSE', 244, 54, paper, 700)
       text('YOU  ' + dollars(founder), 362, 128, colors.founder)
       text('TEAM  ' + dollars(team), 490, 128, colors.team)
       text(teamDays ? 'Team waits ' + teamDays + ' days' : 'Team paid today', 588, 54, paper, 700)

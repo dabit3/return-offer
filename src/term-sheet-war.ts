@@ -5,7 +5,7 @@ import type { Obstacle } from './collision'
 import { dealReceipt, dealSplit, dealTotal, type DealOutcome, type DealTerms } from './deal'
 import { dollars } from './fundraising'
 import { approach, bearing, clamp, distance, offset, type Point } from './math'
-import { extensionStand, folder, lawyerMark, offerBoard } from './term-sheet-stage'
+import { extensionStand, folder, lawyerMark, lawyerRoute, offerBoard } from './term-sheet-stage'
 import { spoken } from './voice'
 
 // The lawn east of the rotunda, clear of the big oak by the path.
@@ -26,9 +26,9 @@ const table = .8
 const reach = 1.9
 const desk = 2.8
 const extensions: { terms: DealTerms, side: number }[] = [{ terms: 'founder', side: -2.3 }, { terms: 'team', side: 2.3 }]
-const lane = 4.1
-// Slow enough to outrun with a feint, even at a walk.
-const guard = { near: -3.9, far: 1.1, radius: .95, pace: [1.4, 2] }
+const lane = 3.6
+// Lawyers walk the full depth of the lawn and turn around, so there is always a gap behind them.
+const guard = { near: -3.9, far: 1.1, radius: .85, pace: [1.5, 2.1], rest: .5 }
 const billed = 1
 const raises = 2
 const shares = [.6, .8, 1]
@@ -96,9 +96,14 @@ export class TermSheetWar extends Assignment {
     this.lawyers = (['otto', 'nik'] as const).map((name, i) => {
       const actor = this.character(name)
       const mark = lawyerMark()
-      mark.rotation.y = -site.yaw
-      this.set.add(actor.root, mark)
-      return { actor, mark, side: i ? lane : -lane, depth: 0, idle: false }
+      mark.root.rotation.y = -site.yaw
+      const side = i ? lane : -lane
+      const route = lawyerRoute(guard.near, guard.far, depth => {
+        const p = lawn(side, depth)
+        return { x: p.x, y: crew.city.ground(p), z: p.z }
+      })
+      this.set.add(actor.root, mark.root, route)
+      return { actor, mark, route, side, depth: 0, heading: 1, rest: 0, idle: false }
     })
   }
 
@@ -128,7 +133,9 @@ export class TermSheetWar extends Assignment {
       this.stand(bidder)
     }
     for (const lawyer of this.lawyers) {
-      lawyer.depth = 0
+      lawyer.heading = lawyer.side < 0 ? 1 : -1
+      lawyer.depth = lawyer.side < 0 ? guard.near : guard.far
+      lawyer.rest = 0
       lawyer.idle = false
       this.patrol(lawyer, 0)
     }
@@ -172,20 +179,28 @@ export class TermSheetWar extends Assignment {
   private get late() { return this.phase === 'close' || this.bidders.some(bidder => bidder.raised === raises) }
 
   private patrol(lawyer: TermSheetWar['lawyers'][number], dt: number) {
-    const player = local(this.crew.runner.position)
-    const goal = lawyer.idle ? lawyer.depth : clamp(player.depth, guard.near, guard.far)
+    const { actor, mark, route } = lawyer
+    const off = this.phase === 'papers'
     const pace = guard.pace[this.late ? 1 : 0]
-    const before = lawyer.depth
-    lawyer.depth = approach(before, goal, pace * dt)
+    const moving = dt > 0 && !lawyer.idle && !off && !lawyer.rest
+    lawyer.rest = Math.max(0, lawyer.rest - dt)
+    if (moving) {
+      const end = lawyer.heading > 0 ? guard.far : guard.near
+      lawyer.depth = approach(lawyer.depth, end, pace * dt)
+      if (lawyer.depth === end) {
+        lawyer.heading *= -1
+        lawyer.rest = guard.rest
+      }
+    }
     const p = lawn(lawyer.side, lawyer.depth)
-    const { actor, mark } = lawyer
-    const moving = dt > 0 && Math.abs(lawyer.depth - before) > pace * dt * .5
-    const yaw = moving ? site.yaw + (lawyer.depth > before ? 0 : Math.PI) : bearing(p, this.crew.runner.position)
-    actor.place(this.crew.city, p, yaw)
+    const watching = lawyer.idle || off
+    actor.place(this.crew.city, p, watching ? bearing(p, this.crew.runner.position) : site.yaw + (lawyer.heading > 0 ? 0 : Math.PI))
     if (moving) actor.locomotion(pace)
     else actor.pose('idle')
-    mark.position.copy(actor.position)
-    mark.visible = !lawyer.idle
+    mark.root.position.copy(actor.position)
+    mark.arrow.rotation.y = lawyer.heading > 0 ? 0 : Math.PI
+    mark.root.visible = !watching
+    route.visible = !off
   }
 
   private get target() { return this.next === undefined ? undefined : this.bidders[this.next] }
@@ -234,14 +249,14 @@ export class TermSheetWar extends Assignment {
       detail: this.missed === 'close' ? 'The payouts still stand. Try signing again.' : 'Earlier bids still stand. Run this one again.',
     }
     if (this.stun) return {
-      ...base, goal: 'A lawyer stopped you.', detail: 'Step one way, then run around the other.',
+      ...base, goal: 'A lawyer stopped you.', detail: 'Wait for him to walk off, then cross behind him.',
       seconds: this.phase === 'papers' ? undefined : this.left, cue: cue('BILLED FOR ONE HOUR', undefined, true),
     }
     if (this.phase === 'papers') {
       const ready = distance(this.crew.runner.position, this.job) < desk
       return {
         ...base, goal: 'Both payouts are final. Get the papers from Mei.',
-        detail: 'Read both boards. You can only sign one.', destination: this.job, direct: true, lift: 2.1,
+        detail: 'The lawyers are done. Read both boards. You can only sign one.', destination: this.job, direct: true, lift: 2.1,
         prompt: ready ? 'Take final papers' : undefined, cue: ready ? undefined : cue('BACK TO MEI'),
       }
     }
@@ -255,7 +270,7 @@ export class TermSheetWar extends Assignment {
     const progress = this.bidders.reduce((sum, bidder) => sum + bidder.raised, 0) / (raises * 2)
     const target = this.target
     if (!target) return {
-      ...base, goal: 'Show your extension to either side.', detail: 'Run around the lawyers in the red rings.', progress,
+      ...base, goal: 'Show your extension to either side.', detail: 'Lawyers follow the red dots. Cross behind them.', progress,
       prompt: at && 'Show ' + at.name + ' your terms', cue: at ? undefined : cue('← SERIES B   ·   APEX →'),
     }
     const rival = this.bidders[1 - this.next!]
@@ -358,7 +373,7 @@ export class TermSheetWar extends Assignment {
       const gap = distance(runner.position, lawn(lawyer.side, lawyer.depth))
       if (lawyer.idle && Math.abs(local(runner.position).side - lawyer.side) > 2.4) lawyer.idle = false
       this.patrol(lawyer, dt)
-      if (lawyer.idle || gap > guard.radius || this.phase === 'extension') continue
+      if (lawyer.idle || gap > guard.radius || this.phase === 'extension' || this.phase === 'papers') continue
       lawyer.idle = true
       this.stun = billed
       this.mistake()
