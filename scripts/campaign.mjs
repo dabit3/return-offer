@@ -287,7 +287,7 @@ try {
   })
   await p.goto('http://localhost:' + port + '/' + (profiling ? '?profile-campaign' : ''))
   await load()
-  await tick(3)
+  if ((await tick(3)).includes('Press any key to skip')) await press('e')
   if (branches) await checkBranches()
   else await playCampaign()
   console.log('browser errors', errors)

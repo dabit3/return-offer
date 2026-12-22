@@ -51,6 +51,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
   const draw = vi.fn()
   const runner = { position: parkPoint(-5, -2.9) }
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     coffee: new CoffeeRun(),
     founderMode: new FounderMode(),
     deckDrop: new DeckDrop(),
@@ -91,6 +92,7 @@ it('uses controller A to leave a result card, ignoring a repeated final press', 
   const active = { status: 'running', clock: 5, job: { type: 'story' } }
   const controls = { gamepadAction: true, pressed: () => false }
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     travel, active, controls, opening: {}, career: { next, state: {}, campaign: {} }, time: 0, tipTime: 0,
     view: { updateDusk: vi.fn() }, driving: {}, updateAssignment: vi.fn(), busy: true,
   })
@@ -113,6 +115,7 @@ it('uses controller A for travel only when no nearby interaction takes it', asyn
   const travel = vi.fn()
   const nearest = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     target, travel, started: false, time: 0, controls: controller, driving: { nearest }, railway: {}, traffic: { parked: [] },
     career: new Career([], []), sound: {}, runner: { position: parkPoint(0, 0), look: vi.fn(), move: vi.fn() },
     deckDrop: new DeckDrop(), coffee: new CoffeeRun(), founderMode: new FounderMode(), slalom: slalom(),
@@ -167,6 +170,7 @@ it.each([
   const draw = vi.fn()
   const update = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     controls: { label }, career: new Career([], []), driving: { nearest: vi.fn() }, traffic: {}, fundraise: {}, shortcut: {}, opening: {},
     runner: { position: player }, city: { closestStreet: vi.fn() }, railway: {},
     photo: {}, atlas: {}, finish: {}, sound: {}, streetBanter: {}, route: { update: vi.fn() }, hud: { draw },
@@ -188,6 +192,7 @@ it('keeps a Ferry Dash caption for the selected recording, including a late star
   ferryDash.start(ferryDashStart)
   const sound = { comment: vi.fn(spoken), commenting: false }
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     world: { ferryDash, twinPeaksDrift: {}, zeroDisengagement: {} }, sound,
   })
   game.updatePassenger()
@@ -211,6 +216,7 @@ it('gives the short-screen radio caption lane to Ferry Dash until the passenger 
   const { Game } = await import('../src/game')
   const ferryDash = new FerryDash()
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     world: { ferryDash, twinPeaksDrift: {}, zeroDisengagement: {} }, sound: { comment: spoken },
     radio: { enabled: true, bulletin: { kind: 'Tech flash', text: 'Full bulletin' }, caption: () => 'Short caption' },
     radioPanel: {}, radioButton: { getAttribute: () => 'true' }, radioKind: {}, radioText: {},
@@ -246,6 +252,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
   const runner = { position: { ...deckPickup, x: deckPickup.x + 5 }, look: vi.fn(), move: vi.fn() }
   let pickUp = false
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     target, runner, coffee: new CoffeeRun(), deckDrop: new DeckDrop(),
     founderMode: new FounderMode(),
     slalom: slalom(),
@@ -283,6 +290,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
   const coffee = new CoffeeRun()
   const say = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     coffee, sound: { say }, driving: {}, railway: {},
     founderMode: new FounderMode(),
     deckDrop: new DeckDrop(),
@@ -331,6 +339,7 @@ it.each([
   const career = { available: [], state: {}, discover: vi.fn() }
   const say = vi.fn(), travel = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), sound: { say, play: vi.fn() },
     founderMode: new FounderMode(),
     slalom: slalom(),
@@ -382,6 +391,7 @@ it('dispatches the Brass IPO Bell and Exited Founder via E without affecting sto
   const say = vi.fn(), play = vi.fn()
   const runner = { position: ipoBellSpot, look: vi.fn(), move: vi.fn() }
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play },
     founderMode: new FounderMode(),
     driving: {}, railway: {}, controls: { label, pressed: (code: string) => code === 'KeyE' },
@@ -416,6 +426,7 @@ it('cycles all three Pier 14 pitches through E in free roam', async () => {
   encounters.pier14.elevation = 2.4
   const say = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    flyover: { active: false },
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play: vi.fn() },
     founderMode: new FounderMode(),
     driving: {}, railway: {}, controls: { label, pressed: (code: string) => code === 'KeyE' },
