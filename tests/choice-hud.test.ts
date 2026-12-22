@@ -164,9 +164,17 @@ it.each([
   hud.draw({ sound: 'on', objective: { title: '', goal: 'Seat both bots', meeting, seconds: 60 } } as Display)
   expect(dataset).toMatchObject({ meeting: 'true', layout: controls.touch ? 'touch' : 'desktop' })
   expect(fillText.mock.calls.map(([text]) => text)).toEqual(expect.arrayContaining([
-    slide, undo, '1:00', '0 / 2 seats', 'Walls & bots stop slides.',
+    slide, undo, '1:00', '0 / 2 seats', 'Clock starts when you move.',
   ]))
   expect(controls.dragArea).toBeDefined()
+  for (const dir of ['U', 'R', 'D', 'L', 'D', 'L'] as const) meeting.game.move(dir)
+  meeting.previous = meeting.game.bots
+  const subtitle = vi.spyOn(hud as never, 'subtitle')
+  fillText.mockClear()
+  hud.draw({ sound: 'on', line: { speaker: 'Mei', text: 'It’s a marketplace.' },
+    objective: { title: '', goal: '', meeting } } as Display)
+  expect(fillText.mock.calls.map(([text]) => text).join(' ')).toContain('It’s a marketplace.')
+  expect(subtitle).not.toHaveBeenCalled()
   hud.draw({ sound: 'on', objective: { title: '', goal: '', dialogue: true } } as Display)
   expect(dataset).not.toHaveProperty('meeting')
   expect(controls.dragArea).toBeUndefined()
