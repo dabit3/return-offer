@@ -209,3 +209,37 @@ it('bursts sparks from a hit and reuses a fixed pool', () => {
   expect(sparks.activeCount).toBe(0)
   expect(sparks.mesh.visible).toBe(false)
 })
+
+const beside = (runner: RunnerType, cam: PerspectiveCamera) =>
+  Math.hypot(cam.position.x - runner.position.x, cam.position.y - runner.position.y - 1.6, cam.position.z - runner.position.z)
+
+it.each([16 / 9, 390 / 844])('keeps Miles in view with his back against a cabinet or a wall, at aspect %f', async aspect => {
+  const { runner, controls, step } = await walker()
+  const cam = new PerspectiveCamera(51.5, aspect)
+  for (const halfWidth of [.66, 12]) {
+    const block = { x: 0, z: .75, yaw: 0, radius: halfWidth, halfLength: .3, height: 6 }
+    runner.collision.objects.add(block)
+    runner.travel({ x: 0, z: 0 }, 0)
+    expect(runner.camera(cam, 1 / 60)).toBe(false)
+    expect(beside(runner, cam)).toBeGreaterThan(1.2)
+    // Walking away brings the camera back over the shoulder.
+    controls.forward = 1
+    for (let i = 0; i < 240; i++) {
+      step(1 / 60)
+      expect(runner.camera(cam, 1 / 60)).toBe(false)
+    }
+    controls.forward = 0
+    expect(cam.position.z).toBeGreaterThan(runner.position.z + 2)
+    expect(cam.position.x).toBeGreaterThan(runner.position.x)
+    runner.collision.objects.delete(block)
+  }
+})
+
+it('looks through his eyes when there is no room for a camera at all', async () => {
+  const { runner } = await walker()
+  const cam = new PerspectiveCamera(51.5, 16 / 9)
+  runner.collision.objects.add({ x: 0, z: 0, yaw: 0, radius: 3, halfLength: 3, height: 9 })
+  runner.travel({ x: 0, z: 0 }, 0)
+  expect(runner.camera(cam, 1 / 60)).toBe(true)
+  expect(beside(runner, cam)).toBeLessThan(.3)
+})
