@@ -187,8 +187,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1mzmxa8': ['Customers are back. I told them we take this very seriously. Everybody look serious.', 'We’re up. Put “human error” in the report. It was the model, but the model reads the reports.'],
 
   // morningafter
-  'vo-1benj4m': ['Recovered? A customer got yesterday’s burrito. Then a second one. Then no reply. Three problems, three photos.', 'Someone got yesterday’s lunch twice and can’t reach a human. Find what went wrong and get me three photos.'],
-  'vo-nzilgi': ['Good news. We found the missing owner. It’s you. Run Carmen’s dispatch in South Park.', 'Let’s try one intern instead of two robots. Take Carmen’s slip to Kim in South Park and bring it back signed.'],
+  'vo-a6g8h0': ['Someone got yesterday’s burrito. Then he got it again. He complained and nobody replied, so on paper he’s happy. Three problems. Get me a photo of what caused each one.', 'We told investors we do same-day delivery. A customer got yesterday’s lunch. Twice. And nobody’s replied to him. Get me three photos, one for each thing that went wrong.'],
+  'vo-qaijq4': ['Good news. We found out whose fault it is. Nobody’s. So it’s yours. Go see Carmen in South Park.', 'Two robots did the same job, and no human noticed. The board’s going to love that. You’re running the next one, Miles. Meet Carmen in South Park.'],
 
   // paidpilot
   'vo-1xf8xwb': ['So it’s fully automated, and you need me to hand you a piece of paper. Sure. Five hundred bucks. Get Kim to sign it and bring it back.', 'Your robots keep sending every order twice. My husband thinks I have a problem. Get Kim to sign this and bring it back. Five hundred dollars.'],
@@ -198,11 +198,11 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1hbxt66': ['I ordered one burrito. Why is there a parade?', 'Great. My lunch has a backup lunch.'],
 
   // renewal
-  'vo-fu5tbp': ['Two crews and a billing call. Get to one crew for a month. Send the invoice if you need more time.', 'One intern, three phones. Stay on the line with a crew to save the deal. Clear the invoice to buy a few seconds.'],
-  'vo-7ugt6q': ['You know what? We’ll go back to paper.', 'My shift’s over. Find another customer.'],
-  'vo-fgoo27': ['That’s one way to improve average handle time.', 'Lost a customer. Set a new record for shortest call.'],
+  'vo-172n4ji': ['The chatbot told them to try breathing. Stay on either crew’s line to earn a month. The invoice phone buys you time.', 'They asked for a human. You’re close enough. Stay on either crew’s line to earn a month. The invoice phone buys you time.'],
+  'vo-1ivesty': ['I’ve been on hold so long I know the flute part. Cancel the renewal.', 'The recording said my call was important. One of you is lying. Cancel the renewal.'],
+  'vo-fgoo27': ['We lost the customer. But look, zero open tickets.', 'They hung up. I’m marking it resolved.'],
 
-  'vo-11v3n94': ['They’re staying. Now somebody wants to buy our entire roadmap.', 'Renewed. There’s a bigger check waiting, with one very expensive condition.'],
+  'vo-qfb7fh': ['Renewed. There’s also a bigger check, if we build one thing for one man named Doug.', 'They’re staying. A bigger buyer called, too. He wants everything we have, except what we have.'],
 
   // notafeature
   'vo-1swtqpo': ['The buyer wants a dashboard. He won’t look at it. He just wants to know it’s there. A hundred and twenty grand, but it takes a slot from dispatch or shift coverage.', 'Two slots. Fix both queues and sleep at night. Or sell one for a hundred and twenty grand and sleep in a nicer bed.'],
@@ -211,10 +211,10 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1tsah3c': ['The dashboard’s live. The night shift just asked who’s on call. So did the person on call.', 'We got the check. Nobody’s covering the night shift. The dashboard shows that beautifully.'],
 
   // runwayweather
-  'vo-17fqa32': ['Three counters, one of you. Park yourself at a line to serve it. Don’t let three crews walk.', 'Crews are lining up. Stand at a counter and you serve it. Three walkouts ends the quarter.'],
-  'vo-1re6be2': ['We got the buyer’s check. Their crews are still waiting. Stand at a counter to serve it, and keep walkouts under three.', 'The money cleared, the backlog didn’t. Stand at the counter with the line. Three walkouts and the quarter’s gone.'],
-  'vo-vn3b5s': ['We hired, we kept a year in the bank, and nobody’s waiting. Now who gets the pager?', 'Payroll covered. Every crew back to work. Now give that pager to somebody who’ll pick up.'],
-  'vo-objt1f': ['We can cover the spikes without hiring for every Tuesday. Go assign the pager.', 'Capacity’s covered. Now make sure a human being actually gets each alert.'],
+  'vo-f129rx': ['Stand at a counter to serve its line. Three walkouts and the quarter’s over. Three counters, one of you. That’s lean.', 'Stand at a counter to serve its line. Three walkouts and we’re done. I’ve already drafted the email about how hard this is for me.'],
+  'vo-1gwe85k': ['Stand at a counter to serve its line. Three walkouts and the quarter’s over. We took the buyer’s money and left them in line. That’s focus.', 'Stand at a counter to serve its line. Three walkouts and we’re done. The buyer’s check cleared. The line from the sprint didn’t.'],
+  'vo-zukxid': ['We hired a human being, and we can afford to pay them. Don’t tell the other founders. Now somebody has to carry the pager.', 'Payroll’s covered, and nobody’s in line. I had a layoff email drafted and everything. Go give somebody the pager.'],
+  'vo-14hm8sy': ['The cloud worked all quarter and never once asked about equity. Now find a human to answer the pager.', 'No new hires, no backlog. We’re lean. Last year we called that understaffed. Go assign the pager.'],
 
   // secondshift
   'vo-1akkof1': ['First plug you pull starts the clock. Follow the red pulse and wire that box to a different post. Three backups, forty-five seconds. It’s only everyone’s marriage.', 'Every alert goes to one guy, and he’s at Burning Man. Pull a plug, trace the red pulse, and patch in a different post. Forty-five seconds for all three.'],

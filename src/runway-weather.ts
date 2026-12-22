@@ -23,10 +23,10 @@ const yardView = {
 }
 
 const lines = [
-  spoken('Mei', 'Crews line up at three counters. Stand at one to serve its line. Three walkouts and the quarter’s over.'),
-  spoken('Mei', 'The buyer paid, but the crews from the sprint are still in line. Stand at a counter to serve it. Three walkouts and we’re done.'),
-  spoken('Mei', 'Three months of payroll. Zero crews waiting. Now make sure the pager knows who’s on call.'),
-  spoken('Mei', 'Capacity can flex without a permanent hiring bill. Now put names on the alerts before the next shift logs in.'),
+  spoken('Mei', 'Stand at a counter to serve its line. Three walkouts and we miss the quarter, and I have to say “headwinds” to grown adults.'),
+  spoken('Mei', 'Stand at a counter to serve its line. Three walkouts and we’re done. The buyer paid, but the sprint crews are still here. We’re rich and hated.'),
+  spoken('Mei', 'Nobody waiting, and three months of payroll. In this town, that makes you a legacy business. Now decide who carries the pager.'),
+  spoken('Mei', 'We got through it without hiring anyone. I’m telling people we’re AI-native. Now put names on those alerts.'),
 ]
 
 function direction(from: number, to: number) {
