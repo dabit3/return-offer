@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { expect, it, vi } from 'vitest'
-import { Assets, releaseBitmap, runPool } from '../src/assets'
+import { Assets, releaseBitmap } from '../src/assets'
+import { runPool } from '../src/pool'
 
 it('keeps the playable model without retaining its glTF loader state', async () => {
   const scene = new T.Group()
@@ -62,16 +63,18 @@ it('keeps streetwear shader variants separate from the original outfit', () => {
 })
 
 it.each([false, true])('keeps a reusable atlas source for compact = %s', async compact => {
-  const decode = vi.fn().mockResolvedValue(undefined)
+  const request = vi.fn(async () => new Response(new Blob(['webp'])))
+  const revoke = vi.spyOn(URL, 'revokeObjectURL')
+  vi.stubGlobal('fetch', request)
   vi.stubGlobal('Image', class {
-    src = ''
-    decode = decode
+    onload?: () => void
+    set src(_: string) { queueMicrotask(() => this.onload?.()) }
   })
   try {
     const atlas = await new Assets(compact).artTexture('pacific', true, true, 4)
     const image = atlas.image
-    expect(image.src).toBe(compact ? '/mobile/art/pacific.webp' : '/art/pacific.webp')
-    expect(decode).toHaveBeenCalledOnce()
+    expect(request).toHaveBeenCalledExactlyOnceWith(compact ? '/mobile/art/pacific.webp' : '/art/pacific.webp')
+    expect(revoke).toHaveBeenCalledOnce()
     expect(atlas.flipY).toBe(true)
     expect(atlas.wrapS).toBe(T.RepeatWrapping)
     expect(atlas.colorSpace).toBe(T.SRGBColorSpace)
@@ -80,6 +83,7 @@ it.each([false, true])('keeps a reusable atlas source for compact = %s', async c
     atlas.dispose()
     expect(atlas.image).toBe(image)
   } finally {
+    revoke.mockRestore()
     vi.unstubAllGlobals()
   }
 })

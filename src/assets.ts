@@ -7,11 +7,26 @@ import { fetchAsset } from './city'
 import type { Sound } from './sound'
 import { fadeNear, fadeWhole } from './near-fade'
 import { materialScan, relief } from './patina'
+import { runPool } from './pool'
+import { keepEncoded, keepingEncoded } from './texture-upload'
+
+// GLTFLoader revokes an embedded image's URL as soon as it loads, so copy the file first.
+class EmbeddedTextures extends T.TextureLoader {
+  override load(url: string, onLoad?: (texture: T.Texture<HTMLImageElement>) => void,
+    onProgress?: (event: ProgressEvent) => void, onError?: (error: unknown) => void) {
+    if (!keepingEncoded()) return super.load(url, onLoad, onProgress, onError)
+    const file = fetch(url).then(response => response.blob()).catch(() => undefined)
+    return super.load(url, texture => {
+      keepEncoded(texture.image, file)
+      onLoad?.(texture)
+    }, onProgress, onError)
+  }
+}
 
 const formats = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser => {
   // Keep browser-managed image sources so Three can lazily upload them again
   // after context restoration without pinning decoded ImageBitmaps in RAM.
-  parser.textureLoader = new T.TextureLoader(parser.options.manager).setCrossOrigin(parser.options.crossOrigin)
+  parser.textureLoader = new EmbeddedTextures(parser.options.manager).setCrossOrigin(parser.options.crossOrigin)
   return { name: 'RestorableTextures' }
 })
 
@@ -202,25 +217,20 @@ export function releaseBitmap(tex: T.Texture) {
   if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) image.close()
 }
 
-export async function runPool<Item>(
-  items: readonly Item[],
-  concurrency: number,
-  worker: (item: Item) => Promise<void>,
-) {
-  let cursor = 0
-  const runners = Math.max(1, Math.min(concurrency, items.length))
-  await Promise.all(Array.from({ length: runners }, async () => {
-    while (cursor < items.length) {
-      const next = items[cursor++]
-      await worker(next)
-    }
-  }))
-}
-
 async function imageTexture(path: string, repeat = false, srgb = false, anisotropy = 1) {
+  const file = await (await fetchAsset(path)).blob()
   const image = new Image()
-  image.src = import.meta.env.BASE_URL + path
-  await image.decode()
+  const url = URL.createObjectURL(file)
+  try {
+    await new Promise((resolve, reject) => {
+      image.onload = resolve
+      image.onerror = () => reject(new Error('Could not decode ' + path))
+      image.src = url
+    })
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+  keepEncoded(image, Promise.resolve(file))
   const tex = new T.Texture(image)
   tex.needsUpdate = true
   if (srgb) tex.colorSpace = T.SRGBColorSpace
