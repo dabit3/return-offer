@@ -297,7 +297,7 @@ export class Incident extends Assignment {
     const { controls, runner } = this.crew
     if (this.close || !this.course.steamAhead(this.index, runner.position)) return
     const button = controls.label('Space')
-    return { text: controls.touch ? 'Tap ' + button + ' to clear the steam' : button + ' · Jump the steam', footer: false }
+    return { text: controls.touch ? 'Tap ' + button + ' to clear the steam' : button + ' · Jump the steam' }
   }
 
   private get tally() { return 'Fog caught ' + this.course.caught + ' / ' + this.course.total }
