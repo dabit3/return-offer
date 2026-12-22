@@ -254,7 +254,7 @@ export class Game {
       void this.travel(target)
     })
     controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active && !this.finish.visible) this.pause('map') }
-    window.addEventListener('pagehide', event => this.interruptMission(!event.persisted))
+    this.interruptOnExit()
     const reloadIfErased = () => {
       if (!this.career.erased) return
       this.busy = true
@@ -509,6 +509,14 @@ export class Game {
     // path the verifier sees. Keep city geometry and the mission's own bodies.
     this.storyCrew.collision = this.runner.collision = this.driving.collision = this.course
     if (job === this.firstJob) this.course.objects.add(this.opening.taxi)
+  }
+
+  private interruptOnExit() {
+    // A page restored from the back/forward cache reloads, which hides it again. Count one exit.
+    window.addEventListener('pagehide', () => {
+      if (this.inOpening || this.active) this.interruptMission()
+      else if (!this.busy) this.career.checkpoint(this.runner.position, this.runner.yawView)
+    }, { once: true })
   }
 
   private interruptMission(abandoned = true) {
