@@ -649,7 +649,6 @@ export class Game {
     sound.play('map', 0.54)
     sound.clear()
     const mission = this.assignments.find(item => item.job.id === place.id)
-    if (dropped && !mission) this.rides.canceled()
     transit.textContent = place.name
     transit.hidden = false
     if (place.id === this.firstJob.id) {
@@ -658,6 +657,7 @@ export class Game {
       this.inOpening = true
       this.opening.restart()
     } else {
+      if (dropped && !mission) this.rides.canceled()
       this.neighborhoodBanner.travel(runner.position)
       const p = mission?.spawn ?? arrival(place, this.city)
       const spot = collision.safePoint(p)
