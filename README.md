@@ -26,7 +26,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 
 | Mission | What you do |
 | --- | --- |
-| 18 · Runway Weather | Hire or use flexible cloud capacity. If the sprint left a backlog, hold to boost early. Crews walk at 36 waiting. Boost through demand spikes and the outage caused by a deferred fix. Release to keep a year of runway. |
+| 18 · Runway Weather | Run between Dispatch, Support and Shift with A/D or ←/→; standing at a counter serves its line. Hire a helper for Support, or keep the cash and rent cloud bursts with E. Crews left over from the sprint start in line, and the fix you deferred slows its counter. Three walkouts end the quarter. |
 | 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
 | 20 · Show Your Work | Slide masks over a projected receipt, scrub forward 30 days and trace the backup that outlived the original. |
 | 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Hold the beam on each table and get both $4M paddles up at once. |
@@ -104,6 +104,12 @@ The game ships its ElevenLabs performances in `public/audio`. No speech service 
 Group a setup and its replies in one `sound.say(...lines)` call. Each column of `src/retakes.ts` is one alternate exchange, with matching `-2.mp3` and `-3.mp3` takes. The game exhausts the choices before reshuffling and keeps the previous choice across retries. Mission cameras still see the original cue ID. Walk-up pitches introduce the product first, then shuffle the follow-ups. In Residence casts its exchange up front so the upcoming captions and single-line retries match the recording.
 
 Keep the base cue when re-recording scripted lines. For scene-local dialogue, `spoken(speaker, text)` derives the cue from both fields, so edits need a new recording and track. Run `npm test -- tests/voice.test.ts` to check the local bank and retry behavior.
+
+### City sound, effects and music
+
+`src/soundscape.ts` picks an ambience bed from the current district, fades in crickets at dusk and schedules passing sounds such as sirens and trolley buses. `Sound` mixes voice, music, world and effects on separate buses and lowers the others while someone speaks.
+
+`scripts/soundscape.json` records the source, prompt or license of each built sound. With the source recordings in a local folder, `python3 scripts/soundscape.py /path/to/sources [name ...]` rebuilds them and the loop points in `src/loop-points.json`. It needs NumPy, SciPy and FFmpeg, and never uses the network.
 
 ### Author a voice line
 

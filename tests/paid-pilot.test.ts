@@ -10,7 +10,7 @@ import { PaidPilot } from '../src/paid-pilot'
 import { Runner } from '../src/runner'
 import { Sound } from '../src/sound'
 import { coffeeCartObstacle, parkPoint, parkYaw } from '../src/south-park'
-import { mouthTracks } from '../src/voice'
+import { mouthTracks, voiceId } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
   laptop: () => new Group(),
@@ -238,6 +238,18 @@ it('animates Carmen, not Kim, on failure and stops the line on checkpoint retry'
   expect(sound.mouthShape).toBe('X')
   mission.show(false, .4)
   expect(carmen.length()).toBeCloseTo(0)
+})
+
+it('calls the sprint as Kim signs, even while earlier dialogue is still playing', () => {
+  const { mission, sign } = pilot()
+  const sound = new Sound()
+  mission['crew'].sound = sound
+  mission.start(progress)
+  sound.update(.02, mission.job)
+  expect(sound.line?.speaker).toBe('Carmen')
+  sign()
+  sound.update(.02, mission.job)
+  expect(sound.line?.audio).toBe(voiceId('Kim', 'Signed! Beat that robot back to Carmen!'))
 })
 
 it('lets Miles sprint around the closed line on the lawn and still catch Carmen', () => {
