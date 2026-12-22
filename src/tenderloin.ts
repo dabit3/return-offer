@@ -4,7 +4,7 @@ import { crowd, type Assets, type Character } from './assets'
 import type { City, Street } from './city'
 import { roadPose } from './city'
 import type { Collision } from './collision'
-import { bearing, clamp, distance, offset, randomSource, turn, type Point } from './math'
+import { angleDelta, bearing, clamp, distance, offset, randomSource, turn, type Point } from './math'
 import { neighborhoodAt } from './neighborhood-banner'
 import { reachArm } from './reach'
 import type { Runner } from './runner'
@@ -55,7 +55,7 @@ const CHASE_LIMIT = 15
 const DOWN_TIME = 3.4
 const LIE = 2.25
 const grime = [0x7d7462, 0x6b7258, 0x8a7560, 0x5e6878, 0x7a6670, 0x8c8676]
-const sleepers: Character[] = ['lou', 'otto', 'kyle', 'max', 'isaac', 'nik', 'blake', 'dev']
+const sleepers: Character[] = ['lou', 'isaac', 'nik', 'toni', 'snatcher', 'gabe', 'lou', 'isaac']
 
 export function inTenderloin(p: Point) {
   return neighborhoodAt(p)?.name === 'TENDERLOIN'
@@ -201,8 +201,18 @@ export class StreetFights {
     this.updatePlayer(dt, runner)
     if (this.fight) this.updateFight(dt, runner, events)
     else if (roaming && this.down <= 0) this.wake(runner, events)
+    this.frame(dt, runner)
     for (const slot of this.slots) if (slot.actor.root.visible) slot.actor.animate(dt)
     return events
+  }
+
+  // Swing the camera off the line to the attacker so Miles doesn't hide him.
+  private frame(dt: number, runner: Runner) {
+    const them = this.attacker
+    if (!them || runner.firstPerson || runner.lastLook < 0.6 || runner.speed > 2.5 || distance(runner.position, them) > 6) return
+    const toward = bearing(runner.position, them)
+    const side = angleDelta(toward, runner.yawView) < 0 ? -1 : 1
+    runner.yawView = turn(runner.yawView, toward + side * 0.85, 2.4, dt)
   }
 
   private nearTenderloin(p: Point) {

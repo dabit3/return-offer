@@ -50,7 +50,7 @@ export default async function run({ game, view, city, runner, controls, roadPose
         if (k === 0) await shot(mode + '-punch')
         await step(10)
       }
-      await step(40)
+      await step(100)
       await shot(mode + '-after')
     } else if (mode === 'lose') {
       await step(150, i => i === 60 && shot('lose-mid'))
