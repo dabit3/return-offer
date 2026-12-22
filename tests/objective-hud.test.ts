@@ -247,6 +247,20 @@ it('leaves the walkout reason to the failure banner and keeps retry at 430×260'
   expect(other.text.mock.calls.map(([label]) => label).join(' ')).toContain(goal)
 })
 
+it.each([[390, 844], [430, 932], [360, 740], [320, 568]])('keeps a failure caption full width below Retry at %i×%i', (width, height) => {
+  const task = { title: 'The Renewal', goal: 'Both crews hung up.', prompt: 'Retry second crew' }
+  const line = { speaker: 'Pilot support line', text: 'I’ve been on hold so long I know the flute part. Cancel the renewal.' }
+  const { hud, controls, box, text, scale } = setup(task, width, height)
+  hud.draw({ title: task.title, objective: task, failure: 'Customer lost. Average handle time improved.', line, sound: 'on' } as Display)
+  const [x, y, w, h] = box.mock.calls.at(-1)!
+  const { panel } = controls
+  expect(y * scale).toBeGreaterThanOrEqual(panel!.y + panel!.step)
+  expect((y + h) * scale).toBeLessThanOrEqual(height)
+  expect(w * scale).toBeGreaterThan(width * .75)
+  const words = text.mock.calls.filter(([, left, top]) => left > x && left < x + w && top > y).map(([value]) => value)
+  expect(words.join(' ')).toContain(line.text)
+})
+
 it('fits the drone briefing, forecast and next route between radar, turn and buttons at 480×176', () => {
   const destination = { x: 170, z: 0 }
   const turn = { at: 36, name: 'Marine Dr', angle: 1 }

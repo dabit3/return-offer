@@ -1430,7 +1430,7 @@ export class Hud {
     c.restore()
   }
 
-  private bottomLane(minLeft = 0) {
+  private bottomLane(minLeft = 0, clearAction = true) {
     const { edge, narrow, short, thumb } = this.layout
     let left = Math.max(edge, minLeft), right = this.width - edge, bottom = this.height - edge
     if (this.controls.touch) {
@@ -1441,8 +1441,8 @@ export class Hud {
         else right = Math.min(right, (x - radius - 10) / this.scale)
       }
     }
-    if (this.controls.panel?.embeddedActions && this.controls.panel.count === 0) {
-      const panel = this.controls.panel
+    const { panel } = this.controls
+    if (clearAction && panel?.embeddedActions && panel.count === 0) {
       if (innerWidth < 380) bottom = Math.min(bottom, (panel.y - 6) / this.scale)
       else right = panel.x / this.scale - edge
     }
@@ -1481,8 +1481,15 @@ export class Hud {
   }
 
   private subtitleLayout(line: Subtitle) {
+    const { panel } = this.controls
+    const full = this.subtitleBox(line, this.bottomLane(0, false))
+    // Make room for an action button only when the full-width caption would reach it.
+    if (!panel || full.y * this.scale >= panel.y + panel.step + 8) return full
+    return this.subtitleBox(line, this.bottomLane())
+  }
+
+  private subtitleBox(line: Subtitle, lane: { x: number, w: number, bottom: number }) {
     const { short, compact, unit, edge } = this.layout
-    const lane = this.bottomLane()
     const font = '600 ' + (compact ? 19 : 22) * unit + 'px ' + sans
     const pad = (compact ? 12 : 20) * unit
     const max = Math.min(820, lane.w - 2 * pad)
