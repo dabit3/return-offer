@@ -61,6 +61,7 @@ import { buildHaightSwag, buildTeaGarden, haightSwag, teaGarden } from './park-a
 import { alcatrazDock, alcatrazWalk, buildAlcatrazDock } from './alcatraz-dock'
 import { buildRedwoodPark, redwoodPark } from './redwood-park'
 import type { World } from './world'
+import type { View } from './render'
 import { buildSlalomStreet, slalomStreet } from './slalom-street'
 import type { slalomCourse } from './scooter-slalom'
 import type { WindowReflection } from './reflection'
@@ -132,6 +133,7 @@ interface District {
   loading?: Promise<void>
   animate?: (time: number, point: Point) => void
   built: boolean
+  resident: boolean
   retry: number
 }
 
@@ -153,7 +155,8 @@ export class Landmarks {
     protocol: PalaceLongevity, private optionalEncounters: World['optionalEncounters'],
     private lombardTrial: LombardTrial,
     private scooterCourse: ReturnType<typeof slalomCourse>,
-    private twinPeaksDrift: TwinPeaksDrift, private dusk: { value: number }) {
+    private twinPeaksDrift: TwinPeaksDrift, private dusk: { value: number },
+    private view: Pick<View, 'compile' | 'releaseTextures'>) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
@@ -221,7 +224,7 @@ export class Landmarks {
       if (site === baths) root.add(buildBaths(assets, city, collision))
       if (site === sutroDetox) sutroRail(collision)
       scene.add(root)
-      return { site, root, built: false, retry: 0 }
+      return { site, root, built: false, resident: false, retry: 0 }
     })
   }
 
@@ -331,9 +334,10 @@ export class Landmarks {
           node.matrixWorldAutoUpdate = false
         })
       }
+      await this.view.compile(group)
       root.add(group)
       root.matrixWorldAutoUpdate = !!district.animate && root.visible
-      district.built = true
+      district.built = district.resident = true
     }).catch(error => {
       district.retry = performance.now() + 5000
       console.warn('Could not load', site.name, error)
@@ -343,17 +347,30 @@ export class Landmarks {
 
   async ready(p: Point) {
     const close = this.districts.filter(({ site }) => distance(p, site) < Math.min(550, site.range))
+    // Fast travel drops the textures of every hidden district.
+    for (const district of this.districts) district.resident &&= district.root.visible
     await Promise.all(close.map(district => this.load(district)))
   }
 
   update(p: Point, time: number) {
+    let left = false
     for (const district of this.districts) {
       const { site, root } = district
       const range = distance(p, site)
-      if (!district.built && range < site.range + 160) void this.load(district)
+      if (range < site.range + 160) {
+        if (district.built) district.resident = true
+        else void this.load(district)
+      } else if (district.resident && range > site.range + 480) {
+        district.resident = false
+        left = true
+      }
       root.visible = range < site.range
       root.matrixWorldAutoUpdate = root.visible && !!district.animate
       if (root.visible) district.animate?.(time, p)
     }
+    if (!left) return
+    // Districts left earlier may share textures that this one was still using.
+    this.view.releaseTextures(new Set(this.districts
+      .filter(({ resident, root }) => !resident && !root.visible).map(({ root }) => root)))
   }
 }

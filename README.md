@@ -266,6 +266,13 @@ npm run test:campaign -- --branches
 
 The branch check captures both sides of the renewal decision, defers shift coverage on each route and reloads the sprint before playing Runway Weather. It also tests the dispatch outage after a shift escort, then signs both deals and reloads each before ringing the bell. The screenshots go in `shots/branches`.
 
+`npm run perf` measures cold load, frame pacing along three fixed routes, and memory. Compare builds on the same machine with no other game tab open. The phone profile emulates a touch screen, loads the compact assets and slows the CPU by `CPU_RATE` (4 by default).
+
+```sh
+npm run perf -- 3000 desktop
+CPU_RATE=2 npm run perf -- 3000 phone
+```
+
 For walking routes, collision tests and screenshots, run the development server on port 5181. Run these commands in another terminal.
 
 ```sh
