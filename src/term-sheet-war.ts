@@ -249,7 +249,7 @@ export class TermSheetWar extends Assignment {
       detail: this.missed === 'close' ? 'The payouts still stand. Try signing again.' : 'Earlier bids still stand. Run this one again.',
     }
     if (this.stun) return {
-      ...base, goal: 'A lawyer stopped you.', detail: 'Wait for him to walk off, then cross behind him.',
+      ...base, goal: 'A lawyer stopped you.', detail: 'He has billed you. Now run right past him.',
       seconds: this.phase === 'papers' ? undefined : this.left, cue: cue('BILLED FOR ONE HOUR', undefined, true),
     }
     if (this.phase === 'papers') {

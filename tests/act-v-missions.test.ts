@@ -475,7 +475,7 @@ it('costs one mistake and a second to hit a lawyer, then lets Miles past', () =>
   pick('founder')
   go(-1, 0, () => lawn(runner.position).side < -3.5)
   go(0, 0, () => !!mission.attempt.errors)
-  expect(mission.objective).toMatchObject({ goal: 'A lawyer stopped you.', actionOnly: true })
+  expect(mission.objective).toMatchObject({ goal: 'A lawyer stopped you.', detail: 'He has billed you. Now run right past him.' })
   go(-1, 0, () => mission.objective?.prompt === 'Show Series B your terms')
   expect(mission.attempt.errors).toBe(1)
 })
