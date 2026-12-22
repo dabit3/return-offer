@@ -141,5 +141,6 @@ export class Dialogue {
   play = noop
   score = noop
   loop = noop
+  brighten = noop
   waveform = () => new Float32Array(111)
 }

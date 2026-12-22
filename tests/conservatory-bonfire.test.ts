@@ -54,7 +54,8 @@ it('only mixes procedural fire crackles while near the active pit and outdoors',
   const samples = new Float32Array(16000 * 9)
   vi.stubGlobal('AudioContext', class {
     state = 'running'
-    createGain() { return { gain: { value: 0 }, connect: (node: unknown) => node } }
+    createGain() { return { gain: { value: 0, setTargetAtTime() {} }, connect: (node: unknown) => node } }
+    createBiquadFilter() { return { frequency: { setTargetAtTime() {} }, connect: (node: unknown) => node } }
     createDynamicsCompressor() { return { threshold: {}, ratio: {}, knee: {}, connect() {} } }
     createBuffer(_: number, length: number) {
       const output = length === samples.length ? samples : new Float32Array(length)
