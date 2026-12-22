@@ -179,6 +179,18 @@ it('keeps the lens out of the pickup kiosk when standing against it', () => {
   expect(distance(camera.position, behind)).toBeGreaterThan(distance(wall, behind))
 })
 
+it.each([...evidence, ...decoys])('lowers the camera without an error when the player backs away', ({ approach, center }) => {
+  const { mission, moveTo, press } = hunt()
+  moveTo(approach)
+  press()
+  expect(mission.objective?.detail).toContain('back away')
+  moveTo(atPlaza(center.x, center.z + 5.5))
+  mission.step(.016, 0)
+  expect(mission.objective?.viewfinder).toBeUndefined()
+  expect(mission.objective?.detail).toContain('Yesterday’s lunch')
+  expect(mission.attempt?.errors).toBe(0)
+})
+
 it('rejects cropped, distant and off-axis shots even after focusing', () => {
   const { mission, controls, moveTo, press } = hunt()
   moveTo(atPlaza(-2.15, 1.3))

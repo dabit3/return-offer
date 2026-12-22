@@ -320,7 +320,7 @@ async function playCampaign() {
   const evidence = {
     publicbeta: ['Aim ahead of green cart 03.', 'INVITES IN FLIGHT'],
     boardbudget: ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes'],
-    morningafter: ['Does this explain a complaint?', 'Take photo', 'AF-C   IN FRAME'],
+    morningafter: ['Does this explain a complaint? If not, back away.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
     renewal: ['30 DAYS AVAILABLE'],
     notafeature: ['SHIFT BACKUP', 'Hold Test and fly forward with the shift boat'],

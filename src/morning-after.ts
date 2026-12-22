@@ -18,6 +18,7 @@ const lines = [
 ]
 
 const subjects: Subject[] = [...evidence, ...decoys]
+const reach = 5.4
 const isEvidence = (item: Subject): item is Evidence => 'complaint' in item
 
 const aperture = .52 / printAspect
@@ -87,14 +88,14 @@ export class MorningAfter extends Assignment {
       const lost = distance(this.crew.runner.position, plaza) > 20
       return {
         title, goal, progress, detail: this.hint || complaints,
-        prompt: this.closest.range <= 5.4 ? 'Raise camera' : undefined,
+        prompt: this.closest.range <= reach ? 'Raise camera' : undefined,
         destination: lost ? entrance : undefined, direct: true, lift: 1,
       }
     }
     const snapped = this.phase === 'snap'
     const item = this.subject
     return {
-      title, goal, progress, detail: 'Does this explain a complaint?',
+      title, goal, progress, detail: 'Does this explain a complaint? If not, back away.',
       viewfinder: this.hint ? 'aim' : 'locked', actionOnly: true,
       prompt: snapped ? undefined : 'Take photo',
       cue: this.hint ? { text: this.hint, warning: true } : !snapped ? undefined
@@ -153,7 +154,7 @@ export class MorningAfter extends Assignment {
       if (this.clock > 2.8) this.hint = ''
       if (!this.use) return
       const { near, range } = this.closest
-      if (!near || range > 5.4) return
+      if (!near || range > reach) return
       this.subject = near
       this.walkYaw = runner.yawView
       this.pan = this.tilt = 0
@@ -168,6 +169,11 @@ export class MorningAfter extends Assignment {
       this.tilt = clamp(this.tilt - controls.lookY, -.4, .4)
       runner.yawView = bearing(runner.position, target) + this.pan
       runner.move(dt, controls)
+      if (distance(runner.position, target) > reach) {
+        this.phase = 'walk'
+        this.hint = ''
+        return
+      }
       this.hint = this.frame(this.localPosition)
       if (!this.use) return
       this.phase = 'snap'
