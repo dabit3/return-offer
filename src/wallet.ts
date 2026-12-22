@@ -67,6 +67,9 @@ function parse(raw: string | null): Saved {
   }
 }
 
+// Applies one change, or returns false when it no longer makes sense.
+type Edit = (state: Saved) => boolean
+
 export class Wallet {
   private state = empty()
   // The save this balance is built on, and the history it belongs to.
@@ -74,7 +77,8 @@ export class Wallet {
   private base?: string | null
   private version?: string | null
   // Edits made since then that storage hasn't accepted.
-  private pending: ((state: Saved) => void)[] = []
+  private pending: Edit[] = []
+  private opened = Date.now()
 
   constructor(private storage?: Pick<Storage, 'getItem' | 'setItem'>) {
     this.sync()
@@ -92,31 +96,36 @@ export class Wallet {
     if (!this.storage) return 'unreadable'
     let raw: string | null, version: string | null
     try {
+      if (this.version === undefined) {
+        const first = currentVersion(this.storage)
+        // The version is the time of the last erase.
+        if (Number(first) > this.opened) return 'erased'
+        this.version = first
+      }
       // Erasing changes the version before it removes the wallet, so read the version last.
       raw = this.storage.getItem(walletKey)
       version = currentVersion(this.storage)
     } catch {
       return 'unreadable'
     }
-    if (this.version !== undefined && version !== this.version) return 'erased'
-    this.version = version
+    if (version !== this.version) return 'erased'
     if (raw !== this.base) {
       this.base = raw
       this.state = parse(raw)
-      for (const edit of this.pending) edit(this.state)
+      this.pending = this.pending.filter(edit => edit(this.state))
     }
     return 'ready'
   }
 
-  private change(edit: (state: Saved) => void) {
+  private change(edit: Edit) {
     const status = this.sync()
     // Another tab erased this browser's history. This tab is about to reload,
     // and writing now would bring the old wallet back.
     if (status === 'erased') return
-    edit(this.state)
+    const changed = edit(this.state)
     if (!this.storage) return
-    this.pending.push(edit)
-    if (status === 'unreadable') return
+    if (changed) this.pending.push(edit)
+    if (status === 'unreadable' || !this.pending.length) return
     try {
       const raw = JSON.stringify(this.state)
       this.storage.setItem(walletKey, raw)
@@ -128,7 +137,11 @@ export class Wallet {
   }
 
   earn(cash: number) {
-    this.change(state => { state.cash += amount(Math.round(cash)) })
+    const pay = amount(Math.round(cash))
+    this.change(state => {
+      state.cash += pay
+      return pay > 0
+    })
   }
 
   owed(id: string) { return this.state.jobs.includes(id) ? 0 : sideJobFee }
@@ -137,9 +150,10 @@ export class Wallet {
   completeJob(id: string) {
     let pay = 0
     this.change(state => {
-      if (state.jobs.includes(id)) return
+      if (state.jobs.includes(id)) return false
       state.jobs.push(id)
       state.cash += pay = sideJobFee
+      return true
     })
     return pay
   }
@@ -148,6 +162,7 @@ export class Wallet {
     this.change(state => {
       state.cash += amount(Math.round(cash))
       state.rides++
+      return true
     })
   }
 
@@ -160,16 +175,22 @@ export class Wallet {
     let outcome: 'bought' | 'equipped' | 'removed' | 'short' | undefined
     this.change(state => {
       if (state.owned.includes(id)) {
-        if (item.paint === undefined) return
-        outcome = shown ? 'removed' : 'equipped'
-        state.paint = outcome === 'equipped' ? id : undefined
-      } else if (state.cash < item.price) outcome = 'short'
-      else {
-        state.cash -= item.price
-        state.owned.push(id)
-        if (item.paint !== undefined) state.paint = id
-        outcome = 'bought'
+        if (item.paint === undefined) return false
+        outcome ??= shown ? 'removed' : 'equipped'
+        state.paint = outcome === 'removed' ? undefined : id
+        return true
       }
+      // Switching a paint never buys it, even if its purchase fell through.
+      if (outcome && outcome !== 'bought') return false
+      if (state.cash < item.price) {
+        outcome ??= 'short'
+        return false
+      }
+      state.cash -= item.price
+      state.owned.push(id)
+      if (item.paint !== undefined) state.paint = id
+      outcome = 'bought'
+      return true
     })
     return outcome
   }
@@ -178,12 +199,18 @@ export class Wallet {
   // leave and come back. Its neighbors pay once you walk toward them. It's
   // saved so a reload doesn't lift the wait.
   arrive(id: string, at: Point) {
-    this.change(state => { state.landing = { id, x: at.x, z: at.z } })
+    this.change(state => {
+      state.landing = { id, x: at.x, z: at.z }
+      return true
+    })
   }
 
   explore<P extends Point & { id: string }>(places: readonly P[], at: Point) {
     if (this.state.landing && distance(this.state.landing, at) >= walkIn) {
-      this.change(state => { state.landing = undefined })
+      this.change(state => {
+        state.landing = undefined
+        return true
+      })
     }
     const { landing } = this.state
     const place = places.find(item => {
@@ -193,10 +220,11 @@ export class Wallet {
     if (!place) return
     let pay = 0
     this.change(state => {
-      if (state.found.includes(place.id)) return
+      if (state.found.includes(place.id)) return false
       state.found.push(place.id)
       pay = findersFee + (state.found.length % 10 ? 0 : fullTen)
       state.cash += pay
+      return true
     })
     return pay ? { place, pay, count: this.state.found.length } : undefined
   }

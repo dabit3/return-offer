@@ -215,3 +215,63 @@ it('never restores an erased wallet when the history version cannot be read', ()
   wallet.earn(10)
   expect(saved.items.has(walletKey)).toBe(false)
 })
+
+it.each(['write', 'read'] as const)('never buys an upgrade later after saying the player is short (failed %s)', kind => {
+  const saved = flaky({ cash: perk.price - 100 })
+  const a = new Wallet(saved), b = new Wallet(saved)
+  if (kind === 'write') saved.fault.write = true
+  else saved.fault.read = walletKey
+  expect(a.choose(perk.id)).toBe('short')
+  Object.assign(saved.fault, { write: false, read: '' })
+  b.earn(500)
+  a.earn(10)
+  const next = new Wallet(saved)
+  expect([next.owns(perk.id), next.cash]).toEqual([false, perk.price + 410])
+})
+
+it('drops an unsaved purchase for good once another tab has spent the cash', () => {
+  const saved = flaky({ cash: paint.price })
+  const a = new Wallet(saved), b = new Wallet(saved)
+  saved.fault.write = true
+  expect(a.choose(paint.id)).toBe('bought')
+  expect(a.choose(paint.id)).toBe('removed')
+  expect(a.choose(paint.id)).toBe('equipped')
+  saved.fault.write = false
+  const other = upgrades.find(item => item.paint !== undefined && item.id !== paint.id)!
+  b.earn(other.price - paint.price)
+  expect(b.choose(other.id)).toBe('bought')
+  a.earn(10)
+  expect([a.owns(paint.id), a.cash, a.paint]).toEqual([false, 10, other.paint])
+  b.earn(5000)
+  a.earn(10)
+  const next = new Wallet(saved)
+  expect([next.owns(paint.id), next.cash, next.paint]).toEqual([false, 5020, other.paint])
+})
+
+it.each([walletKey, historyVersion])('saves nothing from before an erase when %s could not be read at first', key => {
+  const saved = flaky({ cash: 900, rides: 1 })
+  saved.fault.read = key
+  const wallet = new Wallet(saved)
+  wallet.completeRide(35)
+  saved.items.set(historyVersion, String(Date.now() + 1000))
+  saved.items.delete(walletKey)
+  saved.fault.read = ''
+  wallet.earn(10)
+  wallet.earn(10)
+  expect(saved.items.has(walletKey)).toBe(false)
+})
+
+it('never buys an upgrade later when an out-of-date Garage button was refused', () => {
+  const [fog, black] = ['paint-fog', 'black'].map(id => upgrades.find(item => item.id === id)!)
+  const saved = flaky({ cash: black.price })
+  const a = new Wallet(saved), b = new Wallet(saved)
+  expect(b.choose(fog.id)).toBe('bought')
+  expect(a.cash).toBe(black.price)
+  saved.fault.write = true
+  expect(a.choose(black.id)).toBe('short')
+  saved.fault.write = false
+  b.earn(fog.price)
+  a.earn(10)
+  const next = new Wallet(saved)
+  expect([next.owns(black.id), next.owns(fog.id), next.cash]).toEqual([false, true, black.price + 10])
+})
