@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import { Box3, Group, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3 } from 'three'
+import { Box3, DoubleSide, Group, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3 } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { atEighteenth, castroPromenade } from '../src/castro-block'
-import { City, roadPose } from '../src/city'
+import { City, crossingLanes, roadPose } from '../src/city'
 import { Collision } from '../src/collision'
 import { grantCorner, pagoda } from '../src/grant-avenue'
 import { clockCorner, doolanLarson, haightHouse } from '../src/haight-ashbury'
@@ -167,6 +167,47 @@ it('moves the Market signal, stop line and crossing together clear of Octavia', 
   expect(block.crosswalks).toContain(corner)
   expect(collision.blocked(pole)).toBe(true)
   expect(market.crosswalk(1)).toBeCloseTo(market.length - control.setback - 1.72)
+})
+
+it('keeps both Leese sidewalk landings clear of buildings at Highland', () => {
+  const road = city.streets.get('8283000')!
+  const control = road.controls[1]!
+  expect(control.cross).toBe('Highland Ave')
+  expect(control.setback).toBe(6.2)
+  for (const lane of crossingLanes) for (const side of [-1, 1]) {
+    const at = road.crosswalk(1) + side * lane
+    walk(roadPose(road, at, side * road.landing), roadPose(road, at, -side * road.landing), .15)
+  }
+  const corner = city.nearby(road.sample(road.length), 24).flatMap(b => b.corners).find(c => c.control === control)!
+  expect(corner.farSideReach).toBeDefined()
+  expect(collision.building(corner, .2)).toBeUndefined()
+})
+
+it('keeps signals facing drivers across the wide King and Market junctions', () => {
+  for (const [id, end] of [['181000', 0], ['5169000', 0], ['12194000', 1], ['7832201', 1], ['8747102', 1]] as const) {
+    const road = city.streets.get(id)!
+    const control = road.controls[end]!
+    const at = road.crosswalk(end)
+    const crossing = roadPose(road, at)
+    const signal = city.nearby(crossing, 36).flatMap(b => b.corners).find(c => c.control === control)!
+    expect(signal.control.phase).toBeGreaterThanOrEqual(0)
+    const driver = roadPose(road, at + (end ? -12 : 12))
+    expect(Math.cos(signal.yaw - driver.yaw) * (end ? 1 : -1)).toBeGreaterThan(.85)
+  }
+})
+
+it('trims only the extra Market stripes overlapping the controlled crossing at Ellis', () => {
+  const road = city.streets.get('8747202')!
+  const materials = { markings: new MeshStandardMaterial({ side: DoubleSide }), hardware: new MeshStandardMaterial() }
+  const decor = streetDecor(city, [{ road, start: 0, end: road.length }], materials, [])
+  const paint = decor.children.find(c => c instanceof Mesh && c.material === materials.markings)!
+  function painted(index: number) {
+    const p = roadPose(road, road.crosswalk(0), -road.halfWidth + .65 + 1.12 * index)
+    const ray = new Raycaster(new Vector3(p.x, city.ground(p) + 1, p.z), new Vector3(0, -1, 0))
+    return ray.intersectObject(paint).length > 0
+  }
+  expect(painted(6)).toBe(false)
+  expect(painted(17)).toBe(true)
 })
 
 it('uses the opposite curb for a lamp that would land in the other half of Market', () => {

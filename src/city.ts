@@ -1,6 +1,6 @@
 import { bearing, clamp, distance, mix, offset, segmentT } from './math'
 import type { Point } from './math'
-import type { Obstacle } from './collision'
+import { Collision, type Obstacle } from './collision'
 import type { Prop } from './assets'
 import type { Site } from './landmarks'
 import { lobbyPlan } from './tower-bases'
@@ -97,6 +97,7 @@ export function walkPriority(phase: number, clock: number) {
 }
 
 export const stripeCenter = 1.72
+export const crossingLanes = [.36, 1.08]
 export const stopBar = 3.65
 export const minMarkedSpan = 15
 
@@ -104,6 +105,7 @@ export interface Corner extends Point {
   yaw: number
   control: Intersection
   width: number
+  farSideReach?: number
 }
 
 type StreetscapeRow = [number, Intersection | null, Intersection | null, [Fixture['model'], number, number][]]
@@ -136,7 +138,7 @@ export interface Block {
   streets: Street[]
   sections: StreetSection[]
   fixtures: Fixture[]
-  crosswalks: Corner[]
+  crosswalks: (Corner & { center: ReturnType<typeof roadPose> })[]
   corners: Corner[]
   poles: Point[]
   tracks: Street[]
@@ -262,6 +264,10 @@ export class Street {
   crosswalk(end: number) {
     const s = (this.controls[end]?.setback ?? this.buffer) + stripeCenter
     return end ? this.length - s : s
+  }
+
+  get landing() {
+    return this.halfWidth + Math.min(1.19, this.sidewalk * .64)
   }
 
   sample(s: number, right = 0) {
@@ -582,16 +588,17 @@ export class City {
         this.addFixture(model, p, p.yaw + (side > 0 ? Math.PI : 0))
       }
     }
+    const collision = new Collision(this)
     for (const road of this.streets.values()) {
       for (const [i, control] of road.controls.entries()) {
         if (!control) continue
         if (road.name === '18th St' && atEighteenth(road.id, i)) control.setback = 7.2
-        this.placeCorner(road, i, control)
+        this.placeCorner(road, i, control, collision)
       }
     }
   }
 
-  private placeCorner(road: Street, end: number, control: Intersection) {
+  private placeCorner(road: Street, end: number, control: Intersection, collision: Collision) {
     const at = (setback: number) => roadPose(road, end ? road.length - setback : setback,
       (end ? 1 : -1) * (road.halfWidth + .62))
     let p = at(control.setback)
@@ -600,20 +607,44 @@ export class City {
     // into the opposite crossing or erase the markings on short blocks.
     const other = road.controls[1 - end]
     const opposite = other ? other.setback + stopBar : road.buffer
-    const limit = Math.min(28, road.length - opposite - stopBar - minMarkedSpan)
+    // A diagonal across both halves of a divided boulevard can span over 30 m.
+    const limit = Math.min(control.phase < 0 ? 28 : 38, road.length - opposite - stopBar - minMarkedSpan)
     for (let setback = control.setback + .5; !clear && setback <= limit; setback += .5) {
       const candidate = at(setback)
-      if (!this.clearPoleSite(candidate)) continue
+      if (!this.clearPoleSite(candidate) || collision.building(candidate, .2)) continue
+      const center = end ? road.length - setback - stripeCenter : setback + stripeCenter
+      // Walkers keep right. Both directions need a route onto the opposite sidewalk.
+      if (![-1, 1].every(side => crossingLanes.some(lane => {
+        const p = roadPose(road, center + side * lane)
+        return [-1, 1].every(sign => !collision.blocked(offset(p, p.yaw, 0, sign * road.landing), .35))
+      }))) continue
       p = candidate
       control.setback = setback
       clear = true
     }
     if (!end) p.yaw += Math.PI
-    const corner = { ...p, control, width: road.halfWidth }
+    const center = roadPose(road, road.crosswalk(end))
+    if (!end) center.yaw += Math.PI
+    const corner = { ...p, control, width: road.halfWidth, center }
     const block = this.ensureBlock(p.x, p.z)
     // Even a short block without room for hardware needs pedestrian priority.
     block.crosswalks.push(corner)
     if (clear) block.corners.push(corner)
+    else if (control.phase >= 0) this.farSideSignal(corner, collision)
+  }
+
+  // Where a building prevents moving the crossing, reach over from the
+  // far curb without moving the stop bar or either pedestrian landing.
+  private farSideSignal(corner: Corner, collision: Collision) {
+    const junction = corner.control.setback
+    for (let reach = 0; reach <= 8; reach += .5) {
+      for (let ahead = junction + 3; ahead <= junction + 14; ahead++) {
+        const p = offset(corner, corner.yaw, ahead, reach)
+        if (!this.clearPoleSite(p) || collision.building(p, .25)) continue
+        this.ensureBlock(p.x, p.z).corners.push({ ...corner, ...p, farSideReach: reach })
+        return
+      }
+    }
   }
 
   private readTransit(data: TransitData) {
