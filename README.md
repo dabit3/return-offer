@@ -2,7 +2,7 @@
 
 Play as Miles, a software engineering intern in San Francisco. Follow 25 story missions from the first interview to ringing the ceremonial bell at the Golden Gate, or open the map to explore the city.
 
-**Act I (1–9)** ends at The Lead Investor. Slide both meeting bots together with WASD, arrows, the left stick or a swipe. Each bot stops at a wall or the other bot. Undo with E, gamepad A or the Undo button. Bid bonuses start only when you open the bidding. Switch offers with A/D or Left/Right.
+**Act I (1–9)** ends at The Lead Investor. Slide both meeting bots together with WASD, arrows, the left stick or a swipe. Each bot stops at a wall or the other bot. An untimed two-move warm-up teaches this before the one-minute board. If you stop making progress, the board shows one useful next move. Undo with E, gamepad A or the Undo button. Bid bonuses start only when you open the bidding. Switch offers with A/D or Left/Right.
 
 **Act II (10–13)** starts after the raise:
 
@@ -148,7 +148,9 @@ npm run record -- thumb 60 1920 60 3000
 npm run record -- retries-driver 24 1280 34 3000
 
 # Slide the meeting bots into seats, bid and sign the verified seed round.
-npm run record -- mission-pitch 24 1280 68 3000
+npm run record -- mission-pitch 24 1280 73 3000
+# Solve the board using only its in-game hints.
+npm run record -- hint-pitch 24 1280 110 3000
 
 # Start chasing the whiteboard late, as a newcomer would, by keyboard or touch.
 npm run record -- late-whiteboard 30 1280 40 3000
