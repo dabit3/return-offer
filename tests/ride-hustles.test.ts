@@ -39,7 +39,7 @@ it('asks before leaving the car cancels a ride', async () => {
   const { Game } = await import('../src/game')
   const toggle = vi.fn(), notify = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
-    rides: { riding: true }, driving: { toggle }, traffic: {}, controls: { label: () => 'F' }, time: 20, exitUntil: 0, notify,
+    rides: { riding: true }, driving: { toggle }, traffic: {}, controls: { label: () => 'F' }, time: 20, notify,
   })
   game.leaveOrEnterCar()
   expect(toggle).not.toHaveBeenCalled()
@@ -50,4 +50,112 @@ it('asks before leaving the car cancels a ride', async () => {
   game.time = 32
   game.leaveOrEnterCar()
   expect(toggle).toHaveBeenCalledOnce()
+})
+
+it('tells a pinned driver to back up, once, and not while moving', async () => {
+  const { Game } = await import('../src/game')
+  const notify = vi.fn(), car = { x: 0, z: 0, speed: 0 }
+  const controls = { forward: 1, label: (code: string) => code.slice(3) }
+  const game = Object.assign(Object.create(Game.prototype), { driving: { active: car }, controls, notify })
+  car.speed = 2
+  for (let i = 0; i < 40; i++) {
+    car.x += .2
+    game.hintStuck(.1)
+  }
+  car.speed = 0
+  expect(notify).not.toHaveBeenCalled()
+  for (let i = 0; i < 40; i++) game.hintStuck(.1)
+  expect(notify).toHaveBeenCalledOnce()
+  expect(notify.mock.lastCall![0]).toContain('Hold S')
+  car.x += 7
+  controls.forward = -1
+  for (let i = 0; i < 20; i++) game.hintStuck(.1)
+  expect(notify.mock.lastCall![0]).toContain('Hold W')
+})
+
+it('has traffic make room when neither direction works', async () => {
+  const { Game } = await import('../src/game')
+  const notify = vi.fn(), makeWay = vi.fn(() => true), car = { x: 0, z: 0, speed: 0 }
+  const controls = { forward: 1, label: (code: string) => code.slice(3) }
+  const game = Object.assign(Object.create(Game.prototype), { driving: { active: car }, traffic: { makeWay }, controls, notify })
+  const hold = (forward: number, ticks = 12) => {
+    controls.forward = forward
+    for (let i = 0; i < ticks; i++) game.hintStuck(.1)
+  }
+  hold(1)
+  expect(makeWay).not.toHaveBeenCalled()
+  hold(-1)
+  expect(makeWay).toHaveBeenCalledExactlyOnceWith(car, false)
+  expect(notify.mock.lastCall![0]).toContain('making room')
+  hold(-1, 28)
+  expect(notify).toHaveBeenCalledOnce()
+  hold(-1, 4)
+  expect(makeWay).toHaveBeenLastCalledWith(car, true)
+  car.x = 7
+  hold(1)
+  hold(-1)
+  expect(makeWay).toHaveBeenLastCalledWith(car, false)
+})
+
+it.each(['alternating', 'holding one pedal'])('tows a car wedged off the road after %s', async way => {
+  const { Game } = await import('../src/game')
+  const notify = vi.fn(), recover = vi.fn(() => true), car = { x: 0, z: 0, speed: 0 }
+  const controls = { forward: 1, label: (code: string) => code.slice(3) }
+  const game = Object.assign(Object.create(Game.prototype), {
+    driving: { active: car, recover }, traffic: { makeWay: () => false }, sound: { play: vi.fn() }, controls, notify, cancelHustles: vi.fn(),
+  })
+  Object.defineProperty(game, 'hustling', { value: true })
+  let seconds = 0
+  while (!recover.mock.calls.length && seconds < 20) {
+    if (way === 'alternating' && Math.round(seconds * 10) % 15 === 0) {
+      controls.forward *= -1
+      car.x = controls.forward * 2
+    }
+    game.hintStuck(.1)
+    seconds += .1
+  }
+  expect(seconds).toBeLessThan(10)
+  expect(notify.mock.calls.some(([text]) => text.includes('Keep holding and help'))).toBe(true)
+  expect(notify.mock.lastCall![0]).toBe('Towed back to the road   ·   Timed run ended')
+  expect(game.cancelHustles).toHaveBeenCalledOnce()
+})
+
+it('puts a towed car in the nearest spot it fits when no lane is clear', async () => {
+  const { Driving } = await import('../src/driving')
+  const car = { x: 0, z: 0, yaw: 1, speed: 3, halfLength: 2, radius: 1, place: vi.fn() }
+  const spot = { x: 4, z: 0 }, travel = vi.fn()
+  const driving = Object.assign(Object.create(Driving.prototype), {
+    active: car, city: { nearby: () => [] }, collision: { freeVehiclePosition: () => spot }, runner: { travel },
+  })
+  expect(driving.recover(undefined, () => false)).toBe(true)
+  expect(car.place).toHaveBeenCalledWith(driving.city, spot, 1)
+  expect(car.speed).toBe(0)
+  expect(travel).toHaveBeenCalledOnce()
+})
+
+it('never lets a mission replace a ride without a warning', async () => {
+  const { Game } = await import('../src/game')
+  const target = { type: 'story' }, rides = { engaged: true }
+  const roam = vi.fn(), noop = () => {}
+  const game = Object.assign(Object.create(Game.prototype), {
+    career: { state: {}, checkpoint: noop }, rides, target, roam, notify: noop, atlas: { close: noop },
+    controls: { reset: noop }, sound: { pause: noop, start: noop }, runner: {},
+  })
+  expect(game.fastTravelTarget).toBeUndefined()
+  game.menuAction('roam', target)
+  expect(roam).toHaveBeenLastCalledWith(false)
+  rides.engaged = false
+  expect(game.fastTravelTarget).toBe(target)
+  game.menuAction('roam', target)
+  expect(roam).toHaveBeenLastCalledWith(true)
+})
+
+it('asks again when the warned ride has been replaced', async () => {
+  const { Game } = await import('../src/game')
+  const rides = { booking: {} }
+  const game = Object.assign(Object.create(Game.prototype), { rides, time: 0, notify: vi.fn(), controls: { label: () => 'R' } })
+  const press = (key: string) => game.confirmDrop(key, '', '')
+  expect([press('KeyR'), press('KeyF'), press('KeyR'), press('KeyR')]).toEqual([false, false, false, true])
+  rides.booking = {}
+  expect(press('KeyR')).toBe(false)
 })

@@ -106,6 +106,24 @@ export class Driving {
     if (spot) return this.placePersonal(spot, spot.yaw)
   }
 
+  // Puts a wedged car back in the nearest clear lane, or failing that the
+  // nearest spot it fits.
+  recover(closedStreet: string | undefined, hasStreetUser: (p: Point, radius: number) => boolean) {
+    const car = this.active
+    if (!car) return false
+    const lane = valetSpot(this.city, car, car,
+      p => this.collision.fits(car, p, p.yaw) && !hasStreetUser(p, car.halfLength + 0.6), closedStreet)
+    const spot = lane ?? this.collision.freeVehiclePosition(car)
+    if (!spot) return false
+    const yaw = lane?.yaw ?? car.yaw
+    if (this.stuntFlight) this.finishStunt(car)
+    car.place(this.city, spot, yaw)
+    car.speed = this.steer = this.acceleration = 0
+    this.motion = yaw
+    this.runner.travel(car, yaw)
+    return true
+  }
+
   private placePersonal(p: Point, yaw: number) {
     const car = this.personal
     car.place(this.city, p, yaw)

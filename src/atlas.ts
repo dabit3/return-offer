@@ -19,6 +19,7 @@ export interface SessionMap {
   activities: Place[]
   target?: Place
   locked: boolean
+  riding: boolean
   career: HTMLElement
   tracker: (travel: (place: Place) => void) => HTMLElement
   quality: string
@@ -282,6 +283,8 @@ export class Atlas {
     for (const name of ['route', 'travel', 'roam']) {
       element<HTMLButtonElement>('[data-action="' + name + '"]').disabled = options.locked
     }
+    element('[data-action="travel"]').lastChild!.textContent = options.riding ? ' Cancel ride & travel' : ' Fast travel'
+    element('[data-action="restart"]').textContent = options.riding ? 'Cancel ride & start mission' : 'Restart mission'
     this.scale = 0
     this.overview = true
     this.center = { ...focus }

@@ -59,7 +59,7 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
 
 export function trackerPanel(career: Career, current: Place | undefined, hustles: TimedHustle[],
   places: readonly Place[], locked: boolean, travel: (place: Place) => void, visitable: ReadonlySet<string>,
-  stunts: readonly { place: Place, best?: number }[], totalJumps: number, driveHint: string) {
+  stunts: readonly { place: Place, best?: number }[], totalJumps: number, driveHint: string, riding = false) {
   const acts = campaignProgress(career, current)
   const { entries, count } = encounterProgress(places, career.state.discovered)
   const missions = [...acts.values()].flatMap(act => act.missions)
@@ -71,6 +71,7 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
   pages.setAttribute('role', 'group')
   pages.setAttribute('aria-label', 'Tracker sections')
   root.append(intro, pages)
+  if (riding) root.append(node('p', 'tracker-note', 'On ride duty. Traveling cancels the ride with no fare.'))
 
   const panels: { button: HTMLButtonElement, panel: HTMLElement }[] = []
   const tab = (title: string, tally: string, id: string) => {
@@ -94,6 +95,7 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
   }
 
   const travelButton = (place: Place, label: string, available = true, title = place.name) => {
+    if (riding && available) label = 'Cancel ride & go'
     const button = node('button', 'tracker-travel', label)
     button.disabled = locked || !available
     button.setAttribute('aria-label', label + ' · ' + title)

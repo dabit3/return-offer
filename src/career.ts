@@ -689,7 +689,7 @@ export class Career {
     return panel
   }
 
-  profile(locate: (place: Place) => void, { showScore = false, inMission = false } = {}) {
+  profile(locate: (place: Place) => void, { showScore = false, inMission = false, cash = 0 } = {}) {
     const { outcome, terms, sprint } = this.state
     const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
       : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
@@ -703,7 +703,7 @@ export class Career {
     const details = document.createElement('div')
     details.className = 'stats'
     const count = this.places.filter(place => this.state.discovered.includes(place.id)).length
-    for (const [label, value] of [['Earned', dollars(this.earnings)], ['Places visited', count + ' / ' + this.places.length]]) {
+    for (const [label, value] of [['Career earnings', dollars(this.earnings)], ['Garage cash', dollars(cash)], ['Places visited', count + ' / ' + this.places.length]]) {
       const stat = document.createElement('dl')
       const name = document.createElement('dt')
       const total = document.createElement('dd')

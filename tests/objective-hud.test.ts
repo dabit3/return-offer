@@ -762,3 +762,27 @@ it.each([[320, 568], [390, 844]])('keeps the launcher instruction readable under
     expect(parseFloat(font.slice(4)) * scale).toBeGreaterThan(12)
   }
 })
+
+it.each([[844, 390], [390, 844], [667, 375]])('shows alerts, but not key hints, clear of the touch buttons and speedometer at %i×%i', (width, height) => {
+  const { hud, controls, text, box, scale } = setup({ title: 'Pick up Kim', goal: '' }, width, height)
+  Object.assign(controls, { onFootMission: false, driving: true })
+  hud['radar'] = vi.fn()
+  const show = (alert: boolean) => {
+    text.mockClear()
+    box.mockClear()
+    hud.draw({ tip: 'Boxed in   ·   Traffic is making room. Hold stick down to back out', alert, sound: 'on',
+      drive: { speed: 3, gear: 1, name: 'Sedan' } } as Display)
+    return text.mock.calls.filter(([, , , , , align]) => align === 'center').map(([line]) => line).join(' ')
+  }
+  expect(show(false)).not.toContain('Boxed in')
+  expect(show(true)).toContain('Boxed in · Traffic is making room. Hold stick down to back out')
+  const [x, y, w, h] = box.mock.calls.map(call => call.slice(0, 4).map(n => Number(n) * scale)).at(-1)!
+  expect(x).toBeGreaterThanOrEqual(0)
+  expect(x + w).toBeLessThanOrEqual(width)
+  const speed = Object.values(hud['speedBounds']!).map(n => n * scale)
+  expect(x + w <= speed[0] || y + h <= speed[1] || y >= speed[1] + speed[3]).toBe(true)
+  for (const button of controls.touchLayout().values()) {
+    const dx = Math.max(x - button.x, 0, button.x - x - w), dy = Math.max(y - button.y, 0, button.y - y - h)
+    expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+  }
+})

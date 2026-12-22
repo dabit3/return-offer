@@ -58,6 +58,7 @@ export interface Display {
   mood: Mood
   transit?: 'Boarding' | 'On board' | 'Stop requested' | 'Bell rung'
   tip?: string
+  alert?: boolean
   sound: Sound['state']
   completion?: string
   headline?: string
@@ -108,6 +109,7 @@ export class Hud {
   private scale = 1
   private layout!: ReturnType<typeof hudLayout>
   private missionBounds?: Bounds
+  private speedBounds?: Bounds
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
   private stuntBounds?: Bounds
@@ -294,7 +296,7 @@ export class Hud {
     const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
     const y = Math.max(safe, off ? this.height * 0.5 : (0.5 - screen.y / 2) * this.height)
     if (this.layout.short && y > this.height - 90) return
-    const text = metric(data.remaining || d)
+    const text = metric(data.objective?.beeline ? d : data.remaining || d)
     const w = text.length * 9.5 + 19
     c.save()
     c.translate(x, y)
@@ -459,7 +461,7 @@ export class Hud {
     // Short driving layouts have no radar. Keep the next maneuver in the card, away from the pedals.
     if (waypoint) {
       const angle = data.turn?.angle ?? bearing(data.person, waypoint) - data.yaw
-      const meters = metric(data.turn?.at ?? (data.remaining || distance(data.person, waypoint)))
+      const meters = metric(data.turn?.at ?? (!data.objective?.beeline && data.remaining || distance(data.person, waypoint)))
       c.font = '700 ' + caption + 'px ' + sans
       const width = c.measureText(meters).width
       if (titleWidth >= width + 32 * unit) {
@@ -1714,6 +1716,22 @@ export class Hud {
     return top
   }
 
+  private notice(message: string, prompt: string | undefined, promptY: number, bottom: number) {
+    const { unit } = this.layout
+    const lane = this.bottomLane()
+    const pad = 12 * unit, row = 22 * unit
+    const font = '600 ' + 18 * unit + 'px ' + sans
+    const lines = this.lines(message.replace(/ {2,}/g, ' '), font, lane.w - 2 * pad)
+    const w = Math.max(...lines.map(s => this.c.measureText(s).width)) + 2 * pad, h = lines.length * row + pad
+    const x = clamp((this.width - w) / 2, lane.x, lane.x + lane.w - w)
+    const limit = prompt ? this.promptLayout(prompt, promptY).top - bannerGap : bottom
+    let y = Math.min(limit, lane.bottom, this.height - this.layout.edge) - h
+    const speed = this.speedBounds
+    if (speed && x + w > speed.x && y + h > speed.y && y < speed.y + speed.h) y = speed.y - bannerGap - h
+    this.box(x, y, w, h, black, 8)
+    lines.forEach((s, i) => this.text(s, x + w / 2, y + pad / 2 + row * (i + .5), font, white, 'center'))
+  }
+
   private subtitleLayout(line: Subtitle) {
     const { short, compact, unit, edge } = this.layout
     const lane = this.bottomLane()
@@ -2017,6 +2035,7 @@ export class Hud {
       narrow && !short ? this.height - h - (innerHeight < 430 ? 114 : 210) / this.scale :
         (this.layout.thumb ? this.layout.thumb + 12 : 60) / this.scale
     const mid = y + (short ? 25 : 37) * u
+    this.speedBounds = { x, y, w, h }
     this.box(x, y, w, h, black, 10)
     this.box(x + 10 * u, mid - 14 * u, 30 * u, 28 * u, yellow, 5)
     this.text(gear, x + 25 * u, mid, '700 ' + 17 * u + 'px ' + sans, ink, 'center')
@@ -2172,6 +2191,7 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.missionBounds = undefined
+    this.speedBounds = undefined
     this.controls.panel = undefined
     const result = !!(data.failure || data.completion)
     const { edge, short, unit } = this.layout
@@ -2283,7 +2303,10 @@ export class Hud {
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',
       touch ? 'Drag left to run and right to look' : 'Run after the car', promptY)
-    const hint = !result && data.tip && !touch && this.width > 900 ? this.tip(data.tip) : tipHeight
+    const wide = !touch && this.width > 900
+    const hint = !result && data.tip && wide ? this.tip(data.tip) : tipHeight
+    const notice = !result && data.alert && !wide ? data.tip : undefined
+    if (notice) this.notice(notice, data.objective?.prompt, promptY, bannerBottom)
     this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + hint) * this.scale + 'px')
     const touchButtons = touch ? this.controls.touchLayout() : undefined
     if (touchButtons) {
@@ -2310,7 +2333,7 @@ export class Hud {
       }
       c.restore()
     }
-    if (!result && data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
+    if (!result && !notice && data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
     if (data.stunt) this.stunt(data.stunt, !!data.stuntCompleted)
   }
 }

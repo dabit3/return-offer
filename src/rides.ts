@@ -1,4 +1,4 @@
-import type * as T from 'three'
+import * as T from 'three'
 import { Actor, type Vehicle } from './actors'
 import type { Assets } from './assets'
 import type { Objective } from './assignment'
@@ -12,7 +12,7 @@ import { riders, type Rider } from './riders'
 import { streetSet } from './traffic'
 
 const stopReach = 9
-const dropReach = 18
+const zone = 18
 const bumpGap = 1.2
 const bumpSpeed = 5
 const maxStreak = 5
@@ -55,7 +55,10 @@ export class Rides {
   private standing = new Map<Rider, Actor>()
   private seated = new Map<Rider, Motorist>()
   private leaving?: Actor
+  private ring?: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>
+  private ringed?: Point
   private wait = 0
+  private skipped = 0
   private next = 0
   private recent: string[] = []
   private wasDriving = false
@@ -64,6 +67,7 @@ export class Rides {
     private collision: Pick<Collision, 'blocked'>, private places: readonly Place[], private random = Math.random) {}
 
   get riding() { return !!this.aboard }
+  get booking(): object | undefined { return this.trip }
   get engaged() { return this.onDuty || this.riding }
 
   toggle() {
@@ -100,6 +104,7 @@ export class Rides {
       if (actor && actor !== this.leaving) actor.root.visible = false
     }
     this.trip = this.aboard = undefined
+    this.mark()
   }
 
   private finish(headline: string, text: string, failed: boolean) {
@@ -131,6 +136,41 @@ export class Rides {
     return { at, lane: road, side: { ...offset(road, road.yaw, 0, sign * (street.halfWidth + .85)), yaw: road.yaw - sign * Math.PI / 2 } }
   }
 
+  // On ride duty the pickup zone matches the drop-off. Off duty it stays small,
+  // so a passing rider doesn't take the button from another activity.
+  private get pickupReach() { return this.onDuty ? zone : stopReach }
+
+  // Paints the stopping zone on the ground, following the slope.
+  private mark(center?: Point) {
+    if (center === this.ringed) return
+    this.ringed = center
+    if (!center) {
+      if (this.ring) this.ring.visible = false
+      return
+    }
+    if (!this.ring) {
+      this.ring = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({
+        color: 0x8ff5c9, transparent: true, opacity: .8, depthWrite: false, side: T.DoubleSide, toneMapped: false,
+      }))
+      this.ring.frustumCulled = false
+      this.scene.add(this.ring)
+    }
+    const points: number[] = [], faces: number[] = []
+    const segments = 96
+    for (let i = 0; i <= segments; i++) {
+      const angle = i / segments * Math.PI * 2
+      for (const radius of [zone - .55, zone]) {
+        const p = { x: center.x + Math.sin(angle) * radius, z: center.z + Math.cos(angle) * radius }
+        points.push(p.x, this.city.ground(p) + .14, p.z)
+      }
+      if (i < segments) faces.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+    }
+    this.ring.geometry.dispose()
+    this.ring.geometry = new T.BufferGeometry()
+      .setAttribute('position', new T.Float32BufferAttribute(points, 3)).setIndex(faces)
+    this.ring.visible = true
+  }
+
   // Try one candidate per call so a route search never piles up in a frame.
   private plan(car: Point & { yaw: number }, black: boolean): Trip | undefined {
     const streets = streetSet(this.city, car, 170)
@@ -142,6 +182,10 @@ export class Rides {
     if (!pickup) return
     const span = distance(car, pickup.side)
     if (span < 45 || span > 190 || this.collision.blocked(pickup.side, .4)) return
+    // A curb across a freeway can be close by and a long drive away. Where
+    // nothing better turns up, take it anyway.
+    const reach = new Route(this.directions.find(car, pickup.lane, true), pickup.lane).length
+    if (reach > span * 2.2 + 120 && this.skipped++ < 20) return
     const [least, most] = black ? [800, 2000] : [300, 1000]
     // Outer neighborhoods have few places in range, so offer the nearest three.
     const options = this.places.filter(place => !this.recent.includes(place.id))
@@ -162,6 +206,7 @@ export class Rides {
     const { fare, seconds } = quote(length, black)
     const rider = riders[this.next++ % riders.length]
     this.stand(rider, pickup.side, pickup.side.yaw)
+    this.skipped = 0
     return { rider, pickup: pickup.side, place, dropoff: dropoff.side, fare, limit: seconds }
   }
 
@@ -171,6 +216,12 @@ export class Rides {
 
   // Returns the payout on the tick when a ride is completed.
   update(dt: number, car: Vehicle | undefined, accept: boolean, impact: number, busy: boolean, perks: Perks) {
+    const event = this.advance(dt, car, accept, impact, busy, perks)
+    this.mark(this.aboard ? this.trip!.dropoff : this.onDuty && !busy ? this.trip?.pickup : undefined)
+    return event
+  }
+
+  private advance(dt: number, car: Vehicle | undefined, accept: boolean, impact: number, busy: boolean, perks: Perks) {
     if (this.result && (this.result.remaining -= dt) <= 0) this.result = undefined
     if (this.commentary && (this.commentary.remaining -= dt) <= 0) this.commentary = undefined
     if (this.leaving) {
@@ -189,7 +240,7 @@ export class Rides {
     }
     this.wasDriving = true
     if (busy) {
-      if (!this.aboard) this.dismiss()
+      if (!this.engaged) this.dismiss()
       return
     }
     if (!this.trip) {
@@ -205,8 +256,12 @@ export class Rides {
       const span = distance(car, trip.pickup)
       actor.animate(dt)
       if (span < 25) actor.yaw = bearing(actor.position, car)
-      if (span > 260) return void this.dismiss()
-      if (span < stopReach && stopped && (this.onDuty || accept)) {
+      // Once the driver has a pickup, the rider waits through any detour.
+      if (span > (this.onDuty ? 700 : 260)) {
+        this.dismiss()
+        return this.onDuty ? { kind: 'lost', name: trip.rider.name } as const : undefined
+      }
+      if (span < this.pickupReach && stopped && (this.onDuty || accept)) {
         this.onDuty = true
         actor.root.visible = false
         this.aboard = { left: trip.limit, bumps: 0, since: bumpGap, tips: perks.tips }
@@ -228,7 +283,7 @@ export class Rides {
       if (bumped && !aboard.bumps++) this.speak(trip.rider, trip.rider.bump)
       aboard.since = 0
     } else aboard.since += dt
-    if (distance(car, trip.dropoff) >= dropReach || !stopped) {
+    if (distance(car, trip.dropoff) >= zone || !stopped) {
       return bumped ? { kind: 'bump', tip: this.tip(trip, aboard) } as const : undefined
     }
     const { left, bumps } = aboard
@@ -257,16 +312,16 @@ export class Rides {
       const near = distance(car, trip.dropoff) < 40
       return {
         title: trip.rider.name,
-        goal: (near ? 'Stop near the marker' : trip.place.name) + ' · ' + dollars(trip.fare) +
+        goal: (near ? 'Stop inside the ring' : trip.place.name) + ' · ' + dollars(trip.fare) +
           (tip ? ' + ' + dollars(tip) + ' tip' : ' · no tip') + (aboard.bumps ? ' · ' + count(aboard.bumps) : ''),
         detail: trip.limit - aboard.left < 12 ? 'The tip shrinks with time and every bump.' : undefined,
-        destination: trip.dropoff, lift: 1.6, seconds: aboard.left, progress: aboard.left / trip.limit,
+        destination: trip.dropoff, beeline: true, lift: 1.6, seconds: aboard.left, progress: aboard.left / trip.limit,
       }
     }
     const near = distance(car, trip.pickup)
     if (this.onDuty) return {
-      title: 'Pick up ' + trip.rider.name, goal: near < 30 ? 'Stop beside the rider.' : 'To ' + trip.place.name + ' · ' + offer,
-      destination: trip.pickup, lift: 2.1,
+      title: 'Pick up ' + trip.rider.name, goal: near < 40 ? 'Stop inside the ring.' : 'To ' + trip.place.name + ' · ' + offer,
+      destination: trip.pickup, beeline: true, lift: 2.1,
     }
     if (near > 32) return
     const ready = near < stopReach && Math.abs(car.speed) < 1.2

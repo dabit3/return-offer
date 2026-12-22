@@ -69,7 +69,7 @@ it('measures the route to the curb, not past it to the landmark', () => {
   const legs = [{ street: start, from: 100, to: 400 }, { street: goal, from: 0, to: 395 }]
   const rides = new Rides(new Group() as never, {} as never, {
     ground: () => 0, nearby: () => [{ streets: [start] }], closestStreet: () => ({ street: goal, s: 395 }),
-  } as never, { find: () => legs } as never, { blocked: () => false }, [place as never], () => .5)
+  } as never, { find: (from: { x: number }) => from.x === 20 ? [{ street: start, from: 20, to: 100 }] : legs } as never, { blocked: () => false }, [place as never], () => .5)
   const trip = rides['plan']({ x: 20, z: 0, yaw: 0 }, false)!
   expect(trip.dropoff.x).toBeCloseTo(780, 0)
   expect(trip.limit).toBe(quote(680).seconds)
@@ -106,6 +106,48 @@ it('does not count contact at queue speed as a bump', () => {
   for (let i = 0; i < 40; i++) rides.update(.05, car, false, 4.5, false, perks)
   Object.assign(car, { x: 500 })
   expect(rides.update(8, car, false, 0, false, perks)).toEqual({ kind: 'finish', pay: settle(100, 40, 50, 0, 0).total })
+})
+
+it('boards anywhere in the marked zone on duty, but keeps walk-up offers close', () => {
+  const { rides, car } = setup()
+  Object.assign(car, { x: 14 })
+  expect(rides.update(.1, car, true, 0, false, perks)).toBeUndefined()
+  expect(rides['ring']).toBeUndefined()
+  rides.onDuty = true
+  Object.assign(car, { speed: 3 })
+  rides.update(.1, car, false, 0, false, perks)
+  expect(rides['ring']!.visible).toBe(true)
+  const { array } = rides['ring']!.geometry.getAttribute('position')
+  expect(Math.max(...array)).toBeCloseTo(18)
+  Object.assign(car, { speed: 0 })
+  expect(rides.update(.1, car, false, 0, false, perks)).toEqual({ kind: 'pickup' })
+  expect(rides['ringed']).toMatchObject({ x: 500 })
+  rides.clear()
+  expect(rides['ring']!.visible).toBe(false)
+})
+
+it('keeps the same rider through a detour, and says so when they leave', () => {
+  const { rides, car } = setup()
+  rides.onDuty = true
+  Object.assign(car, { x: 600, speed: 10 })
+  expect(rides.update(.1, car, false, 0, false, perks)).toBeUndefined()
+  rides.update(.1, car, false, 0, true, perks)
+  expect(rides.objective(car, false)!.title).toBe('Pick up ' + riders[0].name)
+  Object.assign(car, { x: 720 })
+  expect(rides.update(.1, car, false, 0, false, perks)).toEqual({ kind: 'lost', name: riders[0].name })
+  expect(rides.objective(car, false)!.goal).toContain('Finding a rider')
+})
+
+it('measures to the ring itself while still routing by road', () => {
+  const { rides, car } = setup()
+  rides.onDuty = true
+  Object.assign(car, { x: 90 })
+  const pickup = rides.objective(car, false)!
+  expect(pickup).toMatchObject({ beeline: true, destination: { x: 0, z: 0 } })
+  expect(pickup.direct).toBeUndefined()
+  Object.assign(car, { x: 0 })
+  rides.update(.1, car, false, 0, false, perks)
+  expect(rides.objective(car, false)).toMatchObject({ beeline: true, destination: { x: 500, z: 0 } })
 })
 
 it('reports a ride dropped by map travel', () => {
@@ -159,7 +201,7 @@ it('keeps the fare, tip and bumps on screen at the drop-off', () => {
   rides.update(15, car, false, 8, false, perks)
   expect(rides.objective(car, false)!.detail).toBeUndefined()
   Object.assign(car, { x: 470 })
-  expect(rides.objective(car, false)!.goal).toMatch(/^Stop near the marker · \$\d+ \+ \$\d+ tip · 1 bump$/)
+  expect(rides.objective(car, false)!.goal).toMatch(/^Stop inside the ring · \$\d+ \+ \$\d+ tip · 1 bump$/)
 })
 
 it('reports each counted bump with the tip that is left', () => {

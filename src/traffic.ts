@@ -30,6 +30,7 @@ interface Driver extends Lane {
   s: number
   cruise: number
   wait: number
+  retreat?: number
   cleared: boolean
   next?: Lane
   passed: boolean
@@ -117,6 +118,8 @@ export function streetSet(city: City, center: Point, radius: number) {
     .sort((a, b) => a.closest(center).distance - b.closest(center).distance)
 }
 
+const lightTraffic = 12
+
 export class Traffic {
   closedStreet?: string
   dropoff?: Point
@@ -199,6 +202,43 @@ export class Traffic {
     this.relief = 3
   }
 
+  // The player's car can't move either way. Have nearby drivers back off and
+  // wait. If that wasn't enough, remove whatever is still touching the car.
+  makeWay(player: Vehicle, force: boolean) {
+    let room = false
+    for (const d of this.moving) {
+      const { car } = d
+      if (!car.root.visible || distance(car, player) > 20 || car.speed > 1) continue
+      const facing = Math.cos(bearing(car, player) - car.yaw) > .3
+      if (force && distance(car, player) < car.halfLength + player.halfLength + 1.5) this.hide(car)
+      else if (facing) d.retreat = 7
+      else continue
+      room = true
+    }
+    if (force) for (const car of this.parked) {
+      if (!car.root.visible || car === player || distance(car, player) > car.halfLength + player.halfLength + .5) continue
+      this.hide(car)
+      room = true
+    }
+    return room
+  }
+
+  private backOff(d: Driver, dt: number) {
+    const { car } = d
+    d.retreat! -= dt
+    d.wait = 0
+    car.speed = 0
+    car.brake(true)
+    const s = d.s - d.sign * 2.4 * dt
+    if (d.retreat! < 4.5 || s < 6 || s > d.street.length - 6) return
+    const pose = driveLane(d, s)
+    if (distance(pose, car) > 1 || !this.collision.fits(car, pose, car.yaw)
+      || this.crossing.some(walker => touches(walker.position, { ...pose, yaw: car.yaw, radius: car.radius, halfLength: car.halfLength }, .4))) return
+    d.s = s
+    car.roll(-distance(car, pose))
+    car.place(this.city, pose, turn(car.yaw, pose.yaw, 4, dt))
+  }
+
   clear() {
     for (const car of this.parked) this.hide(car)
     for (const d of this.moving) this.hide(d.car)
@@ -237,7 +277,8 @@ export class Traffic {
       if (this.dropoff && distance(p, this.dropoff) < 23) continue
       // Divided roads are mapped as two streets, so the inner curb of one can
       // sit in a driving lane of the other.
-      if (this.streets.some(street => street !== road && street.closest(p).distance < street.halfWidth)) continue
+      if (this.city.closestStreet(p, street => street !== road && localStreet(street) &&
+        street.closest(p).distance < street.halfWidth, 12)) continue
       const yaw = p.yaw + (!road.oneWay && sign < 0 ? Math.PI : 0)
       const span = distance(center, p)
       if (span < minimum || span > 151) continue
@@ -300,6 +341,7 @@ export class Traffic {
     driver.passed = false
     driver.cleared = false
     driver.wait = 0
+    driver.retreat = 0
     driver.nextHorn = 0
     if (driver.scan) Object.assign(driver.scan, { hold: 0, seen: false, yielding: false })
     driver.cruise = (street.grade <= 4 ? 10.3 : 7) + 3.6 * this.seed()
@@ -312,7 +354,7 @@ export class Traffic {
   private populate(center: Point, initial: boolean, opening: boolean) {
     this.park(center, initial)
     let count = 0
-    let room = (this.light ? 12 : this.moving.length) - this.moving.filter(d => d.car.root.visible).length
+    let room = (this.light ? lightTraffic : this.moving.length) - this.moving.filter(d => d.car.root.visible).length
     for (const driver of this.moving) {
       if (driver.car.root.visible || room-- <= 0) continue
       const road = this.pickRoad(count++)
@@ -615,6 +657,7 @@ export class Traffic {
       if (span > 176) this.hide(car)
       else car.detail(span < 44)
     }
+    let spare = this.light ? this.moving.filter(d => d.car.root.visible).length - lightTraffic : 0
     let audible: Vehicle | undefined
     let nearest = 37
     for (const d of this.moving) {
@@ -625,8 +668,16 @@ export class Traffic {
         this.hide(car)
         continue
       }
+      if (spare > 0 && span > 40 && Math.abs(angleDelta(yaw, bearing(player, car))) > 1.2) {
+        this.hide(car)
+        spare--
+        continue
+      }
       car.detail(span < 48)
-      if (dt > 0) this.drive(d, player, dt, time, opening, undefined, active)
+      if (dt > 0) {
+        if ((d.retreat ?? 0) > 0) this.backOff(d, dt)
+        else this.drive(d, player, dt, time, opening, undefined, active)
+      }
       if (d.scan && span < 48) car.scan(dt, d.scan.yielding)
       if (!opening) this.trafficHorn(d, player, yaw, time, active, honked)
       if (span < nearest && car.speed > 0.6) {

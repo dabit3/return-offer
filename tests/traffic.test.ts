@@ -111,6 +111,25 @@ it('turns traffic around at the Fort Point dead end instead of blocking the road
   expect(longest).toBeLessThan(1)
 })
 
+it('has the drivers around a boxed-in player back off, then clears what is left', () => {
+  const at = (z: number, yaw: number) => ({ car: { ...car, x: 0, z, yaw, speed: 0, root: { visible: true } }, retreat: 0 })
+  const player = { ...car, x: 0, z: 0, yaw: 0 }
+  const behind = at(5, 0), ahead = at(-5, 0), far = at(60, 0)
+  const parked = [at(-4.5, 0).car, at(12, 0).car]
+  const traffic = Object.assign(Object.create(Traffic.prototype), {
+    moving: [behind, ahead, far], parked, traversing: new Map(), collision: { objects: new Set() },
+  })
+  expect(traffic.makeWay(player, false)).toBe(true)
+  expect([behind, ahead, far].map(d => d.retreat > 0)).toEqual([true, false, false])
+  expect([behind, ahead, far].every(d => d.car.root.visible)).toBe(true)
+  traffic.makeWay(player, true)
+  expect([behind, ahead, far].map(d => d.car.root.visible)).toEqual([false, false, true])
+  expect(parked.map(p => p.root.visible)).toEqual([false, true])
+  behind.car.root.visible = ahead.car.root.visible = true
+  behind.car.x = ahead.car.x = 100
+  expect(traffic.makeWay(player, false)).toBe(false)
+})
+
 it('keeps fewer moving cars around the player during rides', () => {
   const count = (light: boolean) => {
     const moving = Array.from({ length: 21 }, (_, i) => ({ car: { root: { visible: i < 8 } } }))
@@ -122,4 +141,33 @@ it('keeps fewer moving cars around the player during rides', () => {
     return moving.filter(d => d.car.root.visible).length
   }
   expect([count(false), count(true)]).toEqual([21, 12])
+})
+
+it('thins existing traffic behind the player when a ride starts', () => {
+  const moving = Array.from({ length: 21 }, (_, i) => ({
+    car: { x: 0, z: i < 11 ? -60 : 60, speed: 0, root: { visible: true }, detail() {} }, wait: 0, passed: true,
+  }))
+  const traffic = Object.assign(Object.create(Traffic.prototype), {
+    moving, parked: [], light: true, last: { x: 0, z: 0 }, cooldown: 9, pass: 0, relief: 9, traversing: new Map(),
+    collision: { objects: new Set() }, sound: { loop() {} },
+  })
+  traffic.update({ x: 0, z: 0 }, 0, 0, 0, false, undefined, [], false)
+  expect(moving.map(d => d.car.root.visible)).toEqual(moving.map((_, i) => i < 12 ? i < 11 : i >= 20))
+})
+
+it('keeps parked cars out of the other side of Marina Blvd before that side is in range', async () => {
+  const city = await City.load(async path => new Response(await readFile(`public/${path}`)))
+  const road = city.streets.get('8709101')!
+  const other = city.streets.get('8709201')!
+  const placed: { x: number, z: number }[] = []
+  let roll = 0
+  const traffic = Object.assign(Object.create(Traffic.prototype), {
+    city, spaces: [], streets: [road], collision: { fits: () => true }, overlapsRails: () => false,
+    parked: Array.from({ length: 40 }, () => ({ root: { visible: false }, halfLength: 2.26, radius: .99 })),
+    pickRoad: () => road, seed: () => (roll = (roll + .37) % 1),
+    parkAt: (_: unknown, p: { x: number, z: number }) => placed.push(p),
+  })
+  traffic.park(road.sample(road.length / 2), true)
+  expect(placed.length).toBeGreaterThan(0)
+  for (const p of placed) expect(other.closest(p).distance).toBeGreaterThanOrEqual(other.halfWidth)
 })

@@ -179,8 +179,8 @@ export class FounderPhone {
       const small = button.querySelector('small')!
       if (small.textContent !== text) small.textContent = text
     }
-    label(this.rides, garage.onDuty, garage.onDuty ? 'On duty' : 'Off duty')
-    label(this.garageButton, this.shopping, dollars(garage.cash))
+    label(this.rides, garage.onDuty, garage.onDuty ? 'On duty' : 'Drive for cash')
+    label(this.garageButton, this.shopping, dollars(garage.cash) + ' to spend')
     if (this.shopping) return this.showGarage(garage)
     if (this.heading.textContent !== 'SF Wire') {
       this.heading.textContent = 'SF Wire'
@@ -224,9 +224,13 @@ export class FounderPhone {
     if (key === this.feedKey) return
     this.feedKey = key
     this.heading.textContent = 'Garage'
-    this.tag.textContent = dollars(garage.cash) + ' · ' + garage.rides + (garage.rides === 1 ? ' RIDE' : ' RIDES')
+    this.tag.textContent = dollars(garage.cash) + ' TO SPEND · ' + garage.rides + (garage.rides === 1 ? ' RIDE' : ' RIDES')
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.item
-    this.feed.replaceChildren(...garage.items.map(({ id, name, detail, price, paint, owned, equipped }) => {
+    const source = document.createElement('li')
+    const hint = document.createElement('p')
+    hint.textContent = 'Spend cash from rides, timed routes and first visits to new places. Career earnings are separate and can’t be spent here.'
+    source.append(hint)
+    this.feed.replaceChildren(source, ...garage.items.map(({ id, name, detail, price, paint, owned, equipped }) => {
       const entry = document.createElement('li')
       entry.className = 'phone-item'
       if (paint !== undefined) {
