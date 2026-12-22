@@ -391,16 +391,24 @@ it('returns to the offer with the first crew saved each time the second crew han
 })
 
 it('restarts at the phones with reading time when both crews hang up', () => {
-  const { mission, go, tick, wait, board, runner } = setup()
+  const { mission, go, tick, wait, board, at } = setup()
   go('billing')
   wait(() => mission.status === 'failed', 20)
   expect(mission.objective?.prompt).toBe('Retry at the phones')
-  const { x, z } = runner.position
+  expect(at()).toBe('billing')
   expect(mission.retryCheckpoint()).toBe(true)
   tick()
-  expect(runner.position).toMatchObject({ x, z })
+  expect(at()).toBe('desk')
   expect(board()).toMatchObject({ phase: 'ready', first: undefined })
   expect(mission.objective?.detail).toContain('The clock starts in 3.')
+  const { errors } = mission.attempt
+  tick(20)
+  expect(board().phase).toBe('ready')
+  expect(mission.status).toBe('running')
+  expect(mission.attempt.errors).toBe(errors)
+  expect(mission.objective?.detail).toContain('The clock starts when you move.')
+  go('dispatch')
+  wait(() => board().phase === 'offer')
 })
 
 // Play the recorded inputs through the real verifier and the real city.

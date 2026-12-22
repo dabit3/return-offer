@@ -173,6 +173,8 @@ export class Renewal extends FounderStation {
 
   protected override resume(progress: Progress) {
     super.resume(progress)
+    // Beside a phone the calls would start by themselves. At the desk they wait for Miles to move.
+    this.crew.runner.travel(this.approach, yaw)
     this.board.countdown = 3
   }
 
