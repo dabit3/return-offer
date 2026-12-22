@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Controls, stickInput } from '../src/controls'
-import { keynoteStrip, KeynoteShot, routeWidth } from '../src/keynote-shot'
 import { PhotoMode } from '../src/photo-mode'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -349,7 +348,6 @@ function touchSurface(width: number, height: number) {
   const controls = new Controls(surface as unknown as HTMLCanvasElement)
   controls.actionOnly = true
   controls.tape = 'ready'
-  controls.dragArea = keynoteStrip(width, height, controls)
   return { surface, controls }
 }
 
@@ -371,48 +369,6 @@ it('ignores a hidden TAPE button on the first touch after using the pad', () => 
   }
 })
 
-it('lets a finger reverse across WIDE without driving the stick or accumulating drag error', () => {
-  const { surface, controls } = touchSurface(956, 440)
-  const shot = new KeynoteShot(1)
-  const point = (type: string, x: number, y = 350) => {
-    surface.dispatchEvent(Object.assign(new Event(type), {
-      pointerType: 'touch', pointerId: 1, clientX: x, clientY: y,
-    }))
-    shot.step(.05, controls.steering, controls.lookX, controls.swipe?.x)
-    controls.endFrame()
-  }
-  point('pointerdown', 154)
-  expect(controls.stick).toBeUndefined()
-  point('pointermove', 668)
-  expect(Math.abs(shot.pan - shot.gold)).toBeLessThan(1)
-  expect(shot.live).toBe(true)
-  point('pointermove', 478)
-  expect(shot.pan).toBeCloseTo(routeWidth / 2)
-  point('pointerup', 288)
-  expect(Math.abs(shot.pan - 136)).toBeLessThan(1)
-  expect(controls.swipe).toBeUndefined()
-  point('pointerdown', 100, 220)
-  point('pointermove', 150, 220)
-  expect(controls.steering).toBe(1)
-})
-
-it.each([[240, 135], [240, 223], [240, 350], [320, 176], [320, 180], [320, 320], [390, 360], [480, 360], [600, 440], [956, 440]])(
-  'keeps the entire WIDE strip clear of TAPE at %ix%i', (width, height) => {
-    const { surface, controls } = touchSurface(width, height)
-    const area = controls.dragArea!
-    const shot = new KeynoteShot(1)
-    surface.dispatchEvent(Object.assign(new Event('pointerdown'), {
-      pointerType: 'touch', pointerId: 1, clientX: area.x + area.width * (shot.gold + 36) / routeWidth,
-      clientY: area.y + area.height * .6,
-    }))
-    expect(controls.pressed('Space')).toBe(false)
-    shot.step(0, controls.steering, controls.lookX, controls.swipe?.x)
-    expect(shot.live).toBe(true)
-    const tape = controls.touchLayout().get('Space')!
-    expect(tape.x - tape.radius > area.x + area.width || tape.y - tape.radius > area.y + area.height).toBe(true)
-  },
-)
-
 it.each([[240, 135], [320, 180], [390, 844], [852, 393], [956, 440]])('offers a separate one-shot tape button at %ix%i', (width, height) => {
   const { surface, controls } = touchSurface(width, height)
   const layout = controls.touchLayout()
@@ -432,6 +388,17 @@ it.each([[240, 135], [320, 180], [390, 844], [852, 393], [956, 440]])('offers a 
   expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
   controls.tape = undefined
   expect([...controls.touchLayout().keys()]).toEqual(['KeyE', 'KeyM'])
+})
+
+it.each([[320, 180], [390, 844], [852, 393], [956, 440]])('offers both ACT and TAPE without overlap for a held cut at %ix%i', (width, height) => {
+  const { controls } = touchSurface(width, height)
+  controls.useAct = true
+  const layout = controls.touchLayout()
+  const act = layout.get('KeyE')!, tape = layout.get('Space')!
+  expect([act.text, tape.text]).toEqual(['ACT', 'TAPE'])
+  expect(Math.hypot(act.x - tape.x, act.y - tape.y)).toBeGreaterThan(act.radius + tape.radius)
+  controls.tape = 'spent'
+  expect([...controls.touchLayout().keys()].sort()).toEqual(['KeyE', 'KeyM'])
 })
 
 it('keeps ACT available only for dialogue with an action', () => {

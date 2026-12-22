@@ -20,8 +20,6 @@ import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
-import { compactFeed } from './keynote-feed'
-import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptBounds, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
 import type { Scorecard } from './career'
@@ -335,10 +333,8 @@ export class Hud {
 
   private cameraHeader(task: Objective, available: number) {
     const x = this.layout.edge, y = x
-    const strip = this.controls.dragArea
-    const margin = strip ? strip.x / this.scale - x * 2 : 0
-    const w = Math.min(available, margin > 210 ? margin : 460)
-    const limit = (strip?.top ?? strip?.y ?? innerHeight) / this.scale - y * 2
+    const w = Math.min(available, 460)
+    const limit = this.height - y * 2 - (task.cue ? this.cueHeight + bannerGap : 0)
     const rows = [
       [task.goal, white], [task.detail, task.tape === 'ready' ? yellow : muted], [task.feedback, coral],
     ] as const
@@ -394,7 +390,7 @@ export class Hud {
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
     if (this.controls.footerCue === 'pager') return this.pagerHeader(task, available)
-    if (task.tape && touch && (tiny || (this.controls.dragArea?.top ?? Infinity) < 160)) {
+    if (task.tape && touch && tiny) {
       return this.cameraHeader(task, this.width - edge - 118 / this.scale)
     }
     if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
@@ -1107,27 +1103,17 @@ export class Hud {
     let right = this.width - this.layout.edge
     let y = this.height - (k > 1 ? 31 * k + 10 : 32)
     if (this.controls.touch) {
-      const button = this.controls.touchLayout().get(this.controls.tape ? 'Space' : 'KeyE')
+      const button = this.controls.touchLayout().get('KeyE')
       // On a narrow portrait phone only the space under the mission panel is clear of the board and both thumbs.
       if (k > 1 && this.missionBounds && innerWidth <= 550 && innerHeight > innerWidth) {
         y = this.missionBounds.y + this.missionBounds.h + 8
         left = this.layout.edge
-      }
-      else if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
-      const stick = this.controls.stick
-      if (cue.compact && stick) {
-        const before = (stick.x - stickTravel - thumbRadius - 3) / this.scale
-        if (before - this.layout.edge > right - left) {
-          left = this.layout.edge
-          right = before
-        }
-      }
+      } else if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
     }
     const available = right - left
     const cap = prompt ? 34 * k : 0
     this.c.font = '700 ' + 21 * k + 'px ' + condensed
-    const message = prompt ?? (this.controls.touch && cue.compact && this.c.measureText(cue.text).width + 16 * k > available
-      ? cue.compact : cue.text)
+    const message = prompt ?? cue.text
     const natural = this.c.measureText(message).width
     const w = Math.min(available, natural + cap + 16 * k)
     const x = clamp((this.width - w) / 2, left, right - w)
@@ -1374,7 +1360,7 @@ export class Hud {
     this.text(guide, this.width / 2, bottom, '600 15px ' + sans, white, 'center', width - 16)
   }
 
-  private viewfinder(mode: Objective['viewfinder']) {
+  private viewfinder(mode: Objective['viewfinder'], broadcast = false) {
     const c = this.c
     const live = typeof mode === 'string'
     const { w, h } = viewfinderSize(this.width, this.height)
@@ -1386,7 +1372,17 @@ export class Hud {
     c.strokeStyle = color
     c.shadowColor = '#0009'
     c.shadowBlur = 4
-    c.lineWidth = 3
+    if (broadcast) {
+      // Everything outside the crop is off air.
+      c.fillStyle = 'rgba(4,10,20,.62)'
+      c.beginPath()
+      c.rect(-this.width / 2, -this.height / 2, this.width, this.height)
+      c.rect(-edge, -top, edge * 2, top * 2)
+      c.fill('evenodd')
+      c.lineWidth = 2
+      c.strokeRect(-edge, -top, edge * 2, top * 2)
+    }
+    c.lineWidth = broadcast ? 6 : 3
     for (const x of [-1, 1]) {
       for (const y of [-1, 1]) {
         c.beginPath()
@@ -1938,9 +1934,7 @@ export class Hud {
     const task = data.objective
     this.controls.compactFlight = !!task?.flight && this.controls.compactTouchLayout
     if (this.controls.compactFlight !== (button.dataset.flight === 'true')) button.dataset.flight = String(this.controls.compactFlight)
-    const strip = task?.tape && task.tape !== 'playing' ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
-    this.controls.dragArea = strip
-    if (strip && task?.keynote) compactFeed(c, this.scale, strip, task.keynote)
+    this.controls.dragArea = undefined
     // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
     const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
     this.controls.result = result && (this.controls.onFootMission || !!data.scorecard) && !retryWithAct
@@ -1969,10 +1963,10 @@ export class Hud {
         this.mission(data, { ...data.objective, feedback: undefined })
       }
     } else if (!data.objective?.dialogue && !data.objective?.flight && !sheet && !(compactPanel && task?.wires)) {
+      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder, data.objective.monitor)
       if (data.objective) this.mission(data, data.objective)
       if (data.objective?.phones) this.phoneTags(data.objective.phones, data.camera)
-      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
-      else if (!data.objective?.monitor &&
+      if (!data.objective?.viewfinder && !data.objective?.monitor &&
         !data.objective?.fixedView && !data.objective?.timing && !data.objective?.wires && !this.portraitPager(task)) this.radar(data)
     }
     this.canvas.parentElement!.style.setProperty('--mission-bottom', this.missionBottom * this.scale + 'px')

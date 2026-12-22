@@ -10,6 +10,7 @@ import type { CableRun, WeightDrop } from '../src/release-trials'
 import { lab } from '../src/research-floor'
 import { angleDelta, bearing, clamp } from '../src/math'
 import { batchSize, capture, tick } from '../src/story-input'
+import { keynotePilot } from './keynote-pilot'
 
 interface Input { forward?: number, side?: number, lookX?: number, press?: string, hold?: string, sprint?: boolean }
 
@@ -336,6 +337,37 @@ describe('later stages', () => {
     run.until(() => shot() === 1, shoot(true))
     run.fail(shoot(false))
     finishes(run, 'Retry photo 2', shoot(true))
+  })
+
+  it('reshoots the last live shot of the Keynote without refunding the backup tape', () => {
+    const run = mission(21)
+    const shot = () => Number(run.goal()[5])
+    const held = { hold: '' }
+    let pilot = keynotePilot('pan'), taped = false
+    const direct = (upTo: number) => (): Input => {
+      const { cue, prompt, destination } = run.assignment.objective!
+      if (!cue) return prompt || !destination ? { press: prompt ? 'KeyE' : '' } : run.toMarker()
+      if (!taped) {
+        taped = true
+        return { press: 'Space' }
+      }
+      if (shot() > upTo) return {}
+      const { side, hold } = pilot(cue.text, tick)
+      const press = hold && !held.hold ? 'KeyE' : ''
+      held.hold = hold ? 'KeyE' : ''
+      return { side, press, hold: held.hold }
+    }
+    for (const [i, kind] of (['pan', 'block', 'walk'] as const).entries()) {
+      pilot = keynotePilot(kind)
+      run.until(() => shot() === i + 2, direct(i + 1))
+    }
+    pilot = keynotePilot('cut')
+    // Stay live while the copy walks in.
+    let frames = 0
+    run.fail(() => ++frames % 60 ? { hold: 'KeyE' } : { press: 'KeyE', hold: 'KeyE' })
+    expect(run.attempt.errors).toBe(3)
+    finishes(run, 'Retry shot 4', direct(4))
+    expect((run.assignment as unknown as { tape: string }).tape).toBe('spent')
   })
 })
 

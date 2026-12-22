@@ -2889,7 +2889,7 @@ await p.addInitScript(
           site === 'notafeature' ? labels.includes('2 / 2 SLOTS') :
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :
-          site === 'thekeynote' ? labels.includes('SHOT 3/4 · ON TARGET') :
+          site === 'thekeynote' ? labels.some(label => /^LIVE  .* \/ 4s$/.test(label)) :
           site === 'termsheetwar' ? labels.includes('WIRE 2 / 2') :
           action === 1 && labels.includes('E')
         if ((herding || launching || projecting || (reel && (captureChoice || shuttleChase))) && !reelScreens.has(site)) {
