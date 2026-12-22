@@ -1264,7 +1264,7 @@ export class Game {
         runner.lastLook = 0
       }
     }
-    if (controls.pressed('KeyF') && !this.locked && !this.active && !this.railway.aboard && !this.viewer) {
+    if (controls.pressed('KeyF') && !this.locked && !this.active && !this.railway.aboard && !this.viewer && !this.streetFights.downed) {
       if (this.inOpening && opening.stage !== 'ready' && opening.stage !== 'done') {
         this.notify('Chase on foot   ·   M  for free roam')
       } else {
