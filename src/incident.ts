@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Assignment, frameShot } from './assignment'
+import { Assignment, frameShot, stageClock } from './assignment'
 import type { Crew, Objective } from './assignment'
 import type { Actor } from './actors'
 import type { Assets } from './assets'
@@ -156,7 +156,6 @@ export class Incident extends Assignment {
   private engineers: { person: Actor, spot: Point }[] = []
   private notice = ''
   private noticeTime = 0
-  private checkpoint = 0
 
   constructor(crew: Crew) {
     super(crew, {
@@ -195,7 +194,6 @@ export class Incident extends Assignment {
     this.index = this.hold = this.cooldown = 0
     this.phase = 'call'
     this.left = deadline
-    this.checkpoint = 0
     this.noticeTime = 0
     this.course.reset()
     const { runner, sound, city } = this.crew
@@ -296,27 +294,20 @@ export class Incident extends Assignment {
 
   private get tally() { return 'Fog caught ' + this.course.caught + ' / ' + this.course.total }
 
-  override get objective(): Objective | undefined {
-    if (this.status !== 'failed' || !this.checkpoint) return super.objective
-    return { title: name, goal: this.failure, prompt: 'Retry from rack ' + (this.checkpoint + 1) }
-  }
-
-  override retryCheckpoint() {
-    if (this.status !== 'failed' || !this.checkpoint) return false
-    const { runner, sound } = this.crew
-    const index = this.checkpoint
-    this.status = 'running'
-    this.failure = ''
-    this.index = index
-    this.hold = this.cooldown = this.clock = this.noticeTime = 0
-    this.left = retrySeconds
-    this.course.reset(index)
-    sound.clear()
-    const from = this.exit
-    runner.travel(from, bearing(from, this.cable))
-    runner.pose('idle')
-    this.say(index === 1 ? 5 : 6)
-    return true
+  private startRack() {
+    const { runner } = this.crew
+    const { index } = this
+    const from = index ? this.exit : { x: runner.position.x, z: runner.position.z }
+    const left = stageClock(this.left, index ? retrySeconds : deadline, 1)
+    this.saveStage('Retry rack ' + (index + 1), () => {
+      this.left = left
+      this.hold = this.cooldown = this.noticeTime = 0
+      this.course.reset(index)
+      runner.rightGrip = undefined
+      runner.travel(from, bearing(from, this.cable))
+      runner.lastLook = 2
+      if (index) this.say(4 + index)
+    })
   }
 
   private flash(text: string) {
@@ -382,7 +373,7 @@ export class Incident extends Assignment {
       this.say(4 + this.index)
       this.left += rackSeconds
       this.flash('Rack cooled   ·   +' + rackSeconds + ' s')
-      this.checkpoint = this.index
+      this.startRack()
       runner.lastLook = 2
     } else {
       this.phase = 'answer'
@@ -417,6 +408,7 @@ export class Incident extends Assignment {
       this.face(dt, this.job, 'phone')
       if (this.skipIntro() || this.clock > 7.7) {
         this.phase = 'run'
+        this.startRack()
         runner.yawView = bearing(runner.position, this.cable)
       }
     } else {

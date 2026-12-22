@@ -21,7 +21,7 @@ function workstation<T extends BoardBudget | PublicBeta>(mission: { prototype: T
 it('keeps the launcher controls and target visible alongside a miss correction', () => {
   const run = new InviteLaunch()
   const { station } = workstation(PublicBeta, { run })
-  const goal = 'Aim ahead of green cart 01.'
+  const goal = 'Pull back to reach cart 01.'
   const cue = station.work.cue
   expect(cue?.text).toContain('S pull back')
   expect(station.work.timing).toBeUndefined()
@@ -46,7 +46,7 @@ it('redirects a covered window to the nearest customer without hiding the timer 
   expect(station.work).toMatchObject({ ...guidance, feedback: 'Staffed. Follow the gold rings.' })
 })
 
-it('keeps the aim and pull instructions between the touch controls at 667×262', () => {
+it('keeps the pull instruction between the touch controls at 667×262', () => {
   vi.stubGlobal('innerWidth', 667)
   vi.stubGlobal('innerHeight', 262)
   vi.stubGlobal('devicePixelRatio', 1)
@@ -74,7 +74,7 @@ it('keeps the aim and pull instructions between the touch controls at 667×262',
       route: [], ready: false, remaining: 0, title: '', street: '', district: '', time: 0,
       mood: 'golden-hour', sound: 'on', objective,
     })
-    expect(hud['text']).toHaveBeenCalledWith('Stick: aim & pull back   ·   ACT launch', expect.any(Number), expect.any(Number),
+    expect(hud['text']).toHaveBeenCalledWith('Pull the stick back', expect.any(Number), expect.any(Number),
       expect.any(String), expect.any(String), 'center', expect.any(Number))
     const [left, top, width] = box.mock.calls.find(([, , , h, color]) => h > 24 && color === '#89f5c7')!
     const act = controls.touchLayout().get('KeyE')!
