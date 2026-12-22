@@ -113,8 +113,11 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
   expect(parked.distanceTo(van.position)).toBeGreaterThan(5)
   expect(mission.status).toBe('failed')
   expect(mission.objective).toMatchObject({
-    prompt: 'Retry mission', goal: 'Dev left with Parallax. Sprint toward the shortest timer.',
+    prompt: 'Retry chase', goal: 'Dev left with Parallax. Sprint toward the shortest timer.',
   })
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.attempt.errors).toBe(1)
   mission.leave()
   expect(obstacles.size).toBe(0)
 
@@ -314,8 +317,12 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   loseShot()
   expect(mission.status).toBe('failed')
   expect(mission.attempt.errors).toBe(3)
-  expect(mission.objective?.prompt).toBe('Retry mission')
+  expect(mission.objective?.prompt).toBe('Retry shot 2')
   expect(mission.camera(camera)).toBe(false)
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.objective).toMatchObject({ progress: .25, monitor: true })
+  expect(mission.objective?.cue?.text).toContain('SHOT 2/4')
+  expect(mission.attempt.errors).toBe(3)
   mission.leave()
   expect(obstacles.size).toBe(0)
   start()
