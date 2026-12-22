@@ -58,7 +58,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
     target, runner, route: new Guidance({ find: () => [] } as unknown as Directions),
     city: { closestStreet: () => undefined }, career: new Career([], []),
     view: { weather: { mood: 'golden-hour' } }, controls: { label }, opening: {}, hud: { draw }, sound: {}, railway: {},
-    neighborhoodBanner: new NeighborhoodBanner(), photo: {}, atlas: {},
+    neighborhoodBanner: new NeighborhoodBanner(), photo: {}, atlas: {}, finish: {},
     world: {
       missionDistrict: { near: () => undefined }, neighborhoodSatire: new NeighborhoodSatire(), palaceLongevity: new PalaceLongevity(),
       lombardTrial: new LombardTrial(), optionalEncounters: optionalEncounters(),
@@ -148,7 +148,7 @@ it.each([
   const game = Object.assign(Object.create(Game.prototype), {
     controls: { label }, career: new Career([], []), driving: { nearest: vi.fn() }, traffic: {}, fundraise: {}, shortcut: {}, opening: {},
     runner: { position: player }, city: { closestStreet: vi.fn() }, railway: {},
-    photo: {}, atlas: {}, sound: {}, streetBanter: {}, route: { update: vi.fn() }, hud: { draw },
+    photo: {}, atlas: {}, finish: {}, sound: {}, streetBanter: {}, route: { update: vi.fn() }, hud: { draw },
     view: { weather: {} }, neighborhoodBanner: { update }, twinPeaks: {}, obscura: {},
     world: { twinPeaksDrift: {}, zeroDisengagement: {}, lombardTrial: {}, optionalEncounters: { alcatraz: {} } },
     founderMode: new FounderMode(),

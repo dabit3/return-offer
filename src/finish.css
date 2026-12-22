@@ -1,0 +1,144 @@
+#finish {
+  position: absolute;
+  inset: 0;
+  color: var(--cream);
+  background: linear-gradient(90deg, #06131ef2 0 34%, #06131ed9 48%, transparent 72%);
+  font-size: clamp(14px, 1.15vw, 19px);
+  animation: finish-in 0.7s ease-out both;
+}
+#finish[hidden], #finish [hidden] { display: none; }
+main:has(#finish:not([hidden])) > #hud { visibility: hidden; }
+main:has(#finish:not([hidden])) > #sound { z-index: 1; }
+main:has(#photo-mode:not([hidden])) > #finish { display: none; }
+#finish :is(h2, h3, p, dl, dt, dd) { margin: 0; }
+.finish-page {
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(100%, max(50vw, 560px));
+  padding: max(4vh, env(safe-area-inset-top)) 3vw calc(max(4vh, env(safe-area-inset-bottom)) + 1.6em)
+    max(5vw, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+}
+.finish-results { overflow-y: auto; touch-action: pan-y; scrollbar-width: thin; }
+#finish .finish-results > :first-child { margin-top: auto; }
+#finish .finish-results > :last-child { margin-bottom: auto; }
+.finish-kicker, .finish-hint, .finish-note, #finish dt {
+  font: 500 0.82em/1.5 'IBM Plex Mono', monospace;
+}
+.finish-kicker { color: var(--gold); letter-spacing: 0.12em; text-transform: uppercase; }
+#finish .finish-title {
+  font: italic 800 clamp(38px, min(6.4vw, 12vh), 118px)/0.92 'Barlow Condensed', sans-serif;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  margin: 0.12em 0 0.18em -0.03em;
+}
+.finish-detail { font-size: 1.12em; font-weight: 500; line-height: 1.5; max-width: 34em; }
+#finish .finish-score {
+  color: var(--gold);
+  font: italic 800 clamp(34px, min(4.9vw, 9vh), 88px)/1 'Barlow Condensed', sans-serif;
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.42em;
+}
+.finish-score small { font-size: 0.42em; margin-left: 0.3em; }
+#finish .finish-stats { display: flex; flex-wrap: wrap; gap: 0.7em 2.4em; margin: 0.8em 0 0.6em; }
+#finish dt { color: var(--dim); }
+.finish-stats dd { font: 700 1.7em/1.1 'Barlow Condensed', sans-serif; font-variant-numeric: tabular-nums; }
+.finish-note { color: var(--mint); }
+.finish-share { border-top: var(--rule); margin-top: 1.1em; padding-top: 1.1em; }
+.finish-share:empty { display: none; }
+.finish-share .campaign p { color: var(--dim); font-size: 0.92em; line-height: 1.5; }
+.finish-actions, .finish-share .campaign > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7em; }
+.finish-share .campaign > div { margin-bottom: 0.6em; }
+.finish-share .campaign > p + div { margin: 0.8em 0 0; }
+.finish-actions { margin-top: 1.1em; }
+#finish :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 1.3em;
+  color: var(--cream);
+  background: var(--glass);
+  border: var(--rule);
+  border-radius: 8px;
+  font: 700 1em Inter, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#finish :is(button, a):hover { background: #21394a; }
+#finish button.primary { color: var(--slate); background: var(--gold); border-color: transparent; }
+#finish button.primary:hover { background: #ffd57c; }
+#finish :is(button, a, input):focus { outline: 3px solid var(--mint); outline-offset: 3px; }
+#finish input {
+  width: min(100%, 24em);
+  min-height: 46px;
+  padding: 0 0.8em;
+  color: var(--cream);
+  background: var(--glass);
+  border: var(--rule);
+  border-radius: 8px;
+  font: 500 0.9em 'IBM Plex Mono', monospace;
+  user-select: text;
+}
+.finish-hint {
+  position: absolute;
+  left: max(5vw, env(safe-area-inset-left));
+  bottom: max(1.6vh, env(safe-area-inset-bottom));
+  color: var(--dim);
+  white-space: pre;
+}
+.finish-roll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 12% 88%, transparent);
+}
+/* The roll starts and ends on an almost empty frame, whatever the screen height. */
+.finish-roll::before { content: ''; display: block; height: 32vh; }
+.finish-roll::after { content: ''; display: block; height: 38vh; }
+.finish-logo, .finish-thanks { font: italic 800 clamp(38px, 6vw, 104px)/0.9 'Barlow Condensed', sans-serif; text-transform: uppercase; }
+.finish-thanks { font-size: clamp(30px, 4vw, 70px); }
+.finish-roll section { margin: 3.2em 0; }
+#finish h3 { color: var(--gold); font: 700 1.5em 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.7em; }
+.finish-roll dl { display: grid; grid-template-columns: minmax(7em, 0.6fr) 1fr; gap: 0.75em 1.4em; }
+#finish .finish-roll dt { font-size: 0.9em; }
+.finish-roll dd { font-weight: 600; line-height: 1.35; }
+.finish-results > * { animation: finish-rise 0.55s 0.15s ease-out both; }
+.finish-results > :is(.finish-score, .finish-stats, .finish-note) { animation-delay: 0.5s; }
+.finish-results > :is(.finish-share, .finish-actions) { animation-delay: 0.85s; }
+@keyframes finish-in { from { opacity: 0; } }
+@keyframes finish-rise { from { opacity: 0; transform: translateY(14px); } }
+@media (max-aspect-ratio: 6/5) {
+  #finish { background: linear-gradient(#06131e4d 12%, #06131ef2 46%); }
+  .finish-page { width: 100%; padding-inline: max(20px, env(safe-area-inset-left)); }
+  .finish-results { padding-top: calc(env(safe-area-inset-top) + 72px); }
+  #finish .finish-results > :last-child { margin-bottom: 0; }
+}
+@media (max-height: 480px) {
+  .finish-page { width: min(100%, max(62vw, 420px)); padding-block: 12px; }
+  #finish .finish-title { font-size: clamp(28px, 11vh, 44px); }
+  #finish .finish-score { font-size: clamp(26px, 10vh, 40px); margin-top: 0.25em; }
+  #finish .finish-stats { margin: 0.4em 0 0.3em; gap: 0.3em 1.6em; }
+  .finish-stats dd { font-size: 1.3em; }
+  .finish-share { margin-top: 0.6em; padding-top: 0.7em; }
+  .finish-actions { margin-top: 0.6em; }
+  .finish-hint { display: none; }
+  .finish-detail { font-size: 1em; line-height: 1.35; }
+  /* The buttons say it already. */
+  .finish-share .campaign > div + p { display: none; }
+}
+@media (max-height: 360px) {
+  .finish-kicker, .finish-note { display: none; }
+}
+@media (max-width: 480px) {
+  .finish-hint { display: none; }
+  #finish .finish-stats { column-gap: 1.6em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #finish, .finish-results > * { animation: none; }
+}

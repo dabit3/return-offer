@@ -25,7 +25,8 @@ export class SeriesARoom extends FounderStation {
   constructor(crew: Crew) {
     super(crew, {
       id: 'seriesaroom', name: 'Series A Room', area: 'Union Square', type: 'story',
-      x: 3759, z: -3091, yaw, payout: 0, result: 'Series A term sheet signed',
+      x: 3759, z: -3091, yaw, payout: 0, title: 'Series A founder',
+      result: 'Series A term sheet signed',
       brief: 'Aim the projector. Get both paddles up at once.',
     }, 'casey', 'equity', '#ffd798', 'SERIES A ROOM')
   }

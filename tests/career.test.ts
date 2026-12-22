@@ -238,7 +238,7 @@ describe('Career saves', () => {
     const final = next.startAttempt(pitch)
     final.activeMs = 30_000
     next.complete(pitch, position, 0, false, { round: 1 })
-    expect(next.scorecard(pitch, final, true, 2000)?.heading).toContain('$9,100 earned')
+    expect(next.summary).toMatchObject({ earned: 9100, score: 150_000, scored: 3, missions: 3, time: '1m 30.00s', rank: pitch.promotion })
     expect(resume().performance.score).toBe(150_000)
     expect(resume().state.best).toBe(offers[1].cash)
     expect(resume().earnings).toBe(lab.payout + gig.payout + 4500)
@@ -596,7 +596,7 @@ describe('Career saves', () => {
       const saved = localStorage.getItem('return-offer.progress.v1')
       const career = load()
       career.profile(vi.fn())
-      expect(career.rank).toBe(pitch.promotion)
+      expect(career.rank).toBe({ acquired: 'Exited founder', independent: 'Series B founder' }[career.state.outcome!] ?? pitch.promotion)
       expect(localStorage.getItem('return-offer.progress.v1')).toBe(saved)
       return nodes.filter(n => n.tag === 'h2' || n.tag === 'span').map(n => n.textContent.replace(/\s+/g, ' '))
     }

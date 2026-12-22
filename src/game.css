@@ -196,7 +196,7 @@ canvas {
 }
 @media (max-height: 320px) {
   .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
-    left: var(--mission-actions-left, var(--hud-edge));
+    left: var(--hud-edge);
     right: var(--hud-edge);
     transform: none;
     width: auto;
