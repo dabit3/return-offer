@@ -220,7 +220,7 @@ it('gives the short-screen radio caption lane to Ferry Dash until the passenger 
     rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     world: { ferryDash, twinPeaksDrift: {}, zeroDisengagement: {} }, sound: { comment: spoken },
     radio: { enabled: true, bulletin: { kind: 'Tech flash', text: 'Full bulletin' }, caption: () => 'Short caption' },
-    radioPanel: {}, radioButton: { getAttribute: () => 'true' }, radioKind: {}, radioText: {},
+    virality: { display: () => undefined }, radioPanel: { toggleAttribute() {} }, radioButton: { getAttribute: () => 'true' }, radioKind: {}, radioText: {},
   })
   vi.stubGlobal('innerWidth', 480)
   vi.stubGlobal('innerHeight', 176)
