@@ -1368,9 +1368,11 @@ export class Game {
       this.pedestrians.reserveCrosswalk(runner, this.time)
     }
     this.traffic.light = this.rides.engaged
-    if (!(this.campaign.recording && this.active?.ride)) this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
+    // A scored timed run can't hit traffic or people, so don't draw any on it.
+    const emptied = this.campaign.recording && this.active instanceof TimedRun
+    if (!emptied && !(this.campaign.recording && this.active?.ride)) this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
       this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, this.indoors)
-    this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
+    if (!emptied) this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
     if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
   }
