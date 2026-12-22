@@ -194,6 +194,12 @@ export class Pitch extends Assignment {
       this.change('intro')
       this.say(1, 3)
     } else if (phase === 'intro' && (this.skipIntro() || !sound.speaking)) {
+      this.saveStage('Retry seating', () => {
+        this.raise = new Fundraiser(this.company)
+        this.remaining = limit
+        this.demo = new MeetingDemo({ patience: 6 })
+        this.change('demo')
+      })
       // Only the board can fail this mission, so a retry has already done the warm-up.
       this.demo = new MeetingDemo(this.failedBefore ? { patience: 6 } : { warmup: true })
       this.change(this.failedBefore ? 'demo' : 'warmup')

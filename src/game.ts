@@ -72,6 +72,7 @@ import { showInterruption } from './update-notice'
 import { canSummonValet } from './valet'
 import { NeighborhoodBanner } from './neighborhood-banner'
 import { World } from './world'
+import { Finish } from './finish'
 import { moodNames } from './weather'
 import { zeroDisengagementId } from './zero-disengagement'
 
@@ -114,6 +115,7 @@ export class Game {
   private hud: Hud
   private atlas: Atlas
   private readonly encounterPlaces: Place[]
+  private finish: Finish
   private photo: PhotoMode
   private phone: FounderPhone
   private district = 'San Francisco'
@@ -231,6 +233,7 @@ export class Game {
       controls.reset()
       controls.phoneOpen = open
     }, action => this.phoneAction(action))
+    this.finish = new Finish(() => this.nextMission(), () => this.pause('career'))
     this.fundraise.onclick = () => this.pause('career')
     this.hud.soundButton.addEventListener('click', () => {
       sound.switchPlayback()
@@ -249,7 +252,7 @@ export class Game {
       this.started = true
       void this.travel(target)
     })
-    controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active) this.pause('map') }
+    controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active && !this.finish.visible) this.pause('map') }
     window.addEventListener('pagehide', event => this.interruptMission(!event.persisted))
     const reloadIfErased = () => {
       if (!this.career.erased) return
@@ -392,6 +395,7 @@ export class Game {
     this.fundraise.hidden = true
     this.hud.soundButton.hidden = true
     this.radioPanel.hidden = true
+    this.finish.cover()
     this.controls.reset()
     sound.pause(true)
     this.atlas.open(page, {
@@ -400,7 +404,6 @@ export class Game {
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
       career: career.profile(place => this.atlas.locate(place), {
-        showScore: page === 'career' && this.active?.job.id === 'returnoffer',
         inMission: this.inOpening ? this.opening.stage !== 'ready' && this.opening.stage !== 'done' :
           this.active?.status === 'running',
       }),
@@ -473,6 +476,7 @@ export class Game {
     this.hud.clearNeighborhoodBanner()
     this.clearStuntBanner()
     if (this.atlas.visible) this.atlas.close()
+    this.view.camera.clearViewOffset()
     this.controls.reset()
     this.sound.pause(true)
     this.view.updateDusk(10)
@@ -531,6 +535,10 @@ export class Game {
       this.slalom.cancel()
     }
     this.fundraise.hidden = true
+    if (this.finish.visible) {
+      this.finish.close()
+      this.view.camera.clearViewOffset()
+    }
     const leaving = this.inOpening || this.active
     if (this.inOpening) {
       this.inOpening = false
@@ -588,9 +596,11 @@ export class Game {
   private nextMission() {
     const story = this.inOpening || this.active?.job.type === 'story'
     const funded = this.active?.venture.raised
+    const finished = this.finish.visible
     this.roam()
     if (story) this.target = this.career.next
-    if (funded) this.notify('Map   /   Career results    ·    Replay to beat your best', 14)
+    if (finished) this.notify('Your score is on the Career page   ·   M  map    J  tracker', 8)
+    else if (funded) this.notify('Map   /   Career results    ·    Replay to beat your best', 14)
     else if (!this.target) this.notify('Free roam   ·   F  car    M  map    J  tracker', 8)
   }
 
@@ -607,7 +617,8 @@ export class Game {
 
   private get gamepadFastTravelTarget() {
     const target = this.fastTravelTarget
-    if (!target || this.inOpening || this.active || this.driving.active || this.railway.aboard || this.sound.speaking ||
+    if (this.inOpening || this.active) return target
+    if (!target || this.driving.active || this.railway.aboard || this.sound.speaking ||
       distance(this.runner.position, target) < 5) return
     const objective = this.objective
     if (objective?.destination === target && !objective.prompt && !this.driving.nearest(this.traffic.parked)) return target
@@ -751,14 +762,15 @@ export class Game {
       this.award = (job.promotion ? career.role(job) : assignment.result) + reward
       const { raised, receipt } = assignment.venture
       if (job.id === 'returnoffer') {
-        this.fundraise.querySelector('span')!.textContent = this.campaign.online ? 'Share score' : 'Campaign score'
+        this.finish.open(career, first, this.scorecard?.better.at(-1))
+        this.sound.score('steiner')
       }
       if (raised) {
         this.award = dollars(raised) + ' raised   ·   ' + (raised > best ? 'New personal best' : 'Best ' + dollars(best))
         this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
       }
     })
-    if (assignment.status === 'done' && assignment.clock > 4.4) this.nextMission()
+    if (assignment.status === 'done' && assignment.clock > 4.4 && !this.finish.visible) this.nextMission()
   }
 
   private nearJob() {
@@ -820,6 +832,10 @@ export class Game {
         this.sound.say(...encounter.interact(point))
       } }
     }
+  }
+
+  private get indoors() {
+    return this.viewer === this.obscura || this.runner.collision.indoors(this.runner.position)
   }
 
   private get heatSuppressed() {
@@ -1115,7 +1131,7 @@ export class Game {
       this.pedestrians.reserveCrosswalk(runner, this.time)
     }
     this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
-      this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, !!this.viewer)
+      this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, this.indoors)
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
     if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
@@ -1176,7 +1192,9 @@ export class Game {
     if (controls.pressed('KeyV')) this.view.weather.cycle()
     else if (controls.pressed('KeyL')) this.view.setDusk(!this.view.duskEnabled)
     this.view.updateDusk(dt)
-    if (controls.pressed('Enter', 'NumpadEnter') && this.fastTravelTarget) {
+    // Ignore A for a moment so a repeated final press doesn't skip the result card.
+    const cardClock = this.inOpening ? opening.clock : this.active?.clock ?? 0
+    if ((controls.pressed('Enter', 'NumpadEnter') || controls.gamepadAction && cardClock > 0.6) && this.fastTravelTarget) {
       this.started = true
       return void this.travel(this.fastTravelTarget)
     }
@@ -1228,10 +1246,11 @@ export class Game {
     this.displayRadio(radioAvailable, radioInterrupted)
     // Resolve the speaker before posing the cast and choosing the camera.
     const roaming = !this.active && !this.inOpening
-    this.sound.update(dt, runner.position, !!this.viewer && !(this.viewer instanceof SutroOverlook), runner.yawView,
+    this.sound.update(dt, runner.position, this.indoors, runner.yawView,
       roaming ? playaArtCar : undefined, this.view.weather.fog.value, roaming && !driving.active ? teaGarden : undefined,
       roaming && !driving.active && !this.railway.aboard ? splashKayak : undefined,
-      roaming && !driving.active && !this.railway.aboard ? oceanBonfire : undefined)
+      roaming && !driving.active && !this.railway.aboard ? oceanBonfire : undefined,
+      this.district, this.view.weather.dusk.value)
     this.twinPeaks.updateTourist(runner.position, dt, this.sound)
     this.world.neighborhoodSatire.demo.update(runner.position, this.sound.line)
     if (roaming) this.world.palaceLongevity.update(runner.position, this.sound.line)
@@ -1300,6 +1319,7 @@ export class Game {
     if (bubble && bubble !== previousBubble && !this.radio.enabled && !this.sound.commenting) {
       this.sound.comment(bubble.kind, bubble.text, bubble.reaction ? .67 : .48)
     }
+    if (this.finish.visible) this.finish.frameShot(this.view.camera)
     this.view.uniforms.focus.value = cutaway ? this.view.camera.focus : 0
     let eyes = runner.firstPerson && !cutaway && !this.locked && !this.viewer
     if (this.viewer) this.viewer.aim(this.view.camera, controls, dt)
@@ -1466,14 +1486,12 @@ export class Game {
     const objective = this.objective
     this.controls.choosing = !!objective?.choices
     this.controls.tape = objective?.tape
-    this.controls.switchboard = !!objective?.switchboard
-    this.controls.dialogue = !!objective?.dialogue || (this.active?.status === 'done' && this.active.job.id === 'returnoffer')
+    this.controls.dialogue = !!objective?.dialogue
     this.controls.actionOnly = !!(objective?.actionOnly || objective?.timing ||
       (objective?.dialogue && objective.prompt && !objective.choices))
     const target = this.fastTravelTarget
     const complete = this.inOpening || !!this.active
-    this.fundraise.hidden = !(this.active?.status === 'done' &&
-      (this.active.venture.raised || this.active.job.id === 'returnoffer'))
+    this.fundraise.hidden = !(this.active?.status === 'done' && this.active.venture.raised)
     this.shortcut.hidden = !target || (!complete && !this.driving.active && distance(runner.position, target) < 5)
     if (target && !this.shortcut.hidden) {
       this.shortcut.classList.toggle('next', complete)
@@ -1514,8 +1532,6 @@ export class Game {
     const mission = this.career.mission(this.inOpening ? this.firstJob : this.active ? this.active.job : this.target)
     const missionLabel = mission && (mission.act ? mission.act + ' · ' : 'Mission ') + mission.number + '/' + mission.total
     const actComplete = this.active?.status === 'done' && mission?.endsAct ? mission.act + ' complete' : undefined
-    const campaignComplete = this.active?.status === 'done' && mission && mission.number === mission.total
-      ? mission.total + '/' + mission.total + ' campaign complete' : undefined
     route.update(dt, player, objective?.direct ? undefined : objective?.destination, !!car)
     this.hud.draw({
       telescope: this.viewer === this.twinPeaks ? this.twinPeaks.reading
@@ -1528,11 +1544,12 @@ export class Game {
       time: this.time, line: this.sound.line ?? this.passengerLine,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: this.district,
-      missionLabel, actComplete, campaignComplete, scorecard: this.scorecard,
+      missionLabel, actComplete, scorecard: this.scorecard,
       mood: this.view.weather.mood,
       transit: !train ? undefined : !this.railway.aboard ? 'Boarding'
         : train.requested ? 'Stop requested' : this.railway.bellRecent ? 'Bell rung' : 'On board',
       completion: this.inOpening && opening.stage === 'done' ? opening.objective.goal
+        : this.finish.visible ? undefined
         : this.active?.status === 'done' ? this.award
         : sideHustle && !sideHustle.failed ? sideHustle.text : undefined,
       failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
@@ -1567,7 +1584,7 @@ export class Game {
       }
     }
     this.controls.pollGamepad(dt, this.busy || this.atlas.visible || this.photo.active || this.phone.open,
-      this.atlas.visible || !!this.updateNotice)
+      this.atlas.visible || this.finish.visible || !!this.updateNotice)
     this.checkVerification()
     if (this.updateNotice && this.controls.gamepadAtlasInput) dialogInput(this.updateNotice, this.controls.gamepadAtlasInput)
     if (this.photo.active) {
@@ -1581,7 +1598,11 @@ export class Game {
     }
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
       if (this.controls.pressed('KeyP')) this.openPhoto()
-      else if (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
+      else if (this.finish.visible) {
+        this.finish.frame(this.controls, dt)
+        this.controls.endFrame()
+        if (!this.atlas.visible) this.simulate(dt)
+      } else if (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
         const shortcut = this.fundraise.hidden ? 'tracker' : 'career'
         this.pause(this.controls.pressed('KeyJ') ? shortcut : 'map')
       } else this.simulate(dt)

@@ -21,7 +21,7 @@ function workstation<T extends BoardBudget | PublicBeta>(mission: { prototype: T
 it('keeps the launcher controls and target visible alongside a miss correction', () => {
   const run = new InviteLaunch()
   const { station } = workstation(PublicBeta, { run })
-  const goal = 'Aim ahead of green cart 01.'
+  const goal = 'Pull back to reach cart 01.'
   const cue = station.work.cue
   expect(cue?.text).toContain('S pull back')
   expect(station.work.timing).toBeUndefined()
@@ -31,14 +31,15 @@ it('keeps the launcher controls and target visible alongside a miss correction',
   expect(station.work).toMatchObject({ goal, cue, detail: '0 / 3 landed · 1 / 3 misses', feedback: 'Short. Pull farther back.' })
 })
 
-it('redirects a covered window to the nearest customer without hiding the timer or reserve', () => {
+it('redirects a staffed window to the nearest line without hiding the timer or reserve', () => {
   const attempt = { activeMs: 0, errors: 0 }
-  const { station } = workstation(BoardBudget, { attempt, stage: 'rush', credits: [3, 1, 1], wave: 0, dispatches: [],
-    crew: { runner: { position: { x: 254.6, z: -4768.3 }, move() {} }, controls: { pressed: () => true }, sound: { play() {} } },
+  const { station } = workstation(BoardBudget, { attempt, stage: 'rush', wave: 2, hired: [0, 1], queue: [5, 4, 8],
+    progress: [0, 0, 0], started: true, remaining: 14, serving: 0, backup: false, kit: { tokens: [0, 0, 0] },
+    crew: { runner: { position: { x: 255.18, z: -4767.5 }, move() {} }, controls: { pressed: () => true }, sound: { play() {} } },
   })
   const guidance = {
-    goal: 'Wave 1/2 · Deliver the headset', prompt: 'Already staffed', seconds: 8,
-    cue: { text: 'RIGHT TO PIER DELI', warning: true }, detail: '1 in reserve · Pier Deli / Surf Club',
+    goal: 'Rush 3/3 · Serve every line', prompt: 'Already staffed', seconds: 14,
+    cue: { text: 'RIGHT TO REFUNDS', warning: true }, detail: '17 customers waiting · 1 credit in reserve',
   }
   expect(station.work).toMatchObject(guidance)
   station.interact(0)
@@ -46,7 +47,7 @@ it('redirects a covered window to the nearest customer without hiding the timer 
   expect(station.work).toMatchObject({ ...guidance, feedback: 'Staffed. Follow the gold rings.' })
 })
 
-it('keeps the aim and pull instructions between the touch controls at 667×262', () => {
+it('keeps the pull instruction between the touch controls at 667×262', () => {
   vi.stubGlobal('innerWidth', 667)
   vi.stubGlobal('innerHeight', 262)
   vi.stubGlobal('devicePixelRatio', 1)
@@ -74,7 +75,7 @@ it('keeps the aim and pull instructions between the touch controls at 667×262',
       route: [], ready: false, remaining: 0, title: '', street: '', district: '', time: 0,
       mood: 'golden-hour', sound: 'on', objective,
     })
-    expect(hud['text']).toHaveBeenCalledWith('Stick: aim & pull back   ·   ACT launch', expect.any(Number), expect.any(Number),
+    expect(hud['text']).toHaveBeenCalledWith('Pull the stick back', expect.any(Number), expect.any(Number),
       expect.any(String), expect.any(String), 'center', expect.any(Number))
     const [left, top, width] = box.mock.calls.find(([, , , h, color]) => h > 24 && color === '#89f5c7')!
     const act = controls.touchLayout().get('KeyE')!

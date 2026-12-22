@@ -4,9 +4,9 @@ import { label, Scenery } from './scenery'
 
 export const lab = { x: 4588.5, z: -2870, y: 10.92 }
 export const sockets = [
-  { x: -2.1, z: 3.5, name: 'Weights' },
-  { x: 2.1, z: 0, name: 'Evals' },
-  { x: -2.1, z: -3.7, name: 'Release' },
+  { x: -3.02, z: 1.9, name: 'Weights' },
+  { x: 3.02, z: -0.5, name: 'Evals' },
+  { x: -3.02, z: -4.4, name: 'Relays' },
 ]
 
 function screen(width: number, height: number, paint: Parameters<typeof label>[3]) {
@@ -47,7 +47,7 @@ function terminal(name: string, id: number) {
     c.fillRect(0, 0, w, h)
     c.fillStyle = '#73f9d3'
     c.font = '500 49px "IBM Plex Mono"'
-    c.fillText('RELAY  0' + (id + 1), 42, 83)
+    c.fillText('TEST  0' + (id + 1), 42, 83)
     c.fillRect(42, 108, 491, 3)
     c.fillStyle = '#fff'
     c.font = '800 130px "Barlow Condensed"'
@@ -111,7 +111,7 @@ export function researchFloor(assets: Assets) {
   }
   shell.box([0, 2.34, -8.81], [7.83, 2.86, 0.26], '#0d1721')
   const boards = [
-    statusBoard('MODEL RELEASE', 'PXL-5    /    AWAITING RELAYS', false),
+    statusBoard('MODEL RELEASE', 'PXL-5    /    AWAITING TESTS', false),
     statusBoard('RUNNING EVALUATION', 'TASK    /    MINIMIZE PAYROLL', false),
     statusBoard('CHIEF EXECUTIVE OFFICER', 'RECOMMENDATION    /    REMOVE POSITION', true),
     statusBoard('OFFBOARDING COMPLETE', 'BADGE REVOKED    /    EFFECTIVE IMMEDIATELY', true),
@@ -124,7 +124,7 @@ export function researchFloor(assets: Assets) {
   const terminals = sockets.map(({ x, z, name }, i) => {
     const unit = terminal(name, i)
     unit.root.position.set(x, 0, z)
-    unit.root.rotation.y = -Math.sign(x) * 0.82
+    unit.root.rotation.y = -Math.sign(x) * 1.35
     room.add(unit.root)
     return unit
   })

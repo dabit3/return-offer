@@ -1,12 +1,13 @@
 import type { Point } from './math'
 import { distance } from './math'
 import type { Place } from './locations'
+import { creditsPanel } from './credits'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
-import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
+import { companies, dollars, maxExtra, offers, seriesA, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
 import { Campaign, replayPrompt } from './campaign'
 import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
-import { campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
+import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
 export { companies, offers } from './fundraising'
@@ -15,6 +16,8 @@ export interface Job extends Place {
   type: 'story' | 'gig'
   payout: number
   promotion?: string
+  // Changes how the HUD introduces Miles without replacing the mission's result.
+  title?: string
   alternative?: string
   result: string
   brief: string
@@ -67,15 +70,30 @@ function validRun(run: MissionRun | undefined) {
     Number.isSafeInteger(run.errors) && run.errors >= 0
 }
 
-function runStats({ activeMs, errors }: MissionRun) {
+function activeTime(activeMs: number) {
   const seconds = Math.round(activeMs / 10) / 100
   const minutes = Math.floor(seconds / 60)
-  const time = (minutes ? minutes + 'm ' : '') + (seconds % 60).toFixed(2) + 's'
-  return time + ' active   ·   ' + errors + (errors === 1 ? ' error' : ' errors')
+  return (minutes ? minutes + 'm ' : '') + (seconds % 60).toFixed(2) + 's'
+}
+
+function runStats({ activeMs, errors }: MissionRun) {
+  return activeTime(activeMs) + ' active   ·   ' + errors + (errors === 1 ? ' error' : ' errors')
 }
 
 function points(score: number) {
   return score.toLocaleString('en-US') + ' pts'
+}
+
+export interface BetterRun {
+  label: string
+  gain: string
+}
+
+export interface Scorecard {
+  heading: string
+  detail: string
+  better: BetterRun[]
+  outlook?: string
 }
 
 export function readProgress(raw: string | null): Progress {
@@ -230,8 +248,10 @@ export class Career {
   }
 
   get rank() {
-    const current = this.jobs.findLast(job => job.promotion && this.done(job))
-    return current ? this.role(current) : intern
+    const { outcome } = this.state
+    if (outcome) return outcome === 'acquired' ? 'Exited founder' : 'Series B founder'
+    const current = this.jobs.findLast(job => (job.title ?? job.promotion) && this.done(job))
+    return current ? current.title ?? this.role(current) : intern
   }
 
   role(job: Job) {
@@ -250,6 +270,23 @@ export class Career {
 
   get performance() {
     return campaignScore(this.scored)
+  }
+
+  get summary() {
+    const clears = this.story.flatMap(job => {
+      const run = this.state.runs?.[job.id]
+      return run ? [{ name: job.name, time: activeTime(run.activeMs), ...run }] : []
+    })
+    const { outcome, terms, alternative } = this.state
+    const best = (better: (a: MissionRun, b: MissionRun) => boolean) =>
+      clears.length ? clears.reduce((a, b) => better(b, a) ? b : a) : undefined
+    const toughest = best((a, b) => a.errors > b.errors)
+    return {
+      ...this.performance, outcome, terms, rank: this.rank, earned: this.earnings,
+      time: activeTime(this.performance.activeMs), scored: clears.length, missions: this.story.length,
+      savedBlake: alternative === 'alignment', clean: clears.filter(run => !run.errors).length,
+      fastest: best((a, b) => a.activeMs < b.activeMs), toughest: toughest?.errors ? toughest : undefined,
+    }
   }
 
   matchesScore(completed: number, verified: ReturnType<typeof campaignScore>, state = this.state) {
@@ -330,23 +367,34 @@ export class Career {
     return prior.score === verified.score && prior.activeMs === verified.activeMs && prior.errors === verified.errors
   }
 
-  scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number) {
+  private better(job: Job, run: MissionRun, first: boolean) {
+    const final = first && job === this.story.at(-1)
+    const rest = first && !final ? this.story.flatMap(other => other === job ? [] : this.state.runs?.[other.id] ?? []) : []
+    const options = betterRuns(final ? this.scored : [run], rest)
+    const better = options.map(({ clean, savedMs, score, bonus }) => ({
+      label: [clean ? '' : 'No errors', savedMs ? savedMs / 1000 + 's faster' + (final ? ' each' : '') : ''].filter(Boolean).join(', '),
+      gain: '+' + points(score) + (first ? '   /   +' + dollars(bonus) : ''),
+    }))
+    const best = options.at(-1)
+    const ahead = this.story.filter(other => !this.done(other)).length
+    // Every clear still to come raises the value of these points by another cent.
+    const outlook = first && best && ahead
+      ? 'Worth +' + dollars(Math.round(best.score * (rest.length + 1 + ahead) / 100)) + ' by mission ' + this.story.length
+      : undefined
+    return { better, outlook }
+  }
+
+  scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number): Scorecard | undefined {
     if (job.type !== 'story') return
     const run = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
     const detail = points(missionPoints(run)) + '   ·   ' + runStats(run)
-    if (!first) return { heading: 'Practice   /   ' + detail, detail: 'Replay · Campaign score unchanged' }
+    const comparison = this.better(job, run, first)
+    if (!first) return { heading: 'Practice   /   ' + detail, detail: 'Replay · Campaign score unchanged', ...comparison }
     const total = this.performance
-    if (job === this.story.at(-1)) {
-      const count = this.scored.length
-      const label = count === this.story.length ? 'Final score' : count + '/' + this.story.length + ' scored'
-      return {
-        heading: label + '   ' + points(total.score) + '   /   ' + dollars(this.earnings) + ' earned',
-        detail: runStats(total) + '   ·   Includes ' + dollars(total.bonus) + ' bonus',
-      }
-    }
     return {
       heading: '+' + points(missionPoints(run)) + '   /   +' + dollars(total.bonus - previousBonus) + ' bonus',
       detail: runStats(run) + '   ·   ' + points(total.score) + ' total',
+      ...comparison,
     }
   }
 
@@ -712,7 +760,7 @@ export class Career {
     return panel
   }
 
-  profile(locate: (place: Place) => void, { showScore = false, inMission = false } = {}) {
+  profile(locate: (place: Place) => void, { inMission = false } = {}) {
     const { outcome, terms, sprint } = this.state
     const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
       : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
@@ -775,6 +823,7 @@ export class Career {
       history.appendChild(button)
     }
     profile.append(subheading, title, details)
+    if (this.story.every(job => this.done(job))) profile.append(creditsPanel(this.summary))
     const restart = this.restartPanel(inMission)
     const switcher = this.runPanel(inMission, restart)
     if (switcher) profile.append(switcher)
@@ -794,10 +843,6 @@ export class Career {
     profile.append(scorecard)
     const sharing = this.campaign.panel(this)
     if (sharing) profile.append(sharing)
-    if (showScore) void this.campaign.uploaded.then(() => {
-      const result = sharing?.querySelector('a') ? sharing : scorecard
-      result.scrollIntoView({ block: 'nearest' })
-    })
     if (this.state.angel) {
       const investment = document.createElement('p')
       investment.className = 'company'
@@ -809,6 +854,12 @@ export class Career {
       deal.className = 'company'
       deal.textContent = signedDeal
       profile.append(deal)
+    }
+    if (this.jobs.some(job => job.id === 'seriesaroom' && this.done(job))) {
+      const series = document.createElement('p')
+      series.className = 'company'
+      series.textContent = 'Series A    ·    ' + dollars(seriesA.cash) + ' raised    ·    ' + seriesA.equity + '% sold'
+      profile.append(series)
     }
     if (this.state.company) {
       const company = document.createElement('p')
