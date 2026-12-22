@@ -53,7 +53,7 @@ type View = { side: number, heading: number, speed: number, s: number }
 const needsAct = (task: Objective) => ['Get behind the wheel', 'Sign Parallax offer'].includes(task.prompt ?? '')
 
 // Play from the on-screen task alone, recording the frames the game would upload.
-function play(respond: (task: Objective, view: View) => Drive, device: 'keyboard' | 'touch' | 'gamepad' = 'keyboard') {
+function play(respond: (task: Objective, view: View, driving: Driving) => Drive, device: 'keyboard' | 'touch' | 'gamepad' = 'keyboard') {
   const input = new Playback()
   Object.assign(input, { touch: device === 'touch', gamepad: device === 'gamepad' })
   const voice = new Dialogue()
@@ -85,7 +85,7 @@ function play(respond: (task: Objective, view: View) => Drive, device: 'keyboard
     const task = mission.objective!
     if (task.cue && cues.at(-1) !== task.cue.text) cues.push(task.cue.text)
     const act = needsAct(task) && i % 30 === 0
-    const { forward, side = 0, brake } = respond(task, view())
+    const { forward, side = 0, brake } = respond(task, view(), driving)
     const line = voice.line
     const ended = !!line && spoken > line.duration + tick
     const frame = [forward, side, 0, 0, 0, Number(act), Number(act) | Number(!!brake) << 2, -1, 0, Number(ended), 0]
@@ -144,6 +144,29 @@ it.each([['keyboard', 'A'], ['touch', 'Drag left'], ['gamepad', 'Left stick left
     expect(run).toMatchObject({ status: 'done', attempt: { errors: 0 } })
     const { progress } = await verify(run.frames)
     expect(progress.runs?.driver).toEqual({ activeMs: Math.round(run.attempt.activeMs), errors: 0 })
+  }, 60_000)
+
+it.each([[9.5, 'D'], [-9.5, 'A']] as const)(
+  'steers a taxi facing back along the route from the curb at %s onto the road with %s', (curb, key) => {
+    let turned = false, back = false
+    const goals: string[] = []
+    play((task, view, driving) => {
+      if (!turned && task.cue) {
+        driving.active!.yaw += Math.PI
+        driving.active!.speed = 0
+        turned = true
+        return { forward: 0 }
+      }
+      back ||= turned && !task.cue
+      if (back) return { forward: 0, brake: true }
+      if (turned) {
+        goals.push(task.goal)
+        return { forward: 0.5, side: task.goal.startsWith('D ') ? 1 : -1 }
+      }
+      return { forward: view.speed || view.s < 60 ? 0.5 : 0, side: toward(curb, view) }
+    })
+    expect(new Set(goals)).toEqual(new Set([key + ' to steer back onto the road, or the test ends.']))
+    expect(back).toBe(true)
   }, 60_000)
 
 it('still fails a driver who stays off the road', () => {
