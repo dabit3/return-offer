@@ -676,7 +676,7 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       progress: 0.1, cue: { text: 'LEFT  /  RELEASE NOW' } },
     { title: 'Acqui-Hire Rumor', goal: 'Dev stayed  ·  Toni +6s', detail: '1 / 3 safe   ·   Kim leaves next',
       seconds: 13, progress: 1 / 3, cue: { text: 'CATCH KIM NEXT' } },
-    { title: 'Acqui-Hire Rumor', goal: 'Run to your teammates in any order', detail: '0 / 3 safe   ·   Dev leaves next',
+    { title: 'Acqui-Hire Rumor', goal: 'Run to whoever leaves next', detail: '0 / 3 safe   ·   Dev leaves next',
       seconds: 16, progress: 0, cue: { text: 'PUSH STICK FULLY TO SPRINT' } },
     { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Stop the feed on the left to play safe.',
       seconds: 20, actionOnly: true },
