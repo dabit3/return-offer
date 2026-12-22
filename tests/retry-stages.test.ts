@@ -190,6 +190,32 @@ describe.each([
 })
 
 describe('later stages', () => {
+  it('gives the whiteboard its last burst again and still lets a late sprinter catch it', () => {
+    const run = mission(0)
+    const board = run.assignment as unknown as { gust: number, gap: number }
+    const chase = () => ({ ...run.toMarker(), sprint: true })
+    run.until(run.at('Sprint after the whiteboard'))
+    const fresh = board.gust
+    run.until(() => board.gust <= 0, () => ({ ...chase(), press: '' }))
+    run.fail()
+    expect(run.assignment.objective?.prompt).toBe('Retry chase')
+
+    run.retry()
+    expect(run.goal()).toBe('Sprint after the whiteboard!')
+    expect(board.gust).toBe(fresh)
+    for (let i = 0; i < 180; i++) run.step()
+    run.until(run.at('Flip when the pointer hits green'), chase)
+    expect(board.gust).toBeLessThan(fresh)
+    run.until(run.at('Optimizing'), () => {
+      const { cursor, center } = run.assignment.objective!.timing!
+      return { press: Math.abs(cursor - center) < .1 ? 'KeyE' : '' }
+    })
+    run.until(() => run.assignment.settled)
+    const { progress, phase } = run.verify()
+    expect(phase).toBe('ready')
+    expect(progress.runs!.whiteboard).toEqual({ activeMs: Math.round(run.attempt.activeMs), errors: 1 })
+  })
+
   const finishes = (run: Run, prompt: string, act: () => Input, extra = 0) => {
     const { activeMs, errors } = run.attempt
     expect(run.assignment.objective?.prompt).toBe(prompt)

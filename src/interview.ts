@@ -145,8 +145,7 @@ export class Interview extends Assignment {
 
   protected begin() {
     this.phase = 'brief'
-    this.stumble = this.pace = 0
-    this.gust = gustTime
+    this.stumble = 0
     this.at = boardStart
     this.board.panel.rotation.y = 0
     this.roll()
@@ -169,6 +168,8 @@ export class Interview extends Assignment {
   private pursue() {
     const { runner } = this.crew
     this.phase = 'rolling'
+    this.pace = 0
+    this.gust = gustTime
     this.contact.pose('explain')
     runner.yawView = bearing(runner.position, this.board.frame.position)
     runner.pitch = -0.25
