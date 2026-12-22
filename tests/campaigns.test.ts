@@ -271,10 +271,13 @@ describe('campaign verification', () => {
     expect(refused).toEqual([])
   }, 30_000)
 
-  it.each([false, true])('resumes from the server after losing the closing batch, with the mission cleared locally: %s', async cleared => {
+  it.each([
+    ['the closing batch', 2, false], ['the clearing batch', 2, true],
+    ['every batch', 0, false], ['every batch and the clear', 0, true],
+  ] as const)('resumes from the server after losing %s', async (_, accepted, cleared) => {
     const { job, campaign, scores, id, clock, upload, warm } = await coldStart()
     warm()
-    for (let i = 0; i < 2; i++) upload()
+    for (let i = 0; i < accepted; i++) upload()
     await campaign.uploaded
     campaign['status'] = undefined
     // The page counted input and an error that never reached the server.
@@ -289,16 +292,17 @@ describe('campaign verification', () => {
     const verified = () => JSON.parse(scores['find']('owner', id).state).progress.attempt
     await career.campaign.connect(career)
     expect(career.next).toBe(job)
-    expect(career.state.attempt).toMatchObject({ id: job.id, errors: 1 })
-    expect(career.state.attempt?.activeMs).toBeCloseTo(6000)
+    const attempt = career.startAttempt(job)
+    expect(attempt).toMatchObject({ id: job.id, errors: accepted ? 1 : 0 })
+    expect(attempt.activeMs).toBeCloseTo(accepted * 3000)
     clock.time += 3000
     career.campaign.begin(job, career, { endedCues: 0 } as Sound)
     career.campaign['frames'] = Array(batchSize).fill(idle)
     career.campaign.flush({ endedCues: 0 } as Sound)
     await career.campaign.uploaded
     expect(career.campaign.online).toBe(true)
-    expect(verified()).toMatchObject({ id: job.id, errors: 1 })
-    expect(verified().activeMs).toBeCloseTo(9000)
+    expect(verified()).toMatchObject({ id: job.id, errors: accepted ? 1 : 0 })
+    expect(verified().activeMs).toBeCloseTo((accepted + 1) * 3000)
   }, 30_000)
 
   // Play in real time against a slow first replay, with the client's own request timeouts.

@@ -83,6 +83,10 @@ export class Campaign {
       // uploads. A new replay worker can take 30 seconds for the first one.
       const status = state.campaign ? await request('/' + state.campaign, undefined, 35_000) : await request('', {})
       if (!status.id || (state.campaign && status.id !== state.campaign)) return
+      // When the server is ready, none of this mission's input reached it.
+      // Drop the time and errors counted here, or the scores would never match.
+      const job = career.jobs.filter(job => job.type === 'story')[status.completed]
+      if (job && status.phase === 'ready') status.restart ??= { id: job.id, activeMs: 0, errors: 0 }
       if (!this.recover(career, status)) {
         if (!career.matchesScore(status.completed, status.performance) &&
             !career.restoreClears(status.completed, status.performance, status.sequence)) return
