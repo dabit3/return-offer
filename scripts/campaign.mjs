@@ -327,7 +327,7 @@ async function playCampaign() {
     secondshift: ['Patch Jobs to Toni'],
     showyourwork: ['H-204', 'Project proof'],
     seriesaroom: ['RIGHT BID  /  SWING LEFT'],
-    acquihirerumor: ['Dev stayed  ·  Toni +6s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
+    acquihirerumor: ['Dev stayed  ·  Toni +4s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
     thekeynote: ['SHOT 4/4 · ON TARGET'],
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
     returnoffer: ['25/25 CAMPAIGN COMPLETE'],
@@ -430,7 +430,7 @@ async function playCampaign() {
       { name: 'stamp', labels: ['DAY 18', 'Stamp expiry'] },
     )
     if (site === 'acquihirerumor') frames.push({
-      name: 'last-shuttle', labels: ['Kim stayed  ·  Toni +6s', '2 / 3 safe   ·   Toni leaves next', 'CATCH TONI NEXT'],
+      name: 'last-shuttle', labels: ['Kim stayed  ·  Toni +4s', '2 / 3 safe   ·   Toni leaves next', 'CATCH TONI NEXT'],
     })
     const next = await run(site, cut, frames)
     console.log('next', next)
