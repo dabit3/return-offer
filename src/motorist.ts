@@ -21,8 +21,8 @@ export class Motorist {
   private legs: (() => void)[]
   private hands: (() => void)[]
 
-  constructor(assets: Assets, name: Character) {
-    const person = this.person = new Actor(assets, name)
+  constructor(private assets: Assets, name: Character, role?: string) {
+    const person = this.person = new Actor(assets, name, undefined, role)
     person.sit(assets)
     person.shadow.visible = false
     this.head = person.model.getObjectByName('Head')!
@@ -68,7 +68,7 @@ export class Motorist {
     this.steer = damp(this.steer, car.steering, 10, dt)
     wheel.rotation.z = -this.steer * 1.1
     wheel.updateWorldMatrix(true, false)
-    person.animate(dt)
+    person.animate(dt, passenger ? this.assets.speech?.remark : undefined)
     for (const place of this.legs) place()
     // Aim the calibrated pupil line down the road in the head's parent
     // frame. This also cancels the downward gaze in the seated clip.

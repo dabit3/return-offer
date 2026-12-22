@@ -278,7 +278,7 @@ export class Actor {
     action.timeScale = rate
   }
 
-  animate(dt: number, sound?: Sound, target = this.attention) {
+  animate(dt: number, sound?: Pick<Sound, 'line' | 'mouthShape'>, target = this.attention) {
     this.root.rotation.y = -this.yaw
     if (this.glance) {
       this.chest.quaternion.copy(this.chestRotation)
@@ -310,7 +310,7 @@ export class Actor {
     this.shadow.material.opacity = 0.65 / (1 + 3 * this.lift)
   }
 
-  private lookAt(dt: number, sound?: Sound, target?: Point | Actor) {
+  private lookAt(dt: number, sound?: Pick<Sound, 'line' | 'mouthShape'>, target?: Point | Actor) {
     // The full-body clips turn the head independently of the hips. Aim from
     // the animated head, allowing small gestures to come through the pose.
     let look = 0

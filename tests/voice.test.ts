@@ -92,6 +92,24 @@ describe('shuffled conversations', () => {
     expect(seen).toEqual(new Set(['driver01', 'driver01-2', 'driver01-3']))
   })
 
+  it('moves a rider’s mouth with the take that is playing', () => {
+    const sound = new Sound()
+    const [{ name, hello }] = riders
+    const context = { currentTime: 10 }
+    const line = { speaker: name, text: hello }
+    const sample = voiceId(name, hello)
+    expect(sound.remark).toBeUndefined()
+    Object.assign(sound, { context, aside: { line, sample, start: 10, until: 20 } })
+    expect(sound.remark).toBeUndefined()
+    Object.assign(sound['aside']!, { channel: {} })
+    const track = mouthTracks[sample]
+    const i = [...track].findIndex(shape => shape !== 'X' && shape !== 'A')
+    context.currentTime = 10 + i / 50 - .03
+    expect(sound.remark).toEqual({ line, mouthShape: track[i] })
+    context.currentTime = 10 + track.length / 50
+    expect(sound.remark!.mouthShape).toBe('X')
+  })
+
   it('retains history through retries, even in subtitles-only play', () => {
     vi.stubGlobal('AudioContext', undefined)
     try {

@@ -118,7 +118,7 @@ export class Rides {
   private stand(rider: Rider, p: Point, yaw: number) {
     let actor = this.standing.get(rider)
     if (!actor) {
-      actor = new Actor(this.assets, rider.character)
+      actor = new Actor(this.assets, rider.character, undefined, rider.name)
       this.standing.set(rider, actor)
       this.scene.add(actor.root)
     }
@@ -225,7 +225,7 @@ export class Rides {
     if (this.result && (this.result.remaining -= dt) <= 0) this.result = undefined
     if (this.commentary && (this.commentary.remaining -= dt) <= 0) this.commentary = undefined
     if (this.leaving) {
-      this.leaving.animate(dt)
+      this.leaving.animate(dt, this.assets.speech?.remark)
       if (car && distance(this.leaving.position, car) > 70) {
         this.leaving.root.visible = false
         this.leaving = undefined
@@ -273,7 +273,7 @@ export class Rides {
     }
     const { aboard } = this
     let seat = this.seated.get(trip.rider)
-    if (!seat) this.seated.set(trip.rider, seat = new Motorist(this.assets, trip.rider.character))
+    if (!seat) this.seated.set(trip.rider, seat = new Motorist(this.assets, trip.rider.character, trip.rider.name))
     seat.update(car, dt, true)
     aboard.left = Math.max(0, aboard.left - dt)
     // Leaning on the same bumper is one bump, not a new one every second, and
