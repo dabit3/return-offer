@@ -413,6 +413,7 @@ export class StreetFights {
           this.say('escaped', actor)
           events.push('escaped')
           fight.phase = 'return'
+          fight.timer = 8
           break
         }
         if (this.down > 0) {
@@ -494,7 +495,7 @@ export class StreetFights {
         break
       }
       case 'return':
-        if (step(1.5, spot, 0)) {
+        if (step(1.5, spot, 0) || fight.timer <= 0) {
           this.settle(fight)
           this.fight = undefined
         }
