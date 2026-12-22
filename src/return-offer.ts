@@ -21,8 +21,8 @@ const bellAt = 59
 
 // How far the last shot pulls back, slides right and climbs in each ending.
 const closing = {
-  independent: { team: [1.5, 0, .5], founder: [.75, .35, .15] },
-  acquired: { team: [1.9, .2, 1], founder: [2.3, 0, 1.1] },
+  independent: { team: [1.5, 0, .5], founder: [2.3, 0, .9] },
+  acquired: { team: [1.9, .2, 1], founder: [2.9, 0, 1.2] },
 }
 
 export function returnOfferRoute(city: City) {

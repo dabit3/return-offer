@@ -14,6 +14,9 @@ type Guest = 'Dev' | 'Kim' | 'Toni' | 'Mei'
 const places: Record<Guest, [ahead: number, side: number]> = {
   Dev: [1.5, -2.65], Kim: [2.2, -1.55], Toni: [1.3, 1.55], Mei: [.4, -3.35],
 }
+// Empty chairs line up left of the bell, outermost first, where the closing
+// shot and the finish panel both leave them readable.
+const chairs: [ahead: number, side: number][] = [[.9, -4.2], [.9, -3.55], [.9, -2.9], [.9, -2.25]]
 const cheers: Record<Guest, [clip: string, start: number]> = {
   Dev: ['cheer', .4], Kim: ['fist', 0], Toni: ['dance', .8], Mei: ['cheer', 1.1],
 }
@@ -151,11 +154,7 @@ export class Reception {
       Dev: reservedSeat(assets, 'Dev'), Kim: reservedSeat(assets, 'Kim'),
       Toni: reservedSeat(assets, 'Toni'), Mei: reservedSeat(assets, 'Mei'),
     }
-    for (const [name, seat] of this.entries(this.seats)) {
-      const [ahead, side] = places[name]
-      seat.position.set(side, 0, -ahead)
-      this.decor.add(seat)
-    }
+    this.decor.add(...Object.values(this.seats))
     this.board.position.set(1.72, 0, .5)
     this.decor.add(this.board, this.confetti.independent.mesh, this.confetti.acquired.mesh)
   }
@@ -179,10 +178,15 @@ export class Reception {
     this.sign = (outcome === 'acquired' ? apexSign : independentSign)(company)
     this.decor.add(this.sign)
     for (const { drop } of Object.values(this.confetti)) drop(0)
+    const absent = (['Mei', 'Toni', 'Dev', 'Kim'] as const).filter(name => !this.present.includes(name))
+    for (const [name, seat] of this.entries(this.seats)) {
+      seat.visible = absent.includes(name)
+      const [ahead, side] = chairs[absent.indexOf(name) + (outcome === 'independent' ? 1 : 0)] ?? places[name]
+      seat.position.set(side, 0, -ahead)
+    }
     for (const [name, actor] of this.entries(this.guests)) {
       const [ahead, side] = places[name]
       actor.root.visible = false
-      this.seats[name].visible = !this.present.includes(name)
       actor.place(city, offset(bell, yaw, ahead, side), yaw + Math.PI)
       actor.pose('idle', 0)
     }
@@ -193,6 +197,7 @@ export class Reception {
   gather(bell: Point, yaw: number) {
     for (const name of this.present) this.guests[name].root.visible = true
     const taken = Object.values(places).map(([ahead, side]) => offset(bell, yaw, ahead, side))
+    for (const seat of Object.values(this.seats)) if (seat.visible) taken.push(offset(bell, yaw, -seat.position.z, seat.position.x))
     if (this.board.visible) taken.push(offset(bell, yaw, -this.board.position.z, this.board.position.x))
     return taken
   }
