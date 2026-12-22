@@ -1,5 +1,6 @@
 import { heatGuide } from './virality-heat'
 import { isTyping } from './controls'
+import { unsavedNotice } from './player-history'
 import wireReaction from './sf-wire-reaction.webp'
 
 export type PhoneContext = {
@@ -41,6 +42,7 @@ export type WireProgress = {
 export type Garage = {
   cash: number
   rides: number
+  stored: boolean
   onDuty: boolean
   items: readonly { id: string, name: string, detail: string, price: number, paint?: number, owned: boolean, equipped: boolean }[]
 }
@@ -234,6 +236,12 @@ export class FounderPhone {
     const hint = document.createElement('p')
     hint.textContent = 'Spend cash from rides, side jobs, timed routes and first visits to new places. Career earnings are separate and can’t be spent here.'
     source.append(hint)
+    if (!garage.stored) {
+      const warning = document.createElement('p')
+      warning.className = 'phone-warning'
+      warning.textContent = unsavedNotice
+      source.prepend(warning)
+    }
     this.feed.replaceChildren(source, ...garage.items.map(({ id, name, detail, price, paint, owned, equipped }) => {
       const entry = document.createElement('li')
       entry.className = 'phone-item'

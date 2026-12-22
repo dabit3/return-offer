@@ -87,6 +87,8 @@ export class Wallet {
   get rides() { return this.state.rides }
   get paint() { return upgrades.find(item => item.id === this.state.paint)?.paint }
 
+  get stored() { return !!this.storage && this.base !== undefined && !this.pending.length }
+
   owns(id: string) { return this.state.owned.includes(id) }
   equipped(id: string) { return this.state.paint === id }
 

@@ -299,3 +299,30 @@ it('never buys an upgrade later when an out-of-date Garage button was refused', 
   const next = new Wallet(saved)
   expect([next.owns(black.id), next.owns(fog.id), next.cash]).toEqual([false, true, black.price + 10])
 })
+
+it('knows when cash is only kept for this session', () => {
+  const saved = flaky({ cash: 50 })
+  const wallet = new Wallet(saved)
+  expect(wallet.stored).toBe(true)
+  for (const fault of [{ write: true }, { read: walletKey }, { read: historyVersion }]) {
+    Object.assign(saved.fault, fault)
+    wallet.earn(10)
+    expect(wallet.stored).toBe(false)
+    Object.assign(saved.fault, { write: false, read: '' })
+    wallet.earn(10)
+    expect(wallet.stored).toBe(true)
+  }
+  expect(new Wallet().stored).toBe(false)
+})
+
+it('stays marked unsaved after an earlier erase was unreadable at first', () => {
+  const saved = flaky({ cash: 50 })
+  saved.items.set(historyVersion, '1797896000000')
+  saved.fault.read = historyVersion
+  const wallet = new Wallet(saved)
+  expect(wallet.stored).toBe(false)
+  wallet.earn(50)
+  saved.fault.read = ''
+  wallet.earn(50)
+  expect([wallet.cash, wallet.stored, new Wallet(saved).cash]).toEqual([100, false, 50])
+})

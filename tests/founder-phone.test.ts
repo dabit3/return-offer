@@ -59,6 +59,26 @@ it('leaves Tab alone on other HUD controls, opens from the game, closes from the
   expect(phone.open).toBe(false)
 })
 
+it.each([[true, false], [false, true]])('warns in the Garage only while cash is not being saved (saved: %s)', (stored, warned) => {
+  class Element {
+    children: Element[] = []
+    dataset: Record<string, string> = {}
+    style = {}
+    className = ''
+    textContent = ''
+    append(...items: Element[]) { this.children.push(...items) }
+    prepend(...items: Element[]) { this.children.unshift(...items) }
+    replaceChildren(...items: Element[]) { this.children = items }
+    setAttribute() {}
+    get text(): string { return this.textContent + this.children.map(child => child.text).join(' ') }
+  }
+  vi.stubGlobal('document', { activeElement: null, createElement: () => new Element() })
+  const feed = new Element()
+  const phone = Object.assign(Object.create(FounderPhone.prototype), { feed, heading: new Element(), tag: new Element() })
+  phone.showGarage({ cash: 50, rides: 0, stored, onDuty: false, items: [] })
+  expect(feed.text.includes('Storage unavailable. Progress lasts for this session.')).toBe(warned)
+})
+
 describe('SF Wire', () => {
   it('threads the meme reaction under the local founder’s cringe post', () => {
     const posts = wirePosts({ rank: 'Intern', completed: 0, total: 25, district: 'North Beach', heat: 0, hustles: [] })

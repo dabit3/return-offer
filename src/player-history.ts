@@ -3,6 +3,7 @@ export const runPrefix = saveName + '.run.'
 export const activeRun = 'return-offer.active-run.v1'
 export const historyVersion = 'return-offer.history-version.v1'
 export const walletKey = 'return-offer.wallet.v1'
+export const unsavedNotice = 'Storage unavailable. Progress lasts for this session.'
 const initialVersion = '0000000000000'
 
 export function currentVersion(storage: Pick<Storage, 'getItem'> = localStorage) {

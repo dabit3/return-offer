@@ -7,7 +7,7 @@ import { companies, dollars, maxExtra, offers, seriesA, termSheet } from './fund
 import { fundingPanel } from './fundraiser'
 import { Campaign, replayPrompt } from './campaign'
 import type { Choices } from './campaign'
-import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
+import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName, unsavedNotice } from './player-history'
 import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
@@ -800,7 +800,7 @@ export class Career {
     }
     const saved = document.createElement('small')
     saved.textContent = this.stale ? 'Another tab saved newer progress. This tab won’t overwrite it.' :
-      this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
+      this.stored ? 'Saves on this device' : unsavedNotice
     details.append(saved)
     const history = document.createElement('div')
     history.className = 'history'

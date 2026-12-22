@@ -425,7 +425,7 @@ export class Game {
         { name: ferryDashTitle, best: this.world.ferryDash.best },
       ],
     }, moodNames[this.view.weather.mood], this.radio.enabled, this.valetAvailable, {
-      cash: this.wallet.cash, rides: this.wallet.rides, onDuty: this.rides.engaged,
+      cash: this.wallet.cash, rides: this.wallet.rides, stored: this.wallet.stored, onDuty: this.rides.engaged,
       items: upgrades.map(item => ({ ...item, owned: this.wallet.owns(item.id), equipped: this.wallet.equipped(item.id) })),
     })
   }

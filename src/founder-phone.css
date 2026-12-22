@@ -160,6 +160,7 @@ main:has(#founder-phone:not([hidden])) > :is(#hud, #sound, .mission-actions, #te
 .phone-feed li > span, .phone-reply > span { display: block; margin-bottom: 3px; color: #8ab7c1; }
 .phone-feed li > strong { display: block; font: 600 13px/1.4 Inter, sans-serif; }
 .phone-feed p { margin: 5px 0 0; color: #a2e2d1; font: 500 12px/1.4 Inter, sans-serif; }
+.phone-feed .phone-warning { color: #ffd27a; }
 .phone-item { display: flex; align-items: center; gap: 10px; }
 .phone-item > i { flex: none; width: 24px; height: 24px; border: 1px solid #d0e7fa40; border-radius: 50%; }
 .phone-item > div { flex: 1; min-width: 0; }
