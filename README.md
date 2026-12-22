@@ -10,23 +10,23 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 10 · Headcount of One | Herd three meeting bots into a conference room at Ferry Plaza so Kim can finish a rollback. |
 | 11 · Controlled Launch | Load three server carts in South Park: pull back to the parked cart, steer to the slow one, then hit the outline ahead of the fast one. Use A/D to aim, S to pull back for range and W to ease off (or arrows, stick or drag). Launch with E, gamepad A or ACT. A miss outlines where the current cart will be. Three misses retry the current cart. |
-| 12 · The Board Has Notes | Carry two staffing tokens to the Palace windows. Stack them for both waves or split them for the first. Run a headset from the desk to one unstaffed customer per wave. |
+| 12 · The Board Has Notes | Run three service windows at the Palace. Serve the first rush by hand, hire for the longest lines, and save the last credit for the tour bus. The ending counts who got served. |
 | 13 · Everything Is Fine | Stop the Warming Hut ticket printer or pull the rollback switch between bursts. |
 
 **Act III: Find the customer (14–17)** picks up the morning after the outage:
 
 | Mission | What you do |
 | --- | --- |
-| 14 · The Morning After | Find the lie in the recovery dashboard. Photograph the dispatch dates, robot job numbers and owner board at Ferry Plaza in any order. |
+| 14 · The Morning After | A customer got yesterday’s lunch, twice, and no reply. Read the boards and robots at Ferry Plaza and photograph what caused each problem, in any order. Photographing something that checks out counts as an error. |
 | 15 · Paid Pilot | Catch Kim in South Park, match her stride while she signs, then beat a duplicate delivery through or around the coffee line. |
-| 16 · The Renewal | Tune one line between three callers. After the first rescue, drop to zero for 30 days. Once the second crew’s red bar fills, it’s 90 days or nothing. |
+| 16 · The Renewal | Run between three phones and stay in a crew’s ring until its bar fills. Then bank 30 days at Toni’s desk, or answer the second crew and risk it for 90. The invoice is optional. |
 | 17 · Not a Feature | Fly Mei’s drone over the bay. Stop a duplicate dispatch, escort a relief boat or stream a $120k buyer demo. Return to the H pad to ship two tests. |
 
 **Act IV: Grow without breaking it (18–21)** follows the sprint at Crissy Field:
 
 | Mission | What you do |
 | --- | --- |
-| 18 · Runway Weather | Hire or use flexible cloud capacity. If the sprint left a backlog, hold to boost early. Crews walk at 36 waiting. Boost through demand spikes and the outage caused by a deferred fix. Release to keep a year of runway. |
+| 18 · Runway Weather | Run between Dispatch, Support and Shift with A/D or ←/→; standing at a counter serves its line. Hire a helper for Support, or keep the cash and rent cloud bursts with E. Crews left over from the sprint start in line, and the fix you deferred slows its counter. Three walkouts end the quarter. |
 | 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
 | 20 · Show Your Work | Slide masks over a projected receipt, scrub forward 30 days and trace the backup that outlived the original. |
 | 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Hold the beam on each table and get both $4M paddles up at once. |
@@ -77,7 +77,13 @@ The Node server serves the game, the fundraising API and public receipt links at
 
 ## Restart or erase gameplay history
 
-Open **Map (M) → Career**. **Restart game** starts Mission 1 in a separate save, even without score verification. Use **Return to original career** and **Resume run** to switch saves. Restarting mid-mission interrupts that attempt just like reloading. **Restart mission** (R) still retries only the current mission.
+Choose **Restart game…** at the top of the pause menu. This opens the options without changing your save.
+
+- **Keyboard:** Esc or M → N → Enter.
+- **Touch:** MENU → Restart game… → Restart game.
+- **Gamepad:** Menu → Y → A. Use D-pad down to select **Erase history…** instead.
+
+**Restart game** starts Mission 1 in a separate save, even without score verification. In **Career**, use **Return to original career** and **Resume run** to switch saves. Restarting mid-mission interrupts that attempt just like reloading. **Restart mission** (R) still retries only the current mission.
 
 **Erase history… → Erase and restart** permanently removes every career, score run, recovery checkpoint and personal best for this site in the current browser profile. It also deletes campaigns and fundraising records linked to the current player cookie on the game server, so those receipt links stop working. Already shared signed score links are self-contained and remain valid. Settings, other sites and other browser profiles are untouched.
 
@@ -93,6 +99,12 @@ The game server needs `SCORE_PRIVATE_KEY` (Ed25519 PKCS#8 DER, base64) and `SCOR
 
 Run `npm run build` before starting the Node server. Keep the resulting `.replay/` worker beside `dist/` and the game’s `public/city/` data. Use a single long-running server with persistent SQLite storage for `SCORE_DB` (default `~/.local/share/return-offer/scores.sqlite`) and `FUNDRAISE_DB`. An interrupted server or evicted live simulation may require restarting the current mission. Committed counters and first clears survive restarts; unfinished campaigns expire after 90 days of inactivity.
 
+### Updating the game under open tabs
+
+`npm run build` stamps the page with a hash of the replay worker and city data. Each upload names that build. If a gameplay update replaces the worker while a tab is open, the server commits nothing from the old page and the game offers a reload. Verified missions stay, and the current mission starts again with its time kept. A server restart within ten minutes of the last upload doesn’t count as an error. Changes to art, sound or menus alone keep the same build.
+
+Players can choose **Keep playing** instead. The browser saves those clears, and after a reload the run replays them in order from the first one the server is missing. Later missions stay unlocked. Always build the page and worker together and restart the server afterwards; a page and worker from different builds can’t verify.
+
 The browser submits ordered controls, not mission results. The worker replays the shared story at 60 ticks per second, with a server-clock budget, mission obstacles, dialogue gates and the owner's actual bid history. Only the server’s 25 first clears can issue a signed record. The private campaign handle in the save is not the public ID or proof. The game stores checkpoints, not the input tape.
 
 For an isolated end-to-end check after building, run `npm run test:campaign -- verified --verify`. This starts the game and viewer on loopback with in-memory databases and a throwaway key pair. It plays at real-time pace, checks that the public link survives reload and practice, rejects edited links, and tests that rewinding a save cannot replace the record.
@@ -104,6 +116,12 @@ The game ships its ElevenLabs performances in `public/audio`. No speech service 
 Group a setup and its replies in one `sound.say(...lines)` call. Each column of `src/retakes.ts` is one alternate exchange, with matching `-2.mp3` and `-3.mp3` takes. The game exhausts the choices before reshuffling and keeps the previous choice across retries. Mission cameras still see the original cue ID. Walk-up pitches introduce the product first, then shuffle the follow-ups. In Residence casts its exchange up front so the upcoming captions and single-line retries match the recording.
 
 Keep the base cue when re-recording scripted lines. For scene-local dialogue, `spoken(speaker, text)` derives the cue from both fields, so edits need a new recording and track. Run `npm test -- tests/voice.test.ts` to check the local bank and retry behavior.
+
+### City sound, effects and music
+
+`src/soundscape.ts` picks an ambience bed from the current district, fades in crickets at dusk and schedules passing sounds such as sirens and trolley buses. `Sound` mixes voice, music, world and effects on separate buses and lowers the others while someone speaks.
+
+`scripts/soundscape.json` records the source, prompt or license of each built sound. With the source recordings in a local folder, `python3 scripts/soundscape.py /path/to/sources [name ...]` rebuilds them and the loop points in `src/loop-points.json`. It needs NumPy, SciPy and FFmpeg, and never uses the network.
 
 ### Author a voice line
 
@@ -126,7 +144,7 @@ python3 scripts/voice.py Priya "Meet Mei at the lab." --source /path/to/dry.mp3 
 
 Planning needs Python 3.10+. Import also needs NumPy, FFmpeg with libmp3lame and [Rhubarb Lip Sync 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) on PATH. It applies the voice mix, encodes mono MP3 and samples Rhubarb’s phonetic cues at 50 Hz. Individual mouth shapes can differ slightly from the original batched alignment. Update the subtitle and its paired takes in the game too, then run the voice tests. Never pass an already-mastered clip through the mix a second time.
 
-In **In Residence** (mission 8), steer the boom with A/D, left/right arrows, a stick or a drag. Hold on Miles for “Our first customer is”, swing left to the coffee grinder for the name, then back to Toni. Missing a line retakes just that line.
+In **In Residence** (mission 8), steer the boom with A/D, left/right arrows, a stick or a drag. Hold on Miles for “Our first customer is”, swing left to the coffee grinder for the name, then back to Toni. An unscored practice pass teaches those three moves first, and its tape waits for each one. No line starts until the mic is on its speaker. Missing a line retakes just that line.
 
 `podcast20` and `podcast-cut` are protected from single-line installation. For a new answer, edit the **same** mastered performance, measure the new name boundaries, replace the name with a tone, and update both tracks and the pickup window in `src/podcast.ts` together. The current 960 Hz bleep runs from 1.23 to 2.52 seconds.
 
@@ -181,9 +199,9 @@ npm run record -- castroslalom 30 1280 30 3000
 npm run record -- actii 30 1280 95 3000
 npm run record -- mission-firsthire 30 1280 30 3000
 npm run record -- mission-publicbeta 30 1280 32 3000
-npm run record -- mission-boardbudget 30 1280 38 3000
-# Same dispatches, but split the credits between Support and Growth.
-npm run record -- split-boardbudget 30 1280 38 3000
+npm run record -- mission-boardbudget 30 1280 52 3000
+# Hire for the short line first, keep the last credit and lose customers.
+npm run record -- split-boardbudget 30 1280 52 3000
 npm run record -- mission-incidentreview 30 1280 23 3000
 npm run record -- safe-incidentreview 30 1280 26 3000
 npm run record -- jam-incidentreview 30 1280 28 3000
@@ -195,7 +213,7 @@ npm run record -- retry-paidpilot 30 1280 32 3000
 npm run record -- mission-notafeature 30 1280 30 3000
 npm run record -- relay-notafeature 30 1280 30 3000
 
-# Mission 16: the same switchboard, three different outcomes
+# Mission 16: the same three phones, three different outcomes
 npm run record -- mission-renewal 30 1280 28 3000
 npm run record -- bridge-renewal 30 1280 25 3000
 npm run record -- miss-renewal 30 1280 34 3000

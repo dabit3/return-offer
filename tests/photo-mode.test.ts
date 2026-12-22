@@ -21,7 +21,7 @@ it('passes the boarded railcar as the photo subject and collision exclusion', as
     neighborhoodBanner: new NeighborhoodBanner(),
     hud: { clearNeighborhoodBanner, clearStunt },
     controls: { reset: vi.fn() },
-    atlas: {}, view: { updateDusk: vi.fn() }, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
+    atlas: {}, view: { updateDusk: vi.fn(), camera: new PerspectiveCamera() }, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })
   game.openPhoto()
@@ -59,7 +59,7 @@ it.each([
     hud: { clearNeighborhoodBanner: vi.fn(), clearStunt: vi.fn() },
     quality: 1, controls: { reset: vi.fn() },
     atlas: { visible: true, setOptions: vi.fn(), close: vi.fn() },
-    view: { weather, updateDusk: (dt: number) => weather.update(dt) },
+    view: { weather, camera: new PerspectiveCamera(), updateDusk: (dt: number) => weather.update(dt) },
     sound: { pause: vi.fn() }, driving: { active: car }, drivingEffects, railway: {},
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })

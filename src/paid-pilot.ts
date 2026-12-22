@@ -13,8 +13,8 @@ export const paidPilotJob: Job = {
 }
 
 const dialogue = [
-  spoken('Carmen', 'Five hundred bucks for the pilot. Get Kim’s signature before my order ships twice.'),
-  spoken('Kim', 'Walk with me. I’ll sign.'),
+  spoken('Carmen', 'Five hundred bucks for the pilot. That’s more than my chef makes in a shift, so don’t tell him. Get Kim’s signature before my order ships twice.'),
+  spoken('Kim', 'Keep up and I’ll sign. Sitting is for people with managers.'),
   spoken('Kim', 'Signed! Beat that robot back to Carmen!'),
   spoken('Carmen', 'One delivery. Five hundred dollars. Your automation sounds out of breath.'),
   spoken('Carmen', 'Two robots. You automated the mistake.'),
@@ -199,6 +199,8 @@ export class PaidPilot extends Assignment {
     runner.yawView = parkYaw
     runner.pitch = -0.25
     sound.play('ding')
+    // The sprint starts in 1.5 seconds, so its cue cannot wait behind earlier lines.
+    sound.clear()
     this.say(3)
   }
 

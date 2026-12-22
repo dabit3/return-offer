@@ -41,7 +41,7 @@ export function frontSteps(site: Point, city: City, collision: Collision) {
     }
     collision.interiors.push({
       ...point(site, x, (foot + door) / 2), yaw: -angle, radius: 1.26, halfLength: 2.89,
-      ceiling: 2.98, walls,
+      ceiling: 2.98, outdoors: true, walls,
     })
   }
 }
