@@ -143,7 +143,7 @@ export class Campaign {
         } else if (status.restart) {
           if (status.restart.id !== career.next?.id) return
           state.attempt = status.restart
-        } else {
+        } else if (status.phase === 'ready') {
           // The server never saw this attempt begin, so its clock starts at zero.
           state.attempt = undefined
         }

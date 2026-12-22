@@ -139,7 +139,10 @@ export class Campaigns {
   async resume(owner: string, id: string) {
     this.find(owner, id)
     await this.busy.get(id)?.result
-    return this.status(this.find(owner, id), true)
+    const row = this.find(owner, id)
+    const status = this.status(row, true)
+    // A page that loads during a side job goes back to the campaign, which isn't running.
+    return (JSON.parse(row.state) as ReplayState).side ? { ...status, phase: 'ready' as const } : status
   }
 
   // Side jobs finished after the campaign sign a higher score for the same run ID.

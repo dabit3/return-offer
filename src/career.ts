@@ -331,8 +331,10 @@ export class Career {
   }
 
   // A side job only the browser has seen can't count in a verified run. Playing it again adds it.
-  adoptSide(side: SideScore = { runs: {}, attempts: {} }) {
-    this.state.side = structuredClone(side)
+  adoptSide(side?: SideScore) {
+    const verified = readSide(side)
+    if (verified) this.state.side = verified
+    else delete this.state.side
   }
 
   sideRun(job: Job) { return this.state.side?.runs[job.id] }
@@ -582,7 +584,8 @@ export class Career {
     // Another tab's replayed deal must not replace the one this ending was played with.
     if (completion?.job.id === 'returnoffer') Object.assign(this.state, completion.result)
     if (current.failed) this.state.failed = [...new Set([...current.failed, ...(this.state.failed ?? [])])]
-    this.state.side = mergeSide(this.state.side, current.side)
+    const side = mergeSide(this.state.side, current.side)
+    if (side) this.state.side = side
     this.state.discovered = [...new Set([...current.discovered, ...this.state.discovered])]
     if (keepCheckpoint) return current
     // Save the verified clear without moving a different mission's resume point.
