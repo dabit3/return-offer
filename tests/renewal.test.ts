@@ -528,14 +528,14 @@ it('verifies the same score for a longer briefing, however Miles spends it', asy
     }
     const voice = (text: string) => shortestCue(spoken('Toni', text)) + .1
     hold(.88, 0, 1)
-    hold(voice('Three phones, one of you. Stay on the line with either crew to earn a month. Billing buys you time.') + extra, side)
+    hold(voice('You’re our dedicated support team. Stay on either crew’s line to earn a month. The invoice phone buys you time.') + extra, side)
     hold(.1, 0, 0, false, 1)
     hold(1.3, -1)
     hold(4)
     hold(1.45, 1)
     hold(.3)
     hold(.1, 0, 0, true)
-    hold(voice('They signed. Now a much bigger check is on the table, if we build exactly what one buyer wants.'))
+    hold(voice('They signed. Now a much bigger buyer wants in. He loves the product. He’d just like it to be a different product.'))
     hold(1 / 60, 0, 0, false, 1)
     const result = await replay.play({ id, progress, phase: 'ready', batch: { sequence: 0, action: 'begin', frames } })
     if (result === 'restart') throw Error('Unexpected restart')
