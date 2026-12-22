@@ -108,6 +108,13 @@ describe('Stealth Mode', () => {
     run.until(run.at('Connect your work'), run.toMarker, 8)
   })
 
+  it.each([[0, -1], [1, -1], [0, 1], [-1, 0]])('reaches the laptop after wandering off toward %i, %i', (forward, side) => {
+    const run = mission(index)
+    toLaptop(run)
+    for (let i = 0; i < 90; i++) run.step({ forward, side })
+    run.until(run.at('robot'), run.toMarker, 12)
+  })
+
   it('gives the drive a full meter however slow the walk was', () => {
     const run = mission(index)
     toLaptop(run)
@@ -157,9 +164,11 @@ describe.each([
 ])('story $index', ({ index, walk }) => {
   it('retries the failed stage and verifies', () => {
     const run = mission(index)
-    let presses = 0
+    let presses = 0, moves = 0
     run.fail(() => {
-      const { prompt, seconds } = run.assignment.objective!
+      const { prompt, seconds, goal } = run.assignment.objective!
+      // The pitch is untimed until the first move on the real board, so clear the warm-up and move once.
+      if (/seat both bots/i.test(goal)) return { press: { 60: 'KeyD', 120: 'KeyS', 300: 'KeyD' }[++moves] }
       if (walk && !prompt) return run.toMarker()
       if (!prompt || seconds !== undefined || presses > 12) return {}
       presses++
