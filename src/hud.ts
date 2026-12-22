@@ -1281,14 +1281,44 @@ export class Hud {
     return stick ? (stick.x + stickTravel + thumbRadius + 3) / this.scale : this.layout.edge
   }
 
-  private footerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
+  private keyBar(keys: NonNullable<NonNullable<Objective['cue']>['keys']>) {
+    const u = Math.min(this.layout.unit * 1.12, (this.width - 2 * this.layout.edge) / 620)
+    const h = 54 * u, gap = 6 * u, y = this.height - h - 12 * u
+    const cap = (s: string) => (s.length > 1 ? 50 : 34) * u
+    const font = '700 ' + 25 * u + 'px ' + condensed
+    this.c.font = font
+    const widths = keys.map(({ caps, label }) =>
+      caps.reduce((w, s) => w + cap(s) + gap, 0) + this.c.measureText(label).width + 22 * u)
+    const w = widths.reduce((sum, v) => sum + v, gap)
+    let x = (this.width - w) / 2
+    this.box(x, y, w, h, black, 9)
+    x += gap / 2
+    keys.forEach(({ caps, label, active }, i) => {
+      if (active) this.box(x, y + gap, widths[i], h - 2 * gap, mint, 6)
+      let at = x + 9 * u
+      for (const s of caps) {
+        this.box(at, y + 10 * u, cap(s), h - 20 * u, active ? ink : yellow, 5)
+        this.text(s, at + cap(s) / 2, y + h / 2 + u, '700 ' + 22 * u + 'px ' + condensed, active ? white : ink, 'center')
+        at += cap(s) + gap
+      }
+      this.text(label, at + 2 * u, y + h / 2 + u, font, active ? ink : white)
+      x += widths[i]
+    })
+  }
+
+  private footerStrip(cue: NonNullable<Objective['cue']>, prompt?: string, k = 1) {
     // A landscape grip can still reach the strip even when the stick is docked.
     let left = this.controls.compactTouchLayout || !this.controls.pagerDock ? this.pagerLeft : this.layout.edge
     let right = this.width - this.layout.edge
-    const y = this.height - 32
+    let y = this.height - (k > 1 ? 31 * k + 10 : 32)
     if (this.controls.touch) {
       const button = this.controls.touchLayout().get(this.controls.tape ? 'Space' : 'KeyE')
-      if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
+      // On a narrow portrait phone only the space under the mission panel is clear of the board and both thumbs.
+      if (k > 1 && this.missionBounds && innerWidth <= 550 && innerHeight > innerWidth) {
+        y = this.missionBounds.y + this.missionBounds.h + 8
+        left = this.layout.edge
+      }
+      else if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
       const stick = this.controls.stick
       if (cue.compact && stick) {
         const before = (stick.x - stickTravel - thumbRadius - 3) / this.scale
@@ -1299,30 +1329,34 @@ export class Hud {
       }
     }
     const available = right - left
-    const cap = prompt ? 34 : 0
-    this.c.font = '700 21px ' + condensed
-    const message = prompt ?? (this.controls.touch && cue.compact && this.c.measureText(cue.text).width + 16 > available
+    const cap = prompt ? 34 * k : 0
+    this.c.font = '700 ' + 21 * k + 'px ' + condensed
+    const message = prompt ?? (this.controls.touch && cue.compact && this.c.measureText(cue.text).width + 16 * k > available
       ? cue.compact : cue.text)
     const natural = this.c.measureText(message).width
-    const w = Math.min(available, natural + cap + 16)
+    const w = Math.min(available, natural + cap + 16 * k)
     const x = clamp((this.width - w) / 2, left, right - w)
-    const span = w - cap - 10
+    const span = w - cap - 10 * k
     const twoRows = natural * 15 / 21 > span
-    const font = (twoRows ? '700 15px ' : '700 21px ') + condensed
+    const font = '700 ' + (twoRows ? 15 : 21) * k + 'px ' + condensed
     const [first, ...rest] = twoRows ? this.lines(message, font, span) : [message]
-    this.box(x, y, w, 31, prompt ? black : cue.warning ? coral : mint, 5)
+    this.box(x, y, w, 31 * k, prompt ? black : cue.warning ? coral : mint, 5)
     if (prompt) {
-      this.box(x + 3, y + 3, cap - 2, 25, yellow, 4)
-      this.text(this.controls.actionLabel, x + cap / 2 + 2, y + 16, '700 18px ' + condensed, ink, 'center')
+      this.box(x + 3 * k, y + 3 * k, cap - 2 * k, 25 * k, yellow, 4)
+      this.text(this.controls.actionLabel, x + cap / 2 + 2 * k, y + 16 * k, '700 ' + 18 * k + 'px ' + condensed, ink, 'center')
     }
     const center = x + (w + cap) / 2, color = prompt ? white : ink
-    this.text(first, center, y + (rest.length ? 8 : 16), font, color, 'center', span)
-    if (rest.length) this.text(rest.join(' '), center, y + 23, font, color, 'center', span)
+    this.text(first, center, y + (rest.length ? 8 : 16) * k, font, color, 'center', span)
+    if (rest.length) this.text(rest.join(' '), center, y + 23 * k, font, color, 'center', span)
   }
 
   private challenge(task: Objective, bottom: number, bannerBottom = this.height) {
     const { compact, unit } = this.layout
-    if (task.cue?.footer) return this.footerStrip(task.cue, task.prompt)
+    if (task.cue?.footer) {
+      const launcher = task.monitor && !task.tape && !this.layout.short
+      if (launcher && task.cue.keys && !task.prompt) return this.keyBar(task.cue.keys)
+      return this.footerStrip(task.cue, task.prompt, launcher ? 1.5 * unit : 1)
+    }
     const key = this.controls.actionLabel
     if (task.choices?.items.length) {
       this.choiceRow(task.choices, task.prompt ?? 'Confirm', bottom)
