@@ -1297,7 +1297,7 @@ export class Game {
       else eyes = runner.camera(this.view.camera, dt, eyes)
     }
     const following = !cutaway && !eyes && !car && !this.viewer && !this.railway.aboard
-    nearFade.value = following ? runner.cameraDistance * .85 : 0
+    nearFade.value = following ? distance(this.view.camera.position, runner.position) * .85 : 0
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)
