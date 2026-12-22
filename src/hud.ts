@@ -275,7 +275,7 @@ export class Hud {
   private marker(data: Display, target: Point, height: number) {
     const c = this.c
     const d = distance(data.person, target)
-    if (d < 3.3 || data.objective?.prompt) return
+    if ((d < 3.3 && !data.objective?.pinned) || data.objective?.prompt) return
     const delta = bearing(data.person, target) - data.yaw
     const screen = new T.Vector3(target.x, this.city.ground(target) + height, target.z).project(data.camera)
     const staged = data.objective?.staged
