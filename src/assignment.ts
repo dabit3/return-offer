@@ -49,6 +49,7 @@ export interface Objective {
     warning?: boolean
     footer?: boolean
     stickHint?: boolean
+    keys?: { caps: string[], label: string, active: boolean }[]
     caption?: { heading: string, text: string, progress: number }
   }
   choices?: {
@@ -97,7 +98,7 @@ export abstract class Assignment {
   protected music: Music
   protected sounds: string[]
   private obstacles: Obstacle[] = []
-  private failedBefore = false
+  protected failedBefore = false
   readonly job: Job
   closedStreet?: string
   ride?: Vehicle

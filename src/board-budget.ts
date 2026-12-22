@@ -154,9 +154,9 @@ export class BoardBudget extends FounderStation {
       const eye = offset(middle, yaw, -6.2)
       return frameShot(cam, eye, ground + 1.6, middle, ground + 1.78, fov)
     }
-    // Fit the windows below the objective and left of ACT on a landscape phone.
+    // Fit the windows between the objective, the action prompt and ACT on a landscape phone.
     if (innerHeight < 480 && cam.aspect > 1.2) {
-      return frameShot(cam, offset(middle, yaw, -11.3, .6), ground + 6.7, offset(middle, yaw, -1.2, .6), ground + 3, 54)
+      return frameShot(cam, offset(middle, yaw, -11.3, .6), ground + 6.7, offset(middle, yaw, -1.2, .6), ground + 2.6, 58)
     }
     const fov = Math.max(43, Math.atan(.68 / cam.aspect) * 360 / Math.PI)
     return frameShot(cam, offset(middle, yaw, -11.3), ground + 6.7, offset(middle, yaw, -1.2), ground + 1.95, fov)

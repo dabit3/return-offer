@@ -2,14 +2,14 @@
 
 Play as Miles, a software engineering intern in San Francisco. Follow 25 story missions from the first interview to ringing the ceremonial bell at the Golden Gate, or open the map to explore the city.
 
-**Act I (1–9)** ends at The Lead Investor. Slide both meeting bots together with WASD, arrows, the left stick or a swipe. Each bot stops at a wall or the other bot. Undo with E, gamepad A or the Undo button. Bid bonuses start only when you open the bidding. Switch offers with A/D or Left/Right.
+**Act I (1–9)** ends at The Lead Investor. Slide both meeting bots together with WASD, arrows, the left stick or a swipe. Each bot stops at a wall or the other bot. An untimed two-move warm-up teaches this before the one-minute board. If you stop making progress, the board shows one useful next move. Undo with E, gamepad A or the Undo button. Bid bonuses start only when you open the bidding. Switch offers with A/D or Left/Right.
 
 **Act II (10–13)** starts after the raise:
 
 | Mission | What you do |
 | --- | --- |
 | 10 · Headcount of One | Herd three meeting bots into a conference room at Ferry Plaza so Kim can finish a rollback. |
-| 11 · Controlled Launch | Aim ahead of each green server cart in South Park. Use A/D to aim, S to pull back for range and W to ease off (or arrows, stick or drag). Launch with E, gamepad A or ACT. Three misses retry the current cart. |
+| 11 · Controlled Launch | Load three server carts in South Park: pull back to the parked cart, steer to the slow one, then hit the outline ahead of the fast one. Use A/D to aim, S to pull back for range and W to ease off (or arrows, stick or drag). Launch with E, gamepad A or ACT. A miss outlines where the current cart will be. Three misses retry the current cart. |
 | 12 · The Board Has Notes | Run three service windows at the Palace. Serve the first rush by hand, hire for the longest lines, and save the last credit for the tour bus. The ending counts who got served. |
 | 13 · Everything Is Fine | Stop the Warming Hut ticket printer or pull the rollback switch between bursts. |
 
@@ -148,7 +148,13 @@ npm run record -- thumb 60 1920 60 3000
 npm run record -- retries-driver 24 1280 34 3000
 
 # Slide the meeting bots into seats, bid and sign the verified seed round.
-npm run record -- mission-pitch 24 1280 68 3000
+npm run record -- mission-pitch 24 1280 73 3000
+# Solve the board using only its in-game hints.
+npm run record -- hint-pitch 24 1280 110 3000
+
+# Start chasing the whiteboard late, as a newcomer would, by keyboard or touch.
+npm run record -- late-whiteboard 30 1280 40 3000
+npm run record -- late_thumb-whiteboard 30 1280 40 3000
 
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000
@@ -174,7 +180,7 @@ npm run record -- castroslalom 30 1280 30 3000
 # Allow for the longest voiced takes in each reel.
 npm run record -- actii 30 1280 95 3000
 npm run record -- mission-firsthire 30 1280 30 3000
-npm run record -- mission-publicbeta 30 1280 24 3000
+npm run record -- mission-publicbeta 30 1280 32 3000
 npm run record -- mission-boardbudget 30 1280 52 3000
 # Hire for the short line first, keep the last credit and lose customers.
 npm run record -- split-boardbudget 30 1280 52 3000
