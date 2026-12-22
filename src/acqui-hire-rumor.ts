@@ -8,7 +8,7 @@ import { label } from './scenery'
 import { spoken } from './voice'
 
 const twentiethStreet = '1061000'
-const stall = 4
+const stall = 6
 const pace = 1.6
 const centerStop = 159
 // Beyond this angle the camera no longer swings to the marker by itself.
@@ -53,7 +53,6 @@ function countdown() {
 interface Pickup {
   name: string
   seconds: number
-  wait: number
   stop: ReturnType<typeof roadPose>
   actor: Actor
   van: Vehicle
@@ -89,18 +88,17 @@ export class AcquiHireRumor extends Assignment {
     sign.rotation.y = Math.PI / 2
     sign.position.set(1.01, 1.31, .65)
     this.team = [
-      // Dev waits longest before walking off, to leave time to find him and learn to sprint.
-      { name: 'Dev', actor: this.character('dev'), at: centerStop, seconds: 16, wait: 4 },
-      { name: 'Toni', actor: this.character('toni'), at: centerStop - 22, seconds: 17, wait: 3 },
-      { name: 'Kim', actor: this.contact, at: centerStop + 22, seconds: 18, wait: 1 },
-    ].map(({ name, actor, at, seconds, wait }) => {
+      { name: 'Dev', actor: this.character('dev'), at: centerStop, seconds: 12 },
+      { name: 'Toni', actor: this.character('toni'), at: centerStop - 22, seconds: 14 },
+      { name: 'Kim', actor: this.contact, at: centerStop + 22, seconds: 17 },
+    ].map(({ name, actor, at, seconds }) => {
       const van = new Vehicle(crew.assets, 'van', false, 0xff592c)
       van.root.add(sign.clone())
       const stop = roadPose(road, at, 2.8)
       const marker = countdown()
       this.set.add(van.root, marker.tag)
       if (actor !== this.contact) this.set.add(actor.root)
-      return { name, seconds, wait, stop, actor, van, marker, remaining: seconds, hold: 0, saved: false }
+      return { name, seconds, stop, actor, van, marker, remaining: seconds, hold: 0, saved: false }
     })
   }
 
@@ -123,7 +121,7 @@ export class AcquiHireRumor extends Assignment {
     this.leg = undefined
     for (const p of this.team) {
       p.remaining = p.seconds
-      p.hold = p.wait
+      p.hold = 0
       p.saved = false
       p.actor.root.visible = true
       p.marker.tag.visible = false
@@ -303,13 +301,13 @@ export class AcquiHireRumor extends Assignment {
     for (const p of this.team) {
       const { actor, marker, saved, name, remaining, hold } = p
       if (actor !== this.contact) actor.animate(dt)
-      marker.tag.visible = (this.phase === 'chase' && (!saved || this.clock < 2.2)) || this.overview
+      marker.tag.visible = (this.phase === 'chase' && (!saved || this.clock < 2.2 && name === this.leg?.from)) || this.overview
       marker.tag.renderOrder = saved ? 0 : p === soonest ? 2 : 1
       if (!marker.tag.visible) continue
       marker.tag.position.copy(actor.position)
       marker.tag.position.y += this.tagHeight(p)
       const status = saved ? 'SAFE' : Math.ceil(remaining) + 's'
-      marker.update(name.toUpperCase() + '  ' + status, saved || hold && this.team.some(p => p.saved) ? '#99ffda' : remaining < 5 ? '#ff805e' : '#ffdc68')
+      marker.update(name.toUpperCase() + '  ' + status, saved || hold ? '#99ffda' : remaining < 5 ? '#ff805e' : '#ffdc68')
     }
   }
 
