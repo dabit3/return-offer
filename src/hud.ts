@@ -8,7 +8,7 @@ import type { Turn } from './directions'
 import { dollars } from './fundraising'
 import { metric } from './locations'
 import type { Objective } from './assignment'
-import { flightPoint } from './sprint-fleet'
+import { aimHeight, flightPoint } from './sprint-fleet'
 import { buyer, launch, radius, type SprintFlight, type Trial } from './sprint-flight'
 import type { Line, Sound } from './sound'
 import type { StreetLine } from './street-banter'
@@ -857,17 +857,25 @@ export class Hud {
   private sprintFlight(run: SprintFlight, cam: T.PerspectiveCamera, label: string) {
     const { width, height, scale, c } = this
     const { touch, gamepad, actionLabel, compactTouchLayout: compact } = this.controls
-    const ink = '#0a2129ed', muted = '#c5d7d8'
+    const ink = '#0a2129ed', muted = '#c5d7d8', lock = '#4dff88'
     const small = innerHeight < 480, portrait = height > width
     const short = small || portrait
     // Keep the three callouts in boat order, left of sound and MAP, even as the camera pans.
     const right = width - 120 / scale
     const column = Math.min(164, right / 3)
     const center = Math.min(width / 2, right - column * 1.5)
-    const project = (p: Point, y = .4) => {
+    const project = (p: Point, y = aimHeight) => {
       const world = flightPoint(p)
       const n = new T.Vector3(world.x, y, world.z).project(cam)
       return { x: (1 + n.x) * width / 2, y: (1 - n.y) * height / 2 }
+    }
+    const outlined = (lineWidth: number, color: string) => {
+      c.lineWidth = lineWidth + 5
+      c.strokeStyle = ink
+      c.stroke()
+      c.lineWidth = lineWidth
+      c.strokeStyle = color
+      c.stroke()
     }
     const pin = (id: Trial | 'home', p: Point, name: string, value: string, tint: string, progress = 0) => {
       const { x, y } = project(p)
@@ -877,12 +885,10 @@ export class Hud {
       const done = id !== 'home' && run.slots.has(id)
       const skipped = id !== 'home' && run.full && !done
       const color = done ? mint : skipped ? muted : tint
-      const near = run.near(p)
+      const locked = run.locked === p
       c.beginPath()
       c.ellipse(x, y, rx, ry, 0, 0, circle)
-      c.lineWidth = near ? 5 : 3
-      c.strokeStyle = color
-      c.stroke()
+      outlined(locked ? 5 : 3, locked ? lock : color)
       if (id === 'home') return
       const w = compact ? column - 6 : Math.min(width * .227, short ? 154 : 178)
       const left = compact ? center + (id === 'dispatch' ? -column : id === 'shift' ? column : 0) - w / 2
@@ -909,10 +915,20 @@ export class Hud {
     pin('buyer', buyer, 'BUYER DEMO', '+$120k', yellow, run.feed)
     if (run.full) pin('home', launch, '', '', mint)
     const cursor = project(run.drone)
-    this.box(cursor.x - 11, cursor.y - 2, 22, 4, white)
-    this.box(cursor.x - 2, cursor.y - 11, 4, 22, white)
+    const reach = project({ ...run.drone, x: run.drone.x + 1.5 }).x - cursor.x
+    const corner = reach * .4
+    c.beginPath()
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const x = cursor.x + sx * reach, y = cursor.y + sy * reach * .75
+      c.moveTo(x - sx * corner, y)
+      c.lineTo(x, y)
+      c.lineTo(x, y - sy * corner)
+    }
+    c.moveTo(cursor.x + 2, cursor.y)
+    c.ellipse(cursor.x, cursor.y, 2, 2, 0, 0, circle)
+    outlined(4, run.locked ? lock : white)
 
-    const action = run.full && run.near(launch) ? 'Ship' : run.target && run.slots.has(run.target) ? 'Undo' : 'Test'
+    const action = run.full && run.near(launch) ? 'Ship' : run.undoable ? 'Undo' : 'Test'
     const slots = run.slots.size + ' / 2 SLOTS'
     const fly = touch || gamepad ? 'LEFT STICK' : 'WASD / Arrows'
     if (compact) {

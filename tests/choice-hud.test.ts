@@ -454,6 +454,25 @@ it.each([320, 480])('keeps the escort and return readable with both thumbs down 
   expect(y + radius).toBeLessThan(box.mock.calls.at(-6)![1])
 })
 
+it('outlines the drone reticle and turns it green only over a boat', () => {
+  const { controls, hud } = touchHud(844, 390)
+  const strokes: string[] = []
+  Object.assign(hud.c, { beginPath() {}, ellipse() {}, moveTo() {}, lineTo() {}, stroke: () => strokes.push(String(hud.c.strokeStyle)) })
+  const camera = new PerspectiveCamera(54, 844 / 390)
+  const fleet = new SprintFleet({ object: () => new Group() } as unknown as Assets)
+  const flight = new SprintFlight()
+  const reticle = () => {
+    fleet.camera(camera, flight, controls)
+    camera.updateMatrixWorld()
+    hud['sprintFlight'](flight, camera, '17/25')
+    return strokes.slice(-2)
+  }
+  const [outline, idle] = reticle()
+  expect(idle).toBe('#fffdf3')
+  Object.assign(flight.drone, flight.shift)
+  expect(reticle()).toEqual([outline, '#4dff88'])
+})
+
 function layout(width: number, height: number, touch: boolean) {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
