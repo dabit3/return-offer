@@ -601,14 +601,14 @@ export class Game {
   }
 
   private get fastTravelTarget() {
-    // Fast travel would drop the passenger without saying so.
-    if (this.viewer || this.rides.riding) return
+    if (this.viewer) return
     if (this.inOpening) return this.opening.stage === 'done' ? this.career.next : undefined
     if (this.active) {
       if (this.active.status === 'done' && this.active.job.type === 'story') return this.career.next
       return
     }
-    if (this.career.state.assignment) return
+    // Fast travel would drop the passenger without saying so.
+    if (this.career.state.assignment || this.rides.riding) return
     if (this.target?.type === 'story' || this.target?.type === 'gig') return this.target
   }
 
