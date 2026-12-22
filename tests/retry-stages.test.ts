@@ -6,6 +6,8 @@ import type { Controls } from '../src/controls'
 import type { Progress } from '../src/career'
 import '../server/replay/headless'
 import { hurdles } from '../src/office'
+import type { CableRun, WeightDrop } from '../src/release-trials'
+import { lab } from '../src/research-floor'
 import { angleDelta, bearing, clamp } from '../src/math'
 import { batchSize, capture, tick } from '../src/story-input'
 
@@ -279,16 +281,37 @@ describe('later stages', () => {
     expect(run.goal()).toContain('W to drive')
   })
 
-  it('connects the third relay after timing out there', () => {
+  it('routes the cable again after timing out with it half laid', () => {
     const run = mission(4)
+    const { position } = run.crew.runner
+    const trial = run.assignment as unknown as { online: number, drop: WeightDrop, run: CableRun, clock: number }
+    const near = (from: number, to: number) => Math.abs(to - from) < .12 ? 0 : Math.sign(to - from)
+    const route = [[0, -1.5], [0, -6.2], [-1.75, -6.2], [-1.75, .2], [1.75, .2], [1.75, -3.3]]
+    let leg = 0, pressed = false
     const act = (): Input => {
-      const { timing, prompt } = run.assignment.objective!
-      if (timing) return Math.abs(timing.cursor - timing.center) < timing.tolerance * .6 ? { press: 'KeyE' } : {}
-      return prompt ? { press: 'KeyE' } : run.toMarker()
+      const { goal, cue, prompt } = run.assignment.objective!
+      const x = position.x - lab.x, z = position.z - lab.z
+      if (goal.startsWith('Catch')) {
+        const plate = trial.drop.plates.find(plate => !plate.bad)
+        return plate ? { side: near(x, plate.x) } : {}
+      }
+      if (goal.startsWith('Sneak')) return { forward: Number(cue?.text === 'GO') }
+      if (goal.startsWith('Photograph')) {
+        pressed = !pressed && cue?.text === 'CHEATING' && trial.clock > .5
+        return pressed ? { press: 'KeyE' } : {}
+      }
+      if (/plug|relay/.test(goal)) {
+        const [side, forward] = [near(x, route[leg][0]), -near(z, route[leg][1])]
+        if (!side && !forward && leg < route.length - 1) leg++
+        return { side, forward }
+      }
+      return prompt ? { press: 'KeyE' } : {}
     }
-    run.until(() => (run.assignment as unknown as { online: number }).online === 2, act)
+    run.until(() => trial.run.linked === 2, act)
     run.fail()
-    finishes(run, 'Retry relay 3', act)
+    leg = 0
+    finishes(run, 'Retry relays', act)
+    expect(trial.run.linked).toBe(3)
   })
 
   it('reopens the quarter at the plan choice after three walkouts', () => {
