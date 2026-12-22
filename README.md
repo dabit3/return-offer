@@ -132,7 +132,7 @@ python3 scripts/voice.py Priya "Meet Mei at the lab." --source /path/to/dry.mp3 
 
 Planning needs Python 3.10+. Import also needs NumPy, FFmpeg with libmp3lame and [Rhubarb Lip Sync 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) on PATH. It applies the voice mix, encodes mono MP3 and samples Rhubarb’s phonetic cues at 50 Hz. Individual mouth shapes can differ slightly from the original batched alignment. Update the subtitle and its paired takes in the game too, then run the voice tests. Never pass an already-mastered clip through the mix a second time.
 
-In **In Residence** (mission 8), steer the boom with A/D, left/right arrows, a stick or a drag. Hold on Miles for “Our first customer is”, swing left to the coffee grinder for the name, then back to Toni. Missing a line retakes just that line.
+In **In Residence** (mission 8), steer the boom with A/D, left/right arrows, a stick or a drag. Hold on Miles for “Our first customer is”, swing left to the coffee grinder for the name, then back to Toni. An unscored practice pass teaches those three moves first, and its tape waits for each one. No line starts until the mic is on its speaker. Missing a line retakes just that line.
 
 `podcast20` and `podcast-cut` are protected from single-line installation. For a new answer, edit the **same** mastered performance, measure the new name boundaries, replace the name with a tone, and update both tracks and the pickup window in `src/podcast.ts` together. The current 960 Hz bleep runs from 1.23 to 2.52 seconds.
 

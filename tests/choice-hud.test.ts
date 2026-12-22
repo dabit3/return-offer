@@ -148,7 +148,7 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [568, 215], [640, 320],
 it.each([320, 1280])('switches the boom prompt by input without hiding the line-six retake at %ipx', width => {
   const { controls, hud, fillText } = touchHud(width, 720)
   const cue = {
-    target: 'Miles', direction: -1, caption: '', next: '', live: false, progress: 0, number: 6, total: 7,
+    target: 'Miles', direction: -1, caption: '', next: '', live: false, rehearsal: false, progress: 0, number: 6, total: 7,
     waveform: { peaks: new Float32Array(2), start: .4, end: .8 },
   } as const
   const draw = (hint = '') => {
@@ -156,17 +156,17 @@ it.each([320, 1280])('switches the boom prompt by input without hiding the line-
     hud['podcast']({ ...cue, hint })
     return fillText.mock.calls.map(([text]) => text)
   }
-  expect(draw()).toContain('Stick or drag on the right to aim')
+  expect(draw()).toContain('Stick or right-side drag, release on green')
   vi.stubGlobal('HTMLButtonElement', class {})
   window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowLeft' }))
-  expect(draw()).toContain(width === 320 ? 'Hold ←/→ or A/D · Drag to aim' : 'Hold ←/→ or A/D to swing · Drag to aim')
+  expect(draw()).toContain(width === 320 ? 'Hold ←/→ or A/D, release on green' : 'Hold ←/→ or A/D, release on green · Drag to aim')
   window.dispatchEvent(Object.assign(new Event('keyup'), { code: 'ArrowLeft' }))
   vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [-1, 0], buttons: [] }] })
   controls.pollGamepad(.016)
-  expect(draw()).toContain('Left stick to swing the mic')
+  expect(draw()).toContain('Left stick to swing, release on green')
   const retry = draw('Missed Miles. Aim at him first.')
   expect(retry).toContain('Missed Miles. Aim at him first.')
-  expect(retry).not.toContain('Left stick to swing the mic')
+  expect(retry).not.toContain('Left stick to swing, release on green')
   expect(retry).toContain('← SWING LEFT')
   expect(retry).toContain('Parallax Research')
   expect(controls.panel).toBeUndefined()
@@ -242,12 +242,12 @@ it.each([[240, 135], [320, 176], [480, 176], [568, 320]])('keeps driving directi
 it.each([[240, 135], [480, 176], [320, 640]])('keeps the live grinder waveform separate from its labels at %i×%i', (w, h) => {
   const { controls, fillText, hud } = touchHud(w, h)
   hud['podcast']({
-    target: 'Grinder', direction: 0, caption: '', next: '', live: true, hint: '', progress: .6, number: 6, total: 7,
+    target: 'Grinder', direction: 0, caption: '', next: '', live: true, rehearsal: false, hint: '', progress: .6, number: 6, total: 7,
     waveform: { peaks: Float32Array.of(.2, .8, .3), start: .4, end: .8 },
   })
   const draws = fillText.mock.calls
   expect(draws.map(([label]) => label)).toEqual(expect.arrayContaining([
-    'ON AIR', 'MASKING NAME', 'Parallax Research', 'Grinder → Toni',
+    'ON AIR', 'MASKING NAME', 'Parallax Research', '1  MILES', '2  GRINDER', '3  TONI',
   ]))
   const [, top, , height] = vi.mocked(hud['box']).mock.calls.find(([, , , , color]) => color === '#75432e')!
   expect(draws.find(([text]) => text === 'MASKING NAME')![2]).toBeLessThan(top)
