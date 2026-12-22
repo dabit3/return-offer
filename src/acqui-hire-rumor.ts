@@ -358,7 +358,7 @@ export class AcquiHireRumor extends Assignment {
     if ((controls.lookX || controls.turn) && this.heading(this.target) > offCourse) this.looked = true
     this.walk(dt, this.target.actor.position)
     if (this.looked && this.heading(this.target) < offCourse) this.turned = true
-    const caught = this.team.find(p => !p.saved && this.away(p) < 2.6)
+    const caught = this.team.find(p => p.boarding && !p.saved && this.away(p) < 2.6)
     if (caught) this.save(caught)
   }
 
