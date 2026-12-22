@@ -78,6 +78,8 @@ describe('Career saves', () => {
     const reloaded = resume()
     await career.campaign.uploaded
     expect(career.next).toBe(lab)
+    expect(game.travel).not.toHaveBeenCalled()
+    game.simulate(1 / 60)
     expect(game.travel).toHaveBeenCalledWith(lab)
     if (cached) {
       await reloaded.campaign.connect(reloaded)

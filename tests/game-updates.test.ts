@@ -438,35 +438,77 @@ it.each([
   expect((await status(next)).forgiven).toBe(false)
 }, 30_000)
 
-it('shows the notice before the mission restarts', () => {
+function dialogGame(career: unknown, travel: () => void) {
   const buttons: { textContent: string, onclick?: () => void, focus(): void }[] = []
-  let text = ''
+  const shown = { text: '' }
   const element = (tag: string) => {
     const node = {
       textContent: '', setAttribute() {}, focus() {}, showModal() {}, remove() {}, onclose: undefined as undefined | (() => void),
-      append(...items: { textContent: string }[]) { for (const item of items) text += item.textContent + ' ' },
+      append(...items: { textContent: string }[]) { for (const item of items) shown.text += item.textContent + ' ' },
       close() { this.onclose?.() },
     }
     if (tag === 'button') buttons.push(node)
     return node
   }
   vi.stubGlobal('document', { createElement: element, body: element('body') })
-  const travel = vi.fn()
-  const career = { campaign: { notice: { kind: 'replay', completed: 2, forgiven: true }, needsRestart: true }, next: first }
   const game = Object.assign(Object.create(Game.prototype), {
     career, travel, busy: false, atlas: {}, photo: {}, view: {}, controls: { reset() {} }, sound: { pause() {} },
     opening: {}, active: { job: first }, notify: vi.fn(),
   })
+  return { game, shown, press: (name: string) => buttons.find(button => button.textContent === name)!.onclick!() }
+}
+
+it('shows the notice before the mission restarts', () => {
+  const travel = vi.fn()
+  const career = { campaign: { notice: { kind: 'replay', completed: 2, forgiven: true }, needsRestart: true }, next: first }
+  const { game, shown, press } = dialogGame(career, travel)
   game.checkVerification()
   expect(game.busy).toBe(true)
-  expect(text).toContain('The score server restarted')
-  expect(text).not.toContain('Keep playing')
-  buttons.find(button => button.textContent === 'Start again')!.onclick!()
+  expect(shown.text).toContain('The score server restarted')
+  expect(shown.text).not.toContain('Keep playing')
+  press('Start again')
   expect(game.busy).toBe(false)
   expect(game.notify).not.toHaveBeenCalled()
   game.simulate(1 / 60)
   expect(travel).toHaveBeenCalledWith(first)
 })
+
+it('waits for Start again when a restart meets the final upload, then restarts once with real time and errors', async () => {
+  await release()
+  const career = resume()
+  await career.campaign.connect(career)
+  const { start, play, sound } = tab(career)
+  start()
+  await play(batchSize)
+  start()
+  await play(batchSize * 3)
+  const { activeMs } = (await status(career)).restart
+
+  const travel = vi.fn(() => career.campaign.begin(first, career, sound))
+  const complete = vi.fn()
+  const { game, shown, press } = dialogGame(career, travel)
+  close!()
+  career.campaign['frames'] = Array(10).fill([0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0])
+  career.campaign.flush(sound, 'ready')
+  game.settle(first, complete)
+  await new Promise(resolve => setTimeout(resolve, 200))
+  await release(undefined, 1800)
+  await vi.waitFor(() => expect(game.busy).toBe(false), 9000)
+  expect(career.campaign.needsRestart).toBe(true)
+  expect(travel).not.toHaveBeenCalled()
+
+  game.checkVerification()
+  expect(shown.text).toContain('The score server restarted')
+  expect(game.busy).toBe(true)
+  expect(travel).not.toHaveBeenCalled()
+
+  press('Start again')
+  game.simulate(1 / 60)
+  expect(travel).toHaveBeenCalledExactlyOnceWith(first)
+  expect(career.campaign.needsRestart).toBe(false)
+  expect(career.state.attempt).toEqual({ id: first.id, activeMs, errors: 1 })
+  expect(complete).not.toHaveBeenCalled()
+}, 30_000)
 
 it('only follows failures the server saw, so a skipped intro still replays', () => {
   const career = resume()

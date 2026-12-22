@@ -697,11 +697,9 @@ export class Game {
       window.removeEventListener('pagehide', save)
       this.busy = false
       this.last = 0
-      if (this.campaign.needsRestart) {
-        this.campaign.recover(this.career)
-        return void this.travel(job)
-      }
-      save()
+      // The next frame explains the restart, then travels.
+      if (this.campaign.needsRestart) this.campaign.recover(this.career)
+      else save()
     })
   }
 
