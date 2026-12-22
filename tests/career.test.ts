@@ -600,7 +600,7 @@ describe('Career saves', () => {
     const profile = () => {
       const nodes: { tag: string, textContent: string }[] = []
       vi.stubGlobal('document', { createElement(tag: string) {
-        const node = { tag, textContent: '', append: vi.fn(), appendChild: vi.fn(), addEventListener: vi.fn() }
+        const node = { tag, textContent: '', append: vi.fn(), appendChild: vi.fn(), addEventListener: vi.fn(), setAttribute: vi.fn() }
         nodes.push(node)
         return node
       } })

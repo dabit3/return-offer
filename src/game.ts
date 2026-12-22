@@ -270,7 +270,7 @@ export class Game {
       this.roam()
       if (saved) this.runner.travel(this.collision.safePoint(saved, .32, saved.y), saved.yaw, saved.y)
       if (resume) this.career.state.assignment = resume.id
-      if (!resume) this.notify('Welcome back   ·   M  map    J  tracker', 4)
+      if (!resume) this.notify('Welcome back   ·   Esc  map & restart game    J  tracker', 4)
     }
     if (this.controls.touch) {
       this.quality = 0
@@ -1463,7 +1463,7 @@ export class Game {
     if (this.tipTime > 0) return this.tip
     if (this.inOpening) {
       if (this.opening.stage === 'ready') {
-        return controls.label('KeyM') + '  map & free roam    ·    ' + controls.label('KeyF') + '  drive    ·    ' + controls.label('KeyB') + '  view'
+        return controls.label('KeyM') + '  map, free roam & restart    ·    ' + controls.label('KeyF') + '  drive    ·    ' + controls.label('KeyB') + '  view'
       }
       if (this.opening.stage === 'chase' && !this.controls.sprint && distance(this.runner.position, this.opening.taxi) > 10) {
         return 'Hold ' + controls.label('ShiftLeft') + ' to sprint'
@@ -1478,6 +1478,7 @@ export class Game {
     } else if (!this.driving.active) {
       const car = this.driving.nearest(this.traffic.parked)
       if (car) return controls.label('KeyF') + '   /   Drive ' + modelNames[car.kind]
+      return (controls.gamepad ? controls.label('KeyM') : 'Esc') + '  map & restart game'
     }
   }
 
