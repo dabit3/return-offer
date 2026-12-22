@@ -691,10 +691,10 @@ export function installMissionInput() {
       }
       const t = time - approached
       if (stage === 1) {
-        // Walk under each blue plate as soon as the previous one lands.
-        const stops = [0.1, -1, 1.3, -0.9, 1.8, 0]
+        // Walk to each blue plate as soon as the previous one lands.
+        const hops = [-1.3, 1.3, 1.4, -1.8, -1.3]
         const n = Math.max(0, Math.min(4, Math.floor((t - 0.45) / 1.7)))
-        const step = stops[n + 1] - stops[n], since = t - 0.45 - 1.7 * n
+        const step = hops[n], since = t - 0.45 - 1.7 * n
         const moving = cut !== 'miss' && since >= 0 && since < Math.abs(step) / 4.32
         hold(moving && (step > 0 ? 'ArrowRight' : 'ArrowLeft'))
       } else if (stage === 2) hold(labels.includes('GO') && 'ArrowUp')

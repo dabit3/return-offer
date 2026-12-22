@@ -9,9 +9,10 @@ export const photoMark = -0.5
 export const sneakPace = 1.2
 
 const fallTime = 1.7
-const waves: { good: number, bad?: number }[] = [
-  { good: -1 }, { good: 1.3 }, { good: -0.9, bad: 1.1 }, { good: 1.8, bad: 0 },
-  { good: 0, bad: -1.7 }, { good: -1.9, bad: 0.2 }, { good: 0.9, bad: -0.8 }, { good: -0.5, bad: 1.4 },
+// Every weight lands a walk away from the cart, and NaNs drop on the cart itself, so standing still never loads one.
+const reach = 1.9
+const waves: { hop: number, nan?: boolean }[] = [
+  { hop: -1.3 }, { hop: 1.3 }, { hop: 1.4, nan: true }, { hop: -1.8, nan: true }, { hop: -1.3, nan: true }, { hop: 1.9, nan: true },
 ]
 
 export interface Plate { x: number, bad: boolean, fall: number }
@@ -27,9 +28,10 @@ export class WeightDrop {
   step(dt: number, cart: number) {
     this.next -= dt
     if (this.next <= 0) {
-      const { good, bad } = waves[this.wave++ % waves.length]
-      this.plates.push({ x: good, bad: false, fall: 0 })
-      if (bad !== undefined) this.plates.push({ x: bad, bad: true, fall: 0 })
+      const { hop, nan } = waves[this.wave++ % waves.length]
+      const x = Math.abs(cart + hop) > reach ? cart - hop : cart + hop
+      this.plates.push({ x, bad: false, fall: 0 })
+      if (nan) this.plates.push({ x: cart, bad: true, fall: 0 })
       this.next += fallTime
     }
     const events: ('caught' | 'corrupt' | 'missed')[] = []
@@ -108,6 +110,8 @@ export const cableZone = { near: 1.2, far: -7.2 }
 export const cableSegments = 260
 const spacing = 0.22
 const contactRadius = 0.75
+// Reaches past the painted ring, so a player stopping at its edge still connects.
+const relayRadius = 0.95
 
 const side = (a: Point, b: Point, p: Point) => (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x)
 
@@ -115,7 +119,7 @@ export function crosses(a: Point, b: Point, c: Point, d: Point) {
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
 }
 
-const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z) < contactRadius
+const near = (a: Point, b: Point, radius = contactRadius) => Math.hypot(a.x - b.x, a.z - b.z) < radius
 
 export class CableRun {
   points: Point[] = []
@@ -148,7 +152,7 @@ export class CableRun {
       if (points.length > cableSegments) return this.short('Out of cable. Go back to the plug.')
       points.push(p)
     }
-    if (!near(p, this.target)) return
+    if (!near(p, this.target, relayRadius)) return
     this.linked++
     return 'linked'
   }

@@ -265,12 +265,12 @@ export class Release extends Assignment {
     }
     if (this.phase === 'weights') {
       this.roam(dt, { x: aisle, near: loadingLine, far: loadingLine })
-      for (const event of this.drop.step(dt, this.place.x)) {
-        if (event === 'caught') sound.play('relay', 0.6, 0.85 + 0.08 * this.drop.loaded)
-        else {
-          this.mistake()
-          sound.play('decline', 0.7)
-        }
+      const events = this.drop.step(dt, this.place.x)
+      if (events.includes('caught')) sound.play('relay', 0.6, 0.85 + 0.08 * this.drop.loaded)
+      else if (events.length) {
+        // Dropping a weight while hitting a NaN is one mistake.
+        this.mistake()
+        sound.play('decline', 0.7)
       }
       if (this.drop.complete) this.clear()
     } else if (this.phase === 'sneak') {
@@ -305,6 +305,7 @@ export class Release extends Assignment {
       this.face(dt, spot(0, -8.6), 'idle')
       this.watch.step(dt, 0)
       this.showEye()
+      if (this.watch.gaze === 'away') this.blurry = false
       // Don't let a press left over from the aisle spend the shot.
       if (!this.use || this.clock < 0.35) return
       sound.play('flash', 0.85)
@@ -404,7 +405,8 @@ export class Release extends Assignment {
       if (this.online === 0) {
         return frameShot(cam, spot(x * 0.35, 8.6), lab.y + 2.45, spot(x * 0.35, 2), lab.y + 1.45, fov(56, 0.6))
       }
-      if (this.phase === 'photo' || (this.phase === 'cleared' && this.online === 1)) {
+      // Step back on a failure, or the player's head fills the lens.
+      if ((this.phase === 'photo' && this.status !== 'failed') || (this.phase === 'cleared' && this.online === 1)) {
         return frameShot(cam, spot(x, z - 0.2), lab.y + 1.66, spot(0, -8.6), lab.y + 2.2, fov(40, 0.5))
       }
       if (this.online === 1) {

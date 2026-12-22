@@ -217,9 +217,53 @@ it.each([-1, 1])('opens the camera on the photo spot when hugging side %d', side
 it('counts dropped weights and caught NaNs', () => {
   const drop = new WeightDrop()
   const events = []
-  for (let t = 0; t < 12; t += tick) events.push(...drop.step(tick, 1.1))
-  expect(events).toEqual(['missed', 'caught', 'missed', 'corrupt', 'missed', 'missed', 'missed'])
-  expect(drop.loaded).toBe(events.filter(event => event === 'caught').length)
+  for (let t = 0; t < 7.5; t += tick) events.push(...drop.step(tick, 0))
+  expect(events).toEqual(['missed', 'missed', 'missed', 'corrupt', 'missed', 'corrupt'])
+})
+
+it('never loads a weight while the cart stands still', () => {
+  for (let x = -2.4; x <= 2.4; x += 0.1) {
+    const drop = new WeightDrop()
+    let gap = Infinity
+    for (let t = 0; t < 45; t += tick) {
+      drop.step(tick, x)
+      const [good, bad] = drop.plates
+      if (bad) gap = Math.min(gap, Math.abs(good.x - bad.x))
+    }
+    expect(drop.loaded).toBe(0)
+    // Both landings must leave room to catch one without the other.
+    expect(gap).toBeGreaterThan(1.23)
+  }
+})
+
+it('counts one mistake for a dropped weight and a NaN that land together', () => {
+  const game = setup()
+  game.until('Catch', () => [])
+  for (let t = 0; t < 7.5; t += tick) game.step()
+  expect(game.mission.attempt.errors).toBe(4)
+})
+
+it('drops the rejected photo message once the model cheats again', () => {
+  const game = setup()
+  const { mission } = game
+  const cue = () => mission.objective?.cue?.text
+  game.catchWeights()
+  game.sneak()
+  while (cue() !== 'ACTING NICE' || mission.clock < 0.5) game.step()
+  game.step(0, 0, true)
+  expect(mission.objective?.feedback).toMatch(/^It looks innocent/)
+  while (cue() !== 'CHEATING') game.step()
+  expect(mission.objective?.feedback).toBeUndefined()
+})
+
+it('keeps the camera behind the player when the photo runs out of time', () => {
+  const game = setup()
+  game.catchWeights()
+  game.sneak()
+  game.until('The all-hands started without evals', () => [], 60)
+  const camera = new PerspectiveCamera()
+  game.mission.camera(camera)
+  expect(camera.position.z - game.runner.position.z).toBeGreaterThan(2)
 })
 
 it('gives a free first look, then time to stop before it catches the player', () => {
