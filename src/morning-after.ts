@@ -95,7 +95,7 @@ export class MorningAfter extends Assignment {
     const snapped = this.phase === 'snap'
     const item = this.subject
     return {
-      title, goal, progress, detail: 'Does this explain a complaint? If not, back away.',
+      title, goal, progress, detail: 'Is this a cause? If not, back away.',
       viewfinder: this.hint ? 'aim' : 'locked', actionOnly: true,
       prompt: snapped ? undefined : 'Take photo',
       cue: this.hint ? { text: this.hint, warning: true } : !snapped ? undefined
