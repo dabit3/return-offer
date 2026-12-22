@@ -141,6 +141,7 @@ export class Release extends Assignment {
     this.failure = ''
     this.crew.sound.clear()
     this.crew.sound.play('click')
+    if (this.online === 1) this.crew.runner.travel(spot(0, loadingLine), 0)
     this.approach()
     return true
   }
