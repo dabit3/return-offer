@@ -149,13 +149,15 @@ export class BoardBudget extends FounderStation {
   override camera(cam: PerspectiveCamera) {
     if (this.phase === 'walk' || this.phase === 'brief') return false
     const ground = this.crew.city.ground(rack)
+    const phone = innerHeight < 480 && cam.aspect > 1.2
     if (this.stage === 'report') {
-      const fov = Math.max(46, Math.atan(.74 / cam.aspect) * 360 / Math.PI)
+      const fov = Math.max(46, Math.atan((phone ? .86 : .74) / cam.aspect) * 360 / Math.PI)
+      if (phone) return frameShot(cam, offset(middle, yaw, -8.6), ground + 2.2, middle, ground + 2.9, fov)
       const eye = offset(middle, yaw, -6.2)
       return frameShot(cam, eye, ground + 1.6, middle, ground + 1.78, fov)
     }
     // Fit the windows between the objective, the action prompt and ACT on a landscape phone.
-    if (innerHeight < 480 && cam.aspect > 1.2) {
+    if (phone) {
       return frameShot(cam, offset(middle, yaw, -11.3, .6), ground + 6.7, offset(middle, yaw, -1.2, .6), ground + 2.6, 58)
     }
     const fov = Math.max(43, Math.atan(.68 / cam.aspect) * 360 / Math.PI)
@@ -220,12 +222,14 @@ export class BoardBudget extends FounderStation {
       ...base, goal: this.result, detail: this.lost ? 'The board has notes.' : 'The board has none.',
     }
     const crowd = this.busAt !== undefined && !this.backup
+    // Stacking the bus cue on the action prompt covers a ring here. The goal names the window.
+    const short = controls.touch && innerHeight < 480 && innerWidth > innerHeight
     const clock = this.started ? { seconds: this.remaining, progress: 1 - this.remaining / this.rush.seconds } : {}
     const goal = crowd ? 'Tour bus at ' + teams[this.busAt!].name + '! Send backup' : 'Rush ' + (wave + 1) + '/3 · Serve every line'
     const detail = people(this.waiting) + ' waiting' + (this.credits && wave === 2 ? ' · 1 credit in reserve' : '')
     const covered = nearby >= 0 && this.staffed(nearby) && !useful && targets.length > 0
     const action = useful ? this.swamped(nearby) ? 'Spend reserve on ' + teams[nearby].name : 'Serve ' + teams[nearby].name :
-      covered && !footer ? 'Already staffed' : undefined
+      covered && !footer && !short ? 'Already staffed' : undefined
     let hint = 'YOUR STAFF ARE FINISHING UP'
     if (targets.length) {
       const goals = crowd ? [this.busAt!] : targets
@@ -235,8 +239,8 @@ export class BoardBudget extends FounderStation {
     }
     return {
       ...base, ...clock, goal, detail, prompt: action,
-      cue: useful && !(crowd && nearby !== this.busAt) ? undefined : untouched ? { ...cue(move), stickHint } :
-        cue(covered && footer ? 'STAFFED · ' + hint : hint, covered || crowd),
+      cue: useful && (nearby === this.busAt || !crowd || short) ? undefined : untouched ? { ...cue(move), stickHint } :
+        cue(covered && (footer || short) ? 'STAFFED · ' + hint : hint, covered || crowd),
     }
   }
 
