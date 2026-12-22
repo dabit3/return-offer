@@ -39,6 +39,8 @@ export class Driving {
   private personal: Vehicle
   private steer = 0
   private acceleration = 0
+  /** Where lane assist holds the car, in meters right of the middle of the road. */
+  keepRight?: number
   private manual = 0
   private motion = 0
   private exit = false
@@ -184,6 +186,7 @@ export class Driving {
   }
 
   clear() {
+    this.keepRight = undefined
     this.stop()
     this.collision.objects.delete(this.personal)
     this.personal.root.visible = false
@@ -265,7 +268,8 @@ export class Driving {
     if (road && this.manual <= 0 && car.speed > 5 && road.distance < road.street.halfWidth) {
       const direction = Math.cos(road.street.sample(road.s).yaw - car.yaw) > 0 ? 1 : -1
       const look = clamp(v * 0.57, 6.5, 19)
-      const side = road.street.oneWay ? 0 : direction * lane(road.street.halfWidth)
+      const side = this.keepRight !== undefined ? direction * this.keepRight :
+        road.street.oneWay ? 0 : direction * lane(road.street.halfWidth)
       const aim = roadPose(road.street, road.s + direction * look, side)
       const error = angleDelta(car.yaw, bearing(car, aim))
       if (Math.abs(error) < 0.39 && distance(aim, car) > 0.82 * look) {

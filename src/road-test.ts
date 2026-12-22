@@ -471,6 +471,8 @@ export class RoadTest extends Assignment {
   private drive(dt: number) {
     const { driving, controls, sound } = this.crew
     const { speed } = this.taxi
+    // Once the player has moved over for the van, lane assist must not steer back into it.
+    driving.keepRight = this.vanAhead && this.side > 0.6 ? breakdown.gap : undefined
     driving.update(dt, controls)
     this.slowing = speed - this.taxi.speed > 6 * dt
     const course = this.road.closest(this.taxi)

@@ -107,6 +107,8 @@ function play(respond: (task: Objective, view: View) => Drive, device: 'keyboard
   return { status, failure, attempt, cues, frames, play }
 }
 
+const breakdownEnd = 312
+
 const toward = (side: number, view: View) => {
   const turn = (side - view.side) * 0.05 - view.heading
   return Math.abs(turn) < 0.02 ? 0 : Math.sign(turn)
@@ -225,6 +227,17 @@ it('fails a driver who ignores the stopped van', () => {
   expect(run.cues.at(-1)).toBe('VAN AHEAD · GO RIGHT')
   expect(run).toMatchObject({ status: 'failed', attempt: { errors: 1 },
     failure: 'You hit the stopped van. Steer right around it.' })
+}, 60_000)
+
+it.each([[0, 0.3], [0, 0.6], [0.5, 0.3]])('never steers a driver who has moved over back into the van (waits %f s, turns for %f s)', (wait, turn) => {
+  let time = 0
+  const run = play((task, view) => {
+    if (!time && !task.cue?.text.startsWith('VAN')) return obey(task, view)
+    const since = (time += tick) - wait
+    const side = since < 0 ? 0 : since < turn ? 1 : since < turn * 2 ? -1 : 0
+    return { ...obey(task, view), ...view.s < breakdownEnd && { side } }
+  })
+  expect(run).toMatchObject({ status: 'done', attempt: { errors: 0 } })
 }, 60_000)
 
 it('counts down to the box, never up, once the player brakes early', () => {
