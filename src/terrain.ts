@@ -136,10 +136,11 @@ vec3 survey = texture2D(peninsula,vec2(p.x,-p.y)/12288.+0.5).rgb;
 vec3 hills = mix(vec3(.041,.061,.032),vec3(.18,.145,.088),wash.g);
 hills *= .63+.6*texture2D(coarse,p/1370.).g;
 float reach = max(abs(p.x),abs(p.y));
-// Past the survey, the ground map still covers the city square out to Candlestick,
-// so blend it into the bay hills over that stretch instead of at a straight edge.
-vec3 beyond = mix(land,hills,smoothstep(6144.,8192.,reach));
-land = mix(land,mix(survey,beyond,smoothstep(5600.,6144.,reach)),smoothstep(560.,1130.,dist));
+// Past the survey, carry its blurred edge out and into the bay hills, so Daly City and
+// Candlestick fade out instead of ending at a straight line.
+vec3 edgeTone = texture2D(peninsula,clamp(vec2(p.x,-p.y)/12288.+0.5,.002,.998),7.).rgb;
+vec3 beyond = mix(edgeTone,hills,smoothstep(6144.,8192.,reach));
+land = mix(land,mix(survey,beyond,smoothstep(5700.,6144.,reach)),smoothstep(560.,1130.,dist));
 diffuseColor.rgb = land;
 `
 

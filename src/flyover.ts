@@ -64,11 +64,11 @@ export class Flyover {
     this.endTurn.copy(cam.quaternion)
     const endFov = cam.fov
     const u = clamp(this.clock / this.duration, 0, 1)
-    const q = smoothstep(.1, .94, u)
-    const ease = q * q * q * (q * (q * 6 - 15) + 10)
+    // Distance shrinks evenly on a log scale, so each second of the shot covers a similar zoom.
+    const ease = smoothstep(.05, .95, u)
     // Fit the whole street grid in either orientation, with room for the tilt. A phone held
     // upright widens the lens rather than climbing past the far plane.
-    const span = Math.max(this.depth, this.width / cam.aspect) * .6
+    const span = Math.max(this.depth, this.width / cam.aspect) * .65
     const tan = Math.max(Math.tan(T.MathUtils.degToRad(startFov / 2)), span / farthest)
     const far = span / tan
     const wide = T.MathUtils.radToDeg(Math.atan(tan) * 2)
