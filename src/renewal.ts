@@ -20,6 +20,8 @@ export class SupportLine {
   phase: 'ready' | 'live' | 'offer' | 'risk' = 'ready'
   first?: 'dispatch' | 'shift'
   paused = false
+  // Reading time for a player who reaches the phones already running.
+  countdown = 0
   connected?: SupportLine['calls'][number]
 
   get pending() {
@@ -33,7 +35,12 @@ export class SupportLine {
 
   step(dt: number, at: string | undefined, moving: boolean) {
     if (this.phase === 'ready') {
-      if (!moving) return
+      if (this.countdown > 0) {
+        this.countdown -= dt
+        return
+      }
+      const waiting = !this.calls.some(call => call.id === at)
+      if (!moving && waiting) return
       this.phase = 'live'
     }
     // Leave time to read the offer. The clock restarts when Miles leaves the first phone.
@@ -245,18 +252,20 @@ export class Renewal extends FounderStation {
       const input = controls.gamepad ? 'LEFT STICK' : 'A / D OR ← / →'
       return {
         ...base, goal: 'Run to a crew’s phone and stay in its ring.',
-        detail: 'Fill Dispatch or Shift to earn 30 days. The clock starts when you move.',
+        detail: 'Fill Dispatch or Shift to earn 30 days. ' +
+          (board.countdown > 0 ? 'The clock starts in ' + Math.ceil(board.countdown) + '.' : 'The clock starts when you move.'),
         cue: { text: controls.touch ? 'HOLD LEFT SIDE · SLIDE TO RUN' : input + ' TO RUN', footer, stickHint: controls.touch },
       }
     }
     if (board.phase === 'offer') {
-      const { id, label, work, seconds } = board.pending!
-      const late = seconds < work
+      const { id, label, work, seconds, progress } = board.pending!
+      const need = work * (1 - progress)
+      const late = seconds < need
       const choosing = at === 'desk' || at === id
       return {
         ...base, goal: 'You’ve earned 30 days. Bank it, or risk it for 90?',
         detail: (board.paused ? 'The clock is paused until you move. ' : 'The 30 days are safe until you answer. ') +
-          label + ' needs ' + work + 's on the line.',
+          label + ' needs ' + need.toFixed(1) + 's on the line.',
         prompt: at === 'desk' ? 'Bank 30 days' : choosing ? 'Risk it for 90 days' : undefined,
         cue: late ? { text: 'TOO LATE FOR ' + label + ' · BANK 30', footer, warning: true } :
           choosing ? undefined : { text: 'TONI: BANK 30  /  ' + label + ': RISK 90', footer },
@@ -281,13 +290,14 @@ export class Renewal extends FounderStation {
 
   // Walking up to the phones is enough to pick them up. No need to find the workstation first.
   protected override play(dt: number) {
-    const { sound } = this.crew
+    const { controls, sound } = this.crew
     if (this.phase === 'walk' && !sound.speaking) {
       const { forward, right } = local(this.crew.runner.position)
       if (forward > lane - 1.2 && Math.abs(right) < 6.2) {
         this.phase = 'work'
         sound.play('click')
         this.clock = 0
+        if (Math.hypot(controls.forward, controls.side) > .05) this.board.countdown = 3
         this.open()
       }
     }

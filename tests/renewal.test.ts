@@ -190,7 +190,7 @@ it('moves A and Left, and D and Right, by the same distance', () => {
 })
 
 it('starts when Miles walks up to a phone without using the desk', () => {
-  const { mission, sound, go, tick, runner } = setup()
+  const { mission, sound, go, tick, runner, steer, wait, board } = setup()
   go('billing')
   const { x, z } = runner.position
   mission.leave()
@@ -201,8 +201,17 @@ it('starts when Miles walks up to a phone without using the desk', () => {
   tick()
   expect(mission.objective?.phones).toBeUndefined()
   sound.clear()
+  steer(-1)
   tick()
   expect(mission.objective?.phones).toHaveLength(3)
+  expect(mission.objective?.detail).toContain('The clock starts in 3.')
+  for (let i = 0; i < 80; i++) tick()
+  steer(0)
+  expect(board().phase).toBe('ready')
+  expect(board().calls.map(call => call.seconds)).toEqual(new SupportLine().calls.map(call => call.seconds))
+  go('billing')
+  wait(() => board().phase === 'live', 1)
+  wait(() => board().calls[1].progress === 1)
 })
 
 it('answers a phone from anywhere in front of it, and warns when the other crew cannot be saved', () => {
@@ -218,6 +227,21 @@ it('answers a phone from anywhere in front of it, and warns when the other crew 
   for (let i = 0; i < 12; i++) tick()
   key('keyup', 'KeyS')
   expect(at()).toBe('desk')
+})
+
+it('counts time already spent with the other crew before warning that it is too late', () => {
+  const { mission, go, wait, board } = setup()
+  go('shift')
+  wait(() => board().calls[2].progress > .5)
+  go('dispatch')
+  wait(() => board().phase === 'offer')
+  const shift = board().calls[2]
+  const need = shift.work * (1 - shift.progress)
+  expect(mission.objective?.detail).toContain('SHIFT needs ' + need.toFixed(1) + 's')
+  shift.seconds = need + .5
+  expect(mission.objective?.cue?.warning).toBeFalsy()
+  shift.seconds = need - .1
+  expect(mission.objective?.cue?.text).toBe('TOO LATE FOR SHIFT · BANK 30')
 })
 
 it('cannot be won without leaving the desk', () => {
