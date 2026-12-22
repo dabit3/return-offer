@@ -26,6 +26,7 @@ import { compactFeed } from './keynote-feed'
 import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
+import type { Scorecard } from './career'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
 import { drawMeeting } from './meeting-screen'
 
@@ -50,7 +51,7 @@ export interface Display {
   title: string
   missionLabel?: string
   actComplete?: string
-  scorecard?: { heading: string, detail: string }
+  scorecard?: Scorecard
   street: string
   district: string
   mood: Mood
@@ -1280,14 +1281,44 @@ export class Hud {
     return stick ? (stick.x + stickTravel + thumbRadius + 3) / this.scale : this.layout.edge
   }
 
-  private footerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
+  private keyBar(keys: NonNullable<NonNullable<Objective['cue']>['keys']>) {
+    const u = Math.min(this.layout.unit * 1.12, (this.width - 2 * this.layout.edge) / 620)
+    const h = 54 * u, gap = 6 * u, y = this.height - h - 12 * u
+    const cap = (s: string) => (s.length > 1 ? 50 : 34) * u
+    const font = '700 ' + 25 * u + 'px ' + condensed
+    this.c.font = font
+    const widths = keys.map(({ caps, label }) =>
+      caps.reduce((w, s) => w + cap(s) + gap, 0) + this.c.measureText(label).width + 22 * u)
+    const w = widths.reduce((sum, v) => sum + v, gap)
+    let x = (this.width - w) / 2
+    this.box(x, y, w, h, black, 9)
+    x += gap / 2
+    keys.forEach(({ caps, label, active }, i) => {
+      if (active) this.box(x, y + gap, widths[i], h - 2 * gap, mint, 6)
+      let at = x + 9 * u
+      for (const s of caps) {
+        this.box(at, y + 10 * u, cap(s), h - 20 * u, active ? ink : yellow, 5)
+        this.text(s, at + cap(s) / 2, y + h / 2 + u, '700 ' + 22 * u + 'px ' + condensed, active ? white : ink, 'center')
+        at += cap(s) + gap
+      }
+      this.text(label, at + 2 * u, y + h / 2 + u, font, active ? ink : white)
+      x += widths[i]
+    })
+  }
+
+  private footerStrip(cue: NonNullable<Objective['cue']>, prompt?: string, k = 1) {
     // A landscape grip can still reach the strip even when the stick is docked.
     let left = this.controls.compactTouchLayout || !this.controls.pagerDock ? this.pagerLeft : this.layout.edge
     let right = this.width - this.layout.edge
-    const y = this.height - 32
+    let y = this.height - (k > 1 ? 31 * k + 10 : 32)
     if (this.controls.touch) {
       const button = this.controls.touchLayout().get(this.controls.tape ? 'Space' : 'KeyE')
-      if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
+      // On a narrow portrait phone only the space under the mission panel is clear of the board and both thumbs.
+      if (k > 1 && this.missionBounds && innerWidth <= 550 && innerHeight > innerWidth) {
+        y = this.missionBounds.y + this.missionBounds.h + 8
+        left = this.layout.edge
+      }
+      else if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
       const stick = this.controls.stick
       if (cue.compact && stick) {
         const before = (stick.x - stickTravel - thumbRadius - 3) / this.scale
@@ -1298,30 +1329,34 @@ export class Hud {
       }
     }
     const available = right - left
-    const cap = prompt ? 34 : 0
-    this.c.font = '700 21px ' + condensed
-    const message = prompt ?? (this.controls.touch && cue.compact && this.c.measureText(cue.text).width + 16 > available
+    const cap = prompt ? 34 * k : 0
+    this.c.font = '700 ' + 21 * k + 'px ' + condensed
+    const message = prompt ?? (this.controls.touch && cue.compact && this.c.measureText(cue.text).width + 16 * k > available
       ? cue.compact : cue.text)
     const natural = this.c.measureText(message).width
-    const w = Math.min(available, natural + cap + 16)
+    const w = Math.min(available, natural + cap + 16 * k)
     const x = clamp((this.width - w) / 2, left, right - w)
-    const span = w - cap - 10
+    const span = w - cap - 10 * k
     const twoRows = natural * 15 / 21 > span
-    const font = (twoRows ? '700 15px ' : '700 21px ') + condensed
+    const font = '700 ' + (twoRows ? 15 : 21) * k + 'px ' + condensed
     const [first, ...rest] = twoRows ? this.lines(message, font, span) : [message]
-    this.box(x, y, w, 31, prompt ? black : cue.warning ? coral : mint, 5)
+    this.box(x, y, w, 31 * k, prompt ? black : cue.warning ? coral : mint, 5)
     if (prompt) {
-      this.box(x + 3, y + 3, cap - 2, 25, yellow, 4)
-      this.text(this.controls.actionLabel, x + cap / 2 + 2, y + 16, '700 18px ' + condensed, ink, 'center')
+      this.box(x + 3 * k, y + 3 * k, cap - 2 * k, 25 * k, yellow, 4)
+      this.text(this.controls.actionLabel, x + cap / 2 + 2 * k, y + 16 * k, '700 ' + 18 * k + 'px ' + condensed, ink, 'center')
     }
     const center = x + (w + cap) / 2, color = prompt ? white : ink
-    this.text(first, center, y + (rest.length ? 8 : 16), font, color, 'center', span)
-    if (rest.length) this.text(rest.join(' '), center, y + 23, font, color, 'center', span)
+    this.text(first, center, y + (rest.length ? 8 : 16) * k, font, color, 'center', span)
+    if (rest.length) this.text(rest.join(' '), center, y + 23 * k, font, color, 'center', span)
   }
 
   private challenge(task: Objective, bottom: number, bannerBottom = this.height) {
     const { compact, unit } = this.layout
-    if (task.cue?.footer) return this.footerStrip(task.cue, task.prompt)
+    if (task.cue?.footer) {
+      const launcher = task.monitor && !task.tape && !this.layout.short
+      if (launcher && task.cue.keys && !task.prompt) return this.keyBar(task.cue.keys)
+      return this.footerStrip(task.cue, task.prompt, launcher ? 1.5 * unit : 1)
+    }
     const key = this.controls.actionLabel
     if (task.choices?.items.length) {
       this.choiceRow(task.choices, task.prompt ?? 'Confirm', bottom)
@@ -2036,9 +2071,24 @@ export class Hud {
     const gap = (dense ? 6 : 10) * unit
     const actions = (this.layout.thumb || 44) / this.scale + gap
     const available = this.height - 2 * edge - header - pad - actions
-    const row = dense ? Math.min(24 * unit, available / lines.length) : (this.layout.thumb ? 21 : short ? 24 : 31) * unit
-    const height = header + lines.length * row + pad
-    const top = short ? edge : Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
+    const better = card ? card.better : []
+    const best = better.at(-1)
+    const inner = w - 48 * unit
+    this.c.font = meta
+    const split = better.some(({ label, gain }) => this.c.measureText(label + '    ' + gain).width > inner)
+    const extra = best ? better.length * (split ? 2 : 1) + 1 + Number(!!card && !!card.outlook) : 0
+    const divider = 12 * unit
+    // Without room for the whole comparison, keep only its best row.
+    const full = !dense && !!best && (available - divider) / (lines.length + extra) >= 25 * unit
+    if (best && !full) {
+      lines.push(...this.lines(best.label + ': ' + best.gain.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
+        .map(text => ({ text, font: meta, color: yellow })))
+    }
+    const roomy = (dense ? 24 : this.layout.thumb ? 21 : short ? 24 : 31) * unit
+    const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) : roomy
+    const height = header + lines.length * row + (full ? extra * row + divider : 0) + pad
+    const centered = Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
+    const top = short ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered
     this.box(left, top, w, height, black, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
     this.text(fail ? 'MISSION FAILED' : 'MISSION COMPLETE', x, top + header * .56,
@@ -2047,6 +2097,19 @@ export class Hud {
     for (const line of lines) {
       this.text(line.text, x, y, line.font, line.color, 'center')
       y += row
+    }
+    if (full && card) {
+      this.box(x - inner / 2, y - row / 2 + 4 * unit, inner, 1, '#425462')
+      y += divider
+      this.text('A BETTER RUN WOULD HAVE PAID', x, y, meta, muted, 'center', inner)
+      y += row
+      for (const { label, gain } of better) {
+        this.text(label, split ? x : x - inner / 2, y, meta, white, split ? 'center' : 'left')
+        if (split) y += row
+        this.text(gain, split ? x : x + inner / 2, y, meta, yellow, split ? 'center' : 'right')
+        y += row
+      }
+      if (card.outlook) this.text(card.outlook, x, y, meta, mint, 'center', inner)
     }
     const next = top + height + gap
     if (retry && !retryWithAct) {
@@ -2129,12 +2192,14 @@ export class Hud {
       const width = 112 / this.scale, h = (this.layout.thumb || 44) / this.scale
       this.actionButton(inline, this.width - width - edge, this.height - h - edge, width, h, true)
     }
+    let captioned = false
     if (result) this.result(data, retryWithAct)
     else if (data.telescope) this.telescope(data.telescope)
     else if (data.obscura) {
       this.viewerGuide(this.viewerControls('lean'))
     } else if (data.objective?.meeting) {
-      drawMeeting(c, this.controls, this.scale, data.objective.meeting, data.objective.goal, data.objective.seconds)
+      captioned = drawMeeting(c, this.controls, this.scale, data.objective.meeting, data.objective.goal,
+        data.objective.seconds, data.line)
     } else if (data.objective?.receipt) {
       if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
         this.mission(data, { ...data.objective, feedback: undefined })
@@ -2175,7 +2240,7 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line && !task?.cue?.caption && !task?.boom && !(result && short)) {
+    if (data.line && !captioned && !task?.cue?.caption && !task?.boom && !(result && short)) {
       // When a route cue and dialogue displace the card, the deadline is already running.
       const deadline = !this.missionBounds && task?.cue && !result ? task.seconds : undefined
       bannerBottom = this.subtitle(data.line, deadline) - bannerGap

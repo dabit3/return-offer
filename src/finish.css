@@ -114,9 +114,10 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
 @keyframes finish-in { from { opacity: 0; } }
 @keyframes finish-rise { from { opacity: 0; transform: translateY(14px); } }
 @media (max-aspect-ratio: 6/5) {
-  #finish { background: linear-gradient(#06131e4d 12%, #06131ef2 46%); }
-  .finish-page { width: 100%; padding-inline: max(20px, env(safe-area-inset-left)); }
-  .finish-results { padding-top: calc(env(safe-area-inset-top) + 72px); }
+  #finish { background: none; }
+  .finish-page { width: 100%; padding-inline: max(20px, env(safe-area-inset-left)); background: linear-gradient(#06131e4d 12%, #06131ef2 46%); }
+  /* Only as tall as its text, so the ceremony stays clear above it. */
+  .finish-results { inset: auto 0 0; max-height: 100%; padding-top: min(72px, 8vh); background: linear-gradient(transparent, #06131ed9 64px, #06131ef2 130px); }
   #finish .finish-results > :last-child { margin-bottom: 0; }
 }
 @media (max-height: 480px) {
@@ -130,10 +131,14 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
   .finish-hint { display: none; }
   .finish-detail { font-size: 1em; line-height: 1.35; }
   /* The buttons say it already. */
-  .finish-share .campaign > div + p { display: none; }
+  .finish-note, .finish-share .campaign > div + p { display: none; }
 }
-@media (max-height: 360px) {
-  .finish-kicker, .finish-note { display: none; }
+@media (max-height: 600px) {
+  .finish-better { display: none; }
+}
+@media (max-height: 380px) {
+  .finish-page { padding-block: 8px; }
+  .finish-kicker, .finish-share .campaign > p:not(:only-child) { display: none; }
 }
 @media (max-width: 480px) {
   .finish-hint { display: none; }

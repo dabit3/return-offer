@@ -1,6 +1,6 @@
 import './finish.css'
 import type { PerspectiveCamera } from 'three'
-import type { Career } from './career'
+import type { BetterRun, Career } from './career'
 import type { Controls } from './controls'
 import { dealSplit } from './deal'
 import { dollars } from './fundraising'
@@ -99,7 +99,7 @@ export class Finish {
 
   get visible() { return !this.root.hidden }
 
-  open(career: Career, first: boolean) {
+  open(career: Career, first: boolean, better?: BetterRun) {
     const { summary } = career
     const { title, detail } = endingCopy(summary)
     const { score, scored, missions, time, errors, earned, bonus } = summary
@@ -118,6 +118,7 @@ export class Finish {
     find('note').textContent = scored < missions
       ? scored + '/' + missions + ' missions scored. Earlier clears on this save have no recorded time.'
       : first ? 'Includes ' + dollars(bonus) + ' score bonus' : 'Replay finished. Your campaign score is unchanged.'
+    find('better').textContent = first && better ? better.label + ': ' + better.gain.replace(/ +/g, ' ') : ''
     const sharing = career.campaign.panel(career)
     find('share').replaceChildren(...(sharing ? [sharing] : []))
     if (sharing && !career.isScoreRun) void career.campaign.uploaded.then(() => {
@@ -239,9 +240,9 @@ export class Finish {
 
   // Slide the bell shot out from behind the panel on wide screens.
   frameShot(camera: PerspectiveCamera) {
-    if (camera.aspect < 1.2) return camera.clearViewOffset()
-    // Pull back and slide the whole ceremony into the space beside the panel.
     const t = smoothstep(0, 1.4, this.age)
+    // Slide the whole ceremony into the space above the panel, or pull back to fit it beside.
+    if (camera.aspect < 1.2) return camera.setViewOffset(camera.aspect, 1, 0, .24 * t, camera.aspect, 1)
     const zoom = 1 + .34 * t
     camera.setViewOffset(camera.aspect, 1, -.51 * camera.aspect * t, (1 - zoom) / 2, camera.aspect * zoom, zoom)
   }
