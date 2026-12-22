@@ -23,7 +23,7 @@ it('rejects the straight Hampshire sidewalk route across 18th Street', () => {
   const id = gridId(Math.floor(x / BLOCK), Math.floor(z / BLOCK))
   city.blocks.set(id, {
     id, x, z, streets: [north, south, west], buildings: [], trees: [],
-    sections: [], fixtures: [], corners: [], poles: [], tracks: [], lakes: [],
+    sections: [], fixtures: [], crosswalks: [], corners: [], poles: [], tracks: [], lakes: [],
   })
   const directions = new Directions(city)
   expect(staysOnSidewalk(start, straight, [north, south])).toBe(true)

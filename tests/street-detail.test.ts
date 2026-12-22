@@ -137,6 +137,51 @@ it('connects both widened Castro sidewalks to four clear crossings at 18th, and 
   expect(count).toBe(4)
 })
 
+it('keeps signal bases, stop signs and transit poles outside every overlapping street', () => {
+  let signals = 0, poles = 0
+  for (const block of city.blocks.values()) {
+    signals += block.corners.filter(corner => corner.control.phase >= 0).length
+    poles += block.poles.length
+    for (const p of [...block.corners, ...block.poles]) {
+      for (const nearby of city.nearby(p, 64)) for (const road of nearby.streets) {
+        if (road.grade === 7 || road.name.endsWith(' Tunl')) continue
+        if (road.closest(p).distance < road.halfWidth + .35) {
+          throw Error(`Pole at ${p.x}, ${p.z} obstructs ${road.name} (${road.id})`)
+        }
+      }
+    }
+  }
+  expect(signals).toBeGreaterThan(3800)
+  expect(poles).toBeGreaterThan(6000)
+})
+
+it('moves the Market signal, stop line and crossing together clear of Octavia', () => {
+  const market = city.streets.get('8759201')!
+  const control = market.controls[1]!
+  const old = roadPose(market, market.length - 13.1, market.halfWidth + .62)
+  expect(collision.blocked(old, 1.3)).toBe(false)
+  const pole = roadPose(market, market.length - control.setback, market.halfWidth + .62)
+  const block = city.nearby(pole, 1).find(b => b.corners.some(c => c.control === control))!
+  const corner = block.corners.find(c => c.control === control)!
+  expect(distance(corner, pole)).toBeLessThan(.001)
+  expect(block.crosswalks).toContain(corner)
+  expect(collision.blocked(pole)).toBe(true)
+  expect(market.crosswalk(1)).toBeCloseTo(market.length - control.setback - 1.72)
+})
+
+it('uses the opposite curb for a lamp that would land in the other half of Market', () => {
+  const road = city.streets.get('8774203')!
+  const materials = { markings: new MeshStandardMaterial(), hardware: new MeshStandardMaterial() }
+  const lamps: Vector3[] = []
+  streetDecor(city, [{ road, start: 0, end: road.length }], materials, lamps)
+  const s = 54.27
+  const curb = road.halfWidth + .69
+  const bulb = curb - 1.82
+  expect(city.clearOfRoads(roadPose(road, s, -curb))).toBe(false)
+  expect(lamps.some(p => distance(p, roadPose(road, s, -bulb)) < .01)).toBe(false)
+  expect(lamps.some(p => distance(p, roadPose(road, s, bulb)) < .01)).toBe(true)
+})
+
 it('streams one light over each Castro sidewalk at every trolley support', () => {
   const materials = { markings: new MeshStandardMaterial(), hardware: new MeshStandardMaterial() }
   const lamps: Vector3[] = []

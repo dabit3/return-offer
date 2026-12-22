@@ -105,6 +105,13 @@ function end(d: Driver) {
   return d.sign > 0 ? d.street.length : 0
 }
 
+// On wide diagonal crossings the stop line can be more than 24 m
+// from the intersection. Reserve the turn before reaching the line.
+function junctionRange(d: Driver) {
+  const control = d.street.controls[d.sign > 0 ? 1 : 0]
+  return Math.max(24, (control?.setback ?? 0) + 10)
+}
+
 function betweenCrosswalks(street: Street, car: Vehicle, s: number) {
   const clearance = (i: number) => (street.controls[i]?.setback ?? street.halfWidth) + 5.4 + car.halfLength
   const low = clearance(0)
@@ -399,7 +406,7 @@ export class Traffic {
   // Own the turn until the rear wheels pass the far crosswalk. Intersecting
   // approaches otherwise inch into the box and wait on one another's bumpers.
   private yieldAtJunction(d: Driver, left: number, speed: number, time: number) {
-    if (!d.next || left > 24 || this.traversing.has(d.car) || d.street.name === 'The Embarcadero') return speed
+    if (!d.next || left > junctionRange(d) || this.traversing.has(d.car) || d.street.name === 'The Embarcadero') return speed
     const junction = d.street.sample(end(d))
     const control = d.street.controls[d.sign > 0 ? 1 : 0]
     const line = (control?.setback ?? d.street.halfWidth) + 4.35 + d.car.halfLength
@@ -547,7 +554,8 @@ export class Traffic {
     const car = d.car
     const left = (end(d) - d.s) * d.sign
     const median = d.street.name === 'The Embarcadero'
-    if (left < (median ? 70 : 28) && !d.next) {
+    const nearJunction = left < (median ? 70 : junctionRange(d) + 4)
+    if (nearJunction && !d.next) {
       d.next = trip ? trip.route[trip.route.findIndex(leg => leg.street === d.street) + 1] : this.choose(d, opening)
     }
     let target = d.cruise
@@ -555,7 +563,7 @@ export class Traffic {
     if (finalBlock) {
       const gap = Math.max(0, (trip.dropoff - d.s) * d.sign)
       target = Math.min(target, Math.sqrt(5 * gap), 1.7 * gap)
-    } else if (!d.next && left < (median ? 70 : 28) && (median || this.city.nearTracks(d.street.sample(end(d)), 11))) {
+    } else if (!d.next && nearJunction && (median || this.city.nearTracks(d.street.sample(end(d)), 11))) {
       target *= clamp((left - (median ? 36 : 17)) / 11, 0, 1)
     } else if (left < 23 && (!d.next || d.next.street.name !== d.street.name)) {
       target = mix(d.next ? 4.4 : 0, target, clamp((left - 7) / 16, 0, 1))

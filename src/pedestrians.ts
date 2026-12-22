@@ -138,16 +138,16 @@ export class Pedestrians {
   // intersection, before he steps directly into the path of the car.
   reserveCrosswalk({ position, speed, yaw }: Runner, clock: number) {
     for (const block of this.city.nearby(position, 32)) {
-      for (const pole of block.corners) {
-        const dx = position.x - pole.x, dz = position.z - pole.z
-        const sin = Math.sin(pole.yaw), cos = Math.cos(pole.yaw)
+      for (const crossing of block.crosswalks) {
+        const dx = position.x - crossing.x, dz = position.z - crossing.z
+        const sin = Math.sin(crossing.yaw), cos = Math.cos(crossing.yaw)
         const along = dx * sin - dz * cos
         if (Math.abs(along + stripeCenter) > 1.65) continue
-        const side = dx * cos + dz * sin + pole.width + 0.62
-        const curb = Math.abs(side) - pole.width
+        const side = dx * cos + dz * sin + crossing.width + 0.62
+        const curb = Math.abs(side) - crossing.width
         if (curb > 1.1) continue
-        const light = pole.control
-        const approaching = speed * Math.sin(yaw - pole.yaw) * Math.sign(side) < -0.6
+        const light = crossing.control
+        const approaching = speed * Math.sin(yaw - crossing.yaw) * Math.sign(side) < -0.6
         if (curb <= 0.18 || (approaching && (light.phase < 0 || walkPriority(light.phase, clock)))) {
           this.inRoad.push({ light, position })
         }
