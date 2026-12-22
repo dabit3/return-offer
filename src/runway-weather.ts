@@ -4,6 +4,7 @@ import type { Progress } from './career'
 import { counters, CrewLines, helperLine, plans, practiceLine, walkoutLimit } from './crew-lines'
 import { counterX, CrewYard, lane, servingAt } from './crew-yard'
 import { clamp, mix, offset, smoothstep, type Point } from './math'
+import type { Sprint } from './sprint'
 import { spoken } from './voice'
 
 const center = { x: -1835, z: -5383 }
@@ -58,8 +59,16 @@ export class RunwayWeather extends Assignment {
       this.yard.root.rotation.y = -across
       this.set.add(this.yard.root)
     }
-    const yard = this.yard
-    this.run = new CrewLines(progress.sprint, {
+    this.resetLines(progress.sprint)
+    this.run.join(practiceLine)
+    this.contact.place(city, host, across + Math.PI / 2)
+    this.closedDriveway = { ...center, yaw: across, radius: 6.6, halfLength: 4.4 }
+    this.say(this.run.sprint?.buyer ? 2 : 1)
+  }
+
+  private resetLines(sprint?: Sprint) {
+    const yard = this.yard!
+    this.run = new CrewLines(sprint, {
       joined: line => yard.join(line),
       served: (line, by) => {
         yard.leave(line, true)
@@ -71,10 +80,17 @@ export class RunwayWeather extends Assignment {
       },
     })
     yard.reset(false)
-    this.run.join(practiceLine)
-    this.contact.place(city, host, across + Math.PI / 2)
-    this.closedDriveway = { ...center, yaw: across, radius: 6.6, halfLength: 4.4 }
-    this.say(this.run.sprint?.buyer ? 2 : 1)
+  }
+
+  private openPlans() {
+    this.phase = 'plan'
+    this.selected = 0
+    this.saveStage('Retry quarter', () => {
+      this.resetLines(this.run.sprint)
+      this.at = -1
+      this.phase = 'plan'
+      this.selected = 0
+    })
   }
 
   protected override get interactive() {
@@ -178,8 +194,7 @@ export class RunwayWeather extends Assignment {
     if (this.phase === 'practice') {
       run.advance(dt, this.at)
       if (!run.queued) {
-        this.phase = 'plan'
-        this.selected = 0
+        this.openPlans()
         sound.play('turn', 0.6)
       }
       return

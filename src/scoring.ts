@@ -10,6 +10,19 @@ export function missionPoints({ activeMs, errors }: MissionRun) {
   return Math.round(100_000 * 30_000 / (30_000 + activeMs + errors * errorPenaltyMs))
 }
 
+// What a cleaner, slightly faster version of these runs would have added under
+// the same rules. The rest of the campaign counts because it sets the bonus rate.
+export function betterRuns(runs: readonly MissionRun[], rest: readonly MissionRun[] = []) {
+  const actual = campaignScore([...rest, ...runs])
+  const clean = runs.every(run => !run.errors)
+  const shortest = Math.min(...runs.map(run => run.activeMs))
+  const target = shortest < 10_000 ? 0 : shortest < 30_000 ? 5000 : 10_000
+  return [0, target].filter((savedMs, i) => i ? savedMs : !clean).map(savedMs => {
+    const better = campaignScore([...rest, ...runs.map(run => ({ activeMs: run.activeMs - savedMs, errors: 0 }))])
+    return { clean, savedMs, score: better.score - actual.score, bonus: better.bonus - actual.bonus }
+  })
+}
+
 export function campaignScore(runs: readonly MissionRun[]) {
   let score = 0, activeMs = 0, errors = 0
   for (const run of runs) {
