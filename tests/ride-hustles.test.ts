@@ -161,3 +161,42 @@ it('asks again when the warned ride has been replaced', async () => {
   rides.booking = {}
   expect(press('KeyR')).toBe(false)
 })
+
+it('warns on the phone before ending a ride, a pickup or a timed run', async () => {
+  const { Game } = await import('../src/game')
+  const setup = (state: { riding?: boolean, engaged?: boolean, booking?: object }, hustling = false) => {
+    const rides = { booking: undefined, ...state, toggle: vi.fn(() => !state.engaged) }
+    const phone = { notify: vi.fn(), close: vi.fn(), sync: vi.fn() }
+    const game = Object.create(Game.prototype, { hustling: { value: hustling } })
+    Object.assign(game, { rides, phone, time: 0, sound: { start() {} }, cancelHustles: vi.fn(), updatePhone: vi.fn() })
+    return { game, rides, phone }
+  }
+  for (const [state, hustling] of [[{ riding: true, engaged: true, booking: {} }], [{ engaged: true, booking: {} }], [{}, true]] as const) {
+    const { game, rides, phone } = setup(state, hustling)
+    game.phoneAction('rides')
+    expect(rides.toggle).not.toHaveBeenCalled()
+    expect(game.cancelHustles).not.toHaveBeenCalled()
+    expect(phone.notify).toHaveBeenCalledOnce()
+    game.phoneAction('rides')
+    expect(rides.toggle).toHaveBeenCalledOnce()
+    // The canceled ride card shows behind the phone.
+    expect(phone.close).toHaveBeenCalledTimes('riding' in state || hustling ? 1 : 0)
+  }
+  const { game, rides } = setup({})
+  game.phoneAction('rides')
+  expect(rides.toggle).toHaveBeenCalledOnce()
+})
+
+it('warns before leaving the car with a rider waiting, and again once they board', async () => {
+  const { Game } = await import('../src/game')
+  const rides = { engaged: true, riding: false, booking: {} }
+  const toggle = vi.fn()
+  const game = Object.assign(Object.create(Game.prototype), { rides, time: 0, notify: vi.fn(), controls: { label: () => 'F' },
+    driving: { active: {}, toggle }, traffic: { parked: [] } })
+  game.leaveOrEnterCar()
+  rides.riding = true
+  game.leaveOrEnterCar()
+  expect(toggle).not.toHaveBeenCalled()
+  game.leaveOrEnterCar()
+  expect(toggle).toHaveBeenCalledOnce()
+})

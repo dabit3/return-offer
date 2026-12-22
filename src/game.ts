@@ -376,8 +376,14 @@ export class Game {
   private phoneAction(action: PhoneAction) {
     this.sound.start()
     if (action === 'rides') {
-      if (this.rides.toggle()) {
-        this.cancelHustles()
+      const { riding, engaged, booking } = this.rides
+      const loss = riding ? 'Passenger aboard. Tap Rides again to cancel with no fare.'
+        : engaged && booking ? 'A rider is waiting. Tap Rides again to cancel the pickup.'
+        : !engaged && this.hustling ? 'Timed run in progress. Tap Rides again to end it.' : undefined
+      if (loss && !this.repeated(loss)) return this.phone.notify(loss)
+      const onDuty = this.rides.toggle()
+      if (onDuty) this.cancelHustles()
+      if (onDuty || riding) {
         this.updatePhone()
         this.phone.close()
       }
@@ -1216,16 +1222,24 @@ export class Game {
   }
 
   // The second press only counts for the ride the first one warned about.
-  private confirmDrop(key: string, state: string, result: string) {
+  private repeated(key: string) {
     const { booking } = this.rides, last = this.dropping
     if (last?.key === key && last.booking === booking && this.time <= last.until) return true
     this.dropping = { key, booking, until: this.time + 5 }
+    return false
+  }
+
+  private confirmDrop(key: string, state: string, result: string) {
+    if (this.repeated(key + state)) return true
     this.notify(state + '   ·   ' + this.controls.label(key) + '  again to ' + result, 5, true)
     return false
   }
 
   private leaveOrEnterCar() {
-    if (this.rides.riding && !this.confirmDrop('KeyF', 'Passenger aboard', 'cancel the ride with no fare')) return
+    const { riding, engaged, booking } = this.rides
+    if (riding && !this.confirmDrop('KeyF', 'Passenger aboard', 'cancel the ride with no fare')) return
+    if (!riding && engaged && booking && this.driving.active
+      && !this.confirmDrop('KeyF', 'A rider is waiting', 'cancel the pickup')) return
     if (this.inOpening) this.roam()
     this.started = true
     const tip = this.driving.toggle(this.traffic.parked)
