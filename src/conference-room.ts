@@ -14,7 +14,7 @@ export const plaza = (forward: number, side = 0) =>
 export interface Spot { forward: number, side: number }
 
 // Stand this close to the door, and this near its middle, to draw the last bot in.
-export const decoy = { forward: 6.1, side: 1.9 }
+export const decoy = { forward: 6.1, side: 2.6 }
 
 const mint = '#70ffd0'
 const amber = '#ffb541'
@@ -73,15 +73,15 @@ export function conferenceRoom(city: City) {
     return strip
   })
 
-  trim.box([3.56, 0.59, 2.6], [0.16, 1.18, 0.14], navy)
   const board = new T.Mesh(new T.BoxGeometry(1.24, 0.78, 0.09), new T.MeshStandardMaterial({ color: navy }))
   const intro = sign(1.2, 0.74, 'ROLLBACK', '3 MICS LIVE', amber)
   const screens = ['3 LIVE', '2 LIVE', '1 LIVE', 'MUTED'].map((status, i) =>
     sign(1.2, 0.74, status, '', i === 3 ? mint : amber))
   const complete = sign(1.2, 0.74, 'RESTORED', 'JUNE SIGNED', mint)
   for (const panel of [intro, ...screens, complete]) panel.position.z = 0.05
+  const post = new T.Mesh(new T.BoxGeometry(0.16, 1.18, 0.14), new T.MeshStandardMaterial({ color: navy }))
   board.add(intro, ...screens, complete)
-  root.add(trim.build(), board)
+  root.add(trim.build(), board, post)
 
   const glow = (width: number, length: number, color: string, opacity: number) => {
     const mesh = new T.Mesh(new T.PlaneGeometry(width, length),
@@ -99,12 +99,27 @@ export function conferenceRoom(city: City) {
   const invite = sign(1.5, 0.5, 'GOT A MINUTE?', '', red)
   invite.visible = false
   root.add(invite)
+  // Points out Miles, who is tiny on a phone. Drawn over everything so nothing can hide him.
+  const pointer = new T.Group()
+  for (const [i, color] of [navy, '#ffffff'].entries()) {
+    const cone = new T.Mesh(new T.ConeGeometry(0.4 - 0.13 * i, 0.68 - 0.22 * i, 24),
+      new T.MeshBasicMaterial({ color, depthTest: false, transparent: true, toneMapped: false }))
+    cone.rotation.x = Math.PI
+    cone.renderOrder = 10 + i
+    pointer.add(cone)
+  }
+  pointer.visible = false
+  root.add(pointer)
   return {
     root,
     // Where to stand to push the next bot in.
     guide(spot?: Spot) {
       mark.visible = !!spot
       if (spot) mark.position.set(spot.side, 0.04, -spot.forward)
+    },
+    point(spot?: Spot) {
+      pointer.visible = !!spot
+      if (spot) pointer.position.set(spot.side, 2.4, -spot.forward)
     },
     // The last bot's sign, where to stand, and the path it's about to take.
     lure(bot?: Spot, standing = false, target?: Spot, locked = false, pulse = 1) {
@@ -125,7 +140,9 @@ export function conferenceRoom(city: City) {
     },
     update(muted: number | 'intro' | 'restored', seat?: number) {
       const overhead = typeof muted === 'number'
-      board.position.set(overhead ? 3.78 : 3.56, 1.45, 2.6)
+      // During play it stands outside the fence, clear of Miles.
+      board.position.set(overhead ? 5 : 3.56, 1.45, 2.6)
+      post.position.set(board.position.x, 0.59, 2.6)
       board.rotation.x = overhead ? -0.6 : 0
       board.scale.x = overhead ? 1.45 : 1
       intro.visible = muted === 'intro'

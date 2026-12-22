@@ -78,12 +78,12 @@ function until(mission: FirstHire, move: (seconds: number) => void, cue: string)
 
 type Move = (seconds: number, forward?: number, side?: number) => void
 
-// Sidestep a charge, then walk back into the doorway once it bounces.
+// Sidestep a charge, then walk back to the middle of the doorway once it bounces.
 function dodge(mission: FirstHire, move: Move, dir = -1) {
   until(mission, move, 'STEP ASIDE')
   move(0.4, 0, dir)
   for (let i = 0; i < 40 && /^(STEP ASIDE|DODGED)/.test(mission.objective?.cue?.text ?? ''); i++) move(0.1)
-  for (let i = 0; i < 80 && mission.objective?.progress !== 1 && mission.objective?.cue?.text === 'STAND IN THE DOORWAY'; i++) move(0.05, 0, -dir)
+  for (let i = 0; i < 80 && mission.objective?.progress !== 1 && mission['was']!.side * dir > 0.2; i++) move(0.05, 0, -dir)
 }
 
 function finale(input = 'keyboard', fps = 30) {
@@ -114,12 +114,11 @@ it('bounces the first two charges off the door, then rolls the third into the ro
   move(2.4 / 4.32, 0, 1)
   for (const left of [2, 1]) {
     until(mission, move, 'STEP ASIDE')
-    move(0.4, 0, -1)
+    move(0.4, 0, left === 2 ? -1 : 1)
     until(mission, move, 'DODGED · ' + left + ' MORE')
     expect(mission.objective).toMatchObject({ progress: 2 / 3, detail: '2 / 3 muted  ·  ' + (3 - left) + ' / 3 dodged' })
+    // An ordinary sidestep stays on the strip, so the next charge follows without a walk back.
     move(0.9)
-    expect(mission.objective?.cue?.text).toBe('STAND IN THE DOORWAY')
-    for (let i = 0; i < 80 && mission.objective?.cue?.text === 'STAND IN THE DOORWAY'; i++) move(0.05, 0, 1)
     expect(mission.objective?.cue?.text).toBe('GET READY')
   }
   dodge(mission, move)
@@ -180,6 +179,16 @@ it('points Miles behind the next bot, including after he runs past it', () => {
   expect(mission.objective?.cue?.text).toBe('GET BEHIND THE BOT')
 })
 
+it.each([-1, 1])('still pushes a bot when Miles walks up beside the fence (side %s)', side => {
+  const { mission, move, runner } = setup()
+  const i = side + 1
+  const bot = mission['bots'][i]
+  const p = plaza(bot.forward - 1.7, bot.side + side * 1.15)
+  runner.position.set(p.x, 2.44, p.z)
+  move(10 / 4.32, 1)
+  expect(mission['bots'][i].forward).toBeGreaterThanOrEqual(doorway)
+})
+
 it('keeps the last bot waiting until Miles is in the doorway', () => {
   const { mission, move } = finale()
   move(1.5, -1)
@@ -201,7 +210,6 @@ it.each([['keyboard', 15], ['arrows', 30], ['controller', 30], ['touch', 60]] as
     move(2.5 / pace, 0, -1)
     move(9.3 / pace, 1)
     expect(mission.objective?.progress).toBe(2 / 3)
-    expect(mission.objective?.cue?.text).toBe('STAND IN THE DOORWAY')
     move(2.4 / pace, 0, 1)
     for (let i = 0; i < 3; i++) dodge(mission, move)
     move(1)

@@ -15,7 +15,7 @@ export const firstHire: Job = {
 const limit = 45
 const starts = [3.5, 1.3, 4.8]
 const post = { forward: 1.9, side: 0 }
-const reach = 1.4
+const reach = 1.8
 // The lane locks after a different wait each try, so Miles has to watch for red instead of counting.
 const aimTimes = [1.3, 0.8, 1.7]
 // Three charges, each locking sooner and rolling faster. The first two bounce off the door.
@@ -74,7 +74,6 @@ export class FirstHire extends Assignment {
     this.phase = 'intro'
     this.contact.yaw = bearing(this.job, interview)
     this.block(this.job, 0.36)
-    this.block(plaza(-2.6, 3.56), 0.56, 0.27, plazaYaw)
     this.block(plaza(doorway + 1.45), 4.1, 1.45, plazaYaw)
     this.block(plaza(-4.6), 4.1, 0.06, plazaYaw)
     for (const side of [-4, 4]) this.block(plaza(1.7, side), 0.06, 6.4, plazaYaw)
@@ -97,6 +96,7 @@ export class FirstHire extends Assignment {
     this.detour = undefined
     this.next = undefined
     this.room.guide()
+    this.room.point()
     this.room.lure()
     this.room.update('intro')
     this.say(1)
@@ -200,7 +200,7 @@ export class FirstHire extends Assignment {
       // Follow Miles until the lane locks, but always finish inside the doorway.
       const slope = across / Math.max(1, ahead)
       const end = this.dodges < charges - 1 ? doorway - 0.3 : doorway
-      this.target = { forward: end, side: clamp(bot.side + (end - bot.forward) * slope, -2.5, 2.5) }
+      this.target = { forward: end, side: clamp(bot.side + (end - bot.forward) * slope, -decoy.side, decoy.side) }
       const aim = aimTimes[(this.tries - 1) % aimTimes.length]
       // Beeps come faster as the lock nears. Each cuts off the last, so the horn is never buried.
       while (this.beeps < 6 && this.timer >= aim * Math.sqrt((this.beeps + 1) / 7)) {
@@ -266,9 +266,10 @@ export class FirstHire extends Assignment {
         this.race(dt, bot, i, player)
       } else if (push) {
         if (!bot.pushed) sound.play('relay', 0.36, 1 + lane * 0.12)
-        // The closer Miles gets, the faster they retreat. Funnel into separate seats at the door.
+        // The closer Miles gets, the faster they retreat. Funnel into separate seats at the door, without slipping off to the side.
         bot.forward += dt * Math.min(8.6, (2.1 - gap) * 8)
-        bot.side = approach(bot.side, lane * 2.15 + across * 0.4, dt * 1.5)
+        const seat = clamp(lane * 2.15 + across * 0.4, player.side - 1.5, player.side + 1.5)
+        bot.side = approach(bot.side, seat, dt * 1.5)
         if (bot.forward >= doorway) this.mute(i)
       } else if (Math.hypot(gap, across) > 0.95) {
         // Unattended bots drift back to Kim, but never out of reach.
@@ -281,6 +282,7 @@ export class FirstHire extends Assignment {
         last && bot.forward < doorway ? this.heading : undefined)
     }
     this.was = player
+    this.room.point(this.phase === 'herd' ? player : undefined)
     const loose = this.muted < 2 ? this.bots.filter(bot => bot.forward < doorway) : []
     const away = (bot: Bot) => Math.hypot(bot.forward - player.forward, bot.side - player.side)
     // Keep pointing at one bot unless Miles starts pushing another.
@@ -289,7 +291,7 @@ export class FirstHire extends Assignment {
     }
     this.room.guide(this.next && !this.next.pushed ? { forward: this.next.forward - 1.7, side: this.next.side } : undefined)
     const last = this.muted === 2 ? this.bots.find(bot => bot.forward < doorway) : undefined
-    this.room.lure(last, player.forward > decoy.forward && Math.abs(player.side) < decoy.side,
+    this.room.lure(last, this.standing(player),
       this.last === 'wait' || this.last === 'caught' ? undefined : this.target, this.last !== 'aim',
       this.last === 'aim' ? 0.5 + 0.5 * Math.sin(this.timer * (6 + 3.5 * this.timer))
         : this.last === 'wait' ? 0.5 + 0.5 * Math.sin(this.elapsed * 5) : 1)
