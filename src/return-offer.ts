@@ -7,7 +7,7 @@ import { dealSplit, type DealTerms } from './deal'
 import { finale } from './dialogue'
 import { dollars } from './fundraising'
 import { Liftgate } from './liftgate'
-import { bearing, distance, offset, smoothstep, turn } from './math'
+import { bearing, clamp, distance, offset, smoothstep, turn } from './math'
 import { gripBar, supportLaptop } from './reach'
 import { Reception } from './reception'
 import { Scenery, label } from './scenery'
@@ -476,8 +476,12 @@ export class ReturnOffer extends Assignment {
         const center = this.bell.stand.position
         const move = this.status === 'done' ? 1 : smoothstep(.8, 4.6, this.clock)
         const [back, side, climb] = closing[this.acquired ? 'acquired' : 'independent'][this.terms ?? 'team']
-        return frameShot(cam, offset(center, -this.bell.stand.rotation.y, -4.9 - back * move, -.65 + side * move),
-          center.y + 1.6 + climb * move, center, center.y + 1.4, 43)
+        const yaw = -this.bell.stand.rotation.y
+        // Narrow screens aim left of the bell and widen, so everyone stays in frame.
+        const aim = offset(center, yaw, 0, -.65 * clamp((1.4 - cam.aspect) / .3, 0, 1) * move)
+        const wide = 2 * Math.atan(.46 / cam.aspect) * 180 / Math.PI
+        return frameShot(cam, offset(center, yaw, -4.9 - back * move, -.65 + side * move),
+          center.y + 1.6 + climb * move, aim, center.y + 1.4, 43 + Math.max(0, wide - 43) * move)
       }
       default: return false
     }

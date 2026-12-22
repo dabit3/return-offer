@@ -1,4 +1,4 @@
-import { Group, type InstancedMesh, Mesh, Vector3 } from 'three'
+import { Group, type InstancedMesh, Mesh, PerspectiveCamera, Vector3 } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Crew } from '../src/assignment'
 import type { Progress } from '../src/career'
@@ -246,6 +246,7 @@ it.each([
   ['acquired', 'founder', [], [], false],
 ] as const)('stages the %s / %s ending with its own guests', (outcome, terms, invited, staying, celebrates) => {
   const { mission, approach, act, frame } = start(outcome, terms)
+  const block = vi.spyOn(mission as unknown as { block(at: Vector3, radius: number): void }, 'block')
   const { reception, guests } = mission as unknown as {
     reception: { board: Group, seats: Record<string, Group>, confetti: Record<string, { mesh: InstancedMesh }> }
     guests: Record<string, { root: Group }>
@@ -267,6 +268,7 @@ it.each([
   expect(here()).toEqual(invited)
   expect(Object.keys(guests).filter(name => reception.seats[name].visible)).toEqual(empty)
   expect(reception.board.visible).toBe(terms === 'founder')
+  expect(block).toHaveBeenCalledTimes(terms === 'founder' ? 5 : 4)
   approach()
   act()
   frame(1.5)
@@ -277,6 +279,15 @@ it.each([
   for (let i = 0; i < 80; i++) frame(.1)
   expect(invited.filter(name => guests[name].root.position.distanceTo(before[name]) < .01)).toEqual(staying)
   expect(Object.values(reception.confetti).filter(({ mesh }) => mesh.visible)).toHaveLength(celebrates ? 1 : 0)
+  for (const aspect of [.46, .75, 1, 1.2, 1.3, 16 / 9]) {
+    const camera = new PerspectiveCamera(43, aspect)
+    mission.camera(camera)
+    camera.updateMatrixWorld()
+    for (const name of empty) for (const edge of [-.2, .2]) {
+      const card = reception.seats[name].localToWorld(new Vector3(edge, 1.13, 0)).project(camera)
+      expect(Math.abs(card.x), `${name} at ${aspect}`).toBeLessThan(.98)
+    }
+  }
 })
 
 it('names the sprint control for each device', () => {
