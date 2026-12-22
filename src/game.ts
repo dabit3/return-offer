@@ -1126,7 +1126,7 @@ export class Game {
   private updateRides(dt: number, accept: boolean) {
     const { driving, rides, wallet } = this
     const busy = this.slalom.running || this.timedHustles.some(hustle => 'seconds' in hustle && hustle.seconds !== undefined)
-    const ride = rides.update(dt, driving.active, accept, driving.bumped, busy,
+    const ride = rides.update(dt, driving.active, accept, driving.impact, busy,
       { tips: wallet.owns('water'), black: wallet.owns('black') })
     if (ride?.kind === 'pickup') {
       this.sound.play('door', .5)

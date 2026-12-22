@@ -3,7 +3,7 @@ import { Vehicle } from './actors'
 import type { Assets, Car } from './assets'
 import { blockId, signalColor } from './city'
 import type { City, Intersection, Street } from './city'
-import { clearance, touches } from './collision'
+import { clearance, overlaps, touches } from './collision'
 import type { Collision } from './collision'
 import { Directions, localStreet } from './directions'
 import { angleDelta, approach, bearing, clamp, distance, mix, offset, randomSource, smoothstep, turn } from './math'
@@ -132,6 +132,7 @@ export class Traffic {
   private last: Point = { x: Infinity, z: Infinity }
   private cooldown = 0
   private pass = 0
+  private relief = 0
   private streets: Street[] = []
   private spaces: (Point & { yaw: number })[]
 
@@ -181,6 +182,21 @@ export class Traffic {
     return false
   }
 
+  // Stalled traffic near the player would otherwise never clear. Remove the
+  // car that has waited longest and let the queue behind it move. A red light
+  // lasts under 20 seconds. Cars on screen get longer to sort themselves out.
+  private clearJam(player: Point, yaw: number) {
+    let stalled: Driver | undefined
+    for (const d of this.moving) {
+      if (!d.car.root.visible || d.wait <= (stalled?.wait ?? 20)) continue
+      const onScreen = Math.abs(angleDelta(yaw, bearing(player, d.car))) < 1.2
+      if (!onScreen || d.wait > 28) stalled = d
+    }
+    if (!stalled) return
+    this.hide(stalled.car)
+    this.relief = 3
+  }
+
   clear() {
     for (const car of this.parked) this.hide(car)
     for (const d of this.moving) this.hide(d.car)
@@ -217,6 +233,9 @@ export class Traffic {
       if (curb - car.radius < travelLane + 1.46) continue
       const p = roadPose(road, s, sign * curb)
       if (this.dropoff && distance(p, this.dropoff) < 23) continue
+      // Divided roads are mapped as two streets, so the inner curb of one can
+      // sit in a driving lane of the other.
+      if (this.streets.some(street => street !== road && street.closest(p).distance < street.halfWidth)) continue
       const yaw = p.yaw + (!road.oneWay && sign < 0 ? Math.PI : 0)
       const span = distance(center, p)
       if (span < minimum || span > 151) continue
@@ -517,7 +536,7 @@ export class Traffic {
     return best < Infinity ? { gap: best, moving } : undefined
   }
 
-  private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip) {
+  private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip, active?: Vehicle) {
     const car = d.car
     const left = (end(d) - d.s) * d.sign
     const median = d.street.name === 'The Embarcadero'
@@ -548,6 +567,7 @@ export class Traffic {
     const body = { ...pose, yaw, radius: car.radius, halfLength: car.halfLength }
     if (this.overlapsRails(car, pose, yaw)
       || (player && touches(player, body, 0.55)) || this.crossing.some(walker => touches(walker.position, body, 0.28))
+      || (active && overlaps(active, body) && !overlaps(active, car))
       || this.collision.blocked(front, car.radius * 0.94, car) || this.city.ground(pose) < 0.28) {
       car.speed = 0
       car.brake(true)
@@ -578,6 +598,8 @@ export class Traffic {
     }
     this.cooldown -= dt
     this.pass -= dt
+    this.relief -= dt
+    if (!opening && this.relief <= 0) this.clearJam(player, yaw)
     if (this.cooldown <= 0) {
       for (let i = 0; i < (initial ? 4 : 1); i++) this.populate(player, initial, opening)
       this.cooldown = 0.81
@@ -599,7 +621,7 @@ export class Traffic {
         continue
       }
       car.detail(span < 48)
-      if (dt > 0) this.drive(d, player, dt, time, opening)
+      if (dt > 0) this.drive(d, player, dt, time, opening, undefined, active)
       if (d.scan && span < 48) car.scan(dt, d.scan.yielding)
       if (!opening) this.trafficHorn(d, player, yaw, time, active, honked)
       if (span < nearest && car.speed > 0.6) {

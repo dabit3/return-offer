@@ -13,20 +13,21 @@ import { streetSet } from './traffic'
 
 const stopReach = 9
 const bumpGap = 1.2
+const bumpSpeed = 3
 const maxStreak = 5
 const round = (value: number) => Math.round(value / 5) * 5
 
 export interface Perks { tips: boolean, black: boolean }
 
 export function quote(meters: number, black = false) {
-  return { fare: round((40 + meters * .18) * (black ? 1.5 : 1)), seconds: Math.round(20 + meters / 9) }
+  return { fare: round((40 + meters * .18) * (black ? 1.5 : 1)), seconds: Math.round(25 + meters / 8) }
 }
 
-// Every second saved and every clean corner raises the tip. Running out of
-// time still pays the fare, but no tip.
+// Every second saved raises the tip and every bump cuts what is left of it.
+// Running out of time still pays the fare, but no tip.
 export function settle(fare: number, left: number, seconds: number, bumps: number, streak: number, moreTips = false) {
   const pace = clamp(left / seconds, 0, 1)
-  const tip = round(fare * 1.5 * pace * Math.max(0, 1 - bumps * .2) * (moreTips ? 1.25 : 1))
+  const tip = round(fare * 1.5 * pace * .85 ** bumps * (moreTips ? 1.25 : 1))
   const bonus = round((fare + tip) * .1 * Math.min(maxStreak, streak))
   return { tip, bonus, total: fare + tip + bonus }
 }
@@ -163,7 +164,7 @@ export class Rides {
   }
 
   // Returns the payout on the tick when a ride is completed.
-  update(dt: number, car: Vehicle | undefined, accept: boolean, bumped: boolean, busy: boolean, perks: Perks) {
+  update(dt: number, car: Vehicle | undefined, accept: boolean, impact: number, busy: boolean, perks: Perks) {
     if (this.result && (this.result.remaining -= dt) <= 0) this.result = undefined
     if (this.commentary && (this.commentary.remaining -= dt) <= 0) this.commentary = undefined
     if (this.leaving) {
@@ -214,9 +215,10 @@ export class Rides {
     if (!seat) this.seated.set(trip.rider, seat = new Motorist(this.assets, trip.rider.character))
     seat.update(car, dt, true)
     aboard.left = Math.max(0, aboard.left - dt)
-    // Leaning on the same bumper is one bump, not a new one every second.
-    if (bumped) {
-      if (aboard.since >= bumpGap && !aboard.bumps++) this.speak(trip.rider, trip.rider.bump)
+    // Leaning on the same bumper is one bump, not a new one every second, and
+    // nudging out of a tight spot is free.
+    if (impact) {
+      if (impact >= bumpSpeed && aboard.since >= bumpGap && !aboard.bumps++) this.speak(trip.rider, trip.rider.bump)
       aboard.since = 0
     } else aboard.since += dt
     if (distance(car, trip.dropoff) >= stopReach || !stopped) return

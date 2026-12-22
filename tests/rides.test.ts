@@ -42,8 +42,14 @@ it('pays more for time saved and for a clean ride', () => {
   expect(settle(100, 40, 50, 0, 0, true).tip).toBeGreaterThan(fast.tip)
 })
 
+it('keeps part of the tip after several bumps, and always less than a cleaner ride', () => {
+  const tips = [0, 1, 2, 5, 8].map(bumps => settle(300, 60, 150, bumps, 0).tip)
+  expect(tips).toEqual([...new Set(tips)].sort((a, b) => b - a))
+  expect(tips[3]).toBeGreaterThan(0)
+})
+
 it('gives city traffic room on the clock', () => {
-  expect(quote(1100).seconds).toBe(142)
+  expect(quote(1100).seconds).toBe(163)
 })
 
 it('raises the fare with distance and the black car permit', () => {
@@ -71,32 +77,40 @@ it('measures the route to the curb, not past it to the landmark', () => {
 
 it('needs a stop and consent before a rider gets in, then pays once at the destination', () => {
   const { rides, car } = setup()
-  expect(rides.update(.1, car, false, false, false, perks)).toBeUndefined()
+  expect(rides.update(.1, car, false, 0, false, perks)).toBeUndefined()
   Object.assign(car, { speed: 8 })
-  expect(rides.update(.1, car, true, false, false, perks)).toBeUndefined()
+  expect(rides.update(.1, car, true, 0, false, perks)).toBeUndefined()
   Object.assign(car, { speed: 0 })
-  expect(rides.update(.1, car, true, false, false, perks)).toEqual({ kind: 'pickup' })
+  expect(rides.update(.1, car, true, 0, false, perks)).toEqual({ kind: 'pickup' })
   Object.assign(car, { x: 500, speed: 6 })
-  expect(rides.update(10, car, false, false, false, perks)).toBeUndefined()
+  expect(rides.update(10, car, false, 0, false, perks)).toBeUndefined()
   Object.assign(car, { speed: 0 })
-  expect(rides.update(0, car, false, false, false, perks)).toEqual({ kind: 'finish', pay: settle(100, 40, 50, 0, 0).total })
+  expect(rides.update(0, car, false, 0, false, perks)).toEqual({ kind: 'finish', pay: settle(100, 40, 50, 0, 0).total })
   expect(rides.streak).toBe(1)
-  expect(rides.update(0, car, false, false, false, perks)).toBeUndefined()
+  expect(rides.update(0, car, false, 0, false, perks)).toBeUndefined()
 })
 
 it('counts one bump per continuous contact and resets the streak', () => {
   const { rides, car } = setup()
   rides.streak = 2
-  rides.update(0, car, true, false, false, perks)
-  for (let i = 0; i < 40; i++) rides.update(.05, car, false, true, false, perks)
+  rides.update(0, car, true, 0, false, perks)
+  for (let i = 0; i < 40; i++) rides.update(.05, car, false, 8, false, perks)
   Object.assign(car, { x: 500 })
-  expect(rides.update(8, car, false, false, false, perks)).toEqual({ kind: 'finish', pay: settle(100, 40, 50, 1, 2).total })
+  expect(rides.update(8, car, false, 0, false, perks)).toEqual({ kind: 'finish', pay: settle(100, 40, 50, 1, 2).total })
   expect(rides.streak).toBe(0)
+})
+
+it('does not count easing off a bumper as a bump', () => {
+  const { rides, car } = setup()
+  rides.update(0, car, true, 0, false, perks)
+  for (let i = 0; i < 40; i++) rides.update(.05, car, false, 1.5, false, perks)
+  Object.assign(car, { x: 500 })
+  expect(rides.update(8, car, false, 0, false, perks)).toEqual({ kind: 'finish', pay: settle(100, 40, 50, 0, 0).total })
 })
 
 it('reports a ride dropped by map travel', () => {
   const { rides, car } = setup()
-  rides.update(0, car, true, false, false, perks)
+  rides.update(0, car, true, 0, false, perks)
   expect(rides.riding).toBe(true)
   rides.clear()
   rides.canceled()
@@ -105,7 +119,7 @@ it('reports a ride dropped by map travel', () => {
 
 it('cancels without pay when the driver leaves the car', () => {
   const { rides, car } = setup()
-  rides.update(0, car, true, false, false, perks)
-  expect(rides.update(.1, undefined, false, false, false, perks)).toBeUndefined()
+  rides.update(0, car, true, 0, false, perks)
+  expect(rides.update(.1, undefined, false, 0, false, perks)).toBeUndefined()
   expect([rides.engaged, rides.result?.failed]).toEqual([false, true])
 })

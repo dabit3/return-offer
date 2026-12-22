@@ -46,6 +46,7 @@ export class Driving {
   private horn = 0
   honked = false
   bumped = false
+  impact = 0
   slip = 0
   tireSlip = 0
   tireSpeed = 0
@@ -217,7 +218,20 @@ export class Driving {
       return
     }
 
-    if (step) this.bumped = true
+    if (step) {
+      this.bumped = true
+      this.impact = Math.max(this.impact, Math.abs(car.speed))
+    }
+    // Traffic can still end up overlapping the car and block every direction.
+    if (step && !this.collision.fits(car, car, car.yaw)) {
+      const free = this.collision.freeVehiclePosition(car)
+      if (free && distance(free, car) < 2) {
+        car.place(this.city, free, car.yaw)
+        car.speed = 0
+        this.motion = car.yaw
+        return
+      }
+    }
     // Slide along a wall when the nose only just clips it.
     for (const sign of [-1, 1]) {
       const escape = offset(car, heading, step * 0.63, Math.abs(step) * sign * 0.67)
@@ -240,6 +254,7 @@ export class Driving {
   update(dt: number, controls: Controls, crests?: readonly StuntCrest[]) {
     this.honked = false
     this.bumped = false
+    this.impact = 0
     this.stuntLanding = undefined
     this.touchedDown = false
     const car = this.active

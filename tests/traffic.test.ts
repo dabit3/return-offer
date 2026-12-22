@@ -1,6 +1,13 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { overlaps } from '../src/collision'
 import { approach } from '../src/math'
+import { Traffic } from '../src/traffic'
 import { lidarDistance, pathGap, robotaxiYieldSpeed, updateLidarYield } from '../src/vehicle-motion'
+
+vi.mock('../src/scenery', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/scenery')>(),
+  contactTexture: () => null,
+}))
 
 const turning = [
   { x: 0, z: 0, yaw: 0, ahead: 0 },
@@ -56,4 +63,24 @@ it('releases an active yield immediately when the way ahead clears', () => {
   expect(scan.yielding).toBe(true)
   expect(updateLidarYield(scan, 12, 12, 10, 1 / 60)).toBe(12)
   expect(scan.yielding).toBe(false)
+})
+
+it('clears the longest-stalled car near the player, waiting longer for one on screen', () => {
+  const stall = (z: number, wait: number) => ({ car: { x: 0, z, root: { visible: true } }, wait })
+  const jam = (...moving: ReturnType<typeof stall>[]) => {
+    const traffic = Object.assign(Object.create(Traffic.prototype), {
+      moving, traversing: new Map(), collision: { objects: new Set() }, relief: 0,
+    })
+    traffic.clearJam({ x: 0, z: 0 }, 0)
+    return moving.map(d => d.car.root.visible)
+  }
+  expect(jam(stall(-10, 19), stall(10, 19))).toEqual([true, true])
+  expect(jam(stall(-10, 25), stall(10, 22))).toEqual([true, false])
+  expect(jam(stall(-10, 40), stall(10, 22))).toEqual([false, true])
+})
+
+it('detects a turning car swinging its side into another car', () => {
+  const player = { x: 0, z: 0, yaw: 0, ...car }
+  expect(overlaps(player, { x: 1.5, z: 1.8, yaw: Math.PI / 2, ...car })).toBe(true)
+  expect(overlaps(player, { x: 2.2, z: 0, yaw: 0, ...car })).toBe(false)
 })
