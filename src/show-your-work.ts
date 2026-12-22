@@ -1,18 +1,30 @@
 import * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
-import { angleDelta, distance, mix, offset, smoothstep } from './math'
-import { backup, deadline, ReceiptReview } from './receipt-review'
+import { angleDelta, bearing, clamp, distance, mix, offset, smoothstep, type Point } from './math'
+import { ReceiptReview } from './receipt-review'
+import { CopyChase, halfDepth, halfWidth, pace } from './copy-chase'
+import { ChaseFloor } from './chase-floor'
 
-const goals = {
-  mask: 'Prove access without sharing personal details.',
-  trace: 'Check every copy at day 30.',
-  rewind: 'Trace the surviving copy to its source.',
-  verify: 'Watch the corrected purge run.',
+const yaw = Math.PI / 4
+const site = { x: 4944, z: -3897 }
+// Open paving between the streetcar tracks and the bay-side roadway.
+const middle = offset(site, yaw, -13)
+const onFloor = (x: number, y: number) => offset(middle, yaw, -y, x)
+const fromFloor = (p: Point) => {
+  const dx = p.x - middle.x, dz = p.z - middle.z
+  return { x: dx * Math.cos(yaw) + dz * Math.sin(yaw), y: dz * Math.cos(yaw) - dx * Math.sin(yaw) }
 }
+const orders = [
+  'Stray copies of H-204 got out. Run them down.',
+  'Backups keep printing more. Unplug them.',
+  'Last backups. Clear the floor by day 30.',
+]
 
 export class ShowYourWork extends FounderStation {
   private review?: ReceiptReview
+  private chase?: CopyChase
+  private floor?: ChaseFloor
   private projector = new T.Group()
   private lens = new T.Vector3()
 
@@ -23,9 +35,10 @@ export class ShowYourWork extends FounderStation {
   constructor(crew: Crew) {
     super(crew, {
       id: 'showyourwork', name: 'Show Your Work', area: 'Ferry Plaza', type: 'story',
-      x: 4944, z: -3897, yaw: Math.PI / 4, payout: 0, result: 'Enterprise readiness verified',
+      ...site, yaw, payout: 0, result: 'Enterprise readiness verified',
       brief: 'Mask the private fields on H-204 and test its 30-day expiry.',
     }, 'toni', 'incident', '#96dbed', 'ENTERPRISE REVIEW')
+    this.closedDriveway = { ...middle, yaw, radius: halfWidth + 3, halfLength: halfDepth + 2.5 }
     const body = new T.Mesh(new T.BoxGeometry(0.4, 0.16, 0.22), new T.MeshStandardMaterial({ color: 0x182329 }))
     const lamp = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.05, 24), new T.MeshBasicMaterial({ color: 0x96edff }))
     lamp.rotation.x = Math.PI / 2
@@ -38,8 +51,8 @@ export class ShowYourWork extends FounderStation {
   protected override get approach() { return offset(super.approach, this.job.yaw!, 0, -1.15) }
 
   protected reset() {
-    this.review = undefined
-    const yaw = this.job.yaw!
+    this.review = this.chase = undefined
+    if (this.floor) this.floor.root.visible = false
     // Streetcars wait up the line, or one could pass in front of the camera and hide the desk.
     this.block(offset(this.job, yaw, -0.72, -19.5), 0.4)
     const mount = offset(this.job, yaw, -0.22, -0.6)
@@ -53,79 +66,118 @@ export class ShowYourWork extends FounderStation {
     this.updateScreen('H-204  /  PRIVATE PREVIEW')
   }
 
-  protected override get working() {
-    return this.review?.stage !== 'verify'
-  }
+  protected override get working() { return !this.chase?.finished }
 
   protected get work(): Omit<Objective, 'title'> {
-    const review = this.review!
-    const { stage, day } = review
-    const canStamp = stage === 'rewind' && day === backup.start
+    const { review, chase } = this
+    if (!chase) return {
+      goal: 'Prove access without sharing personal details.', actionOnly: true, feedback: this.hint,
+      progress: 0, receipt: { review: review!, lens: this.lens }, prompt: 'Project proof',
+    }
+    const { controls } = this.crew
+    const fresh = !chase.wave && !chase.shredded && !chase.finished
+    const text = chase.leaked ? 'TOO MANY COPIES. IT LEAKED.' : chase.frozen ? 'LEGAL HOLD! GO AROUND'
+      : fresh ? controls.gamepad ? 'STICK TO RUN' : controls.touch ? 'WALK STICK TO RUN' : 'WASD / ARROWS TO RUN' : ''
     return {
-      goal: canStamp ? 'Set the backup to expire on day 30.' : goals[stage], actionOnly: true, feedback: this.hint,
-      progress: stage === 'mask' ? 0 : stage === 'trace' ? 0.5 + 0.25 * day / deadline
-        : stage === 'rewind' ? 0.75 : 0.75 + 0.25 * (day - backup.start) / (deadline - backup.start),
-      receipt: { review, lens: this.lens },
-      prompt: stage === 'mask' ? 'Project proof' : canStamp ? 'Stamp expiry' : undefined,
+      goal: chase.finished ? 'Day 30. Nothing left to find.' : orders[chase.wave], actionOnly: true, fixedView: true, feedback: this.hint,
+      progress: 0.4 + 0.6 * chase.day / 30,
+      cue: text ? { text, warning: chase.frozen, footer: controls.touch && controls.compactTouchLayout, stickHint: fresh && controls.touch } : undefined,
+    }
+  }
+
+  // Miles leaves the desk for the floor, so he stops facing the console.
+  protected override play(dt: number) {
+    if (this.phase === 'work' && this.chase) this.run(dt, this.chase)
+    else super.play(dt)
+  }
+
+  override show(available: boolean, dt: number) {
+    super.show(available, dt)
+    if (this.chase && this.floor) this.floor.update(this.chase, dt, this.elapsed)
+  }
+
+  private enterFloor() {
+    const { runner, city } = this.crew
+    this.floor ??= new ChaseFloor()
+    this.floor.root.position.set(middle.x, city.ground(middle), middle.z)
+    this.floor.root.rotation.y = -yaw
+    this.floor.root.visible = true
+    this.set.add(this.floor.root)
+    this.chase = new CopyChase()
+    runner.travel(onFloor(0, 0), yaw)
+  }
+
+  private run(dt: number, chase: CopyChase) {
+    const { runner, controls, sound } = this.crew
+    if (chase.finished) {
+      runner.freeze(yaw + Math.PI, dt)
+      runner.pose('fist', 0.2)
+      if (this.clock < 1.4) return
+      runner.travel(this.approach, bearing(this.approach, this.consolePoint))
+      this.succeed('DAY 30  /  0 COPIES LEFT',
+        'The buyer signed off. Bring the renewal data and this review to the Series A room. They’ll want to see what scales.')
+      this.chase = undefined
+      this.floor!.root.visible = false
+      return
+    }
+    const wasFrozen = chase.frozen
+    if (wasFrozen) runner.freeze(runner.yaw, dt)
+    else runner.move(dt, controls, { fixedYaw: yaw, constrain: (x, z) => {
+      const p = fromFloor({ x, z })
+      const inside = chase.constrain(p.x, p.y)
+      return onFloor(inside.x, inside.y)
+    } }, 1, pace)
+    const { x, y } = fromFloor(runner.position)
+    const events = chase.step(dt, x, y)
+    if (wasFrozen) {
+      const p = onFloor(chase.position.x, chase.position.y)
+      runner.position.x = p.x
+      runner.position.z = p.z
+    }
+    for (const event of events) {
+      if (event === 'bump' || event === 'leak') {
+        this.reject(event === 'bump' ? 'You ran into a legal hold. Those stay.' : 'Nine copies got loose. Unplug the backups first.')
+        sound.play('bump', 0.8)
+        runner.pose('scratch')
+      } else if (event === 'shred') { this.hint = ''; sound.play('turn', 0.7) }
+      else if (event === 'split' || event === 'print') sound.play('decline', 0.3)
+      else if (event === 'kill') { this.hint = ''; sound.play('click', 0.9); sound.play('ding', 0.5) }
+      else if (event === 'wave') sound.play('ding', 0.6)
+      else if (event === 'done') { this.clock = 0; sound.play('sting', 0.5) }
     }
   }
 
   protected interact(dt: number) {
     const review = this.review!
     const { controls, sound } = this.crew
-    if (review.stage === 'mask') {
-      const repeating = review.repeating
-      const feedback = review.slide(dt, controls)
-      if (feedback !== undefined) {
-        if (feedback) {
-          // A drag previews the blocked square every frame; judge it on release.
-          if (controls.swipe && !controls.swipe.ended) this.hint = feedback
-          else this.rejectMove(feedback, repeating)
-        } else {
-          this.hint = ''
-          sound.play('turn', 0.45)
-        }
+    const repeating = review.repeating
+    const feedback = review.slide(dt, controls)
+    if (feedback !== undefined) {
+      if (feedback) {
+        // A drag previews the blocked square every frame; judge it on release.
+        if (controls.swipe && !controls.swipe.ended) this.hint = feedback
+        else this.rejectMove(feedback, repeating)
+      } else {
+        this.hint = ''
+        sound.play('turn', 0.45)
       }
-      if (!this.use) return
-      const [leak] = review.exposed, [covered] = review.hiddenProof
-      if (leak || covered) return this.reject('Not sent · ' + [leak && leak.label + ' exposed',
-        covered && covered.label + ' hidden'].filter(Boolean).join(' · '))
-      this.hint = ''
-      controls.swipe = undefined
-      review.stage = 'trace'
-      sound.play('ding')
-      this.updateScreen('ACCESS PROOF  /  SENT')
-      return
-    }
-    if (review.stage === 'verify') {
-      review.verify(this.clock)
-      if (this.clock >= 2.6) this.succeed('DAY 30  /  0 COPIES LEFT',
-        'The buyer signed off. Bring the renewal data and this review to the Series A room. They’ll want to see what scales.')
-      return
-    }
-    const { stage, day } = review
-    review.scrub(dt, controls)
-    if (review.day !== day) this.hint = ''
-    if (review.stage !== stage) {
-      sound.play('decline', 0.65)
-      this.updateScreen('DAY 30  /  1 COPY LEFT')
-      return
     }
     if (!this.use) return
-    if (review.stage === 'trace') return this.reject('Check day 30 first')
-    if (review.day !== backup.start) return this.reject(review.day > backup.start
-      ? 'Rewind to the backup’s first day' : 'Scrub forward to the backup’s first day')
+    const [leak] = review.exposed, [covered] = review.hiddenProof
+    if (leak || covered) return this.reject('Not sent · ' + [leak && leak.label + ' exposed',
+      covered && covered.label + ' hidden'].filter(Boolean).join(' · '))
     this.hint = ''
-    this.clock = 0
-    review.verify(0)
-    sound.play('click')
-    this.updateScreen('EXPIRY SET  /  REPLAYING')
+    controls.swipe = undefined
+    sound.play('ding')
+    this.updateScreen('ACCESS PROOF  /  SENT')
+    this.enterFloor()
   }
 
   override camera(cam: T.PerspectiveCamera) {
     if (this.status !== 'running') return false
     if (this.phase === 'walk') return this.arrival(cam)
     if (!this.review) return false
+    if (this.chase) return this.floorCamera(cam, this.chase)
     const yaw = this.job.yaw!
     const floor = this.crew.city.ground(this.job)
     if (this.crew.sound.speaking) {
@@ -159,6 +211,19 @@ export class ShowYourWork extends FounderStation {
     quaternion.slerpQuaternions(facing, quaternion.clone(), near)
     cam.fov = mix(fov, 60, near)
     cam.updateProjectionMatrix()
+    return true
+  }
+
+  private floorCamera(cam: T.PerspectiveCamera, chase: CopyChase) {
+    const ground = this.crew.city.ground(middle)
+    const reach = halfWidth + 2.8
+    // Fit the whole floor where the screen is wide enough; otherwise follow Miles along it.
+    // The near edge sits about 12 m from the lens, so fit the width there.
+    const fov = clamp(Math.atan(reach / 12 / cam.aspect) * 360 / Math.PI, 40, 62)
+    const seen = Math.tan(fov * Math.PI / 360) * cam.aspect * 12
+    const span = Math.max(0, reach - seen)
+    const x = clamp(chase.position.x, -span, span)
+    frameShot(cam, onFloor(x, 11.6), ground + 10, onFloor(x, -0.9), ground, fov)
     return true
   }
 }
