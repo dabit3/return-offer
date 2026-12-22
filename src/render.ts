@@ -501,6 +501,6 @@ export class View {
     }
     this.gl.setRenderTarget(output)
     this.post.render(this.gl)
-    this.surroundings.advance()
+    if (this.windows && this.scale >= 1) this.surroundings.advance()
   }
 }
