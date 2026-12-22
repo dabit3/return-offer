@@ -208,7 +208,7 @@ it.each([[320, 568], [390, 844], [568, 320], [844, 390], [1280, 720]])('explains
   const { hud, box, text, scale } = setup({ title: '', goal: '' }, width, height)
   const scorecard = { heading: '+52,113 pts', detail: '27.57s active   ·   0 errors   ·   5,686,672 pts total', better: [],
     outlook: '+3,900,000 pts for finishing all 15 side jobs' }
-  hud.draw({ title: '', sound: 'on', completion: 'Ferry Dash cleared · 27.57 s · Clean run: −2 s · Best 25.57 s · #4/4', scorecard } as unknown as Display)
+  hud.draw({ title: '', sound: 'on', completion: 'Ferry Dash cleared · Course result 25.57 s (−2 s for a clean run) · Best 25.57 s · #4/4', scorecard } as unknown as Display)
   const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +/g, ' ')
   expect(labels).toContain(scorecard.outlook)
   expect(labels).not.toContain('A BETTER RUN')

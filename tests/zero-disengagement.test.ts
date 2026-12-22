@@ -55,7 +55,7 @@ it('requires all six gates in order and saves a two-second clean-run bonus to th
   }
   trial.tick(3)
   expect(cross(trial, demoGates[5])).toEqual({ kind: 'finish', elapsed: 18, score: 16, clean: true, record: true })
-  expect(trial.result?.text).toContain('Zero bumps: −2 s')
+  expect(trial.result?.text).toContain('(−2 s for zero bumps)')
   expect(new ZeroDisengagement().best).toBe(16)
   expect(setItem).toHaveBeenCalledOnce()
 
@@ -83,7 +83,7 @@ it('awards a gate but removes the clean bonus if the car clips a post on the way
   expect(trial.clean).toBe(true)
   trial.tick(3)
   expect(cross(trial, demoGates[5], -4)).toEqual({ kind: 'finish', elapsed: 18, score: 18, clean: false, record: true })
-  expect(trial.result?.text).not.toContain('Zero bumps')
+  expect(trial.result?.text).not.toContain('for zero bumps')
 })
 
 it('detects an angled front corner clipping before the center reaches the gate', () => {

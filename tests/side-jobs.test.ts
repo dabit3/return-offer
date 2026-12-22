@@ -110,11 +110,12 @@ describe('side jobs in the verified score', () => {
     expect(scores.read('owner', id)).toMatchObject({ completed: 1, phase: 'ready', side })
   }, 60_000)
 
-  it.each(ids.slice(8))('shows the scored time as the course time of %s', job => {
+  it.each(ids.slice(8))('explains the course result of %s by the scored time', job => {
     const { attempt, text } = record(job, { completed: ['localhost'], discovered: [] })
     const [, minutes, seconds] = text.match(/(?:(\d+):)?(\d+\.\d+)/)!
-    const styled = text.includes('Style Bonus') ? 2 : 0
-    const shown = Number(minutes ?? 0) * 60 + Number(seconds) + styled
+    const credit = text.includes('(−2 s for ') ? 2 : 0
+    expect(text.includes('Course result ')).toBe(['zero-disengagement', 'twin-peaks-drift', 'ferry-dash'].includes(job))
+    const shown = Number(minutes ?? 0) * 60 + Number(seconds) + credit
     expect(Math.abs(shown - attempt.activeMs / 1000), text).toBeLessThan(.07)
   }, 60_000)
 

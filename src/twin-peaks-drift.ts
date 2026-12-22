@@ -160,7 +160,7 @@ export class TwinPeaksDrift {
     this.cancel()
     this.speak('Congratulations: our Series D is now a Series Descent.')
     this.result = {
-      text: 'Descent cleared  ·  ' + elapsed.toFixed(2) + ' s' + (bonus ? '  ·  Style Bonus −2 s' : '') +
+      text: 'Descent cleared  ·  Course result ' + elapsed.toFixed(2) + ' s' + (bonus ? ' (−' + bonus + ' s for style)' : '') +
         (record ? '  ·  New best ' + this.rankLabel : ''),
       pay: hustlePay(elapsed, limit), failed: false,
       remaining: 8,
