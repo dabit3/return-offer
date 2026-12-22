@@ -2,7 +2,7 @@
   position: absolute;
   inset: 0;
   color: var(--cream);
-  background: linear-gradient(90deg, #06131ef2 0 32%, #06131ed9 40%, transparent 54%);
+  background: linear-gradient(90deg, #06131ef2 0 max(32%, 330px), #06131ed9 max(40%, 430px), transparent max(54%, 580px));
   font-size: clamp(14px, 1.15vw, 19px);
   animation: finish-in 0.7s ease-out both;
 }
@@ -34,7 +34,7 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
   text-transform: uppercase;
   margin: 0.12em 0 0.18em -0.03em;
 }
-.finish-detail { font-size: 1.12em; font-weight: 500; line-height: 1.5; max-width: 34em; }
+.finish-detail { font-size: 1.12em; font-weight: 500; line-height: 1.5; max-width: 25em; }
 #finish .finish-score {
   color: var(--gold);
   font: italic 800 clamp(34px, min(4.9vw, 9vh), 88px)/1 'Barlow Condensed', sans-serif;
