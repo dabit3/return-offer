@@ -87,6 +87,7 @@ export class Controls {
   gamepadAtlasInput?: AtlasInput
   gamepadAction = false
   private tapped = false
+  private padButton = false
   private padAtlasHeld = new Set<number>()
   private padActionNeedsRelease = false
   private drag = false
@@ -255,6 +256,7 @@ export class Controls {
       }
     }
     this.pad = pad ?? undefined
+    this.padButton = !!pad?.buttons.some(button => button.pressed)
     if (!pad) {
       this.padSprint = this.padStickHeld = false
       this.padAnalog.fill(0)
@@ -417,7 +419,7 @@ export class Controls {
   }
 
   get anyInput() {
-    return this.presses.size > 0 || this.tapped || !!this.forward || !!this.side || this.padAnalog.some(v => v !== 0)
+    return this.presses.size > 0 || this.tapped || !!this.forward || !!this.side || this.padAnalog.some(v => v !== 0) || this.padButton
   }
 
   // Drop this frame's presses, so a skip tap on a hidden button does nothing else.
