@@ -113,6 +113,7 @@ export class ReturnOffer extends Assignment {
   private hailed = false
   private started = false
   private late = false
+  private greeted = false
   private afterRing = 0
   private acquired = false
   private terms?: DealTerms
@@ -160,7 +161,7 @@ export class ReturnOffer extends Assignment {
     }
     this.enter('chase')
     this.hits = this.missed = 0
-    this.hailed = this.started = false
+    this.hailed = this.started = this.greeted = false
     this.at = startAt + 12
     this.internAt = startAt + 5
     this.device.visible = this.scanner.visible = false
@@ -308,7 +309,9 @@ export class ReturnOffer extends Assignment {
         this.scanner.position.copy(runner.position)
         this.scanner.position.y += .12 + 1.54 * this.timing(time).cursor
         this.missed = this.onBeat(time) ? 0 : Math.max(0, this.missed - dt)
-        if (use && !this.missed) {
+        this.greeted ||= this.onBeat(time)
+        // Presses left over from flagging the cab don't count before the first green.
+        if (use && !this.missed && this.greeted) {
           // Allow for the delay between seeing green and the tap arriving.
           if (![0, dt, .05, .1].some(ago => this.onBeat(time - ago))) {
             const { cursor, center } = this.timing(time)
@@ -498,7 +501,7 @@ export class ReturnOffer extends Assignment {
         const [back, side, climb] = closing[this.acquired ? 'acquired' : 'independent'][this.terms ?? 'team']
         const yaw = -this.bell.stand.rotation.y
         // Narrow screens aim left of the bell and widen, so everyone stays in frame.
-        const aim = offset(center, yaw, 0, -.65 * clamp((1.4 - cam.aspect) / .3, 0, 1) * move)
+        const aim = offset(center, yaw, 0, -.65 * clamp((1.6 - cam.aspect) / .4, 0, 1) * move)
         const wide = 2 * Math.atan(.46 / cam.aspect) * 180 / Math.PI
         return frameShot(cam, offset(center, yaw, -4.9 - back * move, -.65 + side * move),
           center.y + 1.6 + climb * move, aim, center.y + 1.4, 43 + Math.max(0, wide - 43) * move)

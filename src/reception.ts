@@ -12,11 +12,11 @@ type Guest = 'Dev' | 'Kim' | 'Toni' | 'Mei'
 
 // Metres past the bell and to its right. The gap in the middle is the way in.
 const places: Record<Guest, [ahead: number, side: number]> = {
-  Dev: [.9, -1.2], Kim: [1.5, -2.65], Toni: [1.3, 1.55], Mei: [.4, -3.35],
+  Dev: [.3, -2.3], Kim: [.1, -2.85], Toni: [1.3, 1.55], Mei: [.4, -3.5],
 }
 // Empty chairs line up left of the bell, outermost first, where the closing
 // shot and the finish panel both leave them readable.
-const chairs: [ahead: number, side: number][] = [[.9, -4.2], [.9, -3.55], [.9, -2.9], [.9, -2.25]]
+const chairs: [ahead: number, side: number][] = [[.9, -4.1], [.9, -3.5], [.9, -2.9], [.9, -2.25]]
 const cheers: Record<Guest, [clip: string, start: number]> = {
   Dev: ['cheer', .4], Kim: ['fist', 0], Toni: ['dance', .8], Mei: ['cheer', 1.1],
 }
@@ -181,7 +181,7 @@ export class Reception {
     const absent = (['Mei', 'Toni', 'Dev', 'Kim'] as const).filter(name => !this.present.includes(name))
     for (const [name, seat] of this.entries(this.seats)) {
       seat.visible = absent.includes(name)
-      const [ahead, side] = chairs[absent.indexOf(name) + (outcome === 'independent' ? 1 : 0)] ?? places[name]
+      const [ahead, side] = chairs[absent.indexOf(name)] ?? places[name]
       seat.position.set(side, 0, -ahead)
     }
     for (const [name, actor] of this.entries(this.guests)) {

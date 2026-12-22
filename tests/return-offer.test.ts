@@ -230,7 +230,12 @@ it.each([
   expect(mission.objective?.choices).toBeUndefined()
   frame(.26)
   act()
-  expect(mission.objective?.feedback).toBe('Too early! Tap inside the green.')
+  expect(mission.objective).toMatchObject({ detail: 'Human check  ·  0 / 3 moves', feedback: undefined })
+  expect(mission.attempt.errors).toBe(0)
+  for (let i = 0; i < 55; i++) frame()
+  act()
+  expect(mission.objective?.feedback).toBe('Too late! Tap inside the green.')
+  expect(mission.attempt.errors).toBe(1)
   expect(mission.attempt.errors).toBe(1)
   expect(mission.objective?.progress).toBe(0)
   for (let beat = 0; beat < 3; beat++) {
