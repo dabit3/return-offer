@@ -706,18 +706,19 @@ export function installMissionInput() {
       } else if (labels.includes('Sign Parallax offer') && action === 1) {
         press('KeyE')
         action++
-      } else if (shows('BRAKE NOW', 'ROBOT', 'IN THE BOX')) {
+      } else if (shows('BRAKE NOW', 'ROBOT C', 'IN THE BOX')) {
         up('KeyW')
         down('Space')
       } else {
         up('Space')
         if (shows('BOX IN', 'CLEAR', 'VAN AHEAD')) down('KeyW')
         else up('KeyW')
-        // Swerve right past the van. Lane assist brings the car back to the middle.
+        // Swerve just before the van. Any earlier and lane assist brings the car back into it.
         if (shows('VAN AHEAD')) verified ||= time
-        if (verified && time - verified < 0.5) down('KeyD')
+        const swerve = verified ? time - verified - 0.7 : -1
+        if (swerve >= 0 && swerve < 0.5) down('KeyD')
         else up('KeyD')
-        if (verified && time - verified >= 0.5 && time - verified < 1) down('KeyA')
+        if (swerve >= 0.5 && swerve < 1) down('KeyA')
         else up('KeyA')
       }
     } else if (site === 'labels') {
