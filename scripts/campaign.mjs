@@ -364,7 +364,7 @@ async function playCampaign() {
   const evidence = {
     publicbeta: ['Invites away to cart 03.', 'INVITES IN FLIGHT'],
     boardbudget: ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes'],
-    morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
+    morningafter: ['Is this a cause? If not, back away.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
     renewal: ['30 DAYS AVAILABLE'],
     notafeature: ['SHIFT BACKUP', 'Hold Test and fly forward with the shift boat'],
@@ -484,7 +484,7 @@ async function playCampaign() {
     assert.deepEqual(Object.keys(progress.runs), progress.completed)
     assert.ok(progress.runs[site].activeMs > 0, 'No active time for ' + site)
     assert.equal(progress.attempt, undefined)
-    if (['whiteboard', 'found', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'paidpilot', 'renewal', 'thekeynote'].includes(site)) {
+    if (['whiteboard', 'found', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'morningafter', 'paidpilot', 'renewal', 'thekeynote'].includes(site)) {
       assert.ok(progress.runs[site].errors > 0, 'Missed error in ' + site)
     }
     if (site === 'pitch') beforeActTwo = await get()

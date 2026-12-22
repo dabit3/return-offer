@@ -127,16 +127,23 @@ export function installMissionInput() {
       if (at(4)) down('KeyA')
       if (at(5.42)) up('KeyA')
       if (at(5.75) || at(7.25)) press('KeyE')
-      if (at(8.5)) down('KeyD')
-      if (at(11)) {
+      if (at(9)) down('KeyD')
+      if (at(11.45)) {
         up('KeyD')
         down('KeyW')
       }
-      if (at(11.32)) up('KeyW')
-      if (at(11.7)) press('KeyE')
-      if (at(13)) down('KeyD')
-      if (at(13.45)) up('KeyD')
-      if (at(15)) press('KeyE')
+      if (at(11.77)) up('KeyW')
+      if (at(12.15)) press('KeyE')
+      if (at(13.45)) down('KeyD')
+      if (at(13.9)) up('KeyD')
+      if (at(15.4)) press('KeyE')
+      if (at(16.7)) down('KeyD')
+      if (at(17.4)) {
+        up('KeyD')
+        down('KeyW')
+      }
+      if (at(17.65)) up('KeyW')
+      if (at(18.2) || at(19.7)) press('KeyE')
       action = 1
     } else if (site === 'notafeature') {
       if (!action) {

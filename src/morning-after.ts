@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import type { Job } from './career'
-import { atPlaza, buildEvidence, carts, couriers, entrance, evidence, ownerBoard, pickup, plaza, type Evidence } from './ferry-evidence'
+import { atPlaza, boards, buildEvidence, carts, couriers, decoys, deliveredCart, entrance, evidence, ownerBoard, pickup, plaza, type Evidence, type Subject } from './ferry-evidence'
 import { bearing, clamp, distance } from './math'
 import { inFrame, printAspect, viewfinderSize } from './viewfinder'
 import { spoken } from './voice'
@@ -9,13 +9,17 @@ import { spoken } from './voice'
 export const morningAfterJob: Job = {
   id: 'morningafter', name: 'The Morning After', area: 'Ferry Plaza', type: 'story',
   ...plaza, payout: 0, result: 'Customer timeline reconstructed',
-  brief: 'Photograph three clues at Ferry Plaza that contradict the recovery dashboard.',
+  brief: 'A customer got yesterday’s lunch, twice, and no reply. Photograph what caused each problem.',
 }
 
 const lines = [
-  spoken('Priya', 'The dashboard says we’re fine. Photograph the dates, both robots and the owner board. Any order.'),
+  spoken('Priya', 'The dashboard says we’re fine. A customer got yesterday’s lunch, twice, and nobody replied. Show me why, in three photos.'),
   spoken('Priya', 'Two robots. No owner. You’re running the next handoff, Miles. Meet Carmen in South Park.'),
 ]
+
+const subjects: Subject[] = [...evidence, ...decoys]
+const reach = 5.4
+const isEvidence = (item: Subject): item is Evidence => 'complaint' in item
 
 const aperture = .52 / printAspect
 const fov = (tan: number) => T.MathUtils.radToDeg(2 * Math.atan(tan))
@@ -24,7 +28,8 @@ export class MorningAfter extends Assignment {
   private phase: 'walk' | 'aim' | 'snap' | 'review' = 'walk'
   private scene?: ReturnType<typeof buildEvidence>
   private shots = new Map<Evidence, HTMLCanvasElement>()
-  private subject = evidence[0]
+  private ruledOut = new Set<Subject>()
+  private subject: Subject = evidence[0]
   private lens = new T.PerspectiveCamera(fov(aperture), printAspect, .1, 20)
   private pan = 0
   private tilt = 0
@@ -41,27 +46,25 @@ export class MorningAfter extends Assignment {
     this.phase = 'walk'
     this.hint = ''
     this.shots.clear()
+    this.ruledOut.clear()
     if (!this.scene) {
       this.scene = buildEvidence(this.crew.assets, this.crew.city.ground(plaza))
       this.set.add(this.scene.root)
     } else this.scene.update()
     this.block(plaza, .34)
-    for (const item of evidence) {
-      if (item === couriers) continue
-      this.block(atPlaza(item.center.x, -.08), 1.5, .3, plaza.yaw).height = 2.3
-    }
+    for (const { x, z } of boards) this.block(atPlaza(x, z - .08), 1.5, .3, plaza.yaw).height = 2.3
     const middle = pickup.getCenter(new T.Vector3()), size = pickup.getSize(new T.Vector3())
     this.block(atPlaza(middle.x, middle.z), size.x / 2, size.z / 2, plaza.yaw).height = size.y
-    for (const cart of carts) this.block(atPlaza(cart.x, cart.z), .4, .55, plaza.yaw - cart.yaw).height = 1.4
+    for (const cart of [...carts, deliveredCart]) this.block(atPlaza(cart.x, cart.z), .4, .55, plaza.yaw - cart.yaw).height = 1.4
     this.say(1)
   }
 
   private get closest() {
     const p = this.crew.runner.position
-    let near: Evidence | undefined
+    let near: Subject | undefined
     let range = Infinity
-    for (const item of evidence) {
-      if (this.shots.has(item)) continue
+    for (const item of subjects) {
+      if (isEvidence(item) && this.shots.has(item) || this.ruledOut.has(item)) continue
       const d = distance(p, atPlaza(item.center.x, item.center.z))
       if (d < range) {
         near = item
@@ -78,26 +81,26 @@ export class MorningAfter extends Assignment {
   protected get task(): Objective {
     const title = this.job.name
     if (this.phase === 'review') return { title, goal: '', dialogue: true }
-    const goal = 'Find the lie   ·   ' + this.shots.size + '/' + evidence.length + ' photos'
+    const goal = 'Photograph the causes   ·   ' + this.shots.size + '/' + evidence.length
     const progress = this.shots.size / evidence.length
     if (this.phase === 'walk') {
-      const { near, range } = this.closest
-      const detail = evidence.filter(item => !this.shots.has(item)).map(item => item.name).join('   /   ')
-      const ready = near && range <= 5.4
+      const complaints = evidence.filter(item => !this.shots.has(item)).map(item => item.complaint).join('   /   ')
+      const lost = distance(this.crew.runner.position, plaza) > 20
       return {
-        title, goal, progress, detail: near === this.subject && this.hint || 'Find: ' + detail,
-        prompt: ready ? 'Frame ' + near.name.toLowerCase() : undefined,
-        destination: near?.approach, direct: true, lift: 1,
+        title, goal, progress, detail: this.hint || complaints,
+        prompt: this.closest.range <= reach ? 'Raise camera' : undefined,
+        destination: lost ? entrance : undefined, direct: true, lift: 1,
       }
     }
     const snapped = this.phase === 'snap'
     const item = this.subject
     return {
-      title, goal, progress, detail: item.clue,
+      title, goal, progress, detail: 'Is this a cause? If not, back away.',
       viewfinder: this.hint ? 'aim' : 'locked', actionOnly: true,
       prompt: snapped ? undefined : 'Take photo',
-      cue: this.hint ? { text: this.hint, warning: true } : snapped ? { text: item.time + '  /  ' + item.finding } : undefined,
-      snapshot: snapped && this.clock === 0 ? this.shots.get(item) : undefined,
+      cue: this.hint ? { text: this.hint, warning: true } : !snapped ? undefined
+        : isEvidence(item) ? { text: item.time + '  /  ' + item.finding } : { text: item.finding, warning: true },
+      snapshot: snapped && this.clock === 0 && isEvidence(item) ? this.shots.get(item) : undefined,
       flash: snapped && this.clock > 0 ? Math.max(0, 1 - this.clock * 5) : 0,
     }
   }
@@ -111,8 +114,9 @@ export class MorningAfter extends Assignment {
     const yaw = bearing(p, center) + this.pan
     const eye = this.lens.position.copy(p)
     eye.y += 1.42
-    eye.x += .4 * Math.sin(yaw)
-    eye.z -= .4 * Math.cos(yaw)
+    const ahead = new T.Ray(eye.clone(), new T.Vector3(Math.sin(yaw), 0, -Math.cos(yaw)))
+    const wall = ahead.intersectBox(pickup.clone().expandByScalar(.12), new T.Vector3())
+    ahead.at(Math.min(.4, wall?.distanceTo(eye) ?? .4), eye)
     const pitch = Math.atan2(center.y - eye.y, distance(eye, center)) + this.tilt
     this.lens.rotation.set(pitch, -yaw, 0, 'YXZ')
     this.lens.updateMatrixWorld()
@@ -123,14 +127,14 @@ export class MorningAfter extends Assignment {
       const ray = new T.Ray(eye), hit = new T.Vector3()
       for (const point of corners) {
         ray.lookAt(point)
-        if (ray.intersectBox(pickup, hit) && eye.distanceTo(hit) < eye.distanceTo(point)) return 'Move right past the striped stall'
+        if (ray.intersectBox(pickup, hit) && eye.distanceTo(hit) < eye.distanceTo(point)) return 'The stall is in the way'
       }
     }
     if (this.lens.focus > 4.35) return 'Step closer for a clear shot'
     for (const point of corners) {
       const { x, y, z } = point.clone().project(this.lens)
       if (!inFrame(x, y, z)) {
-        return Math.abs(this.pan) + Math.abs(this.tilt) > .08 ? 'Center the shot' : 'Step back to fit both'
+        return Math.abs(this.pan) + Math.abs(this.tilt) > .08 ? 'Center the shot' : 'Step back to fit it all in'
       }
     }
     return ''
@@ -150,7 +154,7 @@ export class MorningAfter extends Assignment {
       if (this.clock > 2.8) this.hint = ''
       if (!this.use) return
       const { near, range } = this.closest
-      if (!near || range > 5.4) return
+      if (!near || range > reach) return
       this.subject = near
       this.walkYaw = runner.yawView
       this.pan = this.tilt = 0
@@ -165,19 +169,27 @@ export class MorningAfter extends Assignment {
       this.tilt = clamp(this.tilt - controls.lookY, -.4, .4)
       runner.yawView = bearing(runner.position, target) + this.pan
       runner.move(dt, controls)
+      if (distance(runner.position, target) > reach) {
+        this.phase = 'walk'
+        this.hint = ''
+        return
+      }
       this.hint = this.frame(this.localPosition)
       if (!this.use) return
       this.phase = 'snap'
       this.clock = 0
       sound.play('flash', .85)
-      if (this.hint) {
+      if (this.hint || !isEvidence(this.subject)) {
         this.mistake()
+        if (!this.hint) this.ruledOut.add(this.subject)
         sound.play('decline', .5)
       } else this.shots.set(this.subject, document.createElement('canvas'))
       return
     }
     this.face(dt, target, 'idle')
-    if (this.clock < .9) return
+    const ruledOut = this.ruledOut.has(this.subject)
+    if (this.clock < (ruledOut ? 1.4 : .9)) return
+    if (ruledOut) this.hint = this.subject.finding
     runner.yawView = this.walkYaw
     this.clock = 0
     if (this.shots.size < evidence.length) {
