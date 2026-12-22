@@ -416,8 +416,8 @@ async function playCampaign() {
       { name: 'pitch-terms', labels: ['A/D or ←/→   Switch choice', 'Sign term sheet'] },
     )
     if (site === 'showyourwork') frames.push(
-      { name: 'rewind', labels: ['DAY 30', 'KEPT FOREVER', '←  Rewind to the gold ring'] },
-      { name: 'stamp', labels: ['DAY 18', 'Stamp expiry'] },
+      { name: 'rewind', labels: ['The backup never expires. Run back to its first day.', 'WAIT FOR THE GAP'] },
+      { name: 'stamp', labels: ['Stamp expiry'] },
     )
     if (site === 'acquihirerumor') frames.push({
       name: 'last-shuttle', labels: ['Kim stayed  ·  Toni +6s', '2 / 3 safe   ·   Toni leaves next', 'CATCH TONI NEXT'],

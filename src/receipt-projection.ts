@@ -1,8 +1,7 @@
 import type { PerspectiveCamera } from 'three'
 import type { Objective } from './assignment'
 import type { Controls } from './controls'
-import { clamp } from './math'
-import { backup, copies, deadline, fields, type ReceiptReview } from './receipt-review'
+import { fields, type ReceiptReview } from './receipt-review'
 
 const width = 552, height = 584
 const grid = { x: 24, y: 143, width: 504, height: 270 }
@@ -34,7 +33,7 @@ function box(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: nu
   c.fill()
 }
 
-function slip(c: CanvasRenderingContext2D, masking: boolean) {
+function slip(c: CanvasRenderingContext2D) {
   c.shadowColor = '#09232780'
   c.shadowBlur = 24
   c.beginPath()
@@ -51,8 +50,8 @@ function slip(c: CanvasRenderingContext2D, masking: boolean) {
   c.fillStyle = paper
   c.fill()
   c.shadowBlur = 0
-  text(c, masking ? '01 / 02   PRIVATE PREVIEW' : '02 / 02   ACCESS PROOF SENT', 26, 31, 17, green, 'left', mono)
-  text(c, masking ? 'HANDOFF RECEIPT' : 'COPY TRAIL', 24, 68, 45, ink, 'left', headline)
+  text(c, '01 / 02   PRIVATE PREVIEW', 26, 31, 17, green, 'left', mono)
+  text(c, 'HANDOFF RECEIPT', 24, 68, 45, ink, 'left', headline)
   for (let x = 402; x < 526; x += 5) box(c, x, 24, (x * 7) % 4 + 1, 30, ink)
   text(c, 'H-204', 465, 75, 24, ink, 'center', mono)
   for (let x = 24; x < 528; x += 13) box(c, x, 98, 8, 2, '#abaf9e')
@@ -98,50 +97,9 @@ function masks(c: CanvasRenderingContext2D, review: ReceiptReview) {
   })
 }
 
-function trail(c: CanvasRenderingContext2D, review: ReceiptReview) {
-  const { day, stage } = review
-  const at = (d: number) => 36 + d * 16
-  const cursor = at(day)
-  const labelX = clamp(cursor, 78, width - 78)
-  const rewinding = stage === 'rewind'
-  const instruction = stage === 'trace' ? 'Scrub to day 30. Does anything survive?'
-    : stage === 'verify' ? 'Expiry stamped. Replaying the last 12 days.'
-    : day === backup.start ? 'Backup found. Set it to expire on day 30.' : 'Find the backup’s first day.'
-  text(c, instruction, 24, 122, 21)
-  let live = 0
-  copies.forEach((copy, i) => {
-    const y = 165 + i * 72
-    const pending = day < copy.start, gone = day >= review.expiry(copy)
-    const leak = copy === backup && rewinding
-    if (!pending && !gone) live++
-    const status = gone ? 'PURGED' : pending ? 'NOT CREATED' : leak ? 'KEPT FOREVER' : 'LIVE'
-    const color = gone ? green : leak ? red : pending ? '#686e66' : ink
-    text(c, copy.name, 26, y, 21, color)
-    text(c, status, 526, y, 18, color, 'right', mono)
-    box(c, 36, y + 24, 480, 9, '#dedfcd', 4)
-    if (!pending) box(c, at(copy.start), y + 24, at(Math.min(day, review.expiry(copy))) - at(copy.start), 9, color, 4)
-    box(c, cursor - 2, y + 15, 4, 27, '#dc8729')
-    if (!pending || leak) {
-      if (leak) box(c, at(copy.start) - 15, y + 13, 30, 30, gold, 15)
-      box(c, at(copy.start) - 8, y + 20, 16, 16, color, 8)
-    }
-    if (gone) text(c, '✓', at(review.expiry(copy)), y + 28, 26, green, 'center')
-  })
-  for (let d = 0; d <= deadline; d++) {
-    box(c, at(d) - 1, 358, 2, d % 6 ? 7 : 13, ink)
-    if (d % 6 === 0 && Math.abs(at(d) - labelX) > 68) text(c, String(d), at(d), 388, 18, ink, 'center', mono)
-  }
-  box(c, cursor - 3, 343, 6, 28, '#dc8729', 3)
-  box(c, labelX - 55, 368, 110, 40, gold, 6)
-  text(c, 'DAY ' + Math.floor(day), labelX, 388, 19, ink, 'center')
-  return live === 0 ? 'ALL COPIES PURGED' : live === 1 ? '1 COPY LEFT' : live + ' COPIES LEFT'
-}
-
 export function drawReceipt(c: CanvasRenderingContext2D, controls: Controls, camera: PerspectiveCamera,
   scale: number, task: Objective) {
   const { review, lens } = task.receipt!
-  const { stage, day } = review
-  const masking = stage === 'mask', done = stage === 'verify' && day === deadline
   const { x, y, zoom } = receiptLayout(innerWidth, innerHeight, controls.touch)
   c.save()
   c.scale(1 / scale, 1 / scale)
@@ -163,21 +121,14 @@ export function drawReceipt(c: CanvasRenderingContext2D, controls: Controls, cam
   }
   c.translate(x, y)
   c.scale(zoom, zoom)
-  slip(c, masking)
-  let summary: string
-  if (masking) {
-    masks(c, review)
-    summary = (5 - review.exposed.length) + '/5 MASKED   ·   ' + (4 - review.hiddenProof.length) + '/4 PROOF VISIBLE'
-  } else summary = trail(c, review)
-  const ready = masking ? !review.exposed.length : !!task.prompt
-  const warning = task.feedback || stage === 'rewind' && !ready
-  text(c, task.feedback || summary, width / 2, 439, 19, warning ? red : green, 'center', mono)
+  slip(c)
+  masks(c, review)
+  const summary = (5 - review.exposed.length) + '/5 MASKED   ·   ' + (4 - review.hiddenProof.length) + '/4 PROOF VISIBLE'
+  text(c, task.feedback || summary, width / 2, 439, 19, task.feedback ? red : green, 'center', mono)
   box(c, 24, 461, 504, 2, '#abaf9e')
-  const guide = controls.touch ? masking ? 'Drag the black masks to slide them' : 'Drag along the timeline'
-    : masking ? 'WASD / Stick   Move  ·  Space / X   Switch' : 'A/D, left stick or drag to scrub'
-  text(c, stage === 'verify' ? 'H-204   /   EXPIRY SET' : guide, width / 2, 486, 18, ink, 'center', mono)
-  box(c, 24, 508, 504, 54, ready || done ? green : ink, 6)
-  if (stage === 'trace') box(c, 24, 508, 504 * day / deadline, 54, green, 6)
+  const guide = controls.touch ? 'Drag the black masks to slide them' : 'WASD / Stick   Move  ·  Space / X   Switch'
+  text(c, guide, width / 2, 486, 18, ink, 'center', mono)
+  box(c, 24, 508, 504, 54, review.exposed.length ? ink : green, 6)
   if (task.prompt) {
     if (!controls.touch) {
       box(c, 39, 517, 36, 36, paper, 5)
@@ -188,13 +139,7 @@ export function drawReceipt(c: CanvasRenderingContext2D, controls: Controls, cam
     }
     controls.panel = { x: x + 24 * zoom, y: y + 504 * zoom, width: 504 * zoom, step: 62 * zoom, count: 0 }
   }
-  const action = task.prompt || (done ? 'Retention verified' : stage === 'verify' ? 'Replaying…'
-    : stage === 'trace' ? 'Scrub forward  →'
-    : day > backup.start ? '←  Rewind to the gold ring' : 'Scrub to the gold ring  →')
-  text(c, action, width / 2, 535, 23, paper, 'center')
-  if (stage !== 'verify') {
-    const area = masking ? grid : { x: 36, y: 145, width: 480, height: stage === 'trace' ? 418 : 275 }
-    controls.dragArea = { x: x + area.x * zoom, y: y + area.y * zoom, width: area.width * zoom, height: area.height * zoom }
-  }
+  text(c, task.prompt ?? '', width / 2, 535, 23, paper, 'center')
+  controls.dragArea = { x: x + grid.x * zoom, y: y + grid.y * zoom, width: grid.width * zoom, height: grid.height * zoom }
   c.restore()
 }

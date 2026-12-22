@@ -13,14 +13,6 @@ export const fields = [
   { label: 'NOTE', value: 'Gate 651', private: true },
 ]
 
-export const deadline = 30
-export const backup = { name: '“Temp” backup', start: 18, expires: Infinity }
-export const copies = [
-  { name: 'Original', start: 0, expires: deadline },
-  { name: 'Search index', start: 6, expires: 21 },
-  backup,
-]
-
 function mask(x: number, y: number, w: number, h: number) {
   return { x, y, w, h, left: x, top: y }
 }
@@ -28,8 +20,6 @@ function mask(x: number, y: number, w: number, h: number) {
 export class ReceiptReview {
   readonly masks = [mask(0, 2, 2, 1), mask(2, 1, 1, 2), mask(2, 0, 1, 1)]
   selected = 0
-  stage: 'mask' | 'trace' | 'rewind' | 'verify' = 'mask'
-  private cursor = 0
   private repeat = 0
   get repeating() { return this.repeat > 0 }
   private grab?: { swipe: NonNullable<Controls['swipe']>, x: number, y: number }
@@ -103,26 +93,5 @@ export class ReceiptReview {
 
   private horizontal(controls: Controls) {
     return controls.steering || Number(controls.pressed('KeyD', 'ArrowRight')) - Number(controls.pressed('KeyA', 'ArrowLeft'))
-  }
-
-  get day() {
-    if (this.stage === 'rewind' && Math.abs(this.cursor - backup.start) <= 1.5) return backup.start
-    return this.cursor
-  }
-
-  expiry(copy: typeof backup) {
-    return copy === backup && this.stage === 'verify' ? deadline : copy.expires
-  }
-
-  scrub(dt: number, controls: Controls) {
-    const delta = controls.steering ? controls.steering * dt * 14 : this.horizontal(controls)
-    const next = controls.swipe ? Math.round(controls.swipe.x * deadline) : this.cursor + delta
-    this.cursor = clamp(next, 0, deadline)
-    if (this.cursor === deadline) this.stage = 'rewind'
-  }
-
-  verify(time: number) {
-    this.stage = 'verify'
-    this.cursor = Math.min(deadline, backup.start + time * 10)
   }
 }

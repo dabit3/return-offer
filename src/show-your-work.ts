@@ -1,18 +1,29 @@
 import * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
-import { offset } from './math'
-import { backup, deadline, ReceiptReview } from './receipt-review'
+import { copies, CopyCourse, backup, dayWidth, deadline, pace, type Copy } from './copy-course'
+import { CopyFloor } from './copy-floor'
+import { bearing, clamp, mix, offset, type Point } from './math'
+import { ReceiptReview } from './receipt-review'
 
-const goals = {
-  mask: 'Prove access without sharing personal details.',
-  trace: 'Check every copy at day 30.',
-  rewind: 'Trace the surviving copy to its source.',
-  verify: 'Watch the corrected purge run.',
+const yaw = Math.PI / 4
+const site = { x: 4944, z: -3897 }
+// Open paving between the streetcar tracks and the bay-side roadway.
+const middle = offset(site, yaw, -13)
+const onFloor = (x: number, y: number) => offset(middle, yaw, -y, x - deadline * dayWidth / 2)
+const fromFloor = (p: Point) => {
+  const dx = p.x - middle.x, dz = p.z - middle.z
+  return {
+    x: dx * Math.cos(yaw) + dz * Math.sin(yaw) + deadline * dayWidth / 2,
+    y: dz * Math.cos(yaw) - dx * Math.sin(yaw),
+  }
 }
+const replaySeconds = 3.2
 
 export class ShowYourWork extends FounderStation {
   private review?: ReceiptReview
+  private course?: CopyCourse
+  private floor?: CopyFloor
   private projector = new T.Group()
   private lens = new T.Vector3()
 
@@ -23,7 +34,7 @@ export class ShowYourWork extends FounderStation {
   constructor(crew: Crew) {
     super(crew, {
       id: 'showyourwork', name: 'Show Your Work', area: 'Ferry Plaza', type: 'story',
-      x: 4944, z: -3897, yaw: Math.PI / 4, payout: 0, result: 'Enterprise readiness verified',
+      ...site, yaw, payout: 0, result: 'Enterprise readiness verified',
       brief: 'Mask the private fields on H-204 and test its 30-day expiry.',
     }, 'toni', 'incident', '#96dbed', 'ENTERPRISE REVIEW')
     const body = new T.Mesh(new T.BoxGeometry(0.4, 0.16, 0.22), new T.MeshStandardMaterial({ color: 0x182329 }))
@@ -32,11 +43,12 @@ export class ShowYourWork extends FounderStation {
     lamp.position.z = 0.13
     this.projector.add(body, lamp)
     this.set.add(this.projector)
+    this.closedDriveway = { ...middle, yaw, radius: deadline * dayWidth / 2 + 3, halfLength: 6 }
   }
 
   protected reset() {
-    this.review = undefined
-    const yaw = this.job.yaw!
+    this.review = this.course = undefined
+    if (this.floor) this.floor.root.visible = false
     const mount = offset(this.job, yaw, -0.22, -0.6)
     this.projector.position.set(mount.x, this.crew.city.ground(mount) + 2.15, mount.z)
     this.projector.rotation.y = -yaw
@@ -49,77 +61,147 @@ export class ShowYourWork extends FounderStation {
   }
 
   protected override get working() {
-    return this.review?.stage !== 'verify'
+    return this.course?.stage !== 'verify'
   }
 
   protected get work(): Omit<Objective, 'title'> {
-    const review = this.review!
-    const { stage, day } = review
-    const canStamp = stage === 'rewind' && day === backup.start
-    return {
-      goal: canStamp ? 'Set the backup to expire on day 30.' : goals[stage], actionOnly: true, feedback: this.hint,
-      progress: stage === 'mask' ? 0 : stage === 'trace' ? 0.5 + 0.25 * day / deadline
-        : stage === 'rewind' ? 0.75 : 0.75 + 0.25 * (day - backup.start) / (deadline - backup.start),
-      receipt: { review, lens: this.lens },
-      prompt: stage === 'mask' ? 'Project proof' : canStamp ? 'Stamp expiry' : undefined,
+    const { review, course } = this
+    if (!course) return {
+      goal: 'Prove access without sharing personal details.', actionOnly: true, feedback: this.hint,
+      progress: 0, receipt: { review: review!, lens: this.lens }, prompt: 'Project proof',
     }
+    const { stage, target, origin, hazard, direction, checked } = course
+    const day = 'Day ' + Math.floor(course.day)
+    const base = { actionOnly: true, fixedView: true, feedback: this.hint }
+    if (stage === 'verify') return {
+      ...base, goal: 'Backup expires on day 30. Replaying the purge.', detail: day,
+      progress: mix(0.8, 1, (course.day - backup.start) / (deadline - backup.start)),
+    }
+    const { controls } = this.crew
+    const tracing = stage === 'trace'
+    const prompt = origin && !tracing ? 'Stamp expiry' : undefined
+    const input = controls.gamepad ? 'STICK' : controls.touch ? 'WALK' : 'WASD / ARROWS'
+    const fresh = tracing && !checked.size && course.day < 2
+    const place = tracing ? target.copy.name.replace(/[“”]/g, '') + ' end' : 'start of the red copy'
+    const ahead = direction.replace(/(UP|DOWN)( \+ )?/, '') || direction
+    const cue = course.stunned ? 'PURGED · TRY AGAIN' : hazard === 'around' ? 'RED PURGE · GO AROUND, UP OR DOWN'
+      : hazard === 'wait' ? 'WAIT FOR THE GAP' : hazard ? ahead + ' · GAP OPEN'
+      : (fresh ? input + ' · ' : '') + direction + ' TO ' + place.toUpperCase()
+    return {
+      ...base,
+      goal: tracing ? 'Run to where each copy ends. Dodge the purge.' : 'The backup never expires. Run back to its first day.',
+      detail: day + '  ·  ' + (tracing ? checked.size + ' / ' + copies.length + ' checked' : '1 copy left'),
+      progress: 0.4 + checked.size * 0.1 + (tracing ? 0 : 0.1), prompt,
+      cue: prompt ? undefined : {
+        text: cue, warning: course.stunned || hazard === 'wait' || hazard === 'around',
+        footer: controls.touch && controls.compactTouchLayout, stickHint: fresh && controls.touch,
+      },
+    }
+  }
+
+  // Miles leaves the desk for the timeline, so he stops facing the console.
+  protected override play(dt: number) {
+    if (this.phase === 'work' && this.course) this.run(dt, this.course)
+    else super.play(dt)
+  }
+
+  override show(available: boolean, dt: number) {
+    super.show(available, dt)
+    if (this.course && this.floor) this.floor.update(this.course, this.elapsed)
+  }
+
+  private enterTimeline() {
+    const { runner, city } = this.crew
+    this.floor ??= new CopyFloor()
+    this.floor.root.position.set(middle.x, city.ground(middle), middle.z)
+    this.floor.root.rotation.y = -yaw
+    this.floor.root.visible = true
+    this.set.add(this.floor.root)
+    this.course = new CopyCourse()
+    runner.travel(onFloor(0, 0), yaw + Math.PI / 2)
+    this.floor.update(this.course, 0)
+  }
+
+  private run(dt: number, course: CopyCourse) {
+    const { runner, controls, sound } = this.crew
+    if (course.stage === 'verify') {
+      runner.freeze(yaw + Math.PI / 2, dt)
+      runner.pose('idle')
+      course.verify(this.clock)
+      if (this.clock < replaySeconds) return
+      runner.travel(this.approach, bearing(this.approach, this.consolePoint))
+      this.succeed('DAY 30  /  0 COPIES LEFT',
+        'The buyer signed off. Bring the renewal data and this review to the Series A room. They’ll want to see what scales.')
+      this.course = undefined
+      this.floor!.root.visible = false
+      return
+    }
+    if (course.begin(dt)) {
+      const { x, y } = course.position
+      const p = onFloor(x, y)
+      runner.freeze(runner.yaw, dt)
+      runner.position.x = p.x
+      runner.position.z = p.z
+      return
+    }
+    runner.move(dt, controls, { fixedYaw: yaw, constrain: (x, z) => {
+      const p = fromFloor({ x, z })
+      const inside = course.constrain(p.x, p.y)
+      return onFloor(inside.x, inside.y)
+    } }, 1, pace)
+    const { x, y } = fromFloor(runner.position)
+    const event = course.settle(x, y)
+    if (event === 'hit') {
+      this.reject('Hit by the purge. Cross where the lane is clear.')
+      runner.pose('scratch')
+    } else if (event) this.check(event, course)
+    if (event || course.stage !== 'rewind' || !this.use) return
+    const { origin } = course
+    if (origin !== backup) return this.reject(origin ? origin.name + ' already expires. Follow the red copy.'
+      : 'Stand on the first day of the red copy.')
+    this.hint = ''
+    this.clock = 0
+    course.verify(0)
+    sound.play('click')
+    this.updateScreen('EXPIRY SET  /  REPLAYING')
+  }
+
+  private check(copy: Copy, course: CopyCourse) {
+    const { sound } = this.crew
+    this.hint = ''
+    sound.play(copy === backup ? 'decline' : 'ding', 0.65)
+    if (course.stage === 'rewind') this.updateScreen('DAY 30  /  1 COPY LEFT')
   }
 
   protected interact(dt: number) {
     const review = this.review!
     const { controls, sound } = this.crew
-    if (review.stage === 'mask') {
-      const repeating = review.repeating
-      const feedback = review.slide(dt, controls)
-      if (feedback !== undefined) {
-        if (feedback) {
-          // A drag previews the blocked square every frame; judge it on release.
-          if (controls.swipe && !controls.swipe.ended) this.hint = feedback
-          else this.rejectMove(feedback, repeating)
-        } else {
-          this.hint = ''
-          sound.play('turn', 0.45)
-        }
+    const repeating = review.repeating
+    const feedback = review.slide(dt, controls)
+    if (feedback !== undefined) {
+      if (feedback) {
+        // A drag previews the blocked square every frame; judge it on release.
+        if (controls.swipe && !controls.swipe.ended) this.hint = feedback
+        else this.rejectMove(feedback, repeating)
+      } else {
+        this.hint = ''
+        sound.play('turn', 0.45)
       }
-      if (!this.use) return
-      const [leak] = review.exposed, [covered] = review.hiddenProof
-      if (leak || covered) return this.reject('Not sent · ' + [leak && leak.label + ' exposed',
-        covered && covered.label + ' hidden'].filter(Boolean).join(' · '))
-      this.hint = ''
-      controls.swipe = undefined
-      review.stage = 'trace'
-      sound.play('ding')
-      this.updateScreen('ACCESS PROOF  /  SENT')
-      return
-    }
-    if (review.stage === 'verify') {
-      review.verify(this.clock)
-      if (this.clock >= 2.6) this.succeed('DAY 30  /  0 COPIES LEFT',
-        'The buyer signed off. Bring the renewal data and this review to the Series A room. They’ll want to see what scales.')
-      return
-    }
-    const { stage, day } = review
-    review.scrub(dt, controls)
-    if (review.day !== day) this.hint = ''
-    if (review.stage !== stage) {
-      sound.play('decline', 0.65)
-      this.updateScreen('DAY 30  /  1 COPY LEFT')
-      return
     }
     if (!this.use) return
-    if (review.stage === 'trace') return this.reject('Check day 30 first')
-    if (review.day !== backup.start) return this.reject(review.day > backup.start
-      ? 'Rewind to the backup’s first day' : 'Scrub forward to the backup’s first day')
+    const [leak] = review.exposed, [covered] = review.hiddenProof
+    if (leak || covered) return this.reject('Not sent · ' + [leak && leak.label + ' exposed',
+      covered && covered.label + ' hidden'].filter(Boolean).join(' · '))
     this.hint = ''
-    this.clock = 0
-    review.verify(0)
-    sound.play('click')
-    this.updateScreen('EXPIRY SET  /  REPLAYING')
+    controls.swipe = undefined
+    sound.play('ding')
+    this.updateScreen('ACCESS PROOF  /  SENT')
+    this.enterTimeline()
   }
 
   override camera(cam: T.PerspectiveCamera) {
     if (!this.review || this.status !== 'running') return false
-    const yaw = this.job.yaw!
+    if (this.course) return this.timelineCamera(cam, this.course)
     const floor = this.crew.city.ground(this.job)
     if (this.crew.sound.speaking) {
       const eye = offset(this.job, yaw, -2.2, 0.42)
@@ -130,5 +212,15 @@ export class ShowYourWork extends FounderStation {
     const focus = offset(center, yaw - 0.94, 0, cam.aspect > 1.35 ? cam.aspect * 0.94 : 0)
     const eye = offset(focus, yaw - 0.94, -4.4)
     return frameShot(cam, eye, floor + 1.71, focus, floor + 1.28, 43)
+  }
+
+  private timelineCamera(cam: T.PerspectiveCamera, course: CopyCourse) {
+    const ground = this.crew.city.ground(middle)
+    const fov = clamp(Math.atan(0.62 / cam.aspect) * 360 / Math.PI, 42, 62)
+    // Keep the floor filling the frame at either end of the timeline.
+    const span = Math.min(deadline * dayWidth / 2, 13 * Math.tan(fov * Math.PI / 360) * cam.aspect - 1.4)
+    const end = deadline * dayWidth
+    const x = clamp(course.stage === 'verify' ? 24 * dayWidth : course.position.x, span, end - span)
+    return frameShot(cam, onFloor(x, 10.2), ground + 8.6, onFloor(x, -0.6), ground, fov)
   }
 }

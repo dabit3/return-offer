@@ -278,16 +278,19 @@ export function installMissionInput() {
             verified = time
             action++
           }
-        } else if (labels.includes('Scrub forward  →')) {
-          if (time - verified > 0.65) down('KeyD')
-        } else if (labels.includes('KEPT FOREVER')) {
-          up('KeyD')
-          if (!approached) approached = time
+        } else {
+          // Steer by the same cue a player reads. approached holds the keys already down.
+          const cue = labels.find(text => /TO (SEARCH INDEX|ORIGINAL|TEMP BACKUP) END$|TO START OF THE RED COPY$|· GAP OPEN$|GO AROUND/.test(text)) ?? ''
+          const wanted = cue.includes('GO AROUND') ? ['KeyW'] :
+            [['UP', 'KeyW'], ['DOWN', 'KeyS'], ['LEFT', 'KeyA'], ['RIGHT', 'KeyD']]
+              .filter(([word]) => new RegExp('\\b' + word + '\\b').test(cue)).map(([, key]) => key)
+          for (const key of approached || []) if (!wanted.includes(key)) up(key)
+          for (const key of wanted) if (!(approached || []).includes(key)) down(key)
+          approached = wanted
           if (labels.includes('Stamp expiry')) {
-            up('KeyA')
             if (!taken) taken = time
-            if (time - taken > 0.7) press('KeyE')
-          } else if (time - approached > 1.25) down('KeyA')
+            if (time - taken > .5) press('KeyE')
+          }
         }
       } else if (site === 'renewal') {
         const signal = labels.find(text => /^SIGNAL \d+$/.test(text))

@@ -10,7 +10,6 @@ import { RunwayWeather } from '../src/runway-weather'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
-import { backup, copies } from '../src/receipt-review'
 import { mouthTracks, VoiceDirector } from '../src/voice'
 
 vi.mock('../src/actors', () => ({
@@ -40,11 +39,12 @@ function station(Mission: new (crew: Crew) => Assignment) {
     loop: vi.fn(),
   }
   const runner = {
+    yaw: 0,
     position: { x: 0, z: 0 },
     travel: vi.fn((point) => { runner.position = point }),
-    pose: vi.fn(), look: vi.fn(), move: vi.fn(), freeze: vi.fn(), carry: vi.fn(),
+    pose: vi.fn(), look: vi.fn(), move: vi.fn((..._args: any[]) => {}), freeze: vi.fn(), carry: vi.fn(),
   }
-  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), down: vi.fn(() => false), forward: 0, steering: 0, lookX: 0 }
+  const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), down: vi.fn(() => false), forward: 0, side: 0, steering: 0, lookX: 0 }
   const obstacles = new Set()
   const crew = {
     sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles },
@@ -450,6 +450,90 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   expect(mission.objective?.cue?.footer).toBe(false)
 })
 
+type Station = ReturnType<typeof station>
+
+function walkTimeline(mission: Assignment, runner: Station['runner'], controls: Station['controls'] & { side?: number }) {
+  runner.move.mockImplementation((dt, { forward, side = 0 }, view, _sprint, pace) => {
+    if (!view?.constrain) return
+    const p = offset(runner.position, view.fixedYaw, forward * pace * dt, side * pace * dt)
+    runner.position = view.constrain(p.x, p.z)
+  })
+  const step = (forward = 0, side = 0) => {
+    controls.forward = forward
+    controls.side = side
+    mission.step(1 / 60, 0)
+    controls.forward = controls.side = 0
+  }
+  // Steer only by the on-screen cue.
+  function run(until = 60, stamp = true) {
+    for (let t = 0; t < until && mission.objective && !mission.objective.dialogue; t += 1 / 60) {
+      const { cue, prompt } = mission.objective
+      if (prompt === 'Stamp expiry') {
+        if (!stamp) return
+        controls.pressed.mockImplementation((...codes: string[]) => codes.includes('Enter'))
+        step()
+        controls.pressed.mockImplementation(() => false)
+        continue
+      }
+      const text = cue?.text ?? ''
+      const has = (word: string) => Number(new RegExp('\\b' + word + '\\b').test(text))
+      if (text === 'WAIT FOR THE GAP') step()
+      else if (text.includes('GO AROUND')) step(1)
+      else step(has('UP') - has('DOWN'), has('RIGHT') - has('LEFT'))
+    }
+  }
+  return { step, run }
+}
+
+function solveMask({ mission, open, input }: Station) {
+  open()
+  for (const key of ['KeyW', 'KeyW', 'Space', 'KeyA', 'Space', 'KeyS', 'KeyS', 'Space', 'Space', 'KeyA', 'KeyE']) input(undefined, 0.1, key)
+  expect(mission.objective?.receipt).toBeUndefined()
+  expect(mission.attempt.errors).toBe(0)
+}
+
+it('makes the timeline a timing run: rushing it costs an error and ground, never the mission', () => {
+  const game = station(ShowYourWork)
+  solveMask(game)
+  const { mission, runner, controls } = game
+  const { step } = walkTimeline(mission, runner, controls)
+  let hits = 0, lost = 0
+  for (let i = 0; i < 60 * 20; i++) {
+    const before = runner.position
+    step(0, 1)
+    if (mission.attempt.errors > hits) {
+      hits = mission.attempt.errors
+      const at = before
+      for (let k = 0; k < 40; k++) step()
+      lost = distance(at, runner.position)
+      break
+    }
+  }
+  expect(hits).toBe(1)
+  expect(lost).toBeGreaterThan(0.5)
+  expect(mission.objective?.feedback).toContain('Hit by the purge')
+  expect(mission.status).toBe('running')
+})
+
+it('only accepts the expiry on the first day of the surviving copy', () => {
+  const game = station(ShowYourWork)
+  solveMask(game)
+  const { mission, runner, controls, input } = game
+  const { step, run } = walkTimeline(mission, runner, controls)
+  input(undefined, 1 / 60)
+  expect(mission.attempt.errors).toBe(0)
+  run(60, false)
+  expect(mission.objective?.prompt).toBe('Stamp expiry')
+  for (let i = 0; i < 60; i++) step(0, -1)
+  const { errors } = mission.attempt
+  expect(mission.objective?.prompt).toBeUndefined()
+  input(undefined, 1 / 60)
+  expect(mission.objective?.feedback).toContain('first day of the red copy')
+  expect(mission.attempt.errors).toBe(errors + 1)
+  run()
+  expect(mission.objective?.dialogue).toBe(true)
+})
+
 it('counts each blocked receipt drag once, not every preview frame', () => {
   const { mission, open, crew } = station(ShowYourWork)
   open()
@@ -465,7 +549,7 @@ it('counts each blocked receipt drag once, not every preview frame', () => {
 })
 
 it('rejects exposed details, requires the surviving backup’s origin, then replays the corrected purge', () => {
-  const { mission, start, open, input, finish, controls } = station(ShowYourWork)
+  const { mission, start, open, input, finish, controls, runner } = station(ShowYourWork)
   open()
   const review = mission.objective!.receipt!.review
   expect(mission.objective?.choices).toBeUndefined()
@@ -486,49 +570,20 @@ it('rejects exposed details, requires the surviving backup’s origin, then repl
   expect(review.exposed).toEqual([])
   expect(review.hiddenProof).toEqual([])
   input()
-  expect(review).toMatchObject({ stage: 'trace', day: 0 })
-  input()
-  expect(mission.objective?.feedback).toContain('Check day 30 first')
-  controls.steering = 1
-  mission.step(3, 0)
-  controls.steering = 0
-  expect(review).toMatchObject({ stage: 'rewind', day: 30 })
-  expect(mission.objective?.prompt).toBeUndefined()
-  expect(copies.filter(copy => review.expiry(copy) > review.day)).toEqual([backup])
-  input()
-  expect(mission.objective?.feedback).toContain('Rewind')
-  expect(review).toMatchObject({ stage: 'rewind', day: 30 })
-  expect(review.expiry(backup)).toBe(Infinity)
-  controls.steering = -1
-  mission.step(0.85, 0)
-  controls.steering = 0
-  expect(review.day).toBe(18)
-  expect(mission.objective?.prompt).toBe('Stamp expiry')
-  tap('KeyA')
-  tap('KeyA')
-  expect(review.day).toBeLessThan(backup.start)
-  expect(mission.objective?.prompt).toBeUndefined()
-  input()
-  expect(mission.objective?.feedback).toContain('forward')
-  tap('KeyD')
-  expect(mission.objective?.prompt).toBe('Stamp expiry')
-  tap('Enter')
-  expect(review.stage).toBe('verify')
-  expect(mission.objective?.prompt).toBeUndefined()
-  expect(review.expiry(backup)).toBe(30)
-  mission.step(1.3, 0)
-  expect(review.day).toBe(30)
-  expect(copies.every(copy => review.expiry(copy) <= review.day)).toBe(true)
-  mission.step(1.4, 0)
+  expect(mission.objective?.receipt).toBeUndefined()
+  expect(mission.objective?.cue?.text).toContain('WASD / ARROWS')
+  const { errors } = mission.attempt
+  const timeline = walkTimeline(mission, runner, controls)
+  timeline.run()
   finish()
   expect(mission.result).toBe('Enterprise readiness verified')
+  expect(mission.attempt.errors).toBe(errors)
   mission.leave()
   start()
   open()
   const replay = mission.objective!.receipt!.review
-  expect(replay).toMatchObject({ stage: 'mask', day: 0, selected: 0 })
+  expect(replay).toMatchObject({ selected: 0 })
   expect(replay.exposed.length).toBe(3)
-  expect(replay.expiry(backup)).toBe(Infinity)
 })
 
 it('keeps pedestrians out of both projector sightlines without blocking the player', () => {

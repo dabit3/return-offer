@@ -13,7 +13,7 @@ function setup() {
   return { canvas, controls, review }
 }
 
-it.each(['touch', 'mouse'])('slides masks and scrubs directly with %s, without turning the camera', pointerType => {
+it.each(['touch', 'mouse'])('slides masks directly with %s, without turning the camera', pointerType => {
   const { canvas, controls, review } = setup()
   controls.dragArea = { x: 50, y: 80, width: 300, height: 300 }
   const pointer = (type: string, x: number, y: number) => canvas.dispatchEvent(Object.assign(new Event(type), {
@@ -38,17 +38,7 @@ it.each(['touch', 'mouse'])('slides masks and scrubs directly with %s, without t
   expect(controls.stick).toBeUndefined()
   expect(controls.swipe).toBeUndefined()
 
-  review.stage = 'trace'
-  pointer('pointerdown', 50, 150)
-  pointer('pointermove', 320, 150)
-  review.scrub(0.1, controls)
-  expect(review).toMatchObject({ stage: 'rewind', day: 30 })
-  pointer('pointerup', 185, 150)
-  review.scrub(0.1, controls)
-  expect(review.day).toBe(18)
   expect(controls.lookX).toBe(0)
-  controls.endFrame()
-  expect(controls.swipe).toBeUndefined()
 })
 
 it('moves once on a stick flick, repeats on hold, and switches with gamepad X', () => {

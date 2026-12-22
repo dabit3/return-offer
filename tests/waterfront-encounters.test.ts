@@ -249,6 +249,15 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
     coffee.interact(coffeePickup)
     const handoff = coffee.objective(coffeePickup, true)!.destination!
     for (const pin of pins) expect(distance(pin, job), pin.name).toBeGreaterThan(10)
+    if (mission instanceof ShowYourWork) {
+      const { x, z, yaw } = mission.closedDriveway!
+      for (let side = -14; side <= 14; side += .5) for (let forward = -4; forward <= 4; forward += .5) {
+        const point = offset({ x, z }, yaw, forward, side)
+        expect(collision.blocked(point, .4)).toBe(false)
+        expect(city.nearTracks(point, 1.5)).toBe(false)
+        expect(city.ground(point)).toBeCloseTo(city.ground({ x, z }))
+      }
+    }
     if (mission instanceof SecondShift) {
       const { spawn } = mission
       for (const { post, box } of circuits) {
