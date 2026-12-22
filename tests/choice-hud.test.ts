@@ -96,7 +96,7 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [568, 215], [640, 320],
     hud.draw({
       completion: 'Return offer delivered', sound: 'on', actComplete: 'Act V complete',
       campaignComplete: '25/25 campaign complete',
-      scorecard: { heading: 'Final score   1,416,195 pts   /   $944,349 earned',
+      scorecard: { better: [{ label: 'No errors, 10s faster each', gain: '+412,000 pts   /   +$103,000' }], heading: 'Final score   1,416,195 pts   /   $944,349 earned',
         detail: '8m 47.00s active   ·   18 errors   ·   Includes $354,049 bonus' },
     } as Display)
     const style = Object.fromEntries(canvas.parentElement.style.setProperty.mock.calls)
