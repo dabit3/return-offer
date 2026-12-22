@@ -287,7 +287,9 @@ export class Hud {
     const screen = new T.Vector3(target.x, this.city.ground(target) + height, target.z).project(data.camera)
     const staged = data.objective?.staged
     const off = !staged && Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
-    let x = off ? Math.sin(delta) < 0 ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
+    const left = Math.sin(delta) < 0
+    let turn = off ? left ? Math.PI / 2 : -Math.PI / 2 : 0
+    let x = off ? left ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
     const panel = this.missionBounds
     const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
     let y = Math.max(safe, off ? this.height * (staged ? .76 : .5) : (0.5 - screen.y / 2) * this.height)
@@ -307,15 +309,17 @@ export class Hud {
     }
     const caption = this.crowded
     if (caption && y > caption.y && y - 52 < caption.y + caption.h) {
-      y = caption.y + caption.h + 58
-      const { x: left, w: free } = this.besideButtons
-      x = clamp(x, left + w / 2, left + free - w / 2)
+      const { x: start, w: free } = this.besideButtons
+      const shown = { x: clamp(x, start + w / 2, start + free - w / 2), y: caption.y + caption.h + 58 }
+      if (!off) turn = -Math.atan2(x - shown.x, y - shown.y)
+      x = shown.x
+      y = shown.y
     }
     c.save()
     c.translate(x, y)
     this.box(-w / 2, -52, w, 26, black)
     this.text(text, 0, -38, '700 16px ' + sans, white, 'center')
-    if (off) c.rotate(Math.sin(delta) < 0 ? Math.PI / 2 : -Math.PI / 2)
+    if (turn) c.rotate(turn)
     c.translate(0, -8 + Math.sin(data.time * 4) * 2.6)
     c.beginPath()
     c.moveTo(-13, -6)
@@ -1349,9 +1353,14 @@ export class Hud {
     return top
   }
 
+  // The same screens where the stylesheet pins the phone button under VIEW.
+  private get tightTouch() {
+    return this.controls.touch && this.layout.narrow && innerWidth <= 492 && innerHeight > 320
+  }
+
   // On the smallest touch phones a passenger's caption fills the space between the card and the buttons.
   private crowdedCaption(data: Display): Bounds | undefined {
-    if (!data.drive || !data.line || !this.controls.touch || !this.layout.narrow) return
+    if (!data.drive || !data.line || !this.tightTouch) return
     const { x, y, width: w, h } = this.subtitleLayout(data.line)
     return y < this.missionBottom + 104 / this.scale ? { x, y, w, h } : undefined
   }
@@ -1379,7 +1388,10 @@ export class Hud {
       return { x, y, w, h, lines }
     }
     let box = place(this.bottomLane(), prompt ? this.promptLayout(prompt, promptY).top - bannerGap : bottom)
-    if (driving && this.controls.touch && this.layout.narrow && box.y < this.missionBottom) box = place(this.besideButtons, this.height)
+    if (driving && this.tightTouch && box.y < this.missionBottom) {
+      const beside = place(this.besideButtons, this.height)
+      if (!this.crowded || beside.y >= this.crowded.y + this.crowded.h) box = beside
+    }
     const { x, y, w, h, lines } = box
     this.box(x, y, w, h, black, 8)
     lines.forEach((s, i) => this.text(s, x + w / 2, y + pad / 2 + row * (i + .5), font, white, 'center'))

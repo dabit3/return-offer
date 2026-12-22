@@ -846,33 +846,39 @@ it.each([
   } else expect(lift).toBe(0)
 })
 
-it('keeps the ride card, caption, exit warning and route marker apart on a 320×440 touch screen', () => {
-  const { hud, controls, box, scale } = setup({ title: 'Sourdough Founder', goal: '' }, 320, 440)
+const passengerLine = 'This starter’s older than my company, and it’s the only one that’s growing. Take the corners gently.'
+
+function passengerHud(width: number, height: number) {
+  const { hud, controls, box, scale } = setup({ title: 'Sourdough Founder', goal: '' }, width, height)
   Object.assign(controls, { onFootMission: false, driving: true })
   const { marker } = Hud.prototype as unknown as { marker: Hud['marker'] }
   const c = hud['c'] as unknown as Record<string, unknown>
-  const translate = vi.fn()
-  Object.assign(c, { translate, rotate: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn() })
+  const translate = vi.fn(), rotate = vi.fn()
+  Object.assign(c, { translate, rotate, moveTo: vi.fn(), lineTo: vi.fn() })
   Object.assign(hud, { radar: vi.fn(), marker, city: { ground: () => 0 } })
-  const camera = new PerspectiveCamera(50, 320 / 440)
+  const camera = new PerspectiveCamera(50, width / height)
   camera.position.set(0, 2, 8)
   camera.updateMatrixWorld()
   const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
-  const show = (text?: string, alert = true) => {
-    box.mockClear(); translate.mockClear()
+  const show = (text?: string, alert = true, x = 0) => {
+    box.mockClear(); translate.mockClear(); rotate.mockClear()
     hud.draw({ tip: 'Passenger aboard · EXIT again to cancel the ride with no fare', alert, sound: 'on', camera, yaw: 0, time: 0, missionLabel: 'Series A Founder',
       person: { x: 0, z: 0 }, line: text ? { speaker: 'Sourdough Founder', text } : undefined,
       objective: { title: 'Sourdough Founder', goal: 'The Castro · $115 + $170 tip', detail: 'The tip shrinks with time and every bump.',
-        destination: { x: 0, z: -90 }, seconds: 77 },
+        destination: { x, z: -90 }, seconds: 77 },
       drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
     const boxes = box.mock.calls.filter(call => call[5] === 8 && call[1] > hud['missionBottom'])
       .map(call => call.slice(0, 4).map(n => Number(n) * scale))
     return { boxes, controls: setProperty.mock.calls.findLast(([name]) => name === '--crowded-controls')![1],
-      pin: translate.mock.calls[0].map(n => Number(n) * scale) }
+      pin: translate.mock.calls[0]?.map(n => Number(n) * scale), turn: rotate.mock.calls[0]?.[0] }
   }
-  const text = 'This starter’s older than my company, and it’s the only one that’s growing. Take the corners gently.'
+  return { hud, controls, scale, show }
+}
+
+it('keeps the ride card, caption, exit warning and route marker apart on a 320×440 touch screen', () => {
+  const { hud, controls, scale, show } = passengerHud(320, 440)
   for (const alert of [true, false]) {
-    const shown = show(text, alert)
+    const shown = show(passengerLine, alert)
     expect(shown.boxes).toHaveLength(alert ? 2 : 1)
     expect(shown.controls).toBe('hidden')
     const [caption, warning] = shown.boxes, [px, py] = shown.pin
@@ -888,6 +894,25 @@ it('keeps the ride card, caption, exit warning and route marker apart on a 320×
   expect(show(undefined).controls).toBe('')
   expect(hud['speedBounds']).toBeDefined()
 })
+
+it('points a marker moved beside the buttons toward the drop-off', () => {
+  const { show } = passengerHud(320, 440)
+  // The chevron points down at 0, so its tip is at (-sin, cos). The caption covers the drop-off, up and to the right.
+  for (const x of [0, 24]) {
+    const { turn } = show(passengerLine, false, x)
+    expect(-Math.sin(turn)).toBeGreaterThan(0)
+    expect(Math.cos(turn)).toBeLessThan(0)
+  }
+})
+
+it.each([[500, 440], [480, 320], [568, 320], [667, 375], [844, 390]])(
+  'leaves the phone button up and the exit warning off the caption on a %i×%i touch screen', (width, height) => {
+    const { boxes, controls } = passengerHud(width, height).show(passengerLine)
+    expect(controls).toBe('')
+    const [caption, warning] = boxes.length > 1 ? boxes : [boxes[0]]
+    if (warning) expect(warning[1] >= caption[1] + caption[3] || warning[1] + warning[3] <= caption[1]
+      || warning[0] >= caption[0] + caption[2] || warning[0] + warning[2] <= caption[0]).toBe(true)
+  })
 
 it.each([
   { name: 'an investor beside his board', target: { x: -5, z: 1 }, shown: 'on the grass' },
