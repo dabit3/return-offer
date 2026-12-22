@@ -960,6 +960,7 @@ it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 
     const { hud, controls, scale, show } = passengerHud(width, height)
     const { pin } = show(undefined, false, x)
     const speed = hud['speedBounds']!, half = ('90 m'.length * 9.5 + 19) / 2 * scale
+    const radioTop = hud['missionBottom'] * scale + 60
     const [left, top, right, bottom] = [speed.x, speed.y, speed.x + speed.w, speed.y + speed.h].map(n => n * scale)
     expect(top).toBeGreaterThanOrEqual(204)
     expect(right).toBeLessThanOrEqual(width)
@@ -968,7 +969,25 @@ it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 
       expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
     }
     expect(pin[0] + half <= left || pin[1] <= top || pin[1] - 52 * scale >= bottom).toBe(true)
+    expect(pin[0] - half >= 157 || pin[1] <= radioTop || pin[1] - 52 * scale >= radioTop + 44).toBe(true)
   })
+
+it.each([[320, 440], [360, 480]])('shows the neighborhood name clear of the speed and buttons on a %i×%i touch screen', (width, height) => {
+  const { hud, controls, scale } = passengerHud(width, height)
+  const camera = new PerspectiveCamera(50, width / height)
+  hud.draw({ sound: 'on', camera, yaw: 0, time: 0, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
+    objective: { title: 'Pick up Sourdough Founder', goal: 'To The Castro · $115 + tip', destination: { x: 0, z: -90 } },
+    neighborhoodBanner: { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 },
+    drive: { speed: 46, gear: 6, name: 'Sport Coupe' } } as unknown as Display)
+  const speed = hud['speedBounds']!, banner = hud['bannerBounds']!
+  expect(banner.x + banner.w <= speed.x || banner.y >= speed.y + speed.h || banner.y + banner.h <= speed.y).toBe(true)
+  const [left, top, right, bottom] = [banner.x, banner.y, banner.x + banner.w, banner.y + banner.h].map(n => n * scale)
+  expect(left).toBeGreaterThanOrEqual(0)
+  for (const button of controls.touchLayout().values()) {
+    const dx = button.x - Math.min(Math.max(button.x, left), right), dy = button.y - Math.min(Math.max(button.y, top), bottom)
+    expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+  }
+})
 
 it('points a marker moved beside the buttons toward the drop-off', () => {
   const { show } = passengerHud(320, 440)

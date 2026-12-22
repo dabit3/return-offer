@@ -310,7 +310,16 @@ export class Hud {
       if (below < this.height - 60) y = below
     }
     const gauge = data.drive && !data.drive.cockpit && !this.crowded ? this.speedometerBox() : undefined
-    if (gauge?.tucked && x + w / 2 > gauge.x - 6 && y > gauge.y && y - 52 < gauge.y + gauge.h) x = gauge.x - w / 2 - 6
+    if (gauge?.tucked) {
+      // The radio button sits left of the gauge, so the marker keeps to the gap between them.
+      const top = this.missionBottom + 60 / k, bottom = Math.max(top + 44 / k, gauge.y + gauge.h)
+      if (y > top && y - 52 < bottom) {
+        const from = 160 / k + w / 2, to = gauge.x - 4 - w / 2
+        const shown = from < to ? clamp(x, from, to) : (from + to) / 2
+        if (!off) turn = -Math.atan2(x - shown, 58)
+        x = shown
+      }
+    }
     const caption = this.crowded
     if (caption && y > caption.y && y - 52 < caption.y + caption.h) {
       const { x: start, w: free } = this.besideButtons
@@ -1699,7 +1708,10 @@ export class Hud {
       if (data.objective?.cue && x < this.width / 2 + 203) top = Math.max(top, this.width < 1200 ? 214 : 107)
       if (bottom - h >= top) return { x, y: bottom - h, w, h }
     }
-    let bounds = buttons && this.layout.compact && this.width > this.height ? undefined : place(right)
+    const exit = buttons?.get('KeyF')
+    const beside = exit && this.speedBounds && this.speedometerBox().tucked
+      ? (exit.x - exit.radius) / this.scale - 10 - maxSlide : right
+    let bounds = buttons && this.layout.compact && this.width > this.height ? undefined : place(beside)
     if (!bounds && buttons && this.width > this.height) {
       let edge = right
       for (const { x, radius } of buttons.values()) {
