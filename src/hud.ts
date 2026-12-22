@@ -586,9 +586,9 @@ export class Hud {
     this.box(18, 15, 10, 10, cue.live ? '#ff715c' : yellow, 5)
     this.text(cue.live ? 'ON AIR' : rehearsal ? 'PRACTICE' : hint ? 'RETAKE' : 'GET SET', 36, 21, '600 15px ' + mono, white)
     this.text(cue.number + ' / ' + cue.total, 122, 21, '500 15px ' + mono, '#b3cbc6')
-    const controls = this.controls.touch ? 'Stick or drag on the right to aim'
-      : this.controls.gamepad ? 'Left stick to swing the mic'
-      : w < 540 ? 'Hold ←/→ or A/D · Drag to aim' : 'Hold ←/→ or A/D, release on green · Drag to aim'
+    const controls = this.controls.touch ? 'Stick or right-side drag, release on green'
+      : this.controls.gamepad ? 'Left stick to swing, release on green'
+      : w < 540 ? 'Hold ←/→ or A/D, release on green' : 'Hold ←/→ or A/D, release on green · Drag to aim'
     const correction = waveform && hint
     const lesson = rehearsal && 'Not scored. The tape waits for you.'
     this.text(correction || lesson || controls, w - 18, 21, '500 16px ' + sans,
