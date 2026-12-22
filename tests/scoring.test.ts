@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { campaignScore, missionPoints } from '../src/scoring'
+import { betterRuns, campaignScore, missionPoints } from '../src/scoring'
 
 const clean = { activeMs: 30_000, errors: 0 }
 
@@ -22,4 +22,18 @@ it('makes an early advantage worth more later, keeping actual time separate from
   expect(finish).toEqual({ score: 1_250_000, activeMs: 750_000, errors: 0, bonus: 312_500 })
   expect(finish.bonus - campaignScore([missed, ...rest]).bonus)
     .toBeGreaterThan(campaignScore([clean]).bonus - campaignScore([missed]).bonus)
+})
+
+it('prices a cleaner and faster run with the campaign rules', () => {
+  const missed = { ...clean, errors: 1 }
+  expect(betterRuns([missed])).toEqual([
+    { clean: false, savedMs: 0, score: 7143, bonus: 71 },
+    { clean: false, savedMs: 10_000, score: 17_143, bonus: 171 },
+  ])
+  const rest = [clean, clean]
+  const [cleaner] = betterRuns([missed], rest)
+  expect(cleaner.bonus).toBe(campaignScore([...rest, clean]).bonus - campaignScore([...rest, missed]).bonus)
+  expect(betterRuns([clean])).toEqual([{ clean: true, savedMs: 10_000, score: 10_000, bonus: 100 }])
+  expect(betterRuns([{ activeMs: 20_000, errors: 0 }])[0].savedMs).toBe(5000)
+  expect(betterRuns([{ activeMs: 5000, errors: 0 }])).toEqual([])
 })

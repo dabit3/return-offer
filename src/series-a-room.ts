@@ -1,6 +1,7 @@
 import type * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
+import type { Progress } from './career'
 import { clamp, offset, smoothstep } from './math'
 import { seriesAStage, tableX } from './series-a-stage'
 
@@ -30,6 +31,12 @@ export class SeriesARoom extends FounderStation {
     }, 'casey', 'equity', '#ffd798', 'SERIES A ROOM')
   }
 
+  protected override begin(progress: Progress) {
+    super.begin(progress)
+    for (const table of this.tables) this.block(offset(this.station.position, yaw, 4.65, table.x), 0.74, 1.19, yaw + Math.PI / 2)
+    this.block(offset(this.station.position, yaw, 5.4), 0.23, 1.1, yaw + Math.PI / 2)
+  }
+
   protected reset() {
     this.aim = 0
     this.remaining = limit
@@ -40,9 +47,7 @@ export class SeriesARoom extends FounderStation {
     for (const table of this.tables) {
       table.interest = 0
       table.raised = false
-      this.block(offset(this.station.position, yaw, 4.65, table.x), 0.74, 1.19, yaw + Math.PI / 2)
     }
-    this.block(offset(this.station.position, yaw, 5.4), 0.23, 1.1, yaw + Math.PI / 2)
     this.stage.update(0, this.aim, this.tables, false)
   }
 
