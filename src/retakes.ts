@@ -211,10 +211,10 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1tsah3c': ['The dashboard’s live. The night shift just asked who’s on call. So did the person on call.', 'We got the check. Nobody’s covering the night shift. The dashboard shows that beautifully.'],
 
   // runwayweather
-  'vo-17fqa32': ['Three counters, one of you. Park yourself at a line to serve it. Don’t let three crews walk.', 'Crews are lining up. Stand at a counter and you serve it. Three walkouts ends the quarter.'],
-  'vo-1re6be2': ['We got the buyer’s check. Their crews are still waiting. Stand at a counter to serve it, and keep walkouts under three.', 'The money cleared, the backlog didn’t. Stand at the counter with the line. Three walkouts and the quarter’s gone.'],
-  'vo-vn3b5s': ['We hired, we kept a year in the bank, and nobody’s waiting. Now who gets the pager?', 'Payroll covered. Every crew back to work. Now give that pager to somebody who’ll pick up.'],
-  'vo-objt1f': ['We can cover the spikes without hiring for every Tuesday. Go assign the pager.', 'Capacity’s covered. Now make sure a human being actually gets each alert.'],
+  'vo-f129rx': ['Stand at a counter to serve its line. Three walkouts and the quarter’s over. Three counters, one of you. That’s lean.', 'Stand at a counter to serve its line. Three walkouts and we’re done. I’ve already drafted the email about how hard this is for me.'],
+  'vo-1gwe85k': ['Stand at a counter to serve its line. Three walkouts and the quarter’s over. We took the buyer’s money and left them in line. That’s focus.', 'Stand at a counter to serve its line. Three walkouts and we’re done. The buyer’s check cleared. The line from the sprint didn’t.'],
+  'vo-zukxid': ['We hired a human being, and we can afford to pay them. Don’t tell the other founders. Now somebody has to carry the pager.', 'Payroll’s covered, and nobody’s in line. I had a layoff email drafted and everything. Go give somebody the pager.'],
+  'vo-14hm8sy': ['The cloud worked all quarter and never once asked about equity. Now find a human to answer the pager.', 'No new hires, no backlog. We’re lean. Last year we called that understaffed. Go assign the pager.'],
 
   // secondshift
   'vo-1akkof1': ['First plug you pull starts the clock. Follow the red pulse and wire that box to a different post. Three backups, forty-five seconds. It’s only everyone’s marriage.', 'Every alert goes to one guy, and he’s at Burning Man. Pull a plug, trace the red pulse, and patch in a different post. Forty-five seconds for all three.'],
