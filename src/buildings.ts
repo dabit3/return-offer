@@ -792,14 +792,14 @@ class Shells {
     this.indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
 
-  private cap(ring: T.Vector3[], tile = 41, shade = .9) {
+  private cap(ring: T.Vector3[], tile = 41, shade = .9, under = false) {
     const start = this.positions.length / 3
     for (const p of ring) {
       this.vertex(p.x, p.y, p.z, p.x / 9, p.z / 9, shade)
       this.cells.push(tile, 0, 0, 0)
     }
     for (const [a, c, d] of T.ShapeUtils.triangulateShape(ring.map(p => new T.Vector2(p.x, p.z)), [])) {
-      this.indices.push(start + a, start + d, start + c)
+      this.indices.push(start + a, start + (under ? c : d), start + (under ? d : c))
     }
   }
 
@@ -825,6 +825,7 @@ class Shells {
       const upper = planRing(tier, footprint, center, scale * tip, twist)
         .map(p => new T.Vector3(p.x, top + slant * (.5 + (p.x - center.x) / (2 * span)), p.z))
       const feet = lower.map(p => new T.Vector3(p.x, bottom, p.z))
+      if (index && (tier.size || tier.at)) this.cap(feet, 41, .6, true)
       summit = Math.max(summit, top)
       let u = 0
       for (const [i, a] of feet.entries()) {
