@@ -225,7 +225,9 @@ export class RoadTest extends Assignment {
     this.remaining -= dt
     const delta = stops[this.stop] - course.s
     const center = this.road.sample(course.s)
-    this.side = (this.taxi.x - center.x) * Math.cos(center.yaw) + (this.taxi.z - center.z) * Math.sin(center.yaw)
+    // Which side of the road the car is on, as the driver sees it: flipped when it faces back along the route.
+    const facing = Math.cos(this.taxi.yaw - center.yaw) < 0 ? -1 : 1
+    this.side = facing * ((this.taxi.x - center.x) * Math.cos(center.yaw) + (this.taxi.z - center.z) * Math.sin(center.yaw))
     // The grace period pauses while the player steers back or the car is on its way,
     // but not for long: a car stuck on the sidewalk still fails.
     const returning = course.distance < this.strayed || controls.side * this.side < 0
