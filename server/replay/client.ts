@@ -24,6 +24,8 @@ export class Replay {
   }
 
   private send(request: Request) {
+    // A new worker loads the city before its first replay.
+    const patience = this.worker ? 15_000 : 30_000
     const worker = this.worker ??= new Worker(resolve('.replay/worker.js'), { env: {}, execArgv: [] })
     return new Promise<ReplayState | 'restart'>((resolve, reject) => {
       const cleanup = () => {
@@ -40,7 +42,7 @@ export class Replay {
         if (value) resolve(value)
         else reject(new Invalid(422))
       }
-      const limit = setTimeout(failed, 15_000)
+      const limit = setTimeout(failed, patience)
       worker.once('exit', failed).once('error', failed).once('message', receive)
       worker.postMessage(request)
     })

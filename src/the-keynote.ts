@@ -78,6 +78,14 @@ export class TheKeynote extends FounderStation {
     else runner.travel(this.approach, yaw)
     if (kind === 'cut') this.contact.place(city, this.world(podium), bearing(this.world(podium), this.approach))
     this.showSign()
+    // A fresh set of misses on the shot that failed. A spent tape stays spent.
+    this.saveStage('Retry shot ' + (index + 1), () => {
+      this.misses = 0
+      this.missedHere = false
+      this.hint = this.sign = ''
+      this.contact.pose('idle')
+      this.take(index)
+    })
   }
 
   private moveBodies() {

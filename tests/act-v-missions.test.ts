@@ -124,8 +124,11 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
   expect(parked.distanceTo(van.position)).toBeGreaterThan(5)
   expect(mission.status).toBe('failed')
   expect(mission.objective).toMatchObject({
-    prompt: 'Retry mission', goal: 'Dev left with Parallax. Sprint toward the shortest timer.',
+    prompt: 'Retry chase', goal: 'Dev left with Parallax. Sprint toward the shortest timer.',
   })
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.attempt.errors).toBe(1)
   mission.leave()
   expect(obstacles.size).toBe(0)
 
@@ -346,13 +349,40 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   loseShot()
   expect(mission.status).toBe('failed')
   expect(mission.attempt.errors).toBe(3)
-  expect(mission.objective?.prompt).toBe('Retry mission')
+  expect(mission.objective?.prompt).toBe('Retry shot 2')
   expect(mission.camera(camera)).toBe(false)
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.objective).toMatchObject({ progress: .25, monitor: true, tape: 'ready', feedback: '' })
+  expect(mission.objective?.goal).toContain('Shot 2/4')
+  expect(mission.objective?.seconds).toBeUndefined()
+  expect(mission.attempt.errors).toBe(3)
+  for (let i = 2; i <= 4; i++) track(i)
+  expect(mission.attempt.errors).toBe(3)
   mission.leave()
   expect(obstacles.size).toBe(0)
   start()
   open()
   expect(mission.objective).toMatchObject({ progress: 0, monitor: true, tape: 'ready' })
+})
+
+it.each([2, 3, 4])('retries shot %i with fresh misses but never refunds the tape', count => {
+  const { mission, open, tape, track, loseShot } = keynote()
+  open()
+  tape()
+  mission.step(3.2, 0)
+  for (let i = 2; i < count; i++) track(i)
+  for (let i = 0; i < 3; i++) loseShot()
+  expect(mission.objective?.prompt).toBe('Retry shot ' + count)
+  const { activeMs } = mission.attempt
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.attempt).toMatchObject({ activeMs, errors: 3 })
+  expect(mission.objective).toMatchObject({ tape: 'spent', detail: 'Backup tape used.' })
+  tape()
+  expect(mission.objective?.goal).toContain('Shot ' + count + '/4')
+  loseShot()
+  expect(mission.objective?.feedback).toContain('2 misses left')
+  for (let i = count; i <= 4; i++) track(i)
+  expect(mission.attempt.errors).toBe(4)
 })
 
 it('explains the tape as a trade and covers just the latest miss', () => {

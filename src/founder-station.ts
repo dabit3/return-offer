@@ -10,14 +10,16 @@ export abstract class FounderStation extends Assignment {
   protected readonly station = new T.Group()
   protected readonly panel: T.Mesh
   protected readonly usePrompt: string = 'Use workstation'
+  protected readonly retryPrompt: string = 'Retry at desk'
   private display = document.createElement('canvas')
   private screen = new T.CanvasTexture(this.display)
   protected phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
   private company = ''
   protected hint = ''
 
-  constructor(crew: Crew, job: Job, private host: Character, music: Music, private ink: string, private banner: string) {
-    super(crew, job, host, [], music, ['click', 'ding', 'decline'])
+  constructor(crew: Crew, job: Job, private host: Character, music: Music, private ink: string, private banner: string,
+    sounds: string[] = []) {
+    super(crew, job, host, [], music, ['click', 'ding', 'decline', ...sounds])
     const target = this.consolePoint
     this.display.width = 768
     this.display.height = 384
@@ -56,6 +58,7 @@ export abstract class FounderStation extends Assignment {
 
   protected begin(progress: Progress) {
     this.phase = 'walk'
+    this.saveStage(this.retryPrompt, () => this.resume(progress))
     this.company = progress.company ?? 'Your startup'
     this.hint = ''
     this.reset(progress)
@@ -63,6 +66,14 @@ export abstract class FounderStation extends Assignment {
     this.block(this.consolePoint, 0.36, 1.1, (this.job.yaw ?? 0) + Math.PI / 2)
     this.block(this.job, 0.36)
     this.talk(this.intro)
+  }
+
+  // Failing at the workstation keeps Miles there instead of repeating the walk.
+  protected resume(progress: Progress) {
+    this.phase = 'work'
+    this.hint = ''
+    this.reset(progress)
+    this.open()
   }
 
   private get near() { return distance(this.crew.runner.position, this.approach) < 0.84 }
