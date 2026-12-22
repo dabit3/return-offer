@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { City } from './city'
+import { nearFade } from './near-fade'
 import { clamp, type Point } from './math'
 
 const up = new T.Vector3(0, 1, 0)
@@ -99,12 +100,16 @@ class PlanarMirror {
     const frame = gl.getRenderTarget()
     const shadows = gl.shadowMap.autoUpdate
     gl.shadowMap.autoUpdate = false
+    const fade = nearFade.value
+    // Nothing stands between a mirror and Miles, so it shows every tree whole.
+    nearFade.value = 0
     gl.setRenderTarget(this.target)
     try {
       gl.render(scene, this.camera)
     } finally {
       gl.setRenderTarget(frame)
       gl.shadowMap.autoUpdate = shadows
+      nearFade.value = fade
     }
     return true
   }

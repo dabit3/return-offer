@@ -72,6 +72,15 @@ function element<T extends HTMLElement = HTMLElement>(selector: string) {
   return document.querySelector<T>(selector)!
 }
 
+export function dialogInput(dialog: HTMLDialogElement, action: AtlasInput) {
+  const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
+  if (action === 'travel') {
+    for (const button of buttons) {
+      if (button === document.activeElement) button.click()
+    }
+  } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
+}
+
 export class Atlas {
   private menu = element('#menu')
   private canvas = element<HTMLCanvasElement>('#streets')
@@ -148,7 +157,13 @@ export class Atlas {
       if (!this.visible) return
       e.stopImmediatePropagation()
       this.setGamepadHint(false)
-      if (this.confirmation) return
+      // Holding Enter on the shortcut must not activate the newly focused button.
+      if (e.repeat && e.key === 'Enter') return e.preventDefault()
+      if (this.confirmation) {
+        const step = ['ArrowDown', 'KeyS'].includes(e.code) ? 1 : ['ArrowUp', 'KeyW'].includes(e.code) ? -1 : 0
+        if (step && this.scrollCredits(step)) e.preventDefault()
+        return
+      }
       if (e.key === 'Tab') return
       if (e.target === this.boarding && e.key !== 'Escape') return
       if (e.target === this.search) {
@@ -173,6 +188,7 @@ export class Atlas {
       if (e.repeat && !e.code.startsWith('Arrow')) return
       if (e.code === 'Escape') this.selectAction('close')
       if (e.code === 'KeyP') this.selectAction('photo')
+      if (e.code === 'KeyN') this.selectAction('restart-game')
       if (e.code === 'KeyM') {
         if (this.page === 'map') this.selectAction('close')
         else this.show('map')
@@ -200,25 +216,24 @@ export class Atlas {
   get confirmation() { return this.menu.querySelectorAll<HTMLDialogElement>('#career dialog[open]')[0] }
 
   setGamepadHint(gamepad: boolean) {
-    const hint = element('[data-action="travel"] kbd')
-    hint.textContent = gamepad ? 'A' : 'Enter'
-    hint.classList.toggle('gamepad', gamepad)
-    const resume = element('[data-action="close"] kbd')
-    resume.textContent = gamepad ? 'Menu' : 'Esc'
-    resume.classList.toggle('gamepad', gamepad)
+    for (const [action, key, pad] of [['travel', 'Enter', 'A'], ['close', 'Esc', 'Menu'], ['restart-game', 'N', 'Y']]) {
+      const hint = element('[data-action="' + action + '"] kbd')
+      hint.textContent = gamepad ? pad : key
+      hint.classList.toggle('gamepad', gamepad)
+    }
     for (const hint of this.menu.querySelectorAll<HTMLElement>('[data-pad-tabs]')) hint.hidden = !gamepad
   }
 
   gamepadInput(action: AtlasInput) {
     this.setGamepadHint(true)
     const dialog = this.confirmation
+    if (action === 'restart-game') {
+      if (!dialog) this.selectAction(action)
+      return
+    }
     if (dialog) {
-      const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
-      if (action === 'travel') {
-        for (const button of buttons) {
-          if (button === document.activeElement) button.click()
-        }
-      } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
+      if ((action === 'previous' || action === 'next') && this.scrollCredits(action === 'next' ? 1 : -1)) return
+      dialogInput(dialog, action)
       return
     }
     if (action === 'previousTab' || action === 'nextTab') {
@@ -234,6 +249,12 @@ export class Atlas {
       if (this.page === 'map') this.cycle(delta)
       else element('#' + this.page).scrollBy(0, delta * 140)
     }
+  }
+
+  private scrollCredits(step: number) {
+    const roll = this.confirmation?.querySelector('.finish-roll')
+    roll?.scrollBy(0, step * 120)
+    return !!roll
   }
 
   private saveInput(action: AtlasInput) {
@@ -369,6 +390,12 @@ export class Atlas {
   }
 
   private selectAction(action: string) {
+    if (action === 'restart-game') {
+      this.show('career')
+      element('#career .restart-game').scrollIntoView({ block: 'center' })
+      element('#career .restart-game .new-save').focus()
+      return
+    }
     if (action === 'in') return this.zoom(1.65)
     if (action === 'out') return this.zoom(1 / 1.65)
     if (action === 'home') {

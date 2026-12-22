@@ -9,7 +9,9 @@ const padButtons = [
 ] as const
 
 type InputDevice = 'keyboard' | 'gamepad' | 'touch'
-const atlasButtons = [[14, 'previousTab'], [15, 'nextTab'], [0, 'travel'], [12, 'previous'], [13, 'next']] as const
+const atlasButtons = [
+  [14, 'previousTab'], [15, 'nextTab'], [3, 'restart-game'], [0, 'travel'], [12, 'previous'], [13, 'next'],
+] as const
 export type AtlasInput = typeof atlasButtons[number][1]
 
 export function isTyping(target: EventTarget | null) {
@@ -22,6 +24,19 @@ export function stickInput(x: number, y: number, deadZone: number) {
   if (length <= deadZone) return [0, 0] as const
   const scale = clamp((length - deadZone) / (1 - deadZone), 0, 1) / length
   return [x * scale, y * scale] as const
+}
+
+// Steering and throttle share one thumb in a car. Shape the axes separately so
+// turning hard doesn't lift off the gas, and keep the center fine.
+export function driveInput(x: number, y: number) {
+  const shape = (value: number, dead: number, full: number) => clamp((Math.abs(value) - dead) / (full - dead), 0, 1)
+  return [Math.sign(x) * shape(x, .12, .92) ** 1.35, Math.sign(y) * shape(y, .22, .62)] as const
+}
+
+// Ease in for small corrections, with a faster turn at the edge of the stick.
+function lookCurve(x: number, y: number) {
+  const gain = .45 + .85 * Math.hypot(x, y) ** 2
+  return [x * gain, y * gain] as const
 }
 
 export class Controls {
@@ -38,18 +53,18 @@ export class Controls {
   riding = false
   seat?: 'SEAT' | 'RAIL'
   choosing = false
-  switchboard = false
   actionOnly = false
   result = false
   footerCue?: 'pager' | 'standard'
   compactFlight = false
   tape?: 'ready' | 'playing' | 'spent'
+  useAct = false
   passenger = false
   choice?: number
   panel?: {
     x: number, y: number, width: number, step: number, count: number
     horizontal?: boolean, direct?: boolean, hold?: boolean, embeddedActions?: boolean
-    stackedActions?: boolean, confirm?: { y: number, h: number }
+    confirm?: { y: number, h: number }
   }
   dragArea?: { x: number, y: number, width: number, height: number, top?: number }
   swipe?: { id: number, startX: number, startY: number, x: number, y: number, ended?: boolean }
@@ -63,6 +78,9 @@ export class Controls {
   private padPaused = false
   private padForward = 0
   private padSide = 0
+  private padSprint = false
+  private padStickHeld = false
+  private pad?: Gamepad
   private padAnalog = [0, 0, 0, 0, 0, 0]
   private gamepadAllowed = true
   gamepadMenu = false
@@ -93,7 +111,7 @@ export class Controls {
       this.onBlur?.()
     })
     canvas.addEventListener('contextmenu', e => e.preventDefault())
-    // MAP can open between touchstart and the browser's synthetic click.
+    // MENU can open between touchstart and the browser's synthetic click.
     // Keep a tap on the HUD from also pressing Resume underneath it.
     canvas.addEventListener('touchend', e => {
       if (e.cancelable) e.preventDefault()
@@ -130,12 +148,10 @@ export class Controls {
         }
       }
       const area = this.dragArea
-      // The keynote strip slides edge to edge, except under the TAPE and MAP buttons.
-      const sliding = area && y >= area.y && y <= area.y + area.height &&
-        (this.tape || x >= area.x && x <= area.x + area.width)
-      if (touchButtonsVisible && e.pointerType !== 'mouse' && (!sliding || this.tape)) {
+      const sliding = area && y >= area.y && y <= area.y + area.height && x >= area.x && x <= area.x + area.width
+      if (touchButtonsVisible && e.pointerType !== 'mouse' && !sliding) {
         for (const [code, button] of this.touchLayout()) {
-          // Don't spend a tape on a drag starting just outside its circle.
+          // Don't spend the tape on a drag starting just outside its circle.
           const hit = this.tape && code === 'Space' ? button.radius : button.radius * 1.25
           if (Math.hypot(button.x - x, button.y - y) > hit) continue
           this.buttons.set(id, code)
@@ -236,7 +252,9 @@ export class Controls {
         this.gamepadAllowed = false
       }
     }
+    this.pad = pad ?? undefined
     if (!pad) {
+      this.padSprint = this.padStickHeld = false
       this.padAnalog.fill(0)
       this.padActionNeedsRelease = false
       return
@@ -251,8 +269,9 @@ export class Controls {
         this.setDevice('gamepad')
       }
     }
-    const [side, forward] = stickInput(pad.axes[0] ?? 0, -(pad.axes[1] ?? 0), 0.16)
-    const [lookX, lookY] = stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2)
+    const x = pad.axes[0] ?? 0, y = -(pad.axes[1] ?? 0)
+    const [side, forward] = this.driving ? driveInput(x, y) : stickInput(x, y, 0.16)
+    const [lookX, lookY] = lookCurve(...stickInput(pad.axes[2] ?? 0, pad.axes[3] ?? 0, 0.2))
     const trigger = (index: number) => clamp(((pad.buttons[index]?.value ?? 0) - 0.05) / 0.95, 0, 1)
     const accelerator = this.driving ? trigger(7) : 0, brake = this.driving ? trigger(6) : 0
     const analog = [side, forward, lookX, lookY, accelerator, brake]
@@ -268,6 +287,14 @@ export class Controls {
       this.lookX += lookX * dt * 2.2
       this.lookY += lookY * dt * 1.8
     }
+    // Click the left stick once to run until it returns to the center.
+    const click = !!pad.buttons[10]?.pressed
+    if (click && !this.padStickHeld && !paused && !this.driving) {
+      this.padSprint = !this.padSprint
+      this.setDevice('gamepad')
+    }
+    this.padStickHeld = click
+    if (this.driving || Math.hypot(side, forward) < .3) this.padSprint = false
     for (const [index, code] of padButtons) {
       if (!pad.buttons[index]?.pressed) continue
       const fresh = !held.has(code)
@@ -295,7 +322,7 @@ export class Controls {
 
   get actionLabel() { return this.label('KeyE', this.driving ? 'HORN' : 'ACT') }
 
-  get choiceLabel() { return this.gamepad || this.touch ? this.label('Space', 'NEXT') : 'A / D' }
+  get choiceLabel() { return this.gamepad || this.touch ? this.label('Space', 'NEXT') : 'A/D ←/→' }
 
   get shortScreen() { return innerHeight <= 320 }
 
@@ -304,7 +331,7 @@ export class Controls {
   get pagerDock() {
     if (this.footerCue !== 'pager' || !this.shortScreen) return
     if (this.compactTouchLayout) {
-      // Use the gap between rows, at least one button pitch below MAP.
+      // Use the gap between rows, at least one button pitch below MENU.
       const thumb = thumbSize(innerWidth, innerHeight)
       const pitch = thumb + 10
       if (!thumb || innerHeight < 3 * pitch) return
@@ -321,7 +348,7 @@ export class Controls {
       const radius = clamp((y - 88) / 2, 16, 32)
       return new Map([
         ['KeyE', { x: x - radius - 16, y: y - radius - 20, radius, text: 'ACT' }],
-        ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
+        ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MENU' }],
       ])
     }
     const thumb = thumbSize(x, y)
@@ -331,7 +358,7 @@ export class Controls {
       [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? Math.min(52, y * .28) : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
       ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP' }],
       ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
-      ['KeyM', { x: x - 32, y: 32, radius: 22, text: 'MAP' }],
+      ['KeyM', { x: x - 32, y: 32, radius: 22, text: 'MENU' }],
       ['KeyB', { x: x - (stackedView ? 32 : 132), y: stackedView ? 132 : 32, radius: 22, text: 'VIEW' }],
     ])
     if (this.riding) buttons.set('KeyH', {
@@ -339,33 +366,20 @@ export class Controls {
     })
     if (this.tape) {
       const action = buttons.get('KeyE')!
-      buttons.delete('KeyE')
+      const tape = buttons.get('Space')!
       buttons.delete('KeyB')
       buttons.delete('KeyF')
-      if (this.tape === 'ready') {
-        const strip = this.dragArea
-        const fits = strip && (action.x - action.radius > strip.x + strip.width ||
-          action.y - action.radius > strip.y + strip.height)
-        buttons.set('Space', !short && fits ? { ...action, text: 'TAPE' }
-          : { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' })
-      } else buttons.delete('Space')
-    } else if (this.switchboard) {
-      buttons.delete('KeyF')
-      buttons.delete('KeyB')
-      const action = buttons.get('KeyE')!
-      action.text = 'RAISE'
-      buttons.set('Space', { ...action, x: x - action.x, text: 'FREEZE' })
+      if (this.tape !== 'ready') buttons.delete('Space')
+      else if (this.useAct) tape.text = 'TAPE'
+      else buttons.set('Space', !short ? { ...action, text: 'TAPE' } : { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' })
+      if (!this.useAct) buttons.delete('KeyE')
     } else if (this.result || this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
       if (!this.choosing) buttons.delete('Space')
-      else if (this.panel?.stackedActions) {
-        const radius = clamp((y - 56) / 5.4, 22, 31)
-        buttons.set('KeyE', { x: x - 54, y: y - radius - 8, radius, text: 'ACT' })
-        buttons.set('Space', { x: x - 54, y: y - radius * 3.6 - 8, radius, text: 'NEXT' })
-      } else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
+      else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
     } else if (this.passenger) {
       buttons.delete('KeyF')
       buttons.delete('Space')
@@ -374,7 +388,7 @@ export class Controls {
       const pitch = thumb + 10
       let column = 0
       for (const [key, button] of buttons) {
-        if (this.tape && key === 'Space') continue
+        if (this.tape && !this.useAct && key === 'Space') continue
         const utility = key === 'KeyM' || key === 'KeyB'
         const slot = utility ? key === 'KeyM' ? 0 : 2 : column++
         button.x = x - (slot + .5) * pitch
@@ -400,14 +414,20 @@ export class Controls {
     return codes.some(code => this.presses.has(code))
   }
 
+  private get thumb() {
+    if (!this.stick) return
+    const { dx, dy } = this.stick
+    return this.driving ? driveInput(dx, -dy) : stickInput(dx, -dy, 0.13)
+  }
+
   get forward() {
     const keys = Number(this.down('KeyW', 'ArrowUp')) - Number(this.down('KeyS', 'ArrowDown'))
-    return keys || (this.stick ? -stickInput(this.stick.dx, this.stick.dy, 0.13)[1] : this.padForward)
+    return keys || (this.thumb?.[1] ?? this.padForward)
   }
 
   get side() {
     const keys = Number(this.down('KeyD', 'ArrowRight')) - Number(this.down('KeyA', 'ArrowLeft'))
-    return keys || (this.stick ? stickInput(this.stick.dx, this.stick.dy, 0.13)[0] : this.padSide)
+    return keys || (this.thumb?.[0] ?? this.padSide)
   }
 
   get steering() {
@@ -419,7 +439,18 @@ export class Controls {
   }
 
   get sprint() {
-    return this.down('ShiftLeft', 'ShiftRight') || !!this.stick && Math.hypot(this.side, this.forward) > 0.82
+    return this.down('ShiftLeft', 'ShiftRight') || this.padSprint || !!this.stick && Math.hypot(this.side, this.forward) > 0.82
+  }
+
+  // Feel a hit through the controller, or the phone while playing by touch.
+  rumble(strength: number, seconds: number) {
+    const power = clamp(strength, 0, 1), duration = Math.round(seconds * 1000)
+    if (power <= 0) return
+    if (this.gamepad) {
+      void this.pad?.vibrationActuator?.playEffect?.('dual-rumble', {
+        duration, strongMagnitude: power, weakMagnitude: power * .6,
+      }).catch(() => {})
+    } else if (this.touch) navigator.vibrate?.(Math.round(duration * (.2 + .3 * power)))
   }
 
   endFrame() {

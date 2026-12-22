@@ -303,7 +303,10 @@ function parkPopups(garden: T.Group, props: ModelBatch, wood: Scenery, steel: Sc
   })
   panel.position.set(x - 0.064, y + 1.45, z)
   panel.rotation.y = -Math.PI / 2
-  garden.add(panel)
+  const reverse = panel.clone()
+  reverse.position.x = x + 0.064
+  reverse.rotation.y = Math.PI / 2
+  garden.add(panel, reverse)
   wood.box([x, y + 1.45, z], [0.123, 1.7, 3.36], 0x353a40)
   for (const edge of [-1.4, 1.4]) {
     const foot = height(x, z + edge)

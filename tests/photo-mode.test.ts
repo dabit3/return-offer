@@ -1,8 +1,10 @@
 import { Group, PerspectiveCamera, Scene, Vector3, type BufferGeometry, type Mesh, type ShaderMaterial } from 'three'
 import { describe, expect, it, vi } from 'vitest'
+import type { Controls } from '../src/controls'
 import { DrivingEffects } from '../src/driving-effects'
 import { NeighborhoodBanner } from '../src/neighborhood-banner'
-import { cyclePhotoOption, PhotoCamera, photoPresets } from '../src/photo-mode'
+import { nearFade } from '../src/near-fade'
+import { cyclePhotoOption, PhotoCamera, PhotoMode, photoPresets } from '../src/photo-mode'
 import { Weather } from '../src/weather'
 
 vi.mock('../src/scenery', async importOriginal => ({
@@ -21,7 +23,7 @@ it('passes the boarded railcar as the photo subject and collision exclusion', as
     neighborhoodBanner: new NeighborhoodBanner(),
     hud: { clearNeighborhoodBanner, clearStunt },
     controls: { reset: vi.fn() },
-    atlas: {}, view: { updateDusk: vi.fn() }, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
+    atlas: {}, view: { updateDusk: vi.fn(), camera: new PerspectiveCamera() }, sound: { pause: vi.fn() }, driving: {}, railway: { aboard: train },
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })
   game.openPhoto()
@@ -59,7 +61,7 @@ it.each([
     hud: { clearNeighborhoodBanner: vi.fn(), clearStunt: vi.fn() },
     quality: 1, controls: { reset: vi.fn() },
     atlas: { visible: true, setOptions: vi.fn(), close: vi.fn() },
-    view: { weather, updateDusk: (dt: number) => weather.update(dt) },
+    view: { weather, camera: new PerspectiveCamera(), updateDusk: (dt: number) => weather.update(dt) },
     sound: { pause: vi.fn() }, driving: { active: car }, drivingEffects, railway: {},
     photo: { open }, runner: { position: new Vector3(), yawView: 0 },
   })
@@ -204,4 +206,16 @@ describe('photo mode camera', () => {
     expect(orbit.target.distanceTo(focus)).toBeGreaterThan(.8)
     expect(camera.position.distanceTo(orbit.target)).toBeCloseTo(camera.focus)
   })
+})
+
+it('keeps nearby trees and people solid in a photo taken from the follow camera', () => {
+  nearFade.value = 2.6
+  const render = vi.fn(() => expect(nearFade.value).toBe(0))
+  const canvas = { width: 1, height: 1 }
+  const photo: PhotoMode = Object.assign(Object.create(PhotoMode.prototype), {
+    view: { gl: { domElement: canvas }, render, uniforms: { speed: { value: 0 }, focus: { value: 0 }, flash: { value: 0 } } },
+    captionCanvas: canvas, camera: { aim: vi.fn() },
+  })
+  photo.frame({ pressed: () => false, side: 0, forward: 0 } as unknown as Controls, 1 / 60)
+  expect(render).toHaveBeenCalledOnce()
 })

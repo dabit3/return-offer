@@ -59,28 +59,57 @@ it.each([
   expect(ctx.fillText.mock.calls.some(([text]) => text === '1.0 km')).toBe(showScale)
 })
 
-it('dispatches the lighting action once per L press in Controls', () => {
+function menuInputs() {
   const listeners = new EventTarget()
-  const menu = { hidden: false, addEventListener: vi.fn(), querySelectorAll: () => [] }
+  const menu = Object.assign(new EventTarget(), { hidden: false, querySelectorAll: () => [] })
   const canvas = { getContext: vi.fn(), addEventListener: vi.fn() }
   const hint = { classList: { toggle: vi.fn() } }
+  const restart = { focus: vi.fn(), click: vi.fn(), matches: () => true }
+  const panel = { scrollIntoView: vi.fn() }
+  const elements: Record<string, object> = {
+    '#menu': menu, '#career .restart-game': panel, '#career .restart-game .new-save': restart,
+  }
   vi.stubGlobal('window', listeners)
   vi.stubGlobal('ResizeObserver', class { observe() {} })
   vi.stubGlobal('document', {
-    querySelector: (selector: string) => selector === '#menu' ? menu : selector.endsWith('kbd') ? hint : canvas,
+    get activeElement() { return restart.focus.mock.calls.length ? restart : null },
+    querySelector: (selector: string) => elements[selector] ?? (selector.endsWith('kbd') ? hint : canvas),
   })
   const action = vi.fn()
   const atlas = new Atlas({} as ConstructorParameters<typeof Atlas>[0], {} as HTMLImageElement,
     {} as ConstructorParameters<typeof Atlas>[2], [], action)
-  Object.assign(atlas, { page: 'help', options: { locked: false } })
-  const press = (repeat: boolean) => listeners.dispatchEvent(Object.assign(
-    new Event('keydown', { cancelable: true }), { key: 'l', code: 'KeyL', repeat },
+  const press = (code: string, repeat = false) => listeners.dispatchEvent(Object.assign(
+    new Event('keydown', { cancelable: true }), { key: code.replace('Key', ''), code, repeat },
   ))
+  return { atlas, action, press, menu, panel, restart }
+}
 
-  press(false)
-  press(true)
+it('dispatches the lighting action once per L press in Controls', () => {
+  const { atlas, action, press } = menuInputs()
+  Object.assign(atlas, { page: 'help', options: { locked: false } })
+  press('KeyL')
+  press('KeyL', true)
 
   expect(action).toHaveBeenCalledExactlyOnceWith('lighting', undefined)
+})
+
+it.each(['header', 'keyboard', 'controller'])('reveals the safe restart choice from the map via %s without activating it', source => {
+  const { atlas, action, press, menu, panel, restart } = menuInputs()
+  Object.assign(atlas, { options: { locked: true } })
+  if (source === 'header') {
+    Object.assign(menu, { closest: () => ({ dataset: { action: 'restart-game' } }) })
+    menu.dispatchEvent(new Event('click'))
+  } else if (source === 'controller') atlas.gamepadInput('restart-game')
+  else {
+    press('KeyN')
+    press('KeyN', true)
+  }
+  expect(atlas['page']).toBe('career')
+  expect(panel.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'center' })
+  expect(restart.focus).toHaveBeenCalledOnce()
+  expect(press('Enter', true)).toBe(false)
+  expect(restart.click).not.toHaveBeenCalled()
+  expect(action).not.toHaveBeenCalled()
 })
 
 it('cycles tabs in atlas order and does not confirm travel outside Map', () => {
@@ -114,12 +143,14 @@ it('keeps controller input inside the history warning and never confirms on a di
   const buttons = ['cancel', 'erase'].map(() => ({
     focus() { doc.activeElement = this }, click: vi.fn(),
   }))
-  const dialog = { querySelectorAll: () => buttons }
+  const dialog = { querySelectorAll: () => buttons, querySelector: () => null }
   const atlas = Object.assign(Object.create(Atlas.prototype), {
     page: 'career', setGamepadHint: vi.fn(), show: vi.fn(),
     menu: { querySelectorAll: () => [dialog] },
   })
   buttons[0].focus()
+  atlas.gamepadInput('restart-game')
+  expect(doc.activeElement).toBe(buttons[0])
   atlas.gamepadInput('travel')
   expect(buttons[0].click).toHaveBeenCalledOnce()
   atlas.gamepadInput('nextTab')
@@ -128,6 +159,24 @@ it('keeps controller input inside the history warning and never confirms on a di
   expect(buttons[1].click).not.toHaveBeenCalled()
   atlas.gamepadInput('travel')
   expect(buttons[1].click).toHaveBeenCalledOnce()
+})
+
+it('scrolls open credits with the D-pad and closes them with A', () => {
+  const back = { click: vi.fn() }
+  const roll = { scrollBy: vi.fn() }
+  vi.stubGlobal('document', { activeElement: back })
+  const dialog = { querySelectorAll: () => [back], querySelector: () => roll }
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    page: 'career', setGamepadHint: vi.fn(), show: vi.fn(),
+    menu: { querySelectorAll: () => [dialog] },
+  })
+  atlas.gamepadInput('next')
+  atlas.gamepadInput('previous')
+  atlas.gamepadInput('nextTab')
+  expect(roll.scrollBy.mock.calls).toEqual([[0, 120], [0, -120]])
+  expect(atlas.show).not.toHaveBeenCalled()
+  atlas.gamepadInput('travel')
+  expect(back.click).toHaveBeenCalledOnce()
 })
 
 it('focuses save actions on D-pad input, confirms only visible selections and still scrolls history', () => {

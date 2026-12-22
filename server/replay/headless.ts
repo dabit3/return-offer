@@ -54,6 +54,7 @@ export class Actor {
 
   animate = noop
   pose = noop
+  borrow = noop
   locomotion = noop
   sitAtTable = noop
 }
@@ -141,5 +142,6 @@ export class Dialogue {
   play = noop
   score = noop
   loop = noop
+  brighten = noop
   waveform = () => new Float32Array(111)
 }

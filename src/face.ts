@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Character } from './assets'
 import { clamp, damp, smoothstep } from './math'
+import { fadeNear } from './near-fade'
 import type { Sound } from './sound'
 
 // Jaw opening and lip rounding. Negative rounding widens the corners.
@@ -29,7 +30,7 @@ export class Face {
       if (!(node instanceof T.SkinnedMesh) || node.material.name !== 'Face') return
       // Clones share the atlas, but two people in a crowd blink independently.
       node.material = node.material.clone()
-      skin(node.material, this.eyes, this.lips, this.brow, this.reaction, concernMap)
+      skin(node.material, name, this.eyes, this.lips, this.brow, this.reaction, concernMap)
     })
   }
 
@@ -75,9 +76,10 @@ export class Face {
 
 // The atlas holds the head wrap, a portrait, and a narrow strip of eyelids
 // and teeth. UV1 is aligned to the eyes and lip line in pupil-distance units.
-function skin(material: T.MeshStandardMaterial, eyes: T.Vector3, lips: T.Vector2, brow: T.Vector2,
+function skin(material: T.MeshStandardMaterial, name: Character, eyes: T.Vector3, lips: T.Vector2, brow: T.Vector2,
   reaction: T.Vector2, concernMap: T.Texture) {
   material.onBeforeCompile = shader => {
+    fadeNear(shader, name === 'miles')
     shader.uniforms.eyes = { value: eyes }
     shader.uniforms.lips = { value: lips }
     shader.uniforms.brow = { value: brow }

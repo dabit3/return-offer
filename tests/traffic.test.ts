@@ -145,11 +145,11 @@ it('keeps fewer moving cars around the player during rides', () => {
 
 it('thins existing traffic behind the player when a ride starts', () => {
   const moving = Array.from({ length: 21 }, (_, i) => ({
-    car: { x: 0, z: i < 11 ? -60 : 60, speed: 0, root: { visible: true }, detail() {} }, wait: 0, passed: true,
+    car: { x: 0, z: i < 11 ? -60 : 60, speed: 0, root: { visible: true }, detail() {}, settle() {} }, wait: 0, passed: true,
   }))
   const traffic = Object.assign(Object.create(Traffic.prototype), {
     moving, parked: [], light: true, last: { x: 0, z: 0 }, cooldown: 9, pass: 0, relief: 9, traversing: new Map(),
-    collision: { objects: new Set() }, sound: { loop() {} },
+    collision: { objects: new Set() }, ears: { update: () => [] }, sound: { loop() {} },
   })
   traffic.update({ x: 0, z: 0 }, 0, 0, 0, false, undefined, [], false)
   expect(moving.map(d => d.car.root.visible)).toEqual(moving.map((_, i) => i < 12 ? i < 11 : i >= 20))

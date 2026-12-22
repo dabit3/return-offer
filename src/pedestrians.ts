@@ -11,7 +11,7 @@ import { staysOnSidewalk, type Directions } from './directions'
 import type { Assignment } from './assignment'
 import type { Runner } from './runner'
 import type { Point } from './math'
-import { bearing, clamp, distance, offset, randomSource, segmentT, turn } from './math'
+import { bearing, clamp, distance, mix, offset, randomSource, segmentT, turn } from './math'
 import { roadPose } from './streets'
 import { streetSet, type Crossing, type Traffic } from './traffic'
 import { marketCrowd } from './market'
@@ -76,9 +76,11 @@ export class Pedestrians {
   private footpaths: Street[]
   private market: ReturnType<typeof marketCrowd>
   private closed?: Street
+  private shot?: { eye: Point, focus: Point }
   private driveway?: Obstacle
   private wait = 0
   private nextRecycle = 0
+  private sight = new T.Vector3()
   private frustum = new T.Frustum()
   private projection = new T.Matrix4()
   private walkerBounds = new T.Sphere(new T.Vector3(), 2.5)
@@ -155,10 +157,33 @@ export class Pedestrians {
 
   // A sidewalk on a cross street can extend well into a closed course.
   private onCourse(p: Point) {
+    if (this.inShot(p, 1.15)) return true
     if (this.driveway && touches(p, this.driveway, 0.36)) return true
     if (!this.closed) return false
     const { distance, s } = this.closed.closest(p)
     return s > 5 && s < this.closed.length - 5 && distance < this.closed.halfWidth - 0.2
+  }
+
+  // Keep passers-by out from between a cutscene's camera and its subject.
+  // Anyone already there leaves on the cut; the rest wait at the edge.
+  clearShot(camera?: T.PerspectiveCamera) {
+    if (!camera || camera.focus > 9) {
+      this.shot = undefined
+      return
+    }
+    const forward = camera.getWorldDirection(this.sight)
+    const { x, z } = camera.position
+    this.shot = { eye: { x, z }, focus: { x: x + forward.x * camera.focus, z: z + forward.z * camera.focus } }
+    for (const { actor } of this.walkers) {
+      if (actor.root.visible && !this.reserved.has(actor.name) && this.inShot(actor.position, .8)) actor.root.visible = false
+    }
+  }
+
+  private inShot(p: Point, radius: number) {
+    if (!this.shot) return false
+    const { eye, focus } = this.shot
+    const t = segmentT(p, eye, focus)
+    return Math.hypot(p.x - mix(eye.x, focus.x, t), p.z - mix(eye.z, focus.z, t)) < radius
   }
 
   private start(walker: Walker, street: Street, s: number, side: number, speed: number, idle = 'idle', facing?: number) {

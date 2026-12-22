@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { Assignment, type Crew, type Objective } from './assignment'
+import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import type { Character } from './assets'
 import type { Job, Progress } from './career'
-import { bearing, distance, offset } from './math'
+import { bearing, clamp, distance, offset } from './math'
 import type { Music } from './sound'
 import { spoken } from './voice'
 
@@ -46,6 +46,7 @@ export abstract class FounderStation extends Assignment {
   protected get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
   protected get stationPose() { return 'idle' }
   protected get working() { return true }
+  protected get roaming() { return false }
   protected override get interactive() {
     return this.phase === 'walk' || (this.phase === 'work' && this.working)
   }
@@ -92,6 +93,18 @@ export abstract class FounderStation extends Assignment {
     return { title, ...this.work }
   }
 
+  // Miles stands with his back to the follow camera, right in front of the
+  // screen. Frame it from the side away from the host so all three stay clear.
+  override camera(cam: T.PerspectiveCamera) {
+    if (this.phase === 'walk' || this.status !== 'running') return false
+    const yaw = this.job.yaw ?? 0, screen = this.consolePoint
+    const host = (this.job.x - screen.x) * Math.cos(yaw) + (this.job.z - screen.z) * Math.sin(yaw)
+    const side = host < 0 ? 1 : -1
+    const floor = this.station.position.y
+    return frameShot(cam, offset(screen, yaw, -2.9, 2.75 * side), floor + 1.78, offset(screen, yaw, -.3, -.05 * side), floor + 1.27,
+      clamp(360 / Math.PI * Math.atan(.47 / cam.aspect), 38, 78))
+  }
+
   protected play(dt: number) {
     const { runner, sound } = this.crew
     if (this.briefing && this.skipIntro()) {
@@ -109,7 +122,7 @@ export abstract class FounderStation extends Assignment {
       }
       return
     }
-    this.face(dt, this.consolePoint, this.stationPose)
+    if (this.phase !== 'work' || !this.roaming) this.face(dt, this.consolePoint, this.stationPose)
     if (!sound.speaking) {
       if (this.phase === 'brief') this.phase = 'work'
       if (this.phase === 'outro') this.finish()

@@ -17,6 +17,7 @@ vi.mock('../src/actors', () => ({
       this.root.rotation.y = -yaw
     }
     pose() {}
+    locomotion() {}
     animate() {}
   },
 }))
@@ -91,13 +92,22 @@ function setup(input = 'keyboard', fps = 30, width = 667, height = 262) {
     act()
   }
   open()
-  const rack = runner.position.clone()
-  const visit = (lane?: number) => {
-    if (lane === undefined) runner.travel(rack, 0)
-    else runner.travel({ x: rack.x - 4.2, z: rack.z - (lane - 1) * 4.2 }, 0)
+  const visit = (lane: number) => {
+    runner.travel({ x: 255.18, z: -4772 - (lane - 1) * 4.5 }, 0)
     act()
   }
-  return { mission, tick, act, visit, controls, open, sound, collision, runner, move, touch }
+  const serve = (lane: number) => {
+    runner.travel({ x: 255.18, z: -4772 - (lane - 1) * 4.5 }, 0)
+    while (mission['stage'] === 'rush' && mission['queue'][lane]) {
+      act()
+      for (let i = 0; i < 20; i++) tick()
+    }
+  }
+  const firstRush = () => {
+    for (const lane of [1, 2, 0]) serve(lane)
+    tick(1.6)
+  }
+  return { mission, tick, act, visit, serve, firstRush, controls, open, sound, collision, runner, move, touch }
 }
 
 it('keeps shutters out of the approach camera until Miles opens the workstation on replay', () => {
@@ -133,7 +143,7 @@ it('switches the staffing cue from gamepad A to arrows, touch and back to the le
   expect(mission.objective?.cue?.text).toBe('LEFT STICK TO A GOLD RING')
   move(.95, 1)
   expect(controls.actionLabel).toBe('A')
-  expect(mission.objective?.prompt).toBe('Fund Support')
+  expect(mission.objective?.prompt).toBe('Serve Support')
 })
 
 it('shows the left movement pad before touch, then guides Miles to a ring on a compact phone', () => {
@@ -146,121 +156,115 @@ it('shows the left movement pad before touch, then guides Miles to a ring on a c
   touch('pointermove', 60, 130)
   for (let i = 0; i < 20; i++) tick()
   touch('pointerup', 60, 130)
-  expect(mission.objective?.prompt).toBe('Fund Support')
+  expect(mission.objective?.prompt).toBe('Serve Support')
   expect(mission.objective?.cue).toBeUndefined()
 })
 
-it.each([
-  { fund: [0, 0], help: [1, 1], wait: ['Surf Club', 'Mission Ink'] },
-  { fund: [1, 1], help: [0, 2], wait: ['Fog Cabs', 'Surf Club'] },
-  { fund: [2, 2], help: [1, 0], wait: ['Bay Bikes', 'Hayes Café'] },
-  { fund: [0, 1], help: [2, 2], wait: ['Fog Cabs', 'Hayes Café'] },
-  { fund: [1, 2], help: [0, 2], wait: ['Fog Cabs', 'Hayes Café'] },
-  { fund: [2, 0], help: [1, 1], wait: ['Fog Cabs', 'Mission Ink'] },
-  { fund: [1, 1], help: [2, 0], wait: ['Bay Bikes', 'Mission Ink'] },
-])('funds $fund, sends Miles to $help and leaves $wait waiting', ({ fund, help, wait }) => {
-  const { mission, visit, tick, sound, runner } = setup()
+it('waits for the first customer before it starts the clock', () => {
+  const { mission, tick, serve } = setup()
   tick(60)
   expect(mission.objective?.seconds).toBeUndefined()
-  expect(mission['credits']).toEqual([1, 1, 1])
-  fund.forEach(visit)
-  expect(mission['credits'].reduce((sum, credits) => sum + credits, 0)).toBe(5)
-  for (const [wave, lane] of help.entries()) {
-    expect(mission.objective?.goal).toBe('Wave ' + (wave + 1) + '/2 · Get the spare headset')
+  expect(mission['queue']).toEqual([1, 1, 1])
+  serve(1)
+  expect(mission['queue']).toEqual([1, 0, 1])
+  expect(mission.objective?.seconds).toBeLessThanOrEqual(10)
+})
+
+it.each([
+  { hires: [1, 2], reserve: true, result: 'No notes · 41/41 served' },
+  { hires: [1, 2], reserve: false, result: '37/41 served · 4 walked out' },
+  { hires: [0, 2], reserve: false, result: '36/41 served · 5 walked out' },
+])('hires for $hires with reserve $reserve and ends with $result', ({ hires, reserve, result }) => {
+  const { mission, visit, serve, firstRush, tick, sound } = setup()
+  firstRush()
+  for (const hire of hires) {
+    expect(mission.objective?.goal).toContain('Hire')
     expect(mission.objective?.seconds).toBeUndefined()
-    expect(runner.rightGrip).toBeUndefined()
-    visit()
-    expect(mission.objective?.seconds).toBe(8)
-    expect(runner.rightGrip).toBeDefined()
-    visit(lane)
-    expect(mission.objective?.goal).toContain('Miles is helping')
-    expect(runner.rightGrip).toBeUndefined()
-    visit((lane + 1) % 3)
-    expect(mission['dispatches']).toEqual(help.slice(0, wave + 1))
-    tick(1.5)
+    visit(hire)
+    const own = [0, 1, 2].filter(lane => !mission['staffed'](lane))
+    for (const lane of own) serve(lane)
+    if (mission['wave'] === 2) {
+      while (mission['busAt'] === undefined) tick()
+      expect(mission.objective?.goal).toContain('Tour bus at')
+      if (reserve) visit(mission['busAt'])
+    }
+    while (mission['stage'] === 'rush') tick()
+    tick(1.6)
   }
-  const windows = mission['windows']!
-  expect(windows.banner.visible).toBe(true)
-  expect(windows.lanes.flatMap(lane => lane.people).filter(person => person.root.visible)).toHaveLength(2)
-  expect(mission.result).toBe('1 credit saved · Waiting: ' + wait.join(' & '))
-  tick(3.3)
-  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: 'Mei', audio: 'vo-wzylyz' }))
+  expect(mission.result).toBe(result)
+  expect(mission['windows']!.banner.face.visible).toBe(true)
+  expect(mission['windows']!.staff.filter(person => person.root.visible)).toHaveLength(reserve ? 3 : 2)
+  tick(2.7)
+  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: 'Mei', audio: reserve ? 'vo-1tm6scu' : 'vo-6hiua4' }))
   tick()
   expect(mission.status).toBe('done')
 })
 
 it.each([['keyboard', 15], ['arrows', 30], ['controller', 30], ['touch', 60]] as const)(
-  'requires movement on %s for both waves and redirects a staffed window', (input, fps) => {
+  'walks between windows, serves and hires on %s', (input, fps) => {
     const { mission, act, move, controls, tick } = setup(input, fps)
     const pace = input === 'touch' ? 7.92 : 4.32
-    expect(mission.objective?.choices).toBeUndefined()
-    expect(mission.camera(new PerspectiveCamera())).toBe(true)
+    const step = 4.5 / pace
+    const wait = () => { for (let i = 0; i < fps; i++) tick() }
     controls.choice = 2
     act()
-    expect(mission['credits']).toEqual([1, 1, 1])
-    move(4.6 / pace, 1)
-    expect(mission.objective?.prompt).toBe('Fund Support')
-    act()
-    expect(mission.objective?.prompt).toBe('Stack on Support')
-    act()
-    move(4.6 / pace, -1)
-    expect(mission.objective?.prompt).toBe('Take headset')
-    act()
-    controls.choice = 0
-    act()
     expect(mission.objective?.feedback).toBe('Stand in a gold ring first.')
-    expect(mission['dispatches']).toEqual([])
-    move(4.6 / pace, 1)
+    expect(mission['queue']).toEqual([1, 1, 1])
+    move(4 / pace, 1)
+    expect(mission.objective?.prompt).toBe('Serve Support')
+    act()
+    wait()
+    move(step, 0, 1)
+    expect(mission.objective?.prompt).toBe('Serve Refunds')
+    act()
+    wait()
+    move(2 * step, 0, -1)
+    expect(mission.objective?.prompt).toBe('Serve Sales')
+    act()
+    wait()
+    tick(1.6)
+    expect(mission.objective?.prompt).toBe('Hire for Sales')
+    move(step, 0, 1)
+    expect(mission.objective?.prompt).toBe('Hire for Support')
+    act()
+    expect(mission['hired']).toEqual([1])
     if (input === 'touch') {
       expect(mission.objective?.prompt).toBeUndefined()
       expect(mission.objective?.cue).toMatchObject({ text: expect.stringMatching(/^STAFFED · /), footer: true })
     } else expect(mission.objective?.prompt).toBe('Already staffed')
-    act()
     expect(mission.objective?.cue?.warning).toBe(true)
-    expect(mission['dispatches']).toEqual([])
-    move(4.2 / pace, 0, -1)
-    expect(mission.objective?.prompt).toBe('Help Bay Bikes')
-    act()
-    tick(1.5)
-    move(6 / pace, -1, 1)
-    expect(mission.objective?.prompt).toBe('Take headset')
-    act()
-    act()
-    expect(mission['dispatches']).toEqual([0])
-    move(6 / pace, 1, 1)
-    expect(mission.objective?.prompt).toBe('Help Mission Ink')
-    act()
-    tick(1.5)
-    expect(mission.result).toContain('Fog Cabs & Surf Club')
   },
 )
 
-it('rejects late input, retries only the missed wave and clears props and funding on replay', () => {
-  const { mission, act, visit, tick, open, collision, runner } = setup()
+it('keeps serving while the action key is held', () => {
+  const { mission, visit, firstRush, runner, controls, tick } = setup()
+  firstRush()
   visit(1)
-  visit(1)
-  visit()
-  runner.travel({ x: 254.6, z: -4768.3 }, 0)
-  act(8)
-  expect(mission.objective?.prompt).toBe('Retry wave')
-  act()
-  expect(mission.objective?.seconds).toBe(8)
-  act()
-  expect(mission['dispatches']).toEqual([])
+  runner.travel({ x: 255.18, z: -4767.5 }, 0)
+  controls.held.add('KeyE')
+  window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyE' }))
+  for (let i = 0; i < 50; i++) tick()
+  expect(mission['queue'][0]).toBe(0)
+})
+
+it('retries only a failed rush, returns that hire and clears everything on replay', () => {
+  const { mission, act, visit, tick, firstRush, open, collision, runner } = setup()
+  firstRush()
   visit(0)
-  tick(1.5)
-  visit()
-  tick(9)
-  expect(mission.objective?.prompt).toBe('Retry wave')
+  for (let i = 0; i < 11 * 30; i++) tick()
+  expect(mission.objective).toMatchObject({ goal: '9 customers walked out', prompt: 'Retry rush' })
+  expect(mission['attempt']!.errors).toBe(6)
   act()
-  expect(mission.objective).toMatchObject({ goal: 'Wave 2/2 · Deliver the headset', seconds: 8 })
-  expect(mission['credits']).toEqual([1, 3, 1])
-  expect(mission['dispatches']).toEqual([0])
+  expect(mission.objective?.goal).toBe('Hire for the longest line')
+  expect(mission['hired']).toEqual([])
+  expect(mission['served']).toBe(3)
+  expect(mission['queue']).toEqual([2, 7, 2])
+  visit(1)
   mission.leave()
   expect(runner.rightGrip).toBeUndefined()
   expect(collision.objects.size).toBe(0)
   open()
-  expect(mission['credits']).toEqual([1, 1, 1])
-  expect(mission['dispatches']).toEqual([])
+  expect(mission['hired']).toEqual([])
+  expect(mission['queue']).toEqual([1, 1, 1])
   expect(mission.objective?.seconds).toBeUndefined()
 })

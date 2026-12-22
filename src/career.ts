@@ -1,10 +1,11 @@
 import type { Point } from './math'
 import { distance } from './math'
 import type { Place } from './locations'
+import { creditsPanel } from './credits'
 import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal'
-import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
+import { companies, dollars, maxExtra, offers, seriesA, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
-import { Campaign } from './campaign'
+import { Campaign, replayPrompt } from './campaign'
 import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
 import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
@@ -15,6 +16,8 @@ export interface Job extends Place {
   type: 'story' | 'gig'
   payout: number
   promotion?: string
+  // Changes how the HUD introduces Miles without replacing the mission's result.
+  title?: string
   alternative?: string
   result: string
   brief: string
@@ -67,11 +70,14 @@ function validRun(run: MissionRun | undefined) {
     Number.isSafeInteger(run.errors) && run.errors >= 0
 }
 
-function runStats({ activeMs, errors }: MissionRun) {
+function activeTime(activeMs: number) {
   const seconds = Math.round(activeMs / 10) / 100
   const minutes = Math.floor(seconds / 60)
-  const time = (minutes ? minutes + 'm ' : '') + (seconds % 60).toFixed(2) + 's'
-  return time + ' active   ·   ' + errors + (errors === 1 ? ' error' : ' errors')
+  return (minutes ? minutes + 'm ' : '') + (seconds % 60).toFixed(2) + 's'
+}
+
+function runStats({ activeMs, errors }: MissionRun) {
+  return activeTime(activeMs) + ' active   ·   ' + errors + (errors === 1 ? ' error' : ' errors')
 }
 
 function points(score: number) {
@@ -210,6 +216,7 @@ export class Career {
   private readonly version: string | null = null
   private lastSave: string | null = null
   private stale = false
+  private detached?: Progress['attempt']
   readonly jobs: Job[]
   private readonly story: Job[]
   readonly places: Place[]
@@ -241,8 +248,10 @@ export class Career {
   }
 
   get rank() {
-    const current = this.jobs.findLast(job => job.promotion && this.done(job))
-    return current ? this.role(current) : intern
+    const { outcome } = this.state
+    if (outcome) return outcome === 'acquired' ? 'Exited founder' : 'Series B founder'
+    const current = this.jobs.findLast(job => (job.title ?? job.promotion) && this.done(job))
+    return current ? current.title ?? this.role(current) : intern
   }
 
   role(job: Job) {
@@ -261,6 +270,23 @@ export class Career {
 
   get performance() {
     return campaignScore(this.scored)
+  }
+
+  get summary() {
+    const clears = this.story.flatMap(job => {
+      const run = this.state.runs?.[job.id]
+      return run ? [{ name: job.name, time: activeTime(run.activeMs), ...run }] : []
+    })
+    const { outcome, terms, alternative } = this.state
+    const best = (better: (a: MissionRun, b: MissionRun) => boolean) =>
+      clears.length ? clears.reduce((a, b) => better(b, a) ? b : a) : undefined
+    const toughest = best((a, b) => a.errors > b.errors)
+    return {
+      ...this.performance, outcome, terms, rank: this.rank, earned: this.earnings,
+      time: activeTime(this.performance.activeMs), scored: clears.length, missions: this.story.length,
+      savedBlake: alternative === 'alignment', clean: clears.filter(run => !run.errors).length,
+      fastest: best((a, b) => a.activeMs < b.activeMs), toughest: toughest?.errors ? toughest : undefined,
+    }
   }
 
   matchesScore(completed: number, verified: ReturnType<typeof campaignScore>, state = this.state) {
@@ -298,6 +324,39 @@ export class Career {
     return true
   }
 
+  // An outdated or offline tab can finish several missions the server never
+  // verified. Keep them, and replay from the first one the server is missing.
+  catchUp(completed: number, verified: ReturnType<typeof campaignScore>, attempt?: Progress['attempt']) {
+    const cleared = this.story.filter(job => this.done(job)).length
+    if (cleared <= completed || this.story.some((job, i) => this.done(job) !== (i < cleared))) return false
+    const runs = this.story.slice(0, completed).flatMap(job => this.state.runs?.[job.id] ?? [])
+    const prior = campaignScore(runs)
+    const { id } = this.story[completed]
+    if (runs.length !== completed || prior.score !== verified.score || prior.activeMs !== verified.activeMs ||
+        prior.errors !== verified.errors || (attempt && attempt.id !== id)) return false
+    this.state.attempt = attempt ?? { id, activeMs: 0, errors: 0 }
+    this.state.assignment = id
+    return true
+  }
+
+  // Skipping an intro is only allowed after a failure the server saw.
+  matchFailures(completed: number, failed: string[]) {
+    const pending = new Set(this.story.slice(completed).map(job => job.id))
+    const known = [...(this.state.failed ?? []).filter(id => !pending.has(id)), ...failed.filter(id => pending.has(id))]
+    this.state.failed = known.length ? known : undefined
+  }
+
+  get unverified() {
+    const { next } = this
+    if (!this.campaign.online || !next || !this.done(next)) return 0
+    return this.story.slice(this.story.indexOf(next)).filter(job => this.done(job)).length
+  }
+
+  // The verifier hasn't seen the name picked in a clear it is missing.
+  missionState(job: Job): Progress {
+    return job.id === 'found' && this.campaign.recording ? { ...this.state, company: undefined } : this.state
+  }
+
   canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
     // pagehide may have checkpointed one clear while its replay was in flight.
     // Keep local awards and receipts until the retry actually settles.
@@ -332,15 +391,6 @@ export class Career {
     const comparison = this.better(job, run, first)
     if (!first) return { heading: 'Practice   /   ' + detail, detail: 'Replay · Campaign score unchanged', ...comparison }
     const total = this.performance
-    if (job === this.story.at(-1)) {
-      const count = this.scored.length
-      const label = count === this.story.length ? 'Final score' : count + '/' + this.story.length + ' scored'
-      return {
-        heading: label + '   ' + points(total.score) + '   /   ' + dollars(this.earnings) + ' earned',
-        detail: runStats(total) + '   ·   Includes ' + dollars(total.bonus) + ' bonus',
-        ...comparison,
-      }
-    }
     return {
       heading: '+' + points(missionPoints(run)) + '   /   +' + dollars(total.bonus - previousBonus) + ' bonus',
       detail: runStats(run) + '   ·   ' + points(total.score) + ' total',
@@ -350,9 +400,20 @@ export class Career {
 
   // Only the next story mission owns the saved attempt. Practice and gigs are detached.
   startAttempt(job: Job): MissionRun {
-    if (job !== this.next) return { activeMs: 0, errors: 0 }
+    if (job !== this.next) {
+      const run = { id: job.id, activeMs: 0, errors: 0 }
+      this.detached = run
+      return run
+    }
     if (this.state.attempt?.id !== job.id) this.state.attempt = { id: job.id, activeMs: 0, errors: 0 }
     return this.state.attempt
+  }
+
+  adoptAttempt(attempt: NonNullable<Progress['attempt']>) {
+    if (attempt.id !== this.state.attempt?.id) return false
+    this.state.attempt = { ...attempt }
+    this.save(true)
+    return true
   }
 
   interrupt(job: Job, abandoned = true) {
@@ -385,9 +446,10 @@ export class Career {
 
   get available() {
     const next = this.next
+    const unfinished = this.story.find(job => !this.done(job))
     // A story mission inserted before an existing save's last job must be
     // playable before that job can be resumed or replayed. Keep earned rewards.
-    const through = next ? this.jobs.indexOf(next) : this.jobs.length
+    const through = unfinished ? Math.max(this.jobs.indexOf(unfinished), next ? this.jobs.indexOf(next) : 0) : this.jobs.length
     return this.jobs.filter((job, i) => job.type === 'gig' || i <= through)
       .sort((a, b) => Number(a !== next) - Number(b !== next) || Number(this.done(a)) - Number(this.done(b)))
   }
@@ -512,10 +574,18 @@ export class Career {
     const first = !recorded || job === this.next
     if (!recorded) this.state.completed.push(job.id)
     const { attempt } = this.state
-    if (first && job.type === 'story' && attempt?.id === job.id) {
+    const scored = first && job.type === 'story' && attempt?.id === job.id
+    if (scored) {
       this.state.runs ??= {}
       this.state.runs[job.id] = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
-      this.state.attempt = undefined
+      const following = this.story[this.story.indexOf(job) + 1]
+      this.state.attempt = this.campaign.online && following && this.done(following)
+        ? { id: following.id, activeMs: 0, errors: 0 } : undefined
+    } else if (!recorded && job.type === 'story' && this.detached?.id === job.id) {
+      // Finished ahead of the replays. Score it here until its own replay is verified.
+      const { activeMs, errors } = this.detached
+      this.state.runs ??= {}
+      this.state.runs[job.id] = { activeMs: Math.round(activeMs), errors }
     }
     const result: Partial<Progress> = {}
     if (job.alternative) result.alternative = alternate ? job.id : undefined
@@ -539,7 +609,7 @@ export class Career {
     this.setPosition(p, yaw)
     this.save(false, { job, result })
     const sequence = this.campaign.submittedSequence
-    if (first && job.type === 'story' && this.isScoreRun && sequence && !this.erased) {
+    if (scored && this.isScoreRun && sequence && !this.erased) {
       // pagehide can run before the last reply. Only the server can authorize recovery on reload.
       const { campaign, runs } = this.state
       const key = this.saveKey + '.clear'
@@ -586,10 +656,13 @@ export class Career {
     panel.className = 'restart-game score-runs'
     panel.ariaLabel = 'Restart game'
     const notice = document.createElement('p')
+    notice.id = 'restart-notice'
     notice.ariaLive = 'polite'
     notice.textContent = 'Restart at Mission 1 in a new save. Keep all previous saves.' +
       (inMission ? ' This interrupts the current mission.' : '')
     const restart = document.createElement('button')
+    restart.className = 'new-save'
+    restart.setAttribute('aria-describedby', notice.id)
     restart.textContent = 'Restart game'
     restart.onclick = () => {
       if (!this.stored) {
@@ -651,8 +724,9 @@ export class Career {
     button.className = 'primary'
     panel.append(button)
     if (this.isScoreRun) {
-      notice.textContent = this.campaign.online ? 'Verification active.' : this.state.campaign ?
-        'Verification unavailable. Reload to retry or continue for a local score.' : 'Scoring locally.'
+      notice.textContent = this.campaign.online
+        ? 'Verification active.' + (this.unverified ? ' ' + replayPrompt(this.unverified) : '') : this.state.campaign ?
+        this.campaign.notice ? this.campaign.message : 'Verification unavailable. Reload to retry or continue for a local score.' : 'Scoring locally.'
       if (inMission) notice.textContent += ' Switching restarts this mission.'
       if (!this.stored) notice.textContent += ' Your latest progress hasn’t been saved.'
       button.textContent = 'Return to original career'
@@ -689,7 +763,7 @@ export class Career {
     return panel
   }
 
-  profile(locate: (place: Place) => void, { showScore = false, inMission = false, cash = 0 } = {}) {
+  profile(locate: (place: Place) => void, { inMission = false, cash = 0 } = {}) {
     const { outcome, terms, sprint } = this.state
     const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
       : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
@@ -752,6 +826,7 @@ export class Career {
       history.appendChild(button)
     }
     profile.append(subheading, title, details)
+    if (this.story.every(job => this.done(job))) profile.append(creditsPanel(this.summary))
     const restart = this.restartPanel(inMission)
     const switcher = this.runPanel(inMission, restart)
     if (switcher) profile.append(switcher)
@@ -771,10 +846,6 @@ export class Career {
     profile.append(scorecard)
     const sharing = this.campaign.panel(this)
     if (sharing) profile.append(sharing)
-    if (showScore) void this.campaign.uploaded.then(() => {
-      const result = sharing?.querySelector('a') ? sharing : scorecard
-      result.scrollIntoView({ block: 'nearest' })
-    })
     if (this.state.angel) {
       const investment = document.createElement('p')
       investment.className = 'company'
@@ -786,6 +857,12 @@ export class Career {
       deal.className = 'company'
       deal.textContent = signedDeal
       profile.append(deal)
+    }
+    if (this.jobs.some(job => job.id === 'seriesaroom' && this.done(job))) {
+      const series = document.createElement('p')
+      series.className = 'company'
+      series.textContent = 'Series A    ·    ' + dollars(seriesA.cash) + ' raised    ·    ' + seriesA.equity + '% sold'
+      profile.append(series)
     }
     if (this.state.company) {
       const company = document.createElement('p')
