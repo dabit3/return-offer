@@ -283,9 +283,9 @@ async function checkBranches() {
     await resume('runwayweather')
     assert.deepEqual((await get()).sprint, sprint)
     await run('runwayweather', 'buyer', [
-      { name: 'opening-' + days, labels: ['QUARTER FORECAST', '$840k', result] },
-      { name: 'outage-' + days, labels: ['Shift gap · covered', 'Keep holding'] },
-      { name: 'closing-' + days, labels: ['Flex cloud · ' + (210 + crews) + ' crews served · $' + (days === 90 ? 591 : 579) + 'k left'] },
+      { name: 'plan-' + days, labels: ['Pick how to cover the quarter.', 'Flex cloud · 6 bursts'] },
+      { name: 'backlog-' + days, labels: ['Month 1 of 3 · 0/3 walkouts'] },
+      { name: 'closing-' + days, labels: ['MISSION COMPLETE'] },
     ])
   }
   await resume('notafeature', true)
@@ -293,8 +293,8 @@ async function checkBranches() {
   assert.deepEqual((await get()).sprint, { buyer: true, deferred: 'dispatch', crews: 8 })
   await press('Enter')
   await run('runwayweather', 'buyer', [
-    { name: 'relay-opening', labels: ['QUARTER FORECAST', 'Buyer +$120k · 8 crews waiting on dispatch'] },
-    { name: 'relay-outage', labels: ['Dispatch jam · covered', 'Keep holding'] },
+    { name: 'relay-plan', labels: ['Pick how to cover the quarter.', 'Flex cloud · 6 bursts'] },
+    { name: 'relay-jam', labels: ['Month 2 of 3 · 0/3 walkouts'] },
   ])
   for (const [outcome, terms, ending, payout] of [
     ['independent', 'team', 'Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],

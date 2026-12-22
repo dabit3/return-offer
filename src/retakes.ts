@@ -211,8 +211,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1tsah3c': ['The dashboard’s live. The night shift just asked who’s on call. So did the person on call.', 'We got the check. Nobody’s covering the night shift. The dashboard shows that beautifully.'],
 
   // runwayweather
-  'vo-vbm1xm': ['That buyer check cleared. The backlog didn’t. Hold to boost, release to save. End with no line and a year of runway.', 'The buyer paid us, but those crews are still on hold. Boost through the spikes and let go. Keep a year in the bank.'],
-  'vo-1w5ao2u': ['Hire or rent. When demand spikes, hold to boost. Let go before you burn through our last year of cash.', 'You can hire now or lean on the cloud. Hold to catch up, release to save cash. No backlog, one year of runway.'],
+  'vo-17fqa32': ['Three counters, one of you. Park yourself at a line to serve it. Don’t let three crews walk.', 'Crews are lining up. Stand at a counter and you serve it. Three walkouts ends the quarter.'],
+  'vo-1re6be2': ['We got the buyer’s check. Their crews are still waiting. Stand at a counter to serve it, and keep walkouts under three.', 'The money cleared, the backlog didn’t. Stand at the counter with the line. Three walkouts and the quarter’s gone.'],
   'vo-vn3b5s': ['We hired, we kept a year in the bank, and nobody’s waiting. Now who gets the pager?', 'Payroll covered. Every crew back to work. Now give that pager to somebody who’ll pick up.'],
   'vo-objt1f': ['We can cover the spikes without hiring for every Tuesday. Go assign the pager.', 'Capacity’s covered. Now make sure a human being actually gets each alert.'],
 
