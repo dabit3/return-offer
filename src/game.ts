@@ -253,7 +253,7 @@ export class Game {
       void this.travel(target)
     })
     controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active && !this.finish.visible) this.pause('map') }
-    window.addEventListener('pagehide', event => this.interruptMission(!event.persisted))
+    window.addEventListener('pagehide', () => this.interruptMission())
     const reloadIfErased = () => {
       if (!this.career.erased) return
       this.busy = true
