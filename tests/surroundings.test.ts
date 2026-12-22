@@ -14,7 +14,8 @@ function setup() {
   away.visible = false
   const distant = new Mesh(undefined, new MeshStandardMaterial({ map: unseen }))
   const scene = new Scene()
-  scene.add(street, away)
+  const offscreen = new Mesh(undefined, new MeshStandardMaterial())
+  scene.add(street, away, offscreen)
   street.add(distant)
   const kept = { getUniforms: vi.fn() }, destroyed = { getUniforms: vi.fn() }
   const gl = {

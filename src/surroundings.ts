@@ -1,8 +1,16 @@
 import { Texture } from 'three'
-import type { Material, Object3D, PerspectiveCamera, WebGLRenderer } from 'three'
+import type { Frustum, Material, Object3D, PerspectiveCamera, WebGLRenderer } from 'three'
 import type { WindowReflection } from './reflection'
 
 type Uniforms = Record<string, { value: unknown }>
+
+function inView(part: Object3D, view: Frustum) {
+  let found = false
+  part.traverseVisible(node => {
+    found ||= 'material' in node && (!node.frustumCulled || view.intersectsObject(node))
+  })
+  return found
+}
 
 // Graphics drivers finish a shader and decode an image on first use. Prepare what is
 // behind the camera a little per frame, or the first shop window to reflect it stalls.
@@ -37,7 +45,7 @@ export class Surroundings {
         if (gl.info.programs?.includes(program)) program.getUniforms()
       }),
       ...turns.flatMap(turn => scene.children.map(part => () => {
-        if (part.visible && part.parent === scene) windows.prepare(gl, scene, eye, part, turn)
+        if (part.parent === scene && inView(part, windows.view(eye, turn))) windows.prepare(gl, scene, eye, part, turn)
       })),
     ].reverse()
   }
