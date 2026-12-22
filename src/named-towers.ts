@@ -146,8 +146,8 @@ export const namedTowers: NamedTower[] = [
   tower('450 Sutter', 3714.25, -3296, 'ribbed', 0xeadbbd, steps([.96, 1], [1, .84])),
   tower('San Francisco Marriott Union Square', 3673.5, -3281.5, 'plain', 0xc9b69c, above(.14, { scale: .72 })),
   tower('101 Montgomery', 4185.875, -3380.125, 'precast', 0xefe7d6, [{ from: 0, to: .87 }, { from: .87, to: 1, tip: .5 }]),
-  tower('100 Van Ness', 2715.875, -1857, 'blue', 0xc0dcec),
-  tower('Fox Plaza', 2849.625, -1899.75, 'precast', 0xf4f1e6),
+  tower('100 Van Ness', 2714.75, -1857.5, 'blue', 0xc0dcec),
+  tower('Fox Plaza', 2848.5, -1900.375, 'precast', 0xf4f1e6),
   tower('One Maritime Plaza', 4473.125, -3955.375, 'granite', 0x79706a, slab,
     { braces: { rows: 6, columns: 2, width: .95, color: 0x8f8378 } }),
   tower('Shell Building', 4407.25, -3506.25, 'ribbed', 0xe6cda4, steps([.62, 1], [.84, .82], [.93, .68], [1, .5])),
@@ -201,9 +201,9 @@ const byPosition = new Map(namedTowers.map(t => [`${t.x},${t.z}`, t]))
 export const namedTower = (p: Point) => byPosition.get(`${p.x},${p.z}`)
 export const claddingCell = (name: Cladding) => cladding[name]
 
-// The survey holds a second, slightly larger outline of two towers. Drawing
-// both would hide the profile inside a plain box.
-const duplicates = new Set(['2714.75,-1857.5', '2848.5,-1900.375'])
+// The survey holds a second, slightly smaller outline inside two towers.
+// The larger one is drawn because it is what players bump into.
+const duplicates = new Set(['2715.875,-1857', '2849.625,-1899.75'])
 export const duplicateOutline = (p: Point) => duplicates.has(`${p.x},${p.z}`)
 
 // Clockwise like the city's building contours.

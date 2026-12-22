@@ -39,5 +39,5 @@ it('draws a sized plan around its centre and scales a mapped one', () => {
   expect(square.map(p => [p.x, p.z])).toEqual([[10, 7], [10, 3], [0, 3], [0, 7]])
   const shrunk = planRing({}, [{ x: 0, z: 0 }, { x: 4, z: 0 }], { x: 2, z: 0 }, .5)
   expect(shrunk).toEqual([{ x: 1, z: 0 }, { x: 3, z: 0 }])
-  expect(duplicateOutline({ x: 2714.75, z: -1857.5 })).toBe(true)
+  expect(duplicateOutline({ x: 2715.875, z: -1857 })).toBe(true)
 })
