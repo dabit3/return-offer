@@ -64,6 +64,8 @@ try {
   await cdp.send('Network.enable')
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
   await page.addInitScript(() => performance.setResourceTimingBufferSize(5000))
+  // This harness starts from the opening mission, not the first-launch flyover.
+  await page.addInitScript(() => localStorage.setItem('return-offer.flyover.v1', '1'))
   await page.goto('http://localhost:' + port + '/')
   await page.locator('#intro').waitFor({ state: 'detached', timeout: 90000 })
   await frame('intro')
