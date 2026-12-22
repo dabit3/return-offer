@@ -48,10 +48,11 @@ describe('Career saves', () => {
       controls: { pressed: () => false, down: () => false }, sound: { endedCues: 0 }, career,
       inOpening: true, opening, firstJob: lab, runner: { position, yawView: 0 },
     })
-    window.addEventListener('pagehide', () => game.interruptMission(!persisted))
+    game.interruptOnExit()
     career.campaign.begin(lab, career, game.sound)
     game.updateOpening(.016)
     window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+    if (persisted) window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }))
     const saved = resume().state.runs?.[lab.id]
     await career.campaign.uploaded
     expect(saved).toEqual({ activeMs: 3000, errors: 0 })
@@ -96,7 +97,66 @@ describe('Career saves', () => {
     expect(reloaded.next).toBe(lab)
   })
 
-  it('saves a cached page’s live attempt without treating suspension as a restart', () => {
+  it.each(['mission', 'opening'])('charges one error when a cached page returns and reloads mid-%s', place => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    attempt.activeMs = 4200
+    const game = Object.assign(Object.create(Game.prototype), { career, sound: {}, firstJob: lab }, place === 'mission'
+      ? { active: { job: lab, status: 'running', playing: true } }
+      : { inOpening: true, opening: { stage: 'chase', locked: false } })
+    game.interruptOnExit()
+    const hide = (persisted: boolean) => window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+    hide(true)
+    expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 1 })
+    hide(false)
+    expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 1 })
+  })
+
+  it.each([
+    { moved: false, persisted: false }, { moved: false, persisted: true },
+    { moved: true, persisted: false }, { moved: true, persisted: true },
+  ])('saves free-roam turns on exit (moved: $moved, cached: $persisted)', ({ moved, persisted }) => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    career.checkpoint({ ...position, y: 3 }, position.yaw)
+    const runner = { position: { x: position.x + (moved ? 8 : 0), y: 3, z: position.z }, yawView: 0.4 }
+    const game = Object.assign(Object.create(Game.prototype), { career, runner, started: moved, busy: false })
+    game.interruptOnExit()
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+    expect(resume().state.position).toEqual({ ...runner.position, yaw: runner.yawView })
+    expect(resume().state.attempt).toBeUndefined()
+  })
+
+  it('keeps the previous checkpoint when leaving during fast travel', () => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    career.checkpoint(position, position.yaw)
+    const runner = { position: { x: 0, z: 0 }, yawView: 0 }
+    const game = Object.assign(Object.create(Game.prototype), { career, runner, started: true, busy: true })
+    game.interruptOnExit()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(resume().state.position).toEqual(position)
+  })
+
+  it('keeps a newer save made while the page was cached', () => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    career.startAttempt(lab).activeMs = 4200
+    const game = Object.assign(Object.create(Game.prototype), {
+      career, sound: {}, active: { job: lab, status: 'running', playing: true },
+    })
+    game.interruptOnExit()
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+    const newer = resume()
+    newer.startAttempt(lab).activeMs = 9000
+    newer.checkpoint(position, 0)
+    const saved = resume().state
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }))
+    expect(resume().state).toEqual(saved)
+  })
+
+  it('saves a live attempt without counting an error when it is not abandoned', () => {
     const career = resume()
     const attempt = career.startAttempt(lab)
     career.checkpoint(position, 0)
@@ -190,6 +250,66 @@ describe('Career saves', () => {
     const saved = load().state
     expect([saved.outcome, saved.terms]).toEqual([outcome, terms])
     expect(saved.completed).toContain(finale.id)
+  })
+
+  const offer = 'The score server didn’t confirm this finish. Reload, then check Career for a score link.'
+  it.each([
+    { event: 'every last reply is lost', reload: true },
+    { event: 'the server comes back with the finish', reload: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
+    { event: 'the server verified a run the browser could not save', reload: false, unsaved: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
+    { event: 'the server comes back without the finish', reload: false, back: { completed: 1, link: null } },
+    { event: 'neither the server nor the browser saved the finish', reload: false, unsaved: true, back: { completed: 1, link: null } },
+    { event: 'an earlier upload fails with the last one queued', reload: true, gap: true },
+    { event: 'the connection drops before the last upload', reload: false, early: true },
+  ])('offers a reload to check for a score link only if the server can have it: $event', async ({ reload, back, gap, early, unsaved }) => {
+    if (unsaved) vi.stubGlobal('localStorage', undefined)
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('document', { createElement: (tag: string) => ({
+      tag, textContent: '', children: [] as unknown[], classList: { add() {} }, setAttribute() {}, append(...nodes: unknown[]) { this.children.push(...nodes) },
+    }) })
+    const deal: Job = { ...lab, id: 'termsheetwar', alternative: undefined, payout: 0 }
+    const finale: Job = { ...deal, id: 'returnoffer' }
+    const career = new Career([deal, finale], [])
+    career.state.campaign = 'd'.repeat(32)
+    career.startAttempt(deal).activeMs = 1000
+    career.complete(deal, position, 0)
+    const status = { id: career.state.campaign, sequence: 1, completed: 1, phase: 'ready', performance: career.performance, link: null }
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json(status)).mockRejectedValue(new TypeError())
+    vi.stubGlobal('fetch', fetch)
+    await career.campaign.connect(career)
+    // The server turns the last upload away while the one before it is missing.
+    if (gap) fetch.mockImplementation(async (_, options?: { body?: string }) => {
+      if (options?.body && JSON.parse(options.body).sequence === 2) return new Response(null, { status: 409 })
+      throw new TypeError()
+    })
+    vi.useFakeTimers()
+    const sound = { endedCues: 0 } as unknown as Sound
+    const controls = { pressed: () => false, down: () => false } as unknown as Controls
+    career.campaign.begin(finale, career, sound)
+    career.startAttempt(finale).activeMs = 2000
+    for (const end of [undefined, 'ready'] as const) {
+      for (let i = 0; i < batchSize; i++) career.campaign.input(controls, sound)
+      career.campaign.flush(sound, end)
+      if (early) await vi.advanceTimersByTimeAsync(20_000)
+    }
+    await vi.advanceTimersByTimeAsync(20_000)
+    if (gap) expect(fetch.mock.calls.filter(([, options]) => options?.body && JSON.parse(options.body).sequence === 2)).toHaveLength(1)
+    career.complete(finale, position, 0)
+    if (back) {
+      fetch.mockResolvedValue(Response.json({ ...status, ...back }))
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(career.campaign.notice).toEqual({ kind: 'restart', completed: back.completed, forgiven: false, ...(back.link && { finished: true }) })
+    }
+    const panel = career.campaign.panel(career) as unknown as { children: { textContent: string, children: { textContent: string }[] }[] }
+    await vi.advanceTimersByTimeAsync(0)
+    const [notice, row] = panel.children
+    if (unsaved) {
+      expect(career.stored).toBe(false)
+      expect(notice.textContent).not.toMatch(/reload/i)
+      expect(notice.textContent).toContain('Keep this tab open')
+    }
+    expect(notice.textContent === offer).toBe(reload)
+    expect(row?.children.map(button => button.textContent)).toEqual(reload ? ['Reload to check'] : undefined)
   })
 
   it('keeps the local deal when the finale is not verified', () => {

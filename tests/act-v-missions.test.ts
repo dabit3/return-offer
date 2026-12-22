@@ -700,16 +700,20 @@ it.each([320 / 720, 360 / 800, 390 / 844, 9 / 16])('fits every corner of the nea
     camera.updateMatrixWorld()
     const { root } = bidders[sign < 0 ? 0 : 1].board
     root.updateWorldMatrix(true, true)
-    let edge = 0
+    let edge = 0, top = -1
     root.traverse(mesh => {
       if (!(mesh instanceof Mesh)) return
       const { position } = mesh.geometry.attributes
       for (let i = 0; i < position.count; i++) {
         const corner = new Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).project(camera)
         edge = Math.max(edge, Math.abs(corner.x), Math.abs(corner.y))
+        top = Math.max(top, corner.y)
       }
     })
     expect(edge, 'side ' + sign * side).toBeLessThan(.97)
+    // The mission card reaches this far down a 320 x 720 screen.
+    expect(top, 'top at side ' + sign * side).toBeLessThan(.44)
+    expect(mission.objective?.cue).toBeUndefined()
     const { x, z } = runner.position
     expect(Math.abs(new Vector3(x, 1, z).project(camera).x)).toBeLessThan(1)
   }

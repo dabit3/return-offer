@@ -21,6 +21,7 @@ async function check(touch) {
       if (m.type() === 'error') errors.push(m.text())
       else if (m.type() === 'log') console.log(m.text())
     })
+    await p.addInitScript(() => localStorage.setItem('return-offer.flyover.v1', '1'))
     await p.addInitScript(() => {
       for (const ev of ['pointerdown', 'pointerup', 'click'])
         window.addEventListener(
