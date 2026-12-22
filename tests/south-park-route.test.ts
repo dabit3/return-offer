@@ -87,6 +87,27 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
   }))
 })
 
+it('uses controller A to leave a result card, ignoring a repeated final press', async () => {
+  const { Game } = await import('../src/game')
+  const next: Place = { id: 'firsthire', name: 'Headcount of One', area: 'Ferry Plaza', type: 'story', x: 4935, z: -3935 }
+  const travel = vi.fn()
+  const active = { status: 'running', clock: 5, job: { type: 'story' } }
+  const controls = { gamepadAction: true, pressed: () => false }
+  const game = Object.assign(Object.create(Game.prototype), {
+    travel, active, controls, opening: {}, career: { next, state: {}, campaign: {} }, time: 0, tipTime: 0,
+    view: { updateDusk: vi.fn() }, driving: {}, updateAssignment: vi.fn(), busy: true,
+  })
+  game.simulate(0.016)
+  expect(travel).not.toHaveBeenCalled()
+  Object.assign(active, { status: 'done', clock: 0.2 })
+  expect(game.gamepadFastTravelTarget).toBe(next)
+  game.simulate(0.016)
+  expect(travel).not.toHaveBeenCalled()
+  active.clock = 0.7
+  game.simulate(0.016)
+  expect(travel).toHaveBeenCalledExactlyOnceWith(next)
+})
+
 it('uses controller A for travel only when no nearby interaction takes it', async () => {
   const { Game } = await import('../src/game')
   const target: Place = { id: 'firsthire', name: 'Headcount of One', area: 'Ferry Plaza', type: 'story', x: 4935, z: -3935 }

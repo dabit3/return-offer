@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { Actor } from './actors'
-import { Assignment, frameShot } from './assignment'
+import { Assignment, frameShot, stageClock } from './assignment'
 import type { Crew, Objective } from './assignment'
 import { alignment } from './dialogue'
 import { bearing, clamp, distance, offset, smoothstep } from './math'
@@ -146,6 +146,18 @@ export class Release extends Assignment {
   }
 
   private approach() {
+    const { runner } = this.crew
+    const { x, z } = runner.position
+    const remaining = stageClock(this.remaining, deadline, 1 - this.online / sockets.length)
+    this.saveStage('Retry relay ' + (this.online + 1), () => {
+      this.remaining = remaining
+      runner.travel({ x, z }, runner.yaw)
+      this.aim()
+    })
+    this.aim()
+  }
+
+  private aim() {
     const { runner } = this.crew
     this.phase = 'find'
     this.clock = 0
