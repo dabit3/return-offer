@@ -421,7 +421,7 @@ export function installMissionInput() {
       }
     } else if (site === 'incidentreview') {
       const [left, right] = cut.includes('arrows') ? ['ArrowLeft', 'ArrowRight'] : ['KeyA', 'KeyD']
-      const pull = labels.includes('Hold, then move left')
+      const pull = labels.includes('Hold and move left')
       const running = labels.some(label => /^0:\d\d\.\d$/.test(label))
       if (!action && cut !== 'miss' && running) {
         down(cut.includes('safe') ? left : right)

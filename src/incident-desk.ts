@@ -14,8 +14,8 @@ interface Meter { label: string, value: string, fill: number, mark?: number }
 export function incidentSign(r: Rollback, briefing = false): { message: string, detail: string, color: string, meter?: Meter } {
   if (r.recovered) return { message: 'RECOVERED', detail: '50 OPEN TICKETS   /   OWNERS: 0', color: mint }
   if (briefing) return { message: 'OUTAGE', detail: '50 TICKETS   /   1 BUG', color: red }
-  if (r.stopped) return r.gripping || r.atSwitch
-    ? { message: 'PULL LEFT', detail: 'NO MORE BURSTS', color: mint }
+  if (r.stopped) return r.gripping ? { message: 'MOVE LEFT', detail: 'KEEP HOLDING', color: mint }
+    : r.atSwitch ? { message: 'HOLD + MOVE LEFT', detail: 'NO MORE BURSTS', color: mint }
     : { message: 'FEED OFF', detail: 'SAFE TO ROLL BACK   →', color: mint }
   if (r.brake) return {
     message: 'BRAKING', detail: 'KEEP HOLDING', color: yellow,
@@ -29,10 +29,10 @@ export function incidentSign(r: Rollback, briefing = false): { message: string, 
   if (r.jammed) return { message: 'JAMMED', detail: 'LET GO', color: red, meter }
   if (r.printing) return { message: 'PRINTING', detail: 'HANDS OFF', color: red, meter }
   if (r.gripping) return r.clearRun
-    ? { message: 'PULL LEFT', detail: 'BEAT THE BURST', color: mint, meter }
+    ? { message: 'MOVE LEFT', detail: 'KEEP HOLDING', color: mint, meter }
     : { message: 'LET GO', detail: 'TOO LATE TO FINISH', color: red, meter }
   if (r.atSwitch) return r.clearRun
-    ? { message: 'GRAB NOW', detail: 'HOLD, THEN PULL LEFT', color: mint, meter }
+    ? { message: 'GRAB NOW', detail: 'HOLD + MOVE LEFT', color: mint, meter }
     : { message: 'WAIT', detail: 'TOO LATE TO FINISH', color: yellow, meter }
   return { message: 'OUTAGE', detail: '← SAFER    FASTER →', color: red, meter }
 }

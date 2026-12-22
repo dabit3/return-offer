@@ -62,14 +62,15 @@ export class IncidentReview extends Assignment {
     const plan = { goal: '← Stop the feed first. It’s safer.', detail: 'Or go right: faster, but it can jam.' }
     if (this.briefing) return { title, ...plan, prompt: this.introPrompt, actionOnly: true }
     const task = { title, seconds: r.left, actionOnly: true }
-    const pull = 'Hold, then move left'
+    const pull = 'Hold and move left'
+    const goal = r.gripping ? 'Keep holding and move left.' : 'Hold the switch while you move left.'
     if (r.stopped) return r.atSwitch || r.gripping ? {
-      ...task, goal: 'Pull the switch left to LAST GOOD.', detail: 'Feed stopped  ·  No more jams', progress: r.pull, prompt: pull,
+      ...task, goal, detail: 'Feed stopped  ·  No more jams', progress: r.pull, prompt: pull,
     } : { ...task, goal: 'Move right to the rollback switch →', detail: 'Feed stopped  ·  No more jams' }
     if (r.jammed) return { ...task, goal: 'Jammed! Let go and try again.', detail: 'Or go left and stop the feed.' }
     if (r.gripping || r.atSwitch) return {
-      ...task, goal: 'Pull left between ticket bursts.',
-      detail: r.printing ? 'Printing! Wait for a gap.' : r.clearRun ? 'Enough time. Pull now.'
+      ...task, goal,
+      detail: r.printing ? 'Printing! Wait for a gap.' : r.clearRun ? 'Enough time before the burst. Go!'
         : r.gripping ? 'Too late. Let go!' : 'Too late. Wait for the next gap.',
       progress: r.pull, prompt: r.clearRun ? pull : undefined,
     }
