@@ -515,7 +515,7 @@ export class Game {
     // A page restored from the back/forward cache reloads, which hides it again. Count one exit.
     window.addEventListener('pagehide', () => {
       if (this.inOpening || this.active) this.interruptMission()
-      else if (this.started && !this.busy) this.career.checkpoint(this.runner.position, this.runner.yawView)
+      else if (!this.busy) this.career.checkpoint(this.runner.position, this.runner.yawView)
     }, { once: true })
   }
 
