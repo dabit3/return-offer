@@ -177,15 +177,20 @@ it.each(['Badges', 'Wi-Fi devices'])('keeps the %s car count and clock through V
   expect(updated).not.toContain(verified.cue.text)
 })
 
-it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844], [1280, 720]])(
+it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844], [568, 320], [667, 340], [667, 375], [740, 360], [844, 390], [932, 430], [1024, 500], [1024, 600], [1280, 720]])(
   'reserves room for Fast travel and Share fundraise below a scored act at %i×%i', (width, height) => {
     const { hud, controls, box, text, scale } = setup({ title: 'Pitch', goal: '' }, width, height)
     const completion = '$3,500,000 raised   ·   New personal best'
-    const scorecard = { heading: '+56,821 pts   /   +$8,400 bonus', detail: '22.80s active   ·   0 errors   ·   522,000 pts total' }
+    const scorecard = { heading: '+56,821 pts   /   +$8,400 bonus', detail: '22.80s active   ·   2 errors   ·   522,000 pts total',
+      better: [{ label: 'No errors', gain: '+18,182 pts   /   +$4,545' }, { label: 'No errors, 10s faster', gain: '+30,682 pts   /   +$7,670' }],
+      outlook: 'Worth +$7,670 by mission 25' }
     hud.draw({ title: '', sound: 'on', completion, scorecard, actComplete: 'Act I complete' } as Display)
     const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +/g, ' ')
-    expect(labels).toBe(['MISSION COMPLETE', completion, scorecard.heading.toUpperCase(), scorecard.detail, 'ACT I COMPLETE']
-      .join(' ').replace(/ +/g, ' '))
+    const summary = ['MISSION COMPLETE', completion, scorecard.heading.toUpperCase(), scorecard.detail, 'ACT I COMPLETE']
+      .join(' ').replace(/ +/g, ' ')
+    expect(labels.startsWith(summary)).toBe(true)
+    expect(labels).toContain('No errors, 10s faster')
+    expect(labels).toContain('+30,682 pts / +$7,670')
     const [left, top, w, h] = box.mock.calls[0]
     const map = controls.touchLayout().get('KeyM')!
     expect((left + w) * scale < map.x - map.radius || top * scale > map.y + map.radius).toBe(true)

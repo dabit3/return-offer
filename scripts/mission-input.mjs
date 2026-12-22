@@ -634,7 +634,7 @@ export function installMissionInput() {
       } else if (labels.includes('Start field test') && action === 6) {
         press('KeyE')
         action++
-        down('KeyW')
+        if (!cut.includes('miss')) down('KeyW')
         approached = time
       } else if (action === 7) {
         const t = time - approached
