@@ -14,8 +14,9 @@ function mockAudio(duration = 1) {
     resume = resume
     suspend = suspend
     createGain() { return { gain: { value: 0, ...automation }, connect: (node: unknown) => node } }
-    createBufferSource() { return { playbackRate: {}, connect: (node: unknown) => node, start() {}, stop() {} } }
-    createStereoPanner() { return { pan: {}, connect: (node: unknown) => node } }
+    createBufferSource() { return { playbackRate: { ...automation }, connect: (node: unknown) => node, start() {}, stop() {} } }
+    createStereoPanner() { return { pan: { ...automation }, connect: (node: unknown) => node } }
+    createBiquadFilter() { return { frequency: { setTargetAtTime() {} }, connect: (node: unknown) => node } }
     createDynamicsCompressor() {
       return { threshold: {}, ratio: {}, knee: {}, connect() {} }
     }
@@ -197,6 +198,179 @@ it('swells a periodic foghorn inland during Karl, but not in clear air or while 
     expect(horns()[0][1]).toBeGreaterThan(0)
     sound.update(40, inland, false, 0, undefined, 1)
     expect(horns()).toHaveLength(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('dips music under speech, then frees the previous song once its mission ends', async () => {
+  const { automation } = mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    const line = { speaker: 'Priya', text: 'Go.', audio: 'briefing', duration: 3 }
+    await sound.load(['chase'])
+    await sound.loadMissionDialogue([line])
+    sound.start()
+    sound.update(.1, point)
+    expect(automation.setTargetAtTime).not.toHaveBeenCalledWith(.55, expect.anything(), expect.anything())
+    sound.say(line)
+    sound.update(.1, point)
+    sound.update(.1, point)
+    expect(automation.setTargetAtTime).toHaveBeenCalledWith(.55, expect.anything(), .09)
+    sound.score('mission')
+    await vi.waitFor(() => expect(sound.waveform('mission', 1)[0]).toBe(.5))
+    sound.update(1, point)
+    for (let i = 0; i < 7; i++) sound.update(1, point)
+    expect(sound.waveform('chase', 1)[0]).toBe(.5)
+    sound.releaseMissionDialogue()
+    for (let i = 0; i < 7; i++) sound.update(1, point)
+    expect(sound.waveform('chase', 1)[0]).toBe(0)
+    expect(sound.waveform('mission', 1)[0]).toBe(.5)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('changes free-roam songs on the audio clock when frames are slow', async () => {
+  const { clock } = mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    sound.score('cruise')
+    sound.start()
+    await vi.waitFor(() => expect(sound.waveform('cruise2', 1)[0]).toBe(.5))
+    sound.update(.084, point)
+    for (let i = 0; i < 160; i++) {
+      clock.time += 1
+      sound.update(.084, point)
+    }
+    await vi.waitFor(() => expect(sound.waveform('cruise3', 1)[0]).toBe(.5))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('frees free-roam songs that loaded during mission restarts but never played', async () => {
+  mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    sound.start()
+    await sound.load(['mission'])
+    sound.score('mission')
+    sound.update(.1, point)
+    for (const song of ['cruise2', 'cruise3', 'cruise']) {
+      sound.clear()
+      sound.score('cruise')
+      await vi.waitFor(() => expect(sound.waveform(song, 1)[0]).toBe(.5))
+      sound.clear()
+      sound.score('mission')
+      for (let i = 0; i < 80; i++) sound.update(.1, point)
+      expect(sound.waveform(song, 1)[0]).toBe(0)
+    }
+    expect(sound.waveform('mission', 1)[0]).toBe(.5)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps a mission song for its cue, restarts the intro on a retry and frees both after leaving', async () => {
+  mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const starts = vi.spyOn(sound, 'play')
+    const played = (song: string) => starts.mock.calls.filter(([name]) => name === song).length
+    const point = { x: 0, z: 0 }
+    const wait = () => { for (let i = 0; i < 80; i++) sound.update(.1, point) }
+    const lines = [{ speaker: 'Priya', text: 'Go.', audio: 'briefing', duration: 3 }]
+    await Promise.all([sound.load(['chase', 'valley']), sound.loadMissionDialogue(lines)])
+    sound.score('chase')
+    sound.start()
+    wait()
+    expect(sound.waveform('valley', 1)[0]).toBe(.5)
+    sound.score('valley')
+    wait()
+    expect(played('valley')).toBe(1)
+    sound.score('chase')
+    wait()
+    expect(played('chase')).toBe(2)
+    sound.releaseMissionDialogue()
+    sound.score('cruise')
+    wait()
+    expect(sound.waveform('chase', 1)[0]).toBe(0)
+    expect(sound.waveform('valley', 1)[0]).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('frees a mission song when the player leaves before its cue', async () => {
+  mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    await Promise.all([sound.load(['chase', 'valley']),
+      sound.loadMissionDialogue([{ speaker: 'Priya', text: 'Go.', audio: 'briefing', duration: 3 }])])
+    sound.score('chase')
+    sound.start()
+    sound.update(.1, { x: 0, z: 0 })
+    sound.releaseMissionDialogue()
+    sound.score('cruise')
+    for (let i = 0; i < 80; i++) sound.update(.1, { x: 0, z: 0 })
+    expect(sound.waveform('valley', 1)[0]).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('gives a free-roam song its full length when loading a destination delays its start', async () => {
+  const { clock, automation } = mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    sound.start()
+    sound.update(.1, point)
+    sound.score('cruise')
+    await vi.waitFor(() => expect(sound.waveform('cruise2', 1)[0]).toBe(.5))
+    clock.time += 60
+    sound.update(.1, point)
+    clock.time += 100
+    automation.setTargetAtTime.mockClear()
+    sound.update(.1, point)
+    expect(automation.setTargetAtTime).toHaveBeenCalledWith(.42, clock.time, .35)
+    clock.time += 40
+    automation.setTargetAtTime.mockClear()
+    sound.update(.1, point)
+    expect(automation.setTargetAtTime).not.toHaveBeenCalledWith(.42, clock.time, .35)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps a cue song through a retry that starts while it is still fading', async () => {
+  mockAudio(3)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    const lines = [{ speaker: 'Priya', text: 'Go.', audio: 'briefing', duration: 3 }]
+    const attempt = () => Promise.all([sound.load(['chase', 'valley']), sound.loadMissionDialogue(lines)])
+    sound.start()
+    await attempt()
+    sound.score('valley')
+    sound.update(.1, point)
+    sound.releaseMissionDialogue()
+    sound.score('cruise')
+    await attempt()
+    sound.score('chase')
+    for (let i = 0; i < 200; i++) sound.update(.1, point)
+    expect(sound.waveform('valley', 1)[0]).toBe(.5)
   } finally {
     vi.unstubAllGlobals()
   }

@@ -19,7 +19,6 @@ import type { Runner } from './runner'
 import type { MissionRun } from './scoring'
 import type { ReceiptReview } from './receipt-review'
 import type { Switchboard } from './renewal'
-import type { RunwayForecast } from './runway-forecast'
 import type { SprintFlight } from './sprint-flight'
 import type { Line, Music, Sound } from './sound'
 
@@ -41,7 +40,6 @@ export interface Objective {
   wires?: ClosingWires
   switchboard?: Switchboard
   timing?: { cursor: number, center: number, tolerance: number }
-  runway?: Readonly<RunwayForecast>
   flight?: SprintFlight
   cue?: {
     text: string
