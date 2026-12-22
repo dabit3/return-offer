@@ -4,6 +4,31 @@ import { Landmarks } from '../src/landmarks'
 import { View } from '../src/render'
 import { releaseHiddenImageTextures } from '../src/texture-residency'
 
+it('warms up initial districts together and precompiles districts that arrive later', async () => {
+  const scene = new Scene(), camera = {}, target = {}
+  const compileAsync = vi.fn().mockResolvedValue(undefined)
+  const gl = {
+    compileAsync, getContext: () => ({ isContextLost: () => false }),
+    getRenderTarget: () => target, setRenderTarget: vi.fn(),
+  }
+  const view = Object.assign(Object.create(View.prototype), { scene, camera, gl, target, marine: { render: vi.fn() } })
+  const district = new Group()
+  expect(view.compile(district)).toBeUndefined()
+  scene.add(district)
+  expect(compileAsync).not.toHaveBeenCalled()
+
+  const warming = view.warmup()
+  expect(compileAsync).toHaveBeenCalledWith(scene, camera)
+  const next = new Group()
+  await view.compile(next)
+  expect(compileAsync).toHaveBeenCalledWith(next, camera, scene)
+  await warming
+  const last = new Group()
+  await view.compile(last)
+  expect(compileAsync).toHaveBeenCalledWith(last, camera, scene)
+  expect(compileAsync).toHaveBeenCalledTimes(3)
+})
+
 it('releases only uploaded image textures no longer used by a visible scene group', () => {
   class Image {}
   vi.stubGlobal('HTMLImageElement', Image)

@@ -334,7 +334,8 @@ export class Landmarks {
           node.matrixWorldAutoUpdate = false
         })
       }
-      await this.view.compile(group)
+      const compiling = this.view.compile(group)
+      if (compiling) await compiling
       root.add(group)
       root.matrixWorldAutoUpdate = !!district.animate && root.visible
       district.built = district.resident = true

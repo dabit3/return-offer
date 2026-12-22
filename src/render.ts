@@ -176,6 +176,7 @@ export class View {
   private bodyMaterials = new Map<T.MeshStandardMaterial, T.MeshStandardMaterial>()
   private hidden = new Map<T.Mesh, T.Material | T.Material[]>()
   private contextRestored = false
+  private warmupStarted = false
   private frames = 0
   readonly scene = new T.Scene()
   readonly camera = new T.PerspectiveCamera(55, 1, 0.12, 36000)
@@ -274,18 +275,16 @@ export class View {
   private uniformsOf = (material: T.Material) =>
     (this.gl.properties.get(material) as { uniforms?: Record<string, { value: unknown }> }).uniforms
 
-  // Compile scenery before it joins the scene.
-  async compile(root: T.Object3D) {
-    if (this.contextLost) return
+  // The initial districts compile with the whole scene. Only precompile later arrivals.
+  compile(root: T.Object3D) {
+    if (!this.warmupStarted || this.contextLost) return
     const previous = this.gl.getRenderTarget()
     this.gl.setRenderTarget(this.target)
-    let compiled: Promise<unknown>
     try {
-      compiled = this.gl.compileAsync(root, this.camera, this.scene)
+      return this.gl.compileAsync(root, this.camera, this.scene)
     } finally {
       this.gl.setRenderTarget(previous)
     }
-    await compiled
   }
 
   get duskEnabled() { return this.weather.mood === 'neon-dusk' }
@@ -392,6 +391,7 @@ export class View {
   }
 
   async warmup() {
+    this.warmupStarted = true
     if (this.contextLost) return
     updateDynamicMatrices(this.scene)
     this.gl.setRenderTarget(this.target)
