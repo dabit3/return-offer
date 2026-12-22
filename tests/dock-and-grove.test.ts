@@ -85,7 +85,7 @@ it('lands at each new discovery and cycles its three lines around the founder, n
     expect(encounter.near(offset(encounter.spot, yaw!, 2.8))).toBeDefined()
     expect(encounter.interact(offset(encounter.place, yaw!, -1.6))).toEqual([])
     const lines = Array.from({ length: 4 }, () => encounter.interact({ x, z })[0].text)
-    expect(lines[0]).toContain(pitches[i])
+    expect(lines[0]).toContain(i ? pitches[i] : 'we own the entire stack')
     expect(new Set(lines).size).toBe(3)
     expect(lines[3]).not.toBe(lines[2])
   }
@@ -93,10 +93,10 @@ it('lands at each new discovery and cycles its three lines around the founder, n
 
 it.each([
   [philanthropyFounder, 'grace-cathedral', 'Post-Exit Philanthropy Salon Founder',
-    'Longtermist Liquidity for Fifth-Dimension Impact'],
+    'Longtermist Liquidity for Fifth-Dimension Impact', 'I’m giving it all away'],
   [defenseTechFounder, 'fort-point-brick-archway', 'Sovereign-Cloud Defense-Tech Founder',
-    'Air-Gapped Brick-and-Mortar Inference Bunkers'],
-] as const)('places the %s interaction on the founder rather than its arrival', (create, id, title, pitch) => {
+    'Air-Gapped Brick-and-Mortar Inference Bunkers', 'Air-Gapped Brick-and-Mortar Inference Bunkers'],
+] as const)('places the %s interaction on the founder rather than its arrival', (create, id, title, pitch, quote) => {
   const founder = create()
   const collision = new Collision(city)
   const fort = city.sites.find(site => site.fort)!
@@ -112,7 +112,7 @@ it.each([
   expect(founder.interact(offset(place, place.yaw!, -1))).toEqual([])
   const lines = Array.from({ length: 4 }, () => founder.interact(place)[0])
   expect(lines[0]).toMatchObject({ speaker: title })
-  expect(lines[0].text).toContain(pitch)
+  expect(lines[0].text).toContain(quote)
   expect(new Set(lines.map(line => line.text)).size).toBe(3)
   expect(lines[3]).not.toEqual(lines[2])
 })
@@ -183,9 +183,9 @@ it('keeps the landmark solids off the Nob Hill street and Fort Point walking rou
 
 it.each([
   [muralFounder, clarionAlley, clarionObstacles, 'clarion-alley', 'Generative Mural-Wrapper Founder',
-    'We tokenized every mural in the Mission, pivoted to an AI paint-roller wrapper, and raised $18M pre-seed.'],
+    'We turned every mural in the Mission into a token. Then we pivoted to an AI paint roller. We’ve raised $18M, and nobody’s painted anything.'],
   [moneyballFounder, giantGlove, gloveObstacles, 'oracle-park-giant-glove', 'Moneyball-for-Hiring Founder',
-    'We replaced whiteboard interviews with launch-angle telemetry — 0.412 on-base percentage for staff engineers.'],
+    'We replaced the whiteboard interview with a batting cage. Our new staff engineer can’t code, but he’s hitting .412.'],
 ] as const)('routes players to %s without blocking the approach or nearby encounters',
   (create, site, addObstacles, id, speaker, firstLine) => {
     const founder = create()
@@ -357,7 +357,7 @@ it('puts the pier pitch and binocular view on a walkable optional dock beside th
   expect(start).toMatchObject({ id: 'alcatraz-dock', type: 'place' })
   const yaw = start.yaw! - 0.15
   const pitch = offset(start, yaw, 2.5)
-  expect(dock.interact(pitch)[0]).toMatchObject({ speaker: 'Hardcore Founder', text: expect.stringContaining('Zero distractions') })
+  expect(dock.interact(pitch)[0]).toMatchObject({ speaker: 'Hardcore Founder', text: expect.stringContaining('moving the office to Alcatraz') })
   expect(dock.interact(redwoodPark)).toEqual([])
   const viewer = offset(start, yaw, 6.9)
   expect(city.terrainHeight(viewer.x, viewer.z)).toBeLessThan(city.ground(viewer))
@@ -376,7 +376,7 @@ it('puts the pier pitch and binocular view on a walkable optional dock beside th
     const p = camera.position.clone().addScaledVector(sightline, meters)
     expect(collision.building(p, 0.2, p.y), 'sightline at ' + meters).toBeUndefined()
   }
-  expect(dock.reading.caption).toContain('employee turnover')
+  expect(dock.reading.caption).toContain('last ferry')
   animate(1, viewer)
 })
 

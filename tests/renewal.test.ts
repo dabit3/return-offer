@@ -12,6 +12,7 @@ import { Face } from '../src/face'
 import { Hud } from '../src/hud'
 import type { Point } from '../src/math'
 import { Renewal, SupportLine } from '../src/renewal'
+import { FollowCamera } from '../src/follow-camera'
 import { Runner } from '../src/runner'
 import { Sound, type Line } from '../src/sound'
 import { mouthTracks, shortestCue, spoken } from '../src/voice'
@@ -60,7 +61,7 @@ function setup(device: Device = 'letters', width = 390, height = 844, fps = 30) 
   const city = { blocks: new Map(), ground: () => 1, nearby: () => [], waterLevel: () => 0 } as unknown as City
   const collision = new Collision(city)
   const runner: Runner = Object.assign(Object.create(Runner.prototype), {
-    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(),
+    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(), follow: new FollowCamera(),
     locomotion() {}, carry() {}, pose() {}, yaw: 0,
   })
   const mission = new Renewal({ runner, controls, sound, city, collision, scene: new Group() } as unknown as Crew)
@@ -470,7 +471,7 @@ it.each([[30, false], [90, false], [90, true]] as const)('verifies a saved %i-da
     }
   }
   const voice = (text: string) => shortestCue(spoken('Toni', text)) + .1
-  const intro = voice('You’re our dedicated support team. Stay on either crew’s line to earn a month. The invoice phone buys you time.')
+  const intro = voice('You’re our dedicated support team. Both crews want to cancel. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.')
   hold(.88, 0, 1)
   hold(intro)
   hold(.1, 0, 0, false, 1)
@@ -528,7 +529,7 @@ it('verifies the same score for a longer briefing, however Miles spends it', asy
     }
     const voice = (text: string) => shortestCue(spoken('Toni', text)) + .1
     hold(.88, 0, 1)
-    hold(voice('You’re our dedicated support team. Stay on either crew’s line to earn a month. The invoice phone buys you time.') + extra, side)
+    hold(voice('You’re our dedicated support team. Both crews want to cancel. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.') + extra, side)
     hold(.1, 0, 0, false, 1)
     hold(1.3, -1)
     hold(4)

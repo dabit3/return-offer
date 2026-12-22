@@ -13,8 +13,8 @@ export function philanthropyFounder() {
     id: 'grace-cathedral', name: graceCathedral.name, area: 'Nob Hill · California & Taylor',
     keywords: 'Grace Cathedral Huntington Park Fountain Flood rose window labyrinth Post-Exit Philanthropy Salon Founder ' + pitch,
   }, title, pitch, [
-    pitch + ' — it’s a donor-advised fund for timelines where I already donated.',
-    'The labyrinth is our impact dashboard. Every lap moves the pledge two quarters out.',
+    'I’m giving it all away. I just can’t find a cause that’s as good as me.',
+    'Every time I walk the labyrinth, I push my donation back two quarters. It’s very calming.',
     'My exit was fully liquid. My giving is vesting over the next four centuries.',
   ])
 }

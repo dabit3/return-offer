@@ -53,7 +53,7 @@ export class AlcatrazDock {
 
   interact(point: Point): Line[] {
     return this.near(point) ? [
-      spoken(speaker, 'We’re moving the office to Alcatraz. Zero distractions. The last ferry is our retention strategy.'),
+      spoken(speaker, 'We’re moving the office to Alcatraz so nobody gets distracted. If you miss the last ferry, that’s retention.'),
     ] : []
   }
 
@@ -72,7 +72,7 @@ export class AlcatrazDock {
 
   get reading() {
     return { bearing: (360 + viewYaw * 180 / Math.PI) % 360, power: 10, title: 'ALCATRAZ',
-      caption: 'Zero distractions. Extremely low employee turnover.' }
+      caption: 'Nobody quits here. The last ferry left at four.' }
   }
 }
 

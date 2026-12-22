@@ -465,7 +465,7 @@ async function playCampaign() {
     )
     if (site === 'pitch') frames.push(
       { name: 'pitch-undo', labels: ['Move undone', '0 / 2 seats', 'Walls & bots stop slides.'] },
-      { name: 'both-seats', labels: ['Two billable seats. Zero people.', '2 / 2 seats', '$60', '+$20'] },
+      { name: 'both-seats', labels: ['Seat both bots. You can bill for both.', '2 / 2 seats', '$60', '+$20'] },
       { name: 'pitch-bidding', labels: ['A/D or ←/→   Switch choice', 'Take offer  ·  Speed bonus live'] },
       { name: 'pitch-terms', labels: ['A/D or ←/→   Switch choice', 'Sign term sheet'] },
     )

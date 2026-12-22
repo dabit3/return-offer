@@ -96,7 +96,7 @@ function pitchSign() {
     c.fillText('DEEP WORK  /  $12,000', w / 2, 243)
     c.fillStyle = '#ffcf65'
     c.font = 'bold 29px sans-serif'
-    c.fillText('NO SIGNAL. FULL SUBSCRIPTION.', w / 2, 339)
+    c.fillText('YOU STILL PAY FOR THE WI-FI', w / 2, 339)
   })
   face.position.set(0, .94, .103)
   const sign = frame.build()

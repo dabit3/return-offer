@@ -44,7 +44,7 @@ const ringCallouts = [
 ]
 const clockCallouts = [
   { seconds: 10, text: '10s · The Russian Hill HOA just filed a restraining order against your tires.' },
-  { seconds: 5, text: '5s · Five seconds left! Even a stalled robotaxi is faster.' },
+  { seconds: 5, text: '5s · Even a stalled robotaxi is faster.' },
 ]
 
 function loadBest() {

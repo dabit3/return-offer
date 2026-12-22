@@ -12,7 +12,7 @@ export class NotAFeature extends FounderStation {
   private fleet?: SprintFleet
 
   protected get intro() {
-    return 'Two slots. Fix dispatch and shift coverage for the people who already pay us. Or sell one to a man with a hundred and twenty grand and no idea what we do.'
+    return 'We’ve got two slots this sprint. Fix dispatch and the night shift for the people who already pay us. Or sell one slot to a man with a hundred and twenty grand and no idea what we do.'
   }
 
   override get result() {
@@ -71,7 +71,7 @@ export class NotAFeature extends FounderStation {
     if (!sprint.buyer) return this.succeed('BOTH FIXES LIVE  /  0 WAITING',
       'Both fixes shipped. The buyer walked. We did the right thing, and it cost a hundred and twenty grand. Don’t make it a habit.')
     this.succeed('+$120K  /  ' + sprint.crews + ' WAITING ON ' + sprint.deferred.toUpperCase(),
-      sprint.deferred === 'dispatch' ? 'The check arrived. So did the same delivery. Twice.'
-        : 'The buyer paid. The night shift is still “assigned to everyone,” like the dishes in a hacker house.')
+      sprint.deferred === 'dispatch' ? 'The buyer paid for his dashboard. We never fixed the double orders, so one guy just got two lunches.'
+        : 'The buyer paid. Nobody’s signed up for the night shift. It’s like the dishes in a hacker house. Everyone thinks it’s somebody else’s turn.')
   }
 }

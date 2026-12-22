@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Choices } from '../src/campaign'
 import { Career, companies, offers, readProgress } from '../src/career'
 import type { Job } from '../src/career'
+import type { Controls } from '../src/controls'
 import { Game } from '../src/game'
 import { Pitch } from '../src/pitch'
+import type { Sound } from '../src/sound'
+import { batchSize } from '../src/story-input'
 
 vi.mock('../src/world', () => ({ World: vi.fn() }))
 vi.mock('../src/scenery', async original => ({
@@ -24,7 +28,10 @@ describe('Career saves', () => {
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: store.get.bind(store), setItem: store.set.bind(store) })
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
 
   it.each([false, true])('checkpoints a finished opening during upload without an error (cached: %s)', async persisted => {
     vi.stubGlobal('window', new EventTarget())
@@ -129,6 +136,73 @@ describe('Career saves', () => {
     expect(loaded.next).toBeUndefined()
     expect(loaded.state.completed).toEqual([lab.id, found.id, pitch.id, gig.id])
     expect(loaded.state.runs?.pitch).toEqual({ activeMs: 4000, errors: 1 })
+  })
+
+  it.each([
+    'every reply arrives', 'another tab replays the deal during the finale', 'every last reply is lost',
+    'the server has no deal',
+  ])('plays and saves the verified deal after a replay when %s', async event => {
+    vi.stubGlobal('window', new EventTarget())
+    const deal: Job = { ...lab, id: 'termsheetwar', alternative: undefined, payout: 0 }
+    const finale: Job = { ...deal, id: 'returnoffer' }
+    const load = () => new Career([deal, finale], [])
+    const career = load()
+    career.state.campaign = 'd'.repeat(32)
+    career.startAttempt(deal).activeMs = 1000
+    career.complete(deal, position, 0, true, { terms: 'founder' })
+    const status = {
+      id: career.state.campaign, sequence: 1, completed: 1, phase: 'ready', performance: career.performance,
+      choices: event === 'the server has no deal' ? {} : { outcome: 'acquired', terms: 'founder' },
+    }
+    const { outcome, terms } = status.choices as Choices
+    career.complete(deal, position, 0, false, { terms: 'team' })
+    career.state.sprint = { buyer: false }
+    const offline = load()
+    expect(offline.state).toMatchObject({ outcome: 'independent', terms: 'team' })
+    expect(offline.missionState()).toMatchObject({ outcome: 'independent', terms: 'team' })
+
+    const running = { ...status, phase: 'running', sequence: 2 }
+    const finished = { ...status, completed: 2, sequence: 3 }
+    const lost = event === 'every last reply is lost'
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json(status))
+      .mockResolvedValueOnce(Response.json(running))
+    vi.stubGlobal('fetch', lost ? fetch.mockRejectedValue(new TypeError()) : fetch.mockResolvedValueOnce(Response.json(finished)))
+    const online = load()
+    const sound = { endedCues: 0 } as unknown as Sound
+    const controls = { pressed: () => false, down: () => false } as unknown as Controls
+    await online.campaign.connect(online)
+    expect(online.missionState()).toMatchObject({ outcome: 'independent', terms: 'team' })
+    online.campaign.begin(finale, online, sound)
+    expect(online.missionState()).toMatchObject({ outcome, terms, sprint: undefined })
+    online.startAttempt(finale).activeMs = 2000
+    if (event.startsWith('another tab')) load().complete(deal, position, 0, false, { terms: 'founder' })
+    if (lost) vi.useFakeTimers()
+    for (const end of [undefined, 'ready'] as const) {
+      for (let i = 0; i < batchSize; i++) online.campaign.input(controls, sound)
+      online.campaign.flush(sound, end)
+    }
+    if (lost) await vi.advanceTimersByTimeAsync(20_000)
+    await online.campaign.uploaded
+    expect(online.campaign.online).toBe(!lost)
+    online.complete(finale, position, 0)
+    expect(online.summary).toMatchObject({ outcome, terms })
+    const saved = load().state
+    expect([saved.outcome, saved.terms]).toEqual([outcome, terms])
+    expect(saved.completed).toContain(finale.id)
+  })
+
+  it('keeps the local deal when the finale is not verified', () => {
+    const deal: Job = { ...lab, id: 'termsheetwar', alternative: undefined, payout: 0 }
+    const finale: Job = { ...deal, id: 'returnoffer' }
+    const load = () => new Career([deal, finale], [])
+    const career = load()
+    career.complete(deal, position, 0, true, { terms: 'founder' })
+    career.complete(deal, position, 0, false, { terms: 'team' })
+    expect(career.missionState()).toMatchObject({ outcome: 'independent', terms: 'team' })
+    career.startAttempt(finale)
+    career.complete(finale, position, 0)
+    expect(load().state).toMatchObject({ outcome: 'independent', terms: 'team' })
   })
 
   it('saves a settled retry even if both acknowledgements are lost', async () => {

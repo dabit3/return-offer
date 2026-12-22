@@ -24,7 +24,7 @@ const exchanges = [
     'That one’s on my investment committee. He’s never said yes, but he’s very clear about no.'],
   ['See the red mask? That’s a partner. Green plumage, red mask, no operational experience. Classic Sand Hill.',
     'I used to wear a fleece. The parrots said it didn’t signal enough conviction.'],
-  ['Here’s my diligence process: sunflower seed, eye contact, vibes. In that order.',
+  ['Here’s my diligence process. I hold out a sunflower seed. If a parrot lands on you, you’re funded.',
     'A parrot can repeat the entire pitch. I’m still waiting for one that can explain the business model.'],
 ] as const
 

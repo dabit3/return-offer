@@ -441,12 +441,12 @@ it('fades the bay laps with distance and mutes them indoors or without a source'
 })
 
 it.each([
-  [marineFounder, 'pier39-sea-lion-docks', 'Marine-Consensus AI Founder', 'zero fish burned'],
-  [spatialFounder, 'union-square-dewey-plaza', 'Spatial-Commerce Visionary Founder', '$480 hoodie in 120Hz passthrough'],
+  [marineFounder, 'pier39-sea-lion-docks', 'Marine-Consensus AI Founder', 'somebody brought fish'],
+  [spatialFounder, 'union-square-dewey-plaza', 'Spatial-Commerce Visionary Founder', '$480 hoodie from your own couch'],
   [govTechFounder, 'city-hall-govtech', 'GovTech Permit-Wrapper AI Founder',
-    'Our agentic RFP copilot cut SF permit wait times from 14 months to 13.8 months — $40M Series B.'],
+    'Getting a permit in SF used to take 14 months. With our AI agents, it takes 13.8. We raised $40M on that.'],
   [hydrofoilFounder, 'crissy-field-hydrofoil', 'Hydrofoil Edge-Compute Founder',
-    'We strapped liquid-cooled H100s to a kiteboard — zero data-center rent, unlimited Bay breeze.'],
+    'We bolted a rack of H100s to a kiteboard. The Bay cools them for free, and nobody can evict you from the ocean.'],
 ] as const)('registers a dry fast-travel approach and cycles three lines for %s', (create, id, speaker, quote) => {
   const encounter = create()
   const collision = new Collision(city)

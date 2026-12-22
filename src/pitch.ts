@@ -97,7 +97,7 @@ export class Pitch extends Assignment {
         break
       case 'demo':
       case 'marketplace':
-        task.goal = this.phase === 'demo' ? 'Seat both bots' : 'Two billable seats. Zero people.'
+        task.goal = this.phase === 'demo' ? 'Seat both bots' : 'Seat both bots. You can bill for both.'
         task.meeting = this.demo
         task.actionOnly = true
         if (this.phase === 'demo') task.seconds = this.remaining

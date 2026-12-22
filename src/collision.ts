@@ -162,8 +162,17 @@ export class Collision {
     return this.interiors.some(room => room.ceiling < Infinity && !room.outdoors && touches(p, room, 0))
   }
 
-  cameraBlocked(p: Point, height: number, ignore?: Obstacle) {
+  // The bodies a camera within reach of a point could touch, for casting many rays at once.
+  around(p: Point, reach: number) {
+    const near: Obstacle[] = []
     for (const body of this.objects) {
+      if (body.height !== undefined && distance(p, body) < reach + body.radius + body.halfLength) near.push(body)
+    }
+    return near
+  }
+
+  cameraBlocked(p: Point, height: number, ignore?: Obstacle, bodies: Iterable<Obstacle> = this.objects) {
+    for (const body of bodies) {
       if (body !== ignore && body.height !== undefined && height < body.height + 0.15 && touches(p, body, 0.2)) return true
     }
     return this.building(p, 0.23, height) || this.scenery(p, 0.18, height - 0.08)

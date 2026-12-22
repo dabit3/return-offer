@@ -26,7 +26,7 @@ export class TheKeynote extends FounderStation {
   private bodies?: Record<'gold' | 'copy', Obstacle>
 
   protected get intro() {
-    return 'Stay on the gold package, and keep its copy off the air. It’s not lying. It’s framing. If it all goes wrong, we’ve got one backup tape.'
+    return 'Keep the camera on the gold robot, and keep its copy off the air. Legal says it isn’t lying if nobody asks. If it all goes wrong, we’ve got one backup tape.'
   }
 
   constructor(crew: Crew) {
@@ -298,7 +298,7 @@ export class TheKeynote extends FounderStation {
     if (next === shots.length) {
       this.contact.pose('talk')
       return this.succeed('STANDING OVATION',
-        'Forty thousand viewers, and only half were bots. Two offers. Redwood and Harbor want in together. Apex wants the whole company.')
+        'Forty thousand people watched, and only half were bots. We got two offers. Redwood and Harbor want in together. Apex wants the whole company.')
     }
     this.take(next)
     this.crew.sound.play('ding', .6)

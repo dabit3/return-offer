@@ -833,3 +833,21 @@ it.each([
   else expect(Math.abs(x - 640)).toBe(582)
   expect(y).toBeGreaterThan(400)
 })
+
+it.each([[844, 390], [667, 375], [390, 844], [1280, 720]])('keeps the camera frame and readout off the objective at %i×%i', (width, height) => {
+  const task: Objective = { title: 'Local Changes', goal: 'Get Casey and the Painted Ladies.', viewfinder: true, actionOnly: true, prompt: 'Take photo' }
+  const { hud, box, c } = setup(task, width, height)
+  const translate = vi.fn(), moveTo = vi.fn()
+  Object.assign(c, { translate, moveTo, lineTo: vi.fn() })
+  hud['mission']({ title: task.title, missionLabel: 'Engineering intern', person: { x: 0, z: 0 }, yaw: 0 } as Display, task)
+  const [px, py, pw, ph] = box.mock.calls[0]
+  box.mockClear()
+  hud['viewfinder'](true)
+  const [cx, cy] = translate.mock.calls[0]
+  const [x, y] = box.mock.calls[0]
+  const clear = (left: number, top: number) => left >= px + pw || top >= py + ph
+  expect(clear(cx + x, cy + y)).toBe(true)
+  expect(clear(cx + moveTo.mock.calls[0][0] - 32, cy + moveTo.mock.calls[0][1])).toBe(true)
+  const bottom = cy + Math.max(...moveTo.mock.calls.map(call => call[1]))
+  expect(bottom).toBeLessThan(hud['promptLayout']('Take photo', hud['promptY'](hud['height'])).top)
+})

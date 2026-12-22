@@ -18,9 +18,9 @@ const leaderboard = [
   { name: 'Sand Hill Scooter', seconds: 29.5 },
 ]
 const checkpoints = [
-  { seconds: 25, text: '25s · 4.2 GB of uncropped Figma screenshots. We call that data gravity.' },
+  { seconds: 25, text: '25s · The deck is 4.2 GB of Figma screenshots. Nobody’s going to read it.' },
   { seconds: 15, text: '15s · The term sheet expires at the bottom of the hill.' },
-  { seconds: 5, text: '5s · If anyone asks, the USB is air-gapped by gravity.' },
+  { seconds: 5, text: '5s · If anyone asks, you found that USB on the ground.' },
 ]
 
 function loadBest() {

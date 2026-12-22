@@ -31,8 +31,8 @@ const passenger = [
   'Bay Lights. Finally, some infrastructure with visible unit economics.',
   'A streetcar with fixed routes? Investors love a predictable exit.',
   'Great, we made the waterfront. Put “coastal moat” in the deck.',
-  'That’s the Ferry Building. The clock tower rejected our seed round.',
-  'Ferry Building cleared. We’re outperforming the fog on a trailing basis.',
+  'That’s the Ferry Building. A fund in there passed on us. Go faster.',
+  'We’re past the Ferry Building and ahead of the fog. Put that in the investor update.',
   'One more arch. I told my LPs the sea lions were leading the round.',
 ]
 

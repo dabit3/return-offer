@@ -34,10 +34,14 @@ export function installMissionInput() {
     const founderChoices = {
     }
     if (site === 'returnoffer') {
-      if (action === 0 && time > .55 && cut !== 'miss') {
+      if (action === 0 && time > .55) {
         down('KeyW')
         down('ShiftLeft')
         action++
+      } else if (cut === 'miss') {
+        // The cab waits for the first step, so take one and stop.
+        up('KeyW')
+        up('ShiftLeft')
       } else if (action === 1 && labels.includes('Flag down robotaxi')) {
         up('KeyW')
         up('ShiftLeft')
@@ -56,8 +60,8 @@ export function installMissionInput() {
     } else if (site === 'termsheetwar') {
       // [goal, direction, lawn width to cross]. A lawyer on the way costs an error and a second.
       const legs = [
-        ['Pick one extension. It goes in both deals.', premium ? 'A' : 'D', 0],
-        ['Show your extension to either side.', 'A', premium ? 3.7 : 8.3],
+        ['Pick one thing to add. It goes in both deals.', premium ? 'A' : 'D', 0],
+        ['Show what you added to either side.', 'A', premium ? 3.7 : 8.3],
         ['Run the Series B bid to Apex.', 'D', 12],
         ['Run the Apex bid to Series B.', 'A', 12],
         ['Compare both deals, then meet Mei.', 'D', 4],
