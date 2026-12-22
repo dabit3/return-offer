@@ -20,7 +20,7 @@ const reach = 1.8
 const aimTimes = [1.3, 0.8, 1.7]
 // Three charges, each locking sooner and rolling faster. The first two bounce off the door.
 const charges = 3
-const lockTimes = [0.45, 0.4, 0.35]
+const lockTimes = [0.45, 0.37, 0.32]
 const rushes = [12, 14, 16]
 const interview = plaza(-6, 1.6)
 
@@ -211,6 +211,8 @@ export class FirstHire extends Assignment {
       if (!standing) enter('wait')
       else if (this.timer >= aim) {
         enter('lock')
+        // Hold longer when Miles stands closer, so he gets as long to react anywhere in the doorway.
+        this.timer = -Math.max(0, doorway - 1 - player.forward) / rushes[level]
         sound.play('horn', 0.6, 1.5)
       }
     } else {

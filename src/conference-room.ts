@@ -14,7 +14,7 @@ export const plaza = (forward: number, side = 0) =>
 export interface Spot { forward: number, side: number }
 
 // Stand this close to the door, and this near its middle, to draw the last bot in.
-export const decoy = { forward: 6.1, side: 2.6 }
+export const decoy = { forward: 5.6, side: 2.6 }
 
 const mint = '#70ffd0'
 const amber = '#ffb541'

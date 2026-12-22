@@ -139,6 +139,20 @@ it.each([[0, 0.6, 0], [0, 0.7, 1], [2, 0.37, 0], [2, 0.47, 1]])('gives Miles les
   expect(mission['dodges'] + mission['muted'] - 2).toBe(level + 1 - errors)
 })
 
+it.each([5.7, 7])('leaves the same time to dodge the last charge from %s m out', at => {
+  for (const [late, errors] of [[0.3, 0], [0.45, 1]]) {
+    const { mission, move, runner } = finale('keyboard', 60)
+    const p = plaza(at)
+    runner.position.set(p.x, 2.44, p.z)
+    mission['dodges'] = 2
+    until(mission, move, 'GET READY')
+    for (let i = 0; i < 400 && mission.objective?.cue?.text !== 'STEP ASIDE'; i++) move(1 / 60)
+    move(late)
+    move(0.8, 0, -1)
+    expect(mission['attempt'].errors).toBe(errors)
+  }
+})
+
 it.each([15, 60])('catches the same late dodge at %s fps', fps => {
   const { mission, move } = finale('keyboard', fps)
   move(2.4 / 4.32, 0, 1)
