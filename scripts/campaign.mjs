@@ -326,7 +326,7 @@ async function playCampaign() {
     notafeature: ['SHIFT BACKUP', 'Hold Test and fly forward with the shift boat'],
     secondshift: ['Patch Jobs to Toni'],
     showyourwork: ['H-204', 'Project proof'],
-    seriesaroom: ['LEFT FADING  /  SWING LEFT'],
+    seriesaroom: ['LEFT IS ON THE PHONE'],
     acquihirerumor: ['Dev stayed  ·  Toni +6s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
     thekeynote: ['SHOT 4/4 · ON TARGET'],
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],

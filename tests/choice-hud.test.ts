@@ -18,7 +18,7 @@ it('breaks long words and compound names without dropping characters or overflow
   expect(wrap('', 50, measure)).toEqual([])
 })
 
-it.each([320, 390, 1280].flatMap(width => ['BOTH IN  /  NOW ASK FOR $8M', 'RIGHT FADING  /  SWING RIGHT']
+it.each([320, 390, 1280].flatMap(width => ['BOTH IN  /  NOW ASK FOR $8M', 'RIGHT ON PHONE  /  SWING RIGHT']
   .map(text => [width, text] as const)))('keeps the projector cue clear of the countdown at %ipx: %s', (width, text) => {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', 720)

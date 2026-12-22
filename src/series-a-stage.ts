@@ -17,6 +17,7 @@ export interface Bid {
   x: number
   interest: number
   raised: boolean
+  phone: boolean
 }
 
 interface Ask {
@@ -69,17 +70,17 @@ function bidPaddle(actor: Actor, side: number) {
   const paddle = parts.build()
   const disc = new T.Mesh(new T.CircleGeometry(0.276, 48), new T.MeshBasicMaterial({ toneMapped: false }))
   disc.position.set(0, 0.4, 0.032)
-  const amounts = [2, 3, 4].map(bid => {
+  const amounts = ['$2M', '$3M', '$4M', 'PHONE'].map(text => {
     const amount = label(0.43, 0.2, 256, (ctx, w, h) => {
       ctx.fillStyle = '#101e30'
       ctx.font = '900 100px sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText('$' + bid + 'M', w / 2, h / 2, w)
+      ctx.fillText(text, w / 2, h / 2, w)
     })
     amount.position.z = 0.004
     disc.add(amount)
-    return { bid, amount }
+    return { text, amount }
   })
   paddle.add(disc)
   paddle.position.set(-side * 0.37, 1, -0.22)
@@ -88,10 +89,10 @@ function bidPaddle(actor: Actor, side: number) {
   const grip = gripBar(actor.model, side < 0 ? 'Right' : 'Left', new T.Vector3(), true)
   if (side < 0) actor.rightGrip = () => grip(paddle)
   else actor.leftGrip = () => grip(paddle)
-  return (dt: number, raised: boolean, bid: number, urgent: boolean) => {
-    paddle.position.y = dt ? approach(paddle.position.y, raised ? 1.6 : 1, dt * 2.1) : 1
+  return (dt: number, raised: boolean, bid: number, urgent: boolean, phone: boolean) => {
+    paddle.position.y = dt ? approach(paddle.position.y, phone ? 1.35 : raised ? 1.6 : 1, dt * 2.1) : 1
     disc.material.color.set(urgent ? coral : raised ? mint : 0x8897a8)
-    for (const entry of amounts) entry.amount.visible = raised && entry.bid === bid
+    for (const entry of amounts) entry.amount.visible = raised && entry.text === (phone ? 'PHONE' : '$' + bid + 'M')
   }
 }
 
@@ -170,7 +171,7 @@ function investor(station: T.Group, actor: Actor, side: number, floor: number) {
   const lift = bidPaddle(actor, side)
   return (dt: number, bid: Bid, ask: Ask, on: boolean, lit: boolean) => {
     // Only the last ask drains fast enough for a raised bid to need rescuing.
-    const urgent = bid.raised && !lit && !!ask.sign && bid.interest < 0.45
+    const urgent = bid.raised && !lit && !!ask.sign && (bid.phone || bid.interest < 0.45)
     for (const { group, material, reach } of frames) {
       group.visible = on && reach === ask.reach
       group.position.x = bid.x - side * tableX
@@ -181,8 +182,8 @@ function investor(station: T.Group, actor: Actor, side: number, floor: number) {
     bar.position.x = (bar.scale.x - 2.03) / 2
     bar.material.color.set(urgent ? coral : bid.raised ? mint : lit ? gold : 0xff8359)
     name.material.emissive.set(lit ? mint : 0x788799)
-    lift(dt, bid.raised, ask.bid, urgent)
-    actor.pose(bid.raised ? 'talk' : side < 0 ? 'listen' : 'idle')
+    lift(dt, bid.raised, ask.bid, urgent, bid.phone)
+    actor.pose(bid.phone ? 'idle' : bid.raised ? 'talk' : side < 0 ? 'listen' : 'idle')
     actor.animate(dt, undefined, station.position)
   }
 }

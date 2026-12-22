@@ -553,7 +553,7 @@ function followCues({ mission, controls }: Pitch, until: () => boolean, analog =
   for (let i = 0; i < 60 * 90 && !until(); i++) {
     const text = mission.objective?.cue?.text ?? ''
     seen.add(text)
-    const side = /(?:SWING|NUDGE) (LEFT|RIGHT)/.exec(text)?.[1]
+    const side = /(?:SWING|NUDGE|NOW THE) (LEFT|RIGHT)|(LEFT|RIGHT) IS /.exec(text)?.slice(1).find(Boolean)
     delayed.push(side ? side === 'LEFT' ? -1 : 1 : 0)
     const move = delayed.shift()! * analog
     controls.steering = drag ? 0 : move
@@ -573,11 +573,11 @@ it('names each correction while aiming', () => {
   }
   expect(mission.objective?.cue?.text).toBe('SWING LEFT OR RIGHT')
   steer(-1, 18)
-  expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  STOP HERE')
   steer(-1, 40)
   expect(mission.objective?.cue).toEqual({ text: 'TOO FAR  /  NUDGE RIGHT', warning: true })
   steer(1, 6)
-  expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
+  expect(mission.objective?.cue?.text).toBe('LEFT  /  STOP HERE')
   steer(0, 1)
   expect(mission.objective?.cue?.text).toBe('LEFT  /  HOLD STEADY')
   steer(0, 90)
@@ -595,11 +595,11 @@ it.each([9, 18, 27].flatMap(frames => [
   for (let i = 0; i < 6; i++) mission.step(1 / 60, 0)
   const seen = [...followCues(pitch, () => !!mission.objective?.dialogue, analog, drag, reaction)]
   expect(seen).toEqual(expect.arrayContaining([
-    'BOTH IN  /  NOW ASK FOR $6M', 'LEFT  /  STAY IN THE FRAME', 'BOTH IN  /  NOW ASK FOR $8M',
+    'BOTH IN  /  NOW ASK FOR $6M', 'LEFT  /  STAY IN THE FRAME', 'BOTH IN  /  NOW ASK FOR $8M', 'SIGNING  /  KEEP BOTH UP',
   ]))
-  expect(seen.some(text => text.includes('FADING  /  SWING'))).toBe(true)
+  expect(seen.some(text => text.endsWith('IS ON THE PHONE'))).toBe(true)
   expect(mission.attempt.errors).toBe(0)
-  expect(mission.attempt.activeMs).toBeLessThan(45_000)
+  expect(mission.attempt.activeMs).toBeLessThan(60_000)
   finish()
   expect(mission.result).toBe('Series A term sheet signed')
   expect(mission.venture).toEqual({})
@@ -622,7 +622,7 @@ it('slides the second frames off a parked beam and drops a neglected final bid',
     slipped ||= !!mission.objective?.cue?.text.includes('NUDGE')
   }
   expect(slipped).toBe(true)
-  followCues(pitch, () => goal().includes('seconds to sign'))
+  followCues(pitch, () => goal().startsWith('Ask 3/3'))
   followCues(pitch, () => !!mission.objective?.cue?.text.includes('FADING'))
   expect(mission.attempt.errors).toBe(0)
   for (let i = 0; i < 300; i++) mission.step(1 / 60, 0)
@@ -630,6 +630,24 @@ it('slides the second frames off a parked beam and drops a neglected final bid',
   expect(mission.status).toBe('running')
   followCues(pitch, () => !!mission.objective?.dialogue)
   expect(mission.objective?.dialogue).toBe(true)
+})
+
+it('has an investor pick up a phone while the other holds the beam, and lets the beam win them back', () => {
+  const pitch = station(SeriesARoom)
+  const { mission, open } = pitch
+  const cue = () => mission.objective?.cue
+  open()
+  pitch.controls.steering = -1
+  for (let i = 0; i < 6; i++) mission.step(1 / 60, 0)
+  followCues(pitch, () => !!cue()?.text.endsWith('IS ON THE PHONE'))
+  expect(cue()?.warning).toBe(true)
+  followCues(pitch, () => cue()?.text === 'SIGNING  /  KEEP BOTH UP')
+  expect(mission.attempt.errors).toBe(0)
+  followCues(pitch, () => !!cue()?.text.endsWith('IS ON THE PHONE'))
+  for (let i = 0; i < 60 * 4; i++) mission.step(1 / 60, 0)
+  expect(mission.attempt.errors).toBe(1)
+  // After a dropped bid, the banner names every move again.
+  expect(cue()?.text).toMatch(/SWING|NUDGE/)
 })
 
 it('retries the ask that ran out of time instead of the whole pitch', () => {
@@ -646,7 +664,7 @@ it('retries the ask that ran out of time instead of the whole pitch', () => {
   const { errors, activeMs } = mission.attempt
   expect(errors).toBe(1)
   expect(mission.retryCheckpoint!()).toBe(true)
-  expect(mission.objective).toMatchObject({ seconds: 30, progress: 1 / 3 })
+  expect(mission.objective).toMatchObject({ seconds: 22, progress: 1 / 3 })
   expect(mission.attempt).toEqual({ errors, activeMs })
 })
 

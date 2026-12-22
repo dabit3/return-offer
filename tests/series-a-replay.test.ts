@@ -77,7 +77,7 @@ it.each(['clear', 'checkpoint retry'])('replays the same score in the worker as 
   }
   const follow = (done: () => boolean) => until(() => {
     const text = mission.objective?.cue?.text ?? ''
-    controls.side = /LEFT OR RIGHT|(SWING|NUDGE) LEFT/.test(text) ? -1 : /(SWING|NUDGE) RIGHT/.test(text) ? 1 : 0
+    controls.side = /LEFT OR RIGHT|(SWING|NUDGE|NOW THE) LEFT|LEFT IS /.test(text) ? -1 : /(SWING|NUDGE|NOW THE) RIGHT|RIGHT IS /.test(text) ? 1 : 0
     return done()
   })
 

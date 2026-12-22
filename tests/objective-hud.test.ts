@@ -250,8 +250,8 @@ const timing = { cursor: 0.8, center: 0.34, tolerance: 0.115 }
 it.each([
   { width: 280, height: 157, task: { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
     locator: { point: { x: 56, z: 0 }, pulse: 0.5 } } },
-  { width: 240, height: 135, task: { title: 'Series A Room', goal: 'Drag or use the stick. Release on a table.',
-    seconds: 25, actionOnly: true, progress: 0.1, cue: { text: 'LEFT  /  RELEASE NOW' } } },
+  { width: 240, height: 135, task: { title: 'Series A Room', goal: 'Drag or use the stick. Stop on a table.',
+    seconds: 25, actionOnly: true, progress: 0.1, cue: { text: 'LEFT  /  STOP HERE' } } },
 ])('keeps the objective and timer on screen at $width×$height', ({ width, height, task }) => {
   const { panel, boxes, text, scale, controls, lines } = draw(task, width, height)
   expect(lines.map(([value]) => value).join(' ')).toBe(task.goal)
@@ -649,8 +649,8 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
     { title: 'Whiteboard Interview', goal: 'Flip when the pointer hits green.', prompt: 'Invert tree', timing },
     { title: 'Paid Pilot', goal: 'Walk forward alongside Kim.', detail: 'Signature  ·  20%', progress: 0.2,
       prompt: 'Keep holding', cue: { text: 'PAUSED  /  MOVE FORWARD', warning: true } },
-    { title: 'Series A Room', goal: 'Drag or use the stick. Release on a table.', seconds: 25, actionOnly: true,
-      progress: 0.1, cue: { text: 'LEFT  /  RELEASE NOW' } },
+    { title: 'Series A Room', goal: 'Drag or use the stick. Stop on a table.', seconds: 25, actionOnly: true,
+      progress: 0.1, cue: { text: 'LEFT  /  STOP HERE' } },
     { title: 'Acqui-Hire Rumor', goal: 'Dev stayed  ·  Toni +6s', detail: '1 / 3 safe   ·   Kim leaves next',
       seconds: 13, progress: 1 / 3, cue: { text: 'CATCH KIM NEXT' } },
     { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Stop the feed on the left to play safe.',

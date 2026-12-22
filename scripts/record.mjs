@@ -2881,7 +2881,7 @@ await p.addInitScript(
         }
         const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
         const herding = site === 'firsthire' && labels.includes('STEP ASIDE')
-        const projecting = site === 'seriesaroom' && labels.some(label => label.includes('FADING  /  SWING'))
+        const projecting = site === 'seriesaroom' && labels.some(label => label.endsWith('IS ON THE PHONE'))
         const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Help Bay Bikes') :
           site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :

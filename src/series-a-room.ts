@@ -5,16 +5,23 @@ import { clamp, offset, smoothstep } from './math'
 import { seriesAStage, tableX, type Bid } from './series-a-stage'
 
 // Each round adds one demand: swing, follow a moving frame, then keep both bids alive.
+// The banner coaches every move in the first. Later it names the problem and leaves the move to the player.
 const rounds = [
   { bid: 2, seconds: 25, fill: 1.4, drain: 12, reach: 0.8, drift: 0, sign: 0 },
-  { bid: 3, seconds: 30, fill: 2.6, drain: 9, reach: 0.6, drift: 0.7, sign: 0 },
-  { bid: 4, seconds: 40, fill: 1.5, drain: 6, reach: 0.8, drift: 0, sign: 5 },
+  { bid: 3, seconds: 22, fill: 2.6, drain: 7, reach: 0.6, drift: 0.7, sign: 0 },
+  { bid: 4, seconds: 26, fill: 1.5, drain: 6, reach: 0.8, drift: 0.45, sign: 8 },
 ]
 const raiseBeat = 1.5
 const fading = 0.45
+// Seconds of signing at which the table without the beam picks up a phone, once both bids are healthy.
+const calls = [1.5, 4, 6.2]
+const phoneDrain = 3.6
+const winBack = 0.5
+// Longer than a slow reaction plus a full swing.
+const lost = 1.8
 const yaw = -1.36
 
-type Table = Bid & { name: 'LEFT' | 'RIGHT', side: number }
+type Table = Bid & { name: 'LEFT' | 'RIGHT', side: number, attention: number }
 
 export class SeriesARoom extends FounderStation {
   protected override readonly usePrompt = 'Start projector'
@@ -25,9 +32,12 @@ export class SeriesARoom extends FounderStation {
   private signed = 0
   private raise = 0
   private moved = 0
+  private answered = 0
+  private away = 0
+  private coach = true
   private readonly tables: Table[] = [
-    { name: 'LEFT', side: -1, x: -tableX, interest: 0, raised: false },
-    { name: 'RIGHT', side: 1, x: tableX, interest: 0, raised: false },
+    { name: 'LEFT', side: -1, x: -tableX, interest: 0, raised: false, phone: false, attention: 0 },
+    { name: 'RIGHT', side: 1, x: tableX, interest: 0, raised: false, phone: false, attention: 0 },
   ]
 
   protected get intro() {
@@ -39,7 +49,7 @@ export class SeriesARoom extends FounderStation {
       id: 'seriesaroom', name: 'Series A Room', area: 'Union Square', type: 'story',
       x: 3759, z: -3091, yaw, payout: 0, result: 'Series A term sheet signed',
       brief: 'Aim the projector. Get both paddles up at once.',
-    }, 'casey', 'equity', '#ffd798', 'SERIES A ROOM')
+    }, 'casey', 'equity', '#ffd798', 'SERIES A ROOM', ['buzz'])
   }
 
   protected reset() {
@@ -62,11 +72,12 @@ export class SeriesARoom extends FounderStation {
   private startRound(index: number) {
     this.index = index
     this.remaining = this.round.seconds
-    this.signed = this.raise = this.moved = 0
+    this.signed = this.raise = this.moved = this.answered = this.away = 0
+    this.coach = !index
     for (const table of this.tables) {
       table.x = table.side * tableX
       table.interest = 0
-      table.raised = false
+      table.raised = table.phone = false
     }
   }
 
@@ -78,6 +89,7 @@ export class SeriesARoom extends FounderStation {
     this.failure = ''
     this.aim = 0
     this.startRound(this.index)
+    this.coach = true
     this.updateScreen('ASK ' + (this.index + 1) + '/3  /  ' + this.target)
     this.crew.sound.play('click')
     return true
@@ -96,6 +108,8 @@ export class SeriesARoom extends FounderStation {
   // The table that needs the beam next, so the cue always names one move.
   private get next() {
     const [left, right] = this.tables
+    const caller = this.tables.find(table => table.phone)
+    if (caller) return caller
     if (left.raised !== right.raised) {
       const up = left.raised ? left : right
       // Only the final ask drains fast enough for a lone bid to need saving.
@@ -113,14 +127,21 @@ export class SeriesARoom extends FounderStation {
     return other.interest < fading || lit.interest === 1 ? other : lit
   }
 
+  private get steady() {
+    const { next } = this
+    return !!next && this.tables.every(table => table.raised) && !next.phone && next.interest >= fading
+  }
+
   private get cue(): NonNullable<Objective['cue']> {
     if (this.raise > 0) return { text: 'BOTH IN  /  NOW ASK FOR $' + rounds[this.index + 1].bid * 2 + 'M' }
     const { steering, lookX } = this.crew.controls
     const moving = steering || lookX
     const { lit, next } = this
     if (!next) return { text: 'SWING LEFT OR RIGHT' }
+    const arriving = lit === next && moving * (next.x - this.aim) > 0
+    if (this.steady && !arriving && !this.coach) return { text: 'SIGNING  /  KEEP BOTH UP' }
     if (lit === next) {
-      const text = moving ? 'RELEASE NOW' : this.round.drift ? 'STAY IN THE FRAME' : 'HOLD STEADY'
+      const text = moving ? 'STOP HERE' : next.phone ? 'WINNING THEM BACK' : this.round.drift ? 'STAY IN THE FRAME' : 'HOLD STEADY'
       return { text: next.name + '  /  ' + text, warning: false }
     }
     const direction = next.x < this.aim ? 'LEFT' : 'RIGHT'
@@ -128,7 +149,13 @@ export class SeriesARoom extends FounderStation {
     if (wide || !moving && Math.abs(next.x - this.aim) < 1.6) {
       return { text: (wide ? 'TOO FAR' : 'ALMOST') + '  /  NUDGE ' + direction, warning: true }
     }
-    if (next.raised) return { text: next.name + ' FADING  /  SWING ' + direction, warning: next.interest < fading }
+    if (this.tables.some(table => table.raised) && !this.coach && this.away < lost) {
+      if (next.phone) return { text: next.name + ' IS ON THE PHONE', warning: true }
+      if (next.raised) return { text: next.name + ' IS FADING', warning: true }
+      return { text: (next.side < 0 ? 'RIGHT' : 'LEFT') + ' BID  /  NOW THE ' + next.name }
+    }
+    const trouble = next.phone ? ' ON PHONE' : next.raised && next.interest < fading ? ' FADING' : ''
+    if (trouble) return { text: next.name + trouble + '  /  SWING ' + direction, warning: true }
     return { text: (lit?.raised ? lit.name + ' BID  /  ' : '') + 'SWING ' + direction, warning: false }
   }
 
@@ -136,9 +163,10 @@ export class SeriesARoom extends FounderStation {
     const { touch } = this.crew.controls
     const { sign, fill } = this.round
     const aim = touch ? 'Drag or use the stick.' : 'A/D, arrows or stick to aim.'
-    const goal = this.raise > 0 ? 'The ask goes up.'
-      : sign ? 'Both paddles up for ' + Math.ceil(sign - this.signed) + ' seconds to sign.'
-        : this.round.drift ? 'The frames move. Follow them.' : aim + ' Release on a table.'
+    const goal = this.raise > 0 ? 'The ask goes up. The clock starts over.'
+      : this.tables.some(table => table.phone) ? 'Signing stopped. Beam the caller.'
+        : sign ? 'Both paddles up for ' + Math.ceil(sign - this.signed) + ' seconds to sign.'
+          : this.round.drift ? 'The frames move. Follow them.' : aim + ' Stop on a table.'
     const filled = this.tables.reduce((sum, table) => sum + (table.raised ? 1 : table.interest), 0) / 2
     const part = this.raise > 0 ? 1 : sign ? (filled * fill * 2 + this.signed) / (fill * 2 + sign) : filled
     return {
@@ -164,7 +192,7 @@ export class SeriesARoom extends FounderStation {
     if (this.remaining <= 0) {
       this.updateScreen('BIDDING CLOSED')
       return this.fail(this.round.sign
-        ? 'Time’s up. Swing to a paddle when its bar turns red, before it runs out.'
+        ? 'Time’s up. Swing to a red bar before it runs out, and win back anyone on a phone.'
         : this.round.drift ? 'Time’s up. Keep the beam inside the moving frame.'
           : 'Time’s up. Fill one bar, then swing to the other table.')
     }
@@ -172,22 +200,44 @@ export class SeriesARoom extends FounderStation {
     const { bid, fill, drain, drift, sign } = this.round
     this.moved += dt
     for (const table of this.tables) table.x = table.side * tableX + Math.sin(this.moved * 1.6) * drift
-    const lit = this.lit
+    const { lit, next } = this
+    this.away = !next || lit === next || this.steady ? 0 : this.away + dt
     for (const table of this.tables) {
-      table.interest = clamp(table.interest + (table === lit ? dt / fill : -dt / drain), 0, 1)
+      if (table.phone && table === lit) {
+        table.attention += dt
+        table.phone = table.attention < winBack
+      }
+      table.interest = clamp(table.interest + (table === lit ? dt / fill : -dt / (table.phone ? phoneDrain : drain)), 0, 1)
       const raised = table.raised ? table.interest > 0 : table.interest === 1
       if (raised === table.raised) continue
-      if (!raised) this.mistake()
+      if (!raised) {
+        this.mistake()
+        table.phone = false
+        this.coach = true
+      }
       table.raised = raised
       this.updateScreen(table.name + (raised ? ' BID  /  $' + bid + 'M' : ' BID DROPPED'))
       sound.play(raised ? 'ding' : 'decline', 0.6, 1 + this.index * 0.12)
     }
     if (!this.tables.every(table => table.raised)) return
     if (sign) {
-      this.signed = Math.min(sign, this.signed + dt)
-      this.updateScreen('SIGNING  /  $8M')
+      // Nobody signs while an investor is on the phone.
+      if (!this.tables.some(table => table.phone)) this.signed = Math.min(sign, this.signed + dt)
+      const caller = this.tables.find(table => table !== lit && table.interest >= 0.7)
+      if (this.signed >= calls[this.answered] && caller && lit && lit.interest >= 0.5) {
+        this.answered++
+        caller.phone = true
+        caller.attention = 0
+        sound.play('buzz', 0.7)
+      }
+      const busy = this.tables.find(table => table.phone)
+      this.updateScreen(busy ? busy.name + '  /  ON THE PHONE' : 'SIGNING  /  $8M')
       if (this.signed < sign) return
       this.clock = 0
+      for (const table of this.tables) {
+        table.interest = 1
+        table.phone = false
+      }
       return this.succeed('$8M  /  TERM SHEET SIGNED',
         'Eight million for twenty percent. The term sheet is signed, and the roadmap is still yours. Tell the team before you tell the press.')
     }

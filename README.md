@@ -29,7 +29,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | 18 · Runway Weather | Hire or use flexible cloud capacity. If the sprint left a backlog, hold to boost early. Crews walk at 36 waiting. Boost through demand spikes and the outage caused by a deferred fix. Release to keep a year of runway. |
 | 19 · The Second Shift | Unplug pager posts on Torpedo Wharf, trace lost alerts and run backup cables before shift change. |
 | 20 · Show Your Work | Slide masks over a projected receipt, scrub forward 30 days and trace the backup that outlived the original. |
-| 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Get both paddles up for $4M, follow the moving frames for $6M, then keep both $4M paddles up while the $8M term sheet is signed. |
+| 21 · Series A Room | Aim the projector with A/D, arrows, stick or drag. Get both paddles up for $4M, follow the moving frames for $6M, then keep both $4M paddles up for $8M, winning back investors who pick up a phone. |
 
 **Act V: The Return Offer (22–25)** closes out the founder arc after the Series A:
 
