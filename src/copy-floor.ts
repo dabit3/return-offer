@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { backup, copies, dayWidth, deadline, halfDepth, sweepHalf, sweeps, type Copy, type CopyCourse } from './copy-course'
+import { clamp } from './math'
 import { Scenery } from './scenery'
 
 const ink = '#0f222d', paper = '#fff6dc', red = '#ff5a3d', mint = '#5ff0b8', gold = '#ffc83f'
@@ -36,6 +37,30 @@ function ring() {
   return mesh
 }
 
+const labelWidth = 2.6
+const corner = new T.Vector3()
+
+function dayLabel(day: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(labelWidth * scale)
+  canvas.height = Math.round(apron * scale)
+  const c = canvas.getContext('2d')!
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillStyle = day === deadline ? gold : paper
+  c.font = 'italic 800 ' + 0.86 * scale + 'px ' + headline
+  c.fillText('DAY ' + day, canvas.width / 2, canvas.height * 0.48)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.anisotropy = 8
+  const mesh = new T.Mesh(new T.PlaneGeometry(labelWidth, apron), new T.MeshBasicMaterial({
+    map, transparent: true, toneMapped: false, depthWrite: false,
+  }))
+  mesh.rotation.x = -Math.PI / 2
+  mesh.position.set(day * dayWidth - length / 2, 0.03, halfDepth + apron / 2)
+  return mesh
+}
+
 // Local axes: x is right along the days, z is down the lanes, toward the camera.
 export class CopyFloor {
   readonly root = new T.Group()
@@ -43,6 +68,7 @@ export class CopyFloor {
   private map = new T.CanvasTexture(this.canvas)
   private curtains = sweeps.map(curtain)
   private rings = copies.map(ring)
+  private labels = Array.from({ length: deadline / 6 + 1 }, (_, i) => dayLabel(i * 6))
   private front: T.Mesh
   private painted = ''
 
@@ -58,7 +84,7 @@ export class CopyFloor {
       color: mint, transparent: true, opacity: 0.65, toneMapped: false, depthWrite: false,
     }))
     this.front.position.y = 0.65
-    this.root.add(floor, this.front, ...this.curtains, ...this.rings)
+    this.root.add(floor, ...this.labels, this.front, ...this.curtains, ...this.rings)
   }
 
   private x(day: number) { return day * dayWidth - length / 2 }
@@ -89,17 +115,27 @@ export class CopyFloor {
         c.fillText(label, px(at), py(copy.lane + 0.04), (end - at - 1.4) * dayWidth * scale)
       }
     }
-    c.textAlign = 'center'
     for (let d = 0; d <= deadline; d++) {
       const major = d % 6 === 0
       c.fillStyle = major ? '#ffffff66' : '#ffffff1c'
       c.fillRect(px(d) - (major ? 3 : 1), 0, major ? 6 : 2, 2 * halfDepth * scale)
-      if (!major) continue
-      c.fillStyle = d === deadline ? gold : paper
-      c.font = 'italic 800 ' + 0.86 * scale + 'px ' + headline
-      c.fillText('DAY ' + d, px(d), py(halfDepth + apron * 0.48))
     }
     this.map.needsUpdate = true
+  }
+
+  // A day label fades out before the screen edge can cut it.
+  frameLabels(cam: T.PerspectiveCamera) {
+    cam.updateMatrixWorld()
+    this.root.updateMatrixWorld(true)
+    for (const mesh of this.labels) {
+      let reach = 0
+      for (const side of [-1, 1]) for (const near of [-1, 1]) {
+        corner.set(side * labelWidth / 2, near * apron / 2, 0).applyMatrix4(mesh.matrixWorld).project(cam)
+        reach = Math.max(reach, Math.abs(corner.x))
+      }
+      mesh.material.opacity = clamp((1 - reach) / 0.02, 0, 1)
+      mesh.visible = mesh.material.opacity > 0
+    }
   }
 
   update(course: CopyCourse, time: number) {

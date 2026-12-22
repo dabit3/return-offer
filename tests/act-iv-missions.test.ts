@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { Collision, touches } from '../src/collision'
 import { Controls } from '../src/controls'
-import { copies, type CopyCourse, dayWidth } from '../src/copy-course'
+import { backup, copies, type CopyCourse, dayWidth } from '../src/copy-course'
 import { distance, offset } from '../src/math'
 import { circuits, gate, rail } from '../src/pager-deck'
 import { Runner } from '../src/runner'
@@ -530,6 +530,14 @@ it('only accepts the expiry on the first day of the surviving copy', () => {
   course.position.y = copies[1].lane
   expect(course.origin).toBe(copies[1])
   expect(mission.objective?.prompt).toBeUndefined()
+  for (const edge of [-0.9, 0.9]) {
+    course.position.x = backup.start * dayWidth + edge
+    course.position.y = backup.lane
+    expect(mission.objective).toMatchObject({ prompt: 'Stamp expiry', detail: 'Day 18  ·  1 copy left' })
+  }
+  const stunned = vi.spyOn(course, 'stunned', 'get').mockReturnValue(true)
+  expect(mission.objective?.prompt).toBeUndefined()
+  stunned.mockRestore()
   Object.assign(course.position, { x, y })
   for (let i = 0; i < 60; i++) step(0, -1)
   const { errors } = mission.attempt

@@ -73,7 +73,8 @@ export class ShowYourWork extends FounderStation {
       progress: 0, receipt: { review: review!, lens: this.lens }, prompt: 'Project proof',
     }
     const { stage, target, origin, direction, checked } = course
-    const day = 'Day ' + Math.round(course.day)
+    const stamping = stage === 'rewind' && origin === backup && !course.stunned
+    const day = 'Day ' + (stamping ? backup.start : Math.round(course.day))
     const base = { actionOnly: true, fixedView: true, feedback: this.hint }
     if (stage === 'verify') return {
       ...base, goal: 'Backup expires on day 30. Replaying the purge.', detail: day,
@@ -83,7 +84,7 @@ export class ShowYourWork extends FounderStation {
     const { forward, side } = controls
     const hazard = course.hazard(side ? pace * Math.abs(side) / Math.max(1, Math.hypot(forward, side)) : pace)
     const tracing = stage === 'trace'
-    const prompt = origin === backup && !tracing ? 'Stamp expiry' : undefined
+    const prompt = stamping ? 'Stamp expiry' : undefined
     const input = controls.gamepad ? 'STICK' : controls.touch ? 'WALK' : 'WASD / ARROWS'
     const fresh = tracing && !checked.size && course.day < 2
     const place = tracing ? target.copy.name.replace(/[“”]/g, '') + ' end' : 'start of the red copy'
@@ -239,6 +240,8 @@ export class ShowYourWork extends FounderStation {
       this.framed = { aspect: cam.aspect, edge, span: lo }
     }
     const { span } = this.framed
-    return shot(clamp(course.stage === 'verify' ? course.day * dayWidth : course.position.x, span, end - span))
+    shot(clamp(course.stage === 'verify' ? course.day * dayWidth : course.position.x, span, end - span))
+    this.floor!.frameLabels(cam)
+    return true
   }
 }
