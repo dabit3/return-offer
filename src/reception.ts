@@ -140,7 +140,7 @@ export class Reception {
   readonly decor = new T.Group()
   private present: Guest[] = []
   private outcome: DealOutcome = 'independent'
-  private paid = true
+  private terms?: DealTerms
   private readonly board = paydayBoard()
   private readonly seats: Record<Guest, T.Object3D>
   private readonly confetti = {
@@ -159,13 +159,16 @@ export class Reception {
     this.decor.add(this.board, this.confetti.independent.mesh, this.confetti.acquired.mesh)
   }
 
+  // Older saves don't say who was paid, so everyone celebrates and nobody leaves.
+  private get waiting() { return this.terms === 'founder' }
+
   private entries<V>(record: Record<Guest, V>) { return Object.entries(record) as [Guest, V][] }
 
-  set(city: City, bell: Point, yaw: number, outcome: DealOutcome, terms: DealTerms, company: string) {
+  set(city: City, bell: Point, yaw: number, outcome: DealOutcome, terms: DealTerms | undefined, company: string) {
     this.outcome = outcome
-    this.paid = terms === 'team'
-    this.present = this.paid ? ['Dev', 'Kim', 'Toni', 'Mei'] : outcome === 'independent' ? ['Dev', 'Kim'] : []
-    this.board.visible = !this.paid
+    this.terms = terms
+    this.present = !this.waiting ? ['Dev', 'Kim', 'Toni', 'Mei'] : outcome === 'independent' ? ['Dev', 'Kim'] : []
+    this.board.visible = this.waiting
     if (this.sign) {
       this.sign.removeFromParent()
       this.sign.traverse(part => {
@@ -205,11 +208,11 @@ export class Reception {
   // `time` is seconds since the rope was pulled, or undefined before then.
   update(dt: number, sound: Sound, city: City, yaw: number, viewer: Actor, time?: number) {
     const rung = time !== undefined && time > .72
-    if (rung && this.paid) this.confetti[this.outcome].drop(time - .72)
+    if (rung && !this.waiting) this.confetti[this.outcome].drop(time - .72)
     for (const name of this.present) {
       const actor = this.guests[name]
       if (!actor.root.visible) continue
-      const leaving = rung && this.paid && this.outcome === 'acquired' && time > leavesAt[name]
+      const leaving = rung && this.terms === 'team' && this.outcome === 'acquired' && time > leavesAt[name]
       const talking = sound.line?.speaker === name
       if (leaving) {
         actor.yaw = turn(actor.yaw, yaw - .11, 5, dt)
@@ -219,7 +222,7 @@ export class Reception {
       } else {
         actor.yaw = turn(actor.yaw, bearing(actor.position, viewer.position), 5, dt)
         if (talking) actor.pose('talk')
-        else if (!this.paid) {
+        else if (this.waiting) {
           if (name === 'Kim') actor.borrow(this.assets, 'text')
           else actor.pose('phone')
         } else if (rung) actor.borrow(this.assets, cheers[name][0], .22, 1, cheers[name][1])
