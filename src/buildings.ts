@@ -899,7 +899,8 @@ class Shells {
     const trim = new T.Color(named.paint).multiplyScalar(.97)
     if (!named.crowns.length && !named.tiers[named.tiers.length - 1].slant) {
       const top = named.tiers[named.tiers.length - 1]
-      const reach = Math.sqrt(Math.abs(area) / 2) * (top.size ? .4 : (top.scale ?? 1) * (top.tip ?? 1) * .48)
+      const side = Math.sqrt(Math.abs(area) / 2)
+      const reach = top.size ? Math.min(side * .4, Math.min(...top.size) * .7) : side * (top.scale ?? 1) * (top.tip ?? 1) * .48
       const { x, z } = at(top.at)
       const yaw = -Math.atan2(points[1].y - points[0].y, points[1].x - points[0].x)
       this.detail.box([x, ground + height * top.to + 1.6, z], [reach, 3.2, reach * .7], 0x8d908f, yaw)
