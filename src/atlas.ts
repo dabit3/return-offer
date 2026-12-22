@@ -146,7 +146,11 @@ export class Atlas {
       if (!this.visible) return
       e.stopImmediatePropagation()
       this.setGamepadHint(false)
-      if (this.confirmation) return
+      if (this.confirmation) {
+        const step = ['ArrowDown', 'KeyS'].includes(e.code) ? 1 : ['ArrowUp', 'KeyW'].includes(e.code) ? -1 : 0
+        if (step && this.scrollCredits(step)) e.preventDefault()
+        return
+      }
       if (e.key === 'Tab') return
       if (e.target === this.boarding && e.key !== 'Escape') return
       if (e.target === this.search) {
@@ -216,6 +220,8 @@ export class Atlas {
         for (const button of buttons) {
           if (button === document.activeElement) button.click()
         }
+      } else if (dialog.querySelector('.finish-roll')) {
+        if (action === 'previous' || action === 'next') this.scrollCredits(action === 'next' ? 1 : -1)
       } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
       return
     }
@@ -232,6 +238,12 @@ export class Atlas {
       if (this.page === 'map') this.cycle(delta)
       else element('#' + this.page).scrollBy(0, delta * 140)
     }
+  }
+
+  private scrollCredits(step: number) {
+    const roll = this.confirmation?.querySelector('.finish-roll')
+    roll?.scrollBy(0, step * 120)
+    return !!roll
   }
 
   private saveInput(action: AtlasInput) {

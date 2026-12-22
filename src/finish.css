@@ -10,7 +10,7 @@
 main:has(#finish:not([hidden])) > #hud { visibility: hidden; }
 main:has(#finish:not([hidden])) > #sound { z-index: 1; }
 main:has(#photo-mode:not([hidden])) > #finish { display: none; }
-#finish :is(h2, h3, p, dl, dt, dd) { margin: 0; }
+#finish :is(h2, h3, p, dl, dt, dd), .finish-roll :is(h3, p, dl, dt, dd) { margin: 0; }
 .finish-page {
   box-sizing: border-box;
   position: absolute;
@@ -24,7 +24,7 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
 .finish-results { overflow-y: auto; touch-action: pan-y; scrollbar-width: thin; }
 #finish .finish-results > :first-child { margin-top: auto; }
 #finish .finish-results > :last-child { margin-bottom: auto; }
-.finish-kicker, .finish-hint, .finish-note, #finish dt {
+.finish-kicker, .finish-hint, .finish-note, #finish dt, .finish-roll dt {
   font: 500 0.82em/1.5 'IBM Plex Mono', monospace;
 }
 .finish-kicker { color: var(--gold); letter-spacing: 0.12em; text-transform: uppercase; }
@@ -43,7 +43,7 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
 }
 .finish-score small { font-size: 0.42em; margin-left: 0.3em; }
 #finish .finish-stats { display: flex; flex-wrap: wrap; gap: 0.7em 2.4em; margin: 0.8em 0 0.6em; }
-#finish dt { color: var(--dim); }
+#finish dt, .finish-roll dt { color: var(--dim); }
 .finish-stats dd { font: 700 1.7em/1.1 'Barlow Condensed', sans-serif; font-variant-numeric: tabular-nums; }
 .finish-note { color: var(--mint); }
 .finish-share { border-top: var(--rule); margin-top: 1.1em; padding-top: 1.1em; }
@@ -104,9 +104,9 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
 .finish-logo, .finish-thanks { font: italic 800 clamp(38px, 6vw, 104px)/0.9 'Barlow Condensed', sans-serif; text-transform: uppercase; }
 .finish-thanks { font-size: clamp(30px, 4vw, 70px); }
 .finish-roll section { margin: 3.2em 0; }
-#finish h3 { color: var(--gold); font: 700 1.5em 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.7em; }
+:is(#finish, #career) .finish-roll h3 { color: var(--gold); font: 700 1.5em 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.7em; }
 .finish-roll dl { display: grid; grid-template-columns: minmax(7em, 0.6fr) 1fr; gap: 0.75em 1.4em; }
-#finish .finish-roll dt { font-size: 0.9em; }
+:is(#finish, #career) .finish-roll dt { font-size: 0.9em; }
 .finish-roll dd { font-weight: 600; line-height: 1.35; }
 .finish-results > * { animation: finish-rise 0.55s 0.15s ease-out both; }
 .finish-results > :is(.finish-score, .finish-stats, .finish-note) { animation-delay: 0.5s; }

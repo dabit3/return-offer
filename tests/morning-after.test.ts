@@ -2,8 +2,8 @@ import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
-import { atPlaza, evidence, plaza } from '../src/ferry-evidence'
-import { offset, type Point } from '../src/math'
+import { atPlaza, decoys, evidence, pickup, plaza } from '../src/ferry-evidence'
+import { distance, offset, type Point } from '../src/math'
 import { MorningAfter } from '../src/morning-after'
 import { expose, viewfinderSize } from '../src/viewfinder'
 
@@ -69,12 +69,12 @@ function hunt(input: 'keyboard' | 'gamepad' | 'touch' = 'keyboard') {
     mission.step(.016, 0)
     controls.endFrame()
   }
-  function sidestep() {
+  function sidestep(code = 'KeyD') {
     if (input === 'gamepad') axes[0] = 1
     else if (input === 'touch') {
       pointer('pointerdown', 60, 610)
       pointer('pointermove', 109, 610)
-    } else key('keydown', 'KeyD')
+    } else key('keydown', code)
     for (let i = 0; i < 28; i++) {
       controls.pollGamepad(1 / 60)
       mission.step(1 / 60, 0)
@@ -84,7 +84,7 @@ function hunt(input: 'keyboard' | 'gamepad' | 'touch' = 'keyboard') {
       axes[0] = 0
       controls.pollGamepad(.016)
     } else if (input === 'touch') pointer('pointerup', 109, 610)
-    else key('keyup', 'KeyD')
+    else key('keyup', code)
   }
   return { mission, moveTo, press, sidestep, controls, paint, objects, start }
 }
@@ -114,7 +114,41 @@ it.each([
   expect(paint.fillText.mock.calls.at(-1)?.[0]).toBe('Returns')
 })
 
-it.each(['keyboard', 'touch', 'gamepad'] as const)('rejects a hidden job number, then accepts a sidestep via %s', input => {
+it('describes the complaints without naming, marking or confirming a clue', () => {
+  const { mission, moveTo, press } = hunt()
+  expect(mission.objective?.detail).toBe('Yesterday’s lunch   /   Sent twice   /   No reply')
+  const views = [...evidence, ...decoys].map(item => {
+    moveTo(item.approach)
+    const { prompt, destination } = mission.objective!
+    press()
+    expect(mission.objective?.viewfinder).toBe('locked')
+    const { detail, cue } = mission.objective!
+    mission.leave()
+    mission.start({ completed: [], discovered: [] })
+    return { prompt, destination, detail, cue }
+  })
+  for (const view of views) expect(view).toEqual(views[0])
+  expect(views[0].destination).toBeUndefined()
+})
+
+it.each([0, 1])('charges one error for a photo of decoy %i, explains it and rules it out', index => {
+  const { mission, moveTo, press } = hunt()
+  const attempt = mission.attempt!
+  moveTo(decoys[index].approach)
+  press()
+  press()
+  expect(mission.objective?.cue).toEqual({ text: decoys[index].finding, warning: true })
+  expect(mission.objective?.snapshot).toBeUndefined()
+  mission.step(1.5, 0)
+  expect(mission.objective).toMatchObject({ detail: decoys[index].finding, progress: 0 })
+  expect(attempt.errors).toBe(1)
+  mission.step(3, 0)
+  expect(mission.objective?.detail).toContain('Yesterday’s lunch')
+})
+
+it.each([
+  ['keyboard', 'KeyD'], ['keyboard', 'ArrowRight'], ['touch'], ['gamepad'],
+] as const)('rejects a hidden job number, then accepts a sidestep via %s %s', (input, code?: string) => {
   const { mission, moveTo, press, sidestep } = hunt(input)
   moveTo(evidence[0].approach)
   press()
@@ -128,10 +162,33 @@ it.each(['keyboard', 'touch', 'gamepad'] as const)('rejects a hidden job number,
   mission.step(1, 0)
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
   press()
-  sidestep()
+  sidestep(code)
   expect(mission.objective?.viewfinder).toBe('locked')
   press()
   expect(mission.objective?.progress).toBeCloseTo(2 / 3)
+})
+
+it('keeps the lens out of the pickup kiosk when standing against it', () => {
+  const { mission, moveTo, press } = hunt()
+  moveTo(atPlaza(1.9, .85))
+  press()
+  expect(mission.objective?.cue?.text).toContain('stall')
+  const camera = new PerspectiveCamera()
+  mission.camera(camera)
+  const wall = atPlaza(1.9, pickup.max.z), behind = atPlaza(1.9, -9)
+  expect(distance(camera.position, behind)).toBeGreaterThan(distance(wall, behind))
+})
+
+it.each([...evidence, ...decoys])('lowers the camera without an error when the player backs away', ({ approach, center }) => {
+  const { mission, moveTo, press } = hunt()
+  moveTo(approach)
+  press()
+  expect(mission.objective?.detail).toContain('back away')
+  moveTo(atPlaza(center.x, center.z + 5.5))
+  mission.step(.016, 0)
+  expect(mission.objective?.viewfinder).toBeUndefined()
+  expect(mission.objective?.detail).toContain('Yesterday’s lunch')
+  expect(mission.attempt?.errors).toBe(0)
 })
 
 it('rejects cropped, distant and off-axis shots even after focusing', () => {

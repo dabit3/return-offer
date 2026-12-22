@@ -127,16 +127,23 @@ export function installMissionInput() {
       if (at(4)) down('KeyA')
       if (at(5.42)) up('KeyA')
       if (at(5.75) || at(7.25)) press('KeyE')
-      if (at(8.5)) down('KeyD')
-      if (at(11)) {
+      if (at(9)) down('KeyD')
+      if (at(11.45)) {
         up('KeyD')
         down('KeyW')
       }
-      if (at(11.32)) up('KeyW')
-      if (at(11.7)) press('KeyE')
-      if (at(13)) down('KeyD')
-      if (at(13.45)) up('KeyD')
-      if (at(15)) press('KeyE')
+      if (at(11.77)) up('KeyW')
+      if (at(12.15)) press('KeyE')
+      if (at(13.45)) down('KeyD')
+      if (at(13.9)) up('KeyD')
+      if (at(15.4)) press('KeyE')
+      if (at(16.7)) down('KeyD')
+      if (at(17.4)) {
+        up('KeyD')
+        down('KeyW')
+      }
+      if (at(17.65)) up('KeyW')
+      if (at(18.2) || at(19.7)) press('KeyE')
       action = 1
     } else if (site === 'notafeature') {
       if (!action) {
@@ -440,45 +447,41 @@ export function installMissionInput() {
         }
       }
     } else if (site === 'incidentreview') {
-      const ready = instruction('Move left or right along the rail.') || instruction('Drag your left thumb to move.')
-      if (!action && cut !== 'miss' && ready) {
-        down(cut.includes('safe') ? 'KeyA' : 'KeyD')
+      const [left, right] = cut.includes('arrows') ? ['ArrowLeft', 'ArrowRight'] : ['KeyA', 'KeyD']
+      const pull = labels.includes('Hold and move left')
+      const running = labels.some(label => /^0:\d\d\.\d$/.test(label))
+      if (!action && cut !== 'miss' && running) {
+        down(cut.includes('safe') ? left : right)
         action = 1
       } else if (action === 1 && labels.includes('Hold to stop feed')) {
-        up('KeyA')
+        up(left)
         down('KeyE')
         action = 2
       } else if (action === 2 && instruction('Move right to the rollback switch →')) {
         up('KeyE')
-        down('KeyD')
+        down(right)
         action = 1
-      } else if (action === 1 && instruction('Grab the switch and pull left.')) {
-        up('KeyD')
+      } else if (action === 1 && pull) {
+        up(right)
         down('KeyE')
         action = 3
-      } else if (action === 3 && instruction('Let go before the switch jams!')) {
-        down('KeyA')
+        verified = time
+      } else if (action === 3 && (cut.includes('jam') && !taken ? instruction('Too late. Let go!') : time - verified > 0.25)) {
+        down(left)
         action = 4
-      } else if (action === 3 && instruction('Keep holding and move left')) {
-        if (!verified) verified = time
-        if (time - verified > 0.25 && (!cut.includes('jam') || taken)) {
-          down('KeyA')
-          action = 4
-        }
       } else if (action === 4 && instruction('Jammed! Let go and try again.')) {
-        up('KeyA')
+        up(left)
         verified = time
         taken = 1
         action = 5
-      } else if (action === 4 && !instruction('Keep holding and move left') && !instruction('Let go before the switch jams!')) {
-        up('KeyA')
+      } else if (action === 4 && !running) {
+        up(left)
         up('KeyE')
         action = 6
       } else if (action === 5 && time - verified > 0.9) {
         up('KeyE')
-        down('KeyD')
+        down(right)
         action = 1
-        verified = 0
       }
     } else if (site === 'acquihirerumor' && cut !== 'miss') {
       // Sprint straight to Dev, swing right to Kim, then double back to Toni.

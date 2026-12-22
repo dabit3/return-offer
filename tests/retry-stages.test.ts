@@ -314,3 +314,21 @@ describe('later stages', () => {
     finishes(run, 'Retry photo 2', shoot(true))
   })
 })
+
+describe('Everything Is Fine', () => {
+  it('shows the time of the winning try after a timeout', () => {
+    const run = mission(11)
+    expect(run.assignment.job.id).toBe('incidentreview')
+    run.fail()
+    const failedMs = run.attempt.activeMs
+    run.retry()
+    const prompt = (text: string) => () => run.assignment.objective?.prompt === text
+    run.until(prompt('Hold to stop feed'), () => ({ side: -1 }), 5)
+    run.until(run.at('Move right'), () => ({ hold: 'KeyE' }), 5)
+    run.until(prompt('Hold and move left'), () => ({ side: 1 }), 5)
+    run.until(() => run.assignment.status === 'done', () => ({ side: -1, hold: 'KeyE' }), 30)
+    const seconds = run.assignment.result.match(/^Service restored {2}· {2}Feed stopped {2}· {2}This\u00a0try\u00a0([\d.]+)\u00a0s$/)?.[1]
+    expect(Number(seconds)).toBeCloseTo((run.attempt.activeMs - failedMs) / 1000, 1)
+    expect(run.attempt.errors).toBe(1)
+  })
+})

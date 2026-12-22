@@ -216,7 +216,7 @@ it.each([[320, 568, 266, 104], [390, 660, 336, 104], [568, 320, 514, 104], [667,
       better: [{ label: 'No errors', gain: '+6,469 pts   /   +$841' }, { label: 'No errors, 10s faster', gain: '+15,366 pts   /   +$1,998' }],
       outlook: 'Worth +$3,842 by mission 25' }
     for (const touch of [true, false]) {
-      for (const result of [{ completion: 'Beta service restored  ·  Feed stopped in 9.3 s', scorecard, actComplete: 'Act II complete' },
+      for (const result of [{ completion: 'Service restored  ·  Feed stopped  ·  This\u00a0try\u00a09.3\u00a0s', scorecard, actComplete: 'Act II complete' },
         { failure: 'The outage spread. Stop the feed or pull left between bursts.' }]) {
         const { hud, controls, box, text, scale } = setup({ title: '', goal: '' }, width, height)
         controls.touch = touch
@@ -702,12 +702,12 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       progress: 0.1, cue: { text: 'LEFT  /  RELEASE NOW' } },
     { title: 'Acqui-Hire Rumor', goal: 'Dev stayed  ·  Toni +6s', detail: '1 / 3 safe   ·   Kim leaves next',
       seconds: 13, progress: 1 / 3, cue: { text: 'CATCH KIM NEXT' } },
-    { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Stop the feed on the left to play safe.',
+    { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Or go left and stop the feed.',
       seconds: 20, actionOnly: true },
-    { title: 'Everything Is Fine', goal: 'Stop the printer to prevent jams.', detail: 'Or go right for a faster rollback.',
+    { title: 'Everything Is Fine', goal: '← Stop the feed first, then roll back.', detail: 'Or roll back now: faster, but it can jam.',
       seconds: 19, actionOnly: true, prompt: 'Hold to stop feed', progress: 0 },
-    { title: 'Everything Is Fine', goal: 'Drag the switch to LAST GOOD.', detail: 'Feed stopped  ·  No more jams',
-      seconds: 15, actionOnly: true, prompt: 'Keep holding and move left', progress: 0.7 },
+    { title: 'Everything Is Fine', goal: 'Hold the switch while you move left.', detail: 'Feed stopped  ·  No more jams',
+      seconds: 15, actionOnly: true, prompt: 'Hold and move left', progress: 0.7 },
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
