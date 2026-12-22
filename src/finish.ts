@@ -2,15 +2,13 @@ import './finish.css'
 import type { PerspectiveCamera } from 'three'
 import type { BetterRun, Career } from './career'
 import type { Controls } from './controls'
+import { creditsRoll, element, rollSpeed, type Summary } from './credits'
 import { dealSplit } from './deal'
 import { dollars } from './fundraising'
 import { clamp, smoothstep } from './math'
 
 // Taps left over from ringing the bell must not press a button that just appeared.
 const guard = 1
-const rollSpeed = 46
-
-type Summary = Career['summary']
 
 export function endingCopy({ outcome, terms }: Pick<Summary, 'outcome' | 'terms'>) {
   if (!outcome) return { title: 'Return offer delivered', detail: 'Asha starts with equity.' }
@@ -23,47 +21,6 @@ export function endingCopy({ outcome, terms }: Pick<Summary, 'outcome' | 'terms'
     title, detail: deal + ' You took ' + dollars(founder) + '. The team ' +
       (teamDays ? 'waits ' + teamDays + ' days for ' : 'got ') + dollars(team) + (teamDays ? '.' : ' today.'),
   }
-}
-
-export function creditRows({ rank, savedBlake, fastest, toughest, clean, scored }: Summary): [string, [string, string][]][] {
-  const run: [string, string][] = [['Clean clears', clean + ' of ' + scored]]
-  if (fastest) run.unshift(['Fastest clear', fastest.name + '  ·  ' + fastest.time])
-  if (toughest) run.push(['Hardest lesson', toughest.name + '  ·  ' + toughest.errors + (toughest.errors === 1 ? ' error' : ' errors')])
-  return [
-    ['Your run', run],
-    ['Cast', [
-      ['Miles Chen', 'Engineering intern to ' + rank.toLowerCase().replace(/\b(ai|series [ab])\b/g, word =>
-        word === 'ai' ? 'AI' : 'Series ' + word.at(-1)!.toUpperCase())],
-      ['Priya', 'Has another call'],
-      ['Asha', 'Return offer, with equity'],
-      ['Gabe', 'Hired Miles. Put him on call.'],
-      ['Casey', '99% accurate. Seated the sea lion.'],
-      ['Dev', 'Last extension cord'],
-      ['Mei', 'Asked for the transcript'],
-      ['Toni', 'Host, In Residence. Also lives there.'],
-      ['Kim', 'Still has your take-home'],
-      ['Carmen', 'Paid $500. Expected one delivery.'],
-      ['Blake', savedBlake ? 'Last known good chief executive' : 'Offboarded by the model'],
-      ['The robotaxi', 'Left with the laptop. Twice.'],
-      ['The sea lion', 'Still on the board'],
-    ]],
-    ['Made by', [
-      ['Created by', 'Nader Dabit'],
-      ['Built with', 'Devin'],
-      ['Voices', 'ElevenLabs'],
-      ['Rendering', 'three.js'],
-      ['Aerial imagery', 'USDA NAIP, via USGS'],
-      ['Hand model', 'MakeHuman'],
-      ['Typefaces', 'Barlow Condensed, Inter, IBM Plex Mono'],
-    ]],
-  ]
-}
-
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = '') {
-  const node = document.createElement(tag)
-  node.textContent = text
-  if (className) node.className = className
-  return node
 }
 
 // Stays over the bell shot until the player leaves it. The world keeps running behind.
@@ -129,7 +86,7 @@ export class Finish {
       row.append(button)
       sharing.append(row)
     })
-    this.fillCredits(summary)
+    this.roll.replaceChildren(...creditsRoll(summary))
     this.root.hidden = false
     this.root.inert = true
     this.age = 0
@@ -146,19 +103,6 @@ export class Finish {
   // The pause menu opens on top. Keep Tab and screen readers off the buttons under it until the next frame().
   cover() {
     this.root.inert = true
-  }
-
-  private fillCredits(summary: Summary) {
-    const sections = creditRows(summary).map(([heading, rows]) => {
-      const section = element('section')
-      const list = element('dl')
-      for (const [name, text] of rows) list.append(element('dt', name), element('dd', text))
-      section.append(element('h3', heading), list)
-      return section
-    })
-    const logo = element('p', 'Return ', 'finish-logo')
-    logo.append(element('em', 'Offer'))
-    this.roll.replaceChildren(logo, ...sections, element('p', 'Thanks for playing.', 'finish-thanks'))
   }
 
   private show(credits: boolean) {

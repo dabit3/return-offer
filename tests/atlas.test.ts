@@ -114,7 +114,7 @@ it('keeps controller input inside the history warning and never confirms on a di
   const buttons = ['cancel', 'erase'].map(() => ({
     focus() { doc.activeElement = this }, click: vi.fn(),
   }))
-  const dialog = { querySelectorAll: () => buttons }
+  const dialog = { querySelectorAll: () => buttons, querySelector: () => null }
   const atlas = Object.assign(Object.create(Atlas.prototype), {
     page: 'career', setGamepadHint: vi.fn(), show: vi.fn(),
     menu: { querySelectorAll: () => [dialog] },
@@ -128,6 +128,24 @@ it('keeps controller input inside the history warning and never confirms on a di
   expect(buttons[1].click).not.toHaveBeenCalled()
   atlas.gamepadInput('travel')
   expect(buttons[1].click).toHaveBeenCalledOnce()
+})
+
+it('scrolls open credits with the D-pad and closes them with A', () => {
+  const back = { click: vi.fn() }
+  const roll = { scrollBy: vi.fn() }
+  vi.stubGlobal('document', { activeElement: back })
+  const dialog = { querySelectorAll: () => [back], querySelector: () => roll }
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    page: 'career', setGamepadHint: vi.fn(), show: vi.fn(),
+    menu: { querySelectorAll: () => [dialog] },
+  })
+  atlas.gamepadInput('next')
+  atlas.gamepadInput('previous')
+  atlas.gamepadInput('nextTab')
+  expect(roll.scrollBy.mock.calls).toEqual([[0, 120], [0, -120]])
+  expect(atlas.show).not.toHaveBeenCalled()
+  atlas.gamepadInput('travel')
+  expect(back.click).toHaveBeenCalledOnce()
 })
 
 it('focuses save actions on D-pad input, confirms only visible selections and still scrolls history', () => {
