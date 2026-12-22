@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
 import type { Progress } from '../src/career'
-import type { Point } from '../src/math'
+import { bearing, type Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import { TermSheetWar } from '../src/term-sheet-war'
 import { TheKeynote } from '../src/the-keynote'
@@ -98,14 +98,16 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
   expect(mission.objective?.seconds).toBeUndefined()
   clearDialogue()
   mission.step(.1, 0)
-  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.objective).toMatchObject({ seconds: 16, progress: 0 })
   const dev = mission.objective!.destination!
   const startZ = dev.z
+  mission.step(3.9, 0)
+  expect(dev.z).toBe(startZ)
   input(undefined, 4)
   expect(dev.z).toBeGreaterThan(startZ)
   expect(mission.objective?.progress).toBe(0)
   expect(mission.objective?.choices).toBeUndefined()
-  mission.step(8, 0)
+  mission.step(8.1, 0)
   expect(mission.site.getObjectByName('dev')!.visible).toBe(false)
   const van = mission.site.getObjectByName('van')!
   const parked = van.position.clone()
@@ -116,7 +118,7 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
     prompt: 'Retry chase', goal: 'Dev left with Parallax. Sprint toward the shortest timer.',
   })
   expect(mission.retryCheckpoint()).toBe(true)
-  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.objective).toMatchObject({ seconds: 16, progress: 0 })
   expect(mission.attempt.errors).toBe(1)
   mission.leave()
   expect(obstacles.size).toBe(0)
@@ -125,7 +127,7 @@ it('starts the shuttle clocks after the briefing and only lets a failed player s
   expect(mission.objective).toMatchObject({ dialogue: true, prompt: 'Skip intro' })
   input()
   expect(sound.speaking).toBe(false)
-  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.objective).toMatchObject({ seconds: 16, progress: 0 })
   expect(dev.z).toBe(startZ)
   expect(mission.site.getObjectByName('dev')!.visible).toBe(true)
   expect(obstacles.size).toBe(3)
@@ -148,17 +150,17 @@ it('lets the player cut across the park and stall a more urgent shuttle by inter
   expect(mission.objective?.detail).toContain('Kim leaves next')
   expect(mission.objective?.destination).toBe(mission.site.getObjectByName('kim')!.position)
   const waiting = dev.z
-  mission.step(5, 0)
+  mission.step(9, 0)
   expect(dev.z).toBeCloseTo(waiting)
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
-  mission.step(7, 0)
+  mission.step(3, 0)
   expect(dev.z).toBeGreaterThan(waiting)
   expect(mission.status).toBe('running')
   intercept(mission.objective!.destination!)
   expect(mission.objective?.goal).toBe('Kim stayed  ·  Dev +6s')
   expect(mission.objective?.cue?.text).toBe('CATCH DEV NEXT')
   expect(mission.objective?.detail).toContain('Dev leaves next')
-  expect(mission.objective?.seconds).toBeCloseTo(11.8)
+  expect(mission.objective?.seconds).toBeCloseTo(15.8)
   expect(mission.objective?.progress).toBeCloseTo(2 / 3)
   intercept(dev)
   finish()
@@ -177,10 +179,10 @@ it('does not count a late intercept or carry any saved teammates into a retry', 
   expect(mission.objective?.cue?.text).toBe('CATCH KIM NEXT')
   expect(mission.objective?.detail).toContain('Kim leaves next')
   expect(mission.objective?.destination).toBe(mission.site.getObjectByName('kim')!.position)
-  expect(mission.objective?.seconds).toBeCloseTo(16.9)
-  mission.step(16.8, 0)
-  expect(mission.objective?.cue).toBeUndefined()
-  expect(mission.objective?.goal).toContain('in any order')
+  expect(mission.objective?.seconds).toBeCloseTo(20.9)
+  mission.step(20.8, 0)
+  expect(mission.objective?.cue?.text).toBe('HOLD SHIFT TO SPRINT')
+  expect(mission.objective?.goal).toBe('Run to whoever leaves next')
   expect(mission.objective?.detail).toContain('Kim leaves next')
   runner.position = { ...mission.objective!.destination! }
   mission.step(.1, 0)
@@ -190,9 +192,28 @@ it('does not count a late intercept or carry any saved teammates into a retry', 
   start()
   clearDialogue()
   mission.step(.1, 0)
-  expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
+  expect(mission.objective).toMatchObject({ seconds: 16, progress: 0 })
   expect(mission.objective?.detail).toContain('Dev leaves next')
+  expect(mission.objective?.cue?.text).toBe('HOLD SHIFT TO SPRINT')
+})
+
+it.each([
+  ['keyboard', 'HOLD SHIFT TO SPRINT'], ['gamepad', 'HOLD RB TO SPRINT'], ['touch', 'PUSH STICK FULLY TO SPRINT'],
+])('teaches the %s sprint until the player uses it', (device, text) => {
+  const { mission, controls, clearDialogue } = station(AcquiHireRumor)
+  Object.assign(controls, { [device]: true, sprint: false })
   expect(mission.objective?.cue).toBeUndefined()
+  clearDialogue()
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe(text)
+  Object.assign(controls, { sprint: true })
+  mission.step(.1, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  Object.assign(controls, { sprint: false })
+  mission.step(.3, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  mission.step(.2, 0)
+  expect(mission.objective?.cue?.text).toBe(text)
 })
 
 it.each([
@@ -206,16 +227,106 @@ it.each([
   mission.step(.1, 0)
   expect(mission.objective?.goal).toBe('Kim stayed  ·  Dev +6s')
   expect(mission.objective?.cue?.text).toBe('CATCH TONI NEXT')
-  expect(mission.objective?.seconds).toBeCloseTo(13.9)
+  expect(mission.objective?.seconds).toBeCloseTo(17.9)
   if (saved === 2) {
     runner.position = { ...mission.objective!.destination! }
     mission.step(.1, 0)
     expect(mission.objective?.cue?.text).toBe('CATCH DEV NEXT')
-    expect(mission.objective?.seconds).toBeCloseTo(23.8)
+    expect(mission.objective?.seconds).toBeCloseTo(27.8)
   }
   mission.step(mission.objective!.seconds!, 0)
   mission.step(2, 0)
   expect(mission.failure).toBe(failure)
+})
+
+it.each([
+  ['keyboard', 'HOLD O OR DRAG MOUSE', 'hold O or drag mouse'],
+  ['gamepad', 'USE RIGHT STICK', 'use right stick'],
+  ['touch', 'USE RIGHT THUMB', 'use right thumb'],
+])('teaches the %s turn until the player has faced the next marker', (device, cue, advice) => {
+  const { mission, runner, controls, clearDialogue } = station(AcquiHireRumor)
+  Object.assign(controls, { [device]: true, sprint: true })
+  const face = (actor: string, angle: number) => {
+    Object.assign(runner, { yawView: bearing(runner.position, mission.site.getObjectByName(actor)!.position) - angle })
+  }
+  clearDialogue()
+  mission.step(.1, 0)
+  face('dev', 0)
+  controls.lookX = .1
+  mission.step(.1, 0)
+  controls.lookX = 0
+  expect(mission.objective?.cue).toBeUndefined()
+  runner.position = { ...mission.objective!.destination! }
+  mission.step(.1, 0)
+  face('kim', 1.5)
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe('TURN RIGHT TO KIM: ' + cue)
+  face('kim', -1.5)
+  mission.step(3, 0)
+  expect(mission.objective?.cue?.text).toContain('TURN LEFT TO KIM: ')
+  face('kim', -2.9)
+  mission.step(.1, 0)
+  face('kim', 2.9)
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toContain('TURN LEFT TO KIM: ')
+  controls.lookX = .1
+  mission.step(.1, 0)
+  controls.lookX = 0
+  expect(mission.objective?.cue?.text).toContain('TURN LEFT TO KIM: ')
+  face('kim', .3)
+  mission.step(.1, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  face('kim', 2.2)
+  mission.step(.1, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  mission.step(mission.objective!.seconds!, 0)
+  mission.step(2, 0)
+  expect(mission.failure).toMatch(/^Kim left with Parallax. After Dev, turn (left|right) to face Kim: /)
+  expect(mission.failure.replace('hold I', 'hold O')).toContain(advice)
+})
+
+it('points to whoever leaves next right after a save, not to the teammate just delayed', () => {
+  const { mission, runner, clearDialogue } = station(AcquiHireRumor)
+  clearDialogue()
+  mission.step(.1, 0)
+  const at = (name: string) => mission.site.getObjectByName(name)!.position
+  runner.position = { ...mission.objective!.destination! }
+  const facing = bearing(runner.position, at('kim')) - Math.PI / 2
+  Object.assign(runner, { yawView: facing - .8 })
+  mission.step(.1, 0)
+  expect(mission.objective?.goal).toBe('Dev stayed  ·  Toni +6s')
+  expect(mission.objective?.cue?.text).toBe('TURN RIGHT TO KIM: HOLD O OR DRAG MOUSE')
+  mission.step(mission.objective!.seconds!, 0)
+  mission.step(2, 0)
+  expect(mission.failure).toBe('Kim left with Parallax. After Dev, turn right to face Kim: hold O or drag mouse.')
+})
+
+it('says how to find Dev again after running away from him', () => {
+  const { mission, runner, clearDialogue } = station(AcquiHireRumor)
+  clearDialogue()
+  mission.step(.1, 0)
+  Object.assign(runner, { yawView: bearing(runner.position, mission.objective!.destination!) + 2 })
+  mission.step(16, 0)
+  mission.step(2, 0)
+  expect(mission.failure).toBe('Dev left with Parallax. Turn to face the Dev marker: hold I or drag mouse.')
+})
+
+it('keeps the next name clear of saved teammates', () => {
+  const { mission, runner, clearDialogue } = station(AcquiHireRumor)
+  const tags = () => {
+    const found: { visible: boolean, renderOrder: number }[] = []
+    mission.site.traverse(o => { if ('isSprite' in o) found.push(o) })
+    return found
+  }
+  clearDialogue()
+  mission.step(.1, 0)
+  runner.position = { ...mission.objective!.destination! }
+  mission.step(.1, 0)
+  mission.step(.1, 0)
+  expect(tags().map(t => t.renderOrder)).toEqual([0, 1, 2])
+  expect(tags().every(t => t.visible)).toBe(true)
+  mission.step(2.2, 0)
+  expect(tags().map(t => t.visible)).toEqual([false, true, true])
 })
 
 function keynote() {
