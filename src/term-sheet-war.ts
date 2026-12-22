@@ -548,7 +548,7 @@ export class TermSheetWar extends Assignment {
     const room = (miles.depth + back) * spread * (.8 + .15 * reading)
     const follow = miles.side * clamp(1.25 - (back + 1) * spread / 7, .3, .8)
     // Stop short of a tree on the left and a street sign on the right, unless Miles would leave the frame.
-    const board = this.narrow ? Math.sign(miles.side) * 6.4 * clamp((Math.abs(miles.side) - 1) / 3.5, 0, 1) : 0
+    const board = this.narrow ? Math.sign(miles.side) * 6.7 * clamp((Math.abs(miles.side) - 1) / 3.5, 0, 1) : 0
     const view = clamp(follow, -clear, clear)
     const side = clamp(view + (board - view) * reading, miles.side - room, miles.side + room)
     return frameShot(cam, lawn(side, -back), ground + height, lawn(side, 2), ground + target, fov)
