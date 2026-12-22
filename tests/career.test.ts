@@ -48,10 +48,11 @@ describe('Career saves', () => {
       controls: { pressed: () => false, down: () => false }, sound: { endedCues: 0 }, career,
       inOpening: true, opening, firstJob: lab, runner: { position, yawView: 0 },
     })
-    window.addEventListener('pagehide', () => game.interruptMission(!persisted))
+    game.interruptOnExit()
     career.campaign.begin(lab, career, game.sound)
     game.updateOpening(.016)
     window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+    if (persisted) window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }))
     const saved = resume().state.runs?.[lab.id]
     await career.campaign.uploaded
     expect(saved).toEqual({ activeMs: 3000, errors: 0 })
@@ -96,7 +97,40 @@ describe('Career saves', () => {
     expect(reloaded.next).toBe(lab)
   })
 
-  it('saves a cached page’s live attempt without treating suspension as a restart', () => {
+  it.each(['mission', 'opening'])('charges one error when a cached page returns and reloads mid-%s', place => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    const attempt = career.startAttempt(lab)
+    attempt.activeMs = 4200
+    const game = Object.assign(Object.create(Game.prototype), { career, sound: {}, firstJob: lab }, place === 'mission'
+      ? { active: { job: lab, status: 'running', playing: true } }
+      : { inOpening: true, opening: { stage: 'chase', locked: false } })
+    game.interruptOnExit()
+    const hide = (persisted: boolean) => window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+    hide(true)
+    expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 1 })
+    hide(false)
+    expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 1 })
+  })
+
+  it('keeps a newer save made while the page was cached', () => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    career.startAttempt(lab).activeMs = 4200
+    const game = Object.assign(Object.create(Game.prototype), {
+      career, sound: {}, active: { job: lab, status: 'running', playing: true },
+    })
+    game.interruptOnExit()
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
+    const newer = resume()
+    newer.startAttempt(lab).activeMs = 9000
+    newer.checkpoint(position, 0)
+    const saved = resume().state
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }))
+    expect(resume().state).toEqual(saved)
+  })
+
+  it('saves a live attempt without counting an error when it is not abandoned', () => {
     const career = resume()
     const attempt = career.startAttempt(lab)
     career.checkpoint(position, 0)
