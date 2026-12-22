@@ -164,7 +164,7 @@ export class SeriesARoom extends FounderStation {
     const { sign, fill } = this.round
     const aim = touch ? 'Drag or use the stick.' : 'A/D, arrows or stick to aim.'
     const goal = this.raise > 0 ? 'The ask goes up. The clock starts over.'
-      : this.tables.some(table => table.phone) ? 'Signing stopped. Beam the caller.'
+      : this.tables.some(table => table.phone) ? 'Signing stopped. Aim at whoever’s on the phone.'
         : sign ? 'Both paddles up for ' + Math.ceil(sign - this.signed) + ' seconds to sign.'
           : this.round.drift ? 'The frames move. Follow them.' : aim + ' Stop on a table.'
     const filled = this.tables.reduce((sum, table) => sum + (table.raised ? 1 : table.interest), 0) / 2
