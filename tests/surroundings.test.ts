@@ -43,10 +43,3 @@ it('prepares visible images, shaders and reflections over several frames', () =>
   expect(destroyed.getUniforms).not.toHaveBeenCalled()
   expect(draw.mock.calls.map(([part]) => part)).toEqual([street, street, street])
 })
-
-it('skips the reflections when windows are not drawn', () => {
-  const { scene, renderer } = setup(), surroundings = new Surroundings()
-  surroundings.collect(renderer, scene)
-  surroundings.advance(Infinity)
-  expect(surroundings.ready).toBe(true)
-})

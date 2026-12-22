@@ -377,8 +377,9 @@ export class View {
         this.gl.setRenderTarget(this.clouds)
         this.marine.render(this.gl)
         const { windows } = this
-        this.surroundings.collect(this.gl, this.scene, windows && this.scale >= 1
-          ? (part, turn) => windows.prepare(this.gl, this.scene, this.camera, part, turn) : undefined)
+        // Compact graphics has no window reflections, so nothing draws the whole street at once.
+        if (windows && this.scale >= 1) this.surroundings.collect(this.gl, this.scene,
+          (part, turn) => windows.prepare(this.gl, this.scene, this.camera, part, turn))
       }
     } finally {
       this.gl.setRenderTarget(null)

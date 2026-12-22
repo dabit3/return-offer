@@ -10,7 +10,7 @@ export class Surroundings {
 
   get ready() { return !this.steps.length }
 
-  collect(gl: WebGLRenderer, scene: Object3D, draw?: (part: Object3D, turn: number) => void) {
+  collect(gl: WebGLRenderer, scene: Object3D, draw: (part: Object3D, turn: number) => void) {
     const materials = new Set<Material>(), textures = new Set<Texture>()
     scene.traverseVisible(node => {
       if ('material' in node) for (const material of [node.material as Material | Material[]].flat()) materials.add(material)
@@ -27,9 +27,9 @@ export class Surroundings {
       ...[...gl.info.programs ?? []].map(program => () => {
         if (gl.info.programs?.includes(program)) program.getUniforms()
       }),
-      ...draw ? [0, Math.PI / 4, -Math.PI / 4].flatMap(turn => scene.children.map(part => () => {
+      ...[0, Math.PI / 4, -Math.PI / 4].flatMap(turn => scene.children.map(part => () => {
         if (part.visible && part.parent === scene) draw(part, turn)
-      })) : [],
+      })),
     ].reverse()
   }
 
