@@ -233,7 +233,7 @@ export class RoadTest extends Assignment {
     this.offRoad = course.distance > roadside ? this.offRoad + dt : 0
     if (!this.offRoad) this.astray = 0
     else if (!returning || !this.astray) this.astray += dt
-    if (this.remaining <= 0 || delta < -box || this.astray > 1.5 || this.offRoad > 4 || this.at < 27) {
+    if (this.remaining <= 0 || delta < -box || this.astray > 2.5 || this.offRoad > 8 || this.at < 27) {
       driving.disembark(this.taxi)
       driving.clear()
       this.fail(this.remaining <= 0 ? 'The investor called another car.' :
