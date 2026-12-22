@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Objective } from '../src/assignment'
 import type { Controls } from '../src/controls'
@@ -272,6 +272,22 @@ describe('later stages', () => {
     expect(collision.blocked(runner.position)).toBe(false)
     const crowded = runner.camera(new PerspectiveCamera(), 1 / 60, false)
     expect(crowded).toBe(false)
+
+    // The result card and its button end about 53% of the way down the screen,
+    // and the button reaches 7% to the right of centre on a wide one.
+    for (const aspect of [390 / 844, 667 / 375, 16 / 9, 844 / 390]) {
+      const cam = new PerspectiveCamera(44, aspect)
+      expect(run.assignment.camera(cam)).toBe(true)
+      cam.updateMatrixWorld()
+      const on = (p: { x: number, z: number }, y: number) => new Vector3(p.x, runner.position.y + y, p.z).project(cam)
+      const head = on(runner.position, 1.85), feet = on(runner.position, 0)
+      if (aspect < 1) expect(head.y).toBeLessThan(-.04)
+      else expect(head.x).toBeGreaterThan(.2)
+      expect(head.y).toBeLessThan(.2)
+      expect(feet.y).toBeGreaterThan(-.95)
+      expect(head.x).toBeLessThan(.9)
+      expect(collision.blocked(cam.position)).toBe(false)
+    }
 
     run.retry()
     expect(run.crew.driving.active).toBeDefined()
