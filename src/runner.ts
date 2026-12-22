@@ -242,7 +242,7 @@ export class Runner extends Actor {
     }, dt)
     // With no room for a camera, look through his eyes, not from inside his jacket.
     if (!outside) return this.seeThroughEyes(cam, running, settle)
-    cam.fov = damp(cam.fov, 51.5 + 4.7 * running, 4.7, dt)
+    cam.fov = damp(cam.fov, 51.5 + 4.7 * running + this.follow.widen, 4.7, dt)
     cam.updateProjectionMatrix()
     return false
   }

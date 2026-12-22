@@ -225,3 +225,26 @@ it('keeps the follow camera out of the cabinets and of Miles from every side', (
   expect(looks).toBeGreaterThan(4000)
   expect(inside).toBe(0)
 })
+
+it.each([16 / 9, 390 / 844])('shows Miles and the way to the next cable with his back to a cabinet, at aspect %f', aspect => {
+  const { mission, collision, runner, ready } = attempt()
+  ready()
+  const [{ rack }, { rack: next }] = mission['stations']
+  const yaw = bearing(rack.position, next.position)
+  let gap = .4
+  while (collision.blocked(offset(rack.position, yaw, gap))) gap += .02
+  const camera = new PerspectiveCamera(51.5, aspect)
+  for (const pitch of [-.5, -.081, .3]) {
+    runner.travel(offset(rack.position, yaw, gap), yaw)
+    runner.pitch = pitch
+    for (let i = 0; i < 90; i++) expect(runner.camera(camera, tick)).toBe(false)
+    camera.updateMatrixWorld()
+    const crown = runner.position.clone().setY(runner.position.y + 1.78).project(camera)
+    const goal = next.position.clone().setY(next.position.y + .5).project(camera)
+    for (const { x, y, z } of [crown, goal]) {
+      expect(Math.abs(x)).toBeLessThan(1)
+      expect(Math.abs(y)).toBeLessThan(1)
+      expect(z).toBeLessThan(1)
+    }
+  }
+})

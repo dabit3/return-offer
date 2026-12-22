@@ -1,7 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import type { City } from './city'
 import type { Collision, Obstacle } from './collision'
-import { angleDelta, damp, mix, offset, type Point } from './math'
+import { angleDelta, clamp, damp, mix, offset, type Point } from './math'
 
 export interface Follow {
   city: City
@@ -20,7 +20,8 @@ export interface Follow {
 }
 
 // Where the camera stands: which shoulder, how far it swings around Miles,
-// and whether it climbs over him when there is no room behind.
+// and whether it climbs over him when there is no room behind. From up there
+// a wider lens fits both his head and the horizon.
 interface Perch { shoulder: number, swing: number, above?: boolean, cost: number }
 
 const home: Perch = { shoulder: 1, swing: 0, cost: 0 }
@@ -33,11 +34,16 @@ const perches: Perch[] = [
 ]
 const tight = .55, crowded = 1.15, roomy = 1.7
 const far = 10
+const climb = 1.2, back = .8, overlook = -.42, wide = 18
+
+interface Shot { perch: Perch, eye: Point, height: number, yaw: number, behind: number, length: number, clear: number }
 
 export class FollowCamera {
   private perch = home
   private distance = far
   private settled = 0
+  // Extra degrees of view the current place needs.
+  widen = 0
   private inside = false
   private stuck = false
   private shift = new Vector3()
@@ -59,23 +65,30 @@ export class FollowCamera {
 
   // Cast from inside the player capsule. Near a parked car the shoulder
   // offset alone can put the start of a parallel camera ray inside the car.
-  private frame(view: Follow, perch: Perch, nudge = 0) {
+  private frame(view: Follow, perch: Perch, nudge = 0): Shot {
     const { position, chest, head, city } = view
     const yaw = view.yaw + perch.swing + nudge
-    const behind = perch.above ? .06 : view.radius * Math.cos(view.pitch)
+    const behind = perch.above ? back : view.radius * Math.cos(view.pitch)
     const eye = offset(perch.above ? position : offset(view.center, yaw, 0, view.shoulder * perch.shoulder), yaw, -behind)
-    const height = perch.above ? head + 1.6
+    const height = perch.above ? head + climb
       : Math.max(chest - view.radius * Math.sin(view.pitch), city.ground(eye, view.floor) + .36)
-    const length = Math.max(.001, Math.hypot(eye.x - position.x, eye.z - position.z, height - head))
+    const length = perch.above ? climb + back : Math.max(.001, Math.hypot(eye.x - position.x, eye.z - position.z, height - head))
     const steps = Math.max(1, Math.ceil(length / .24))
     let clear = length
     for (let i = 1; i <= steps; i++) {
-      const t = i / steps
-      if (!this.blocked(view, mix(position.x, eye.x, t), mix(head, height, t), mix(position.z, eye.z, t))) continue
+      const p = this.along(view, { perch, eye, height, length }, length * i / steps)
+      if (!this.blocked(view, p.x, p.y, p.z)) continue
       clear = length * (i - 1) / steps
       break
     }
     return { perch, eye, height, yaw, behind, length, clear }
+  }
+
+  // Straight out from his head, or up over it and then back.
+  private along(view: Follow, { perch, eye, height, length }: Pick<Shot, 'perch' | 'eye' | 'height' | 'length'>, distance: number) {
+    const out = perch.above ? Math.max(0, distance - climb) / back : distance / length
+    const up = perch.above ? Math.min(1, distance / climb) : out
+    return new Vector3(mix(view.position.x, eye.x, out), mix(view.head, height, up), mix(view.position.z, eye.z, out))
   }
 
   private blocked(view: Follow, x: number, y: number, z: number) {
@@ -83,10 +96,10 @@ export class FollowCamera {
     return view.collision.cameraBlocked(p, y - view.city.ground(p), undefined, this.bodies)
   }
 
-  private place(view: Follow, { perch, eye, height, yaw, behind, length }: ReturnType<FollowCamera['frame']>, distance: number) {
-    const t = distance / length
-    const at = new Vector3(mix(view.position.x, eye.x, t), mix(view.head, height, t), mix(view.position.z, eye.z, t))
-    const pitch = perch.above ? Math.atan2(view.chest - at.y, 1) + view.pitch * .5
+  private place(view: Follow, shot: Shot, distance: number) {
+    const { perch, height, yaw, behind } = shot
+    const at = this.along(view, shot, distance)
+    const pitch = perch.above ? clamp(overlook + view.pitch * .5, -.6, -.34)
       : view.pitch > 0 ? view.pitch : Math.atan2(view.chest - height, behind)
     return { at, yaw, pitch }
   }
@@ -96,10 +109,10 @@ export class FollowCamera {
     return perch.above ? Infinity : Math.min(this.frame(view, perch, -.15).clear, this.frame(view, perch, .15).clear)
   }
 
-  private choose(view: Follow, now: ReturnType<FollowCamera['frame']>) {
+  private choose(view: Follow, now: Shot) {
     if (this.perch !== home) {
-      const back = this.frame(view, home), enough = Math.min(roomy, back.length * .95)
-      if (back.clear > enough && this.steady(view, home) > enough) return back
+      const shot = this.frame(view, home), enough = Math.min(roomy, shot.length * .95)
+      if (shot.clear > enough && this.steady(view, home) > enough) return shot
     }
     if (now.clear > Math.min(crowded, now.length * .9)) return now
     let best = now, score = Math.min(now.clear, roomy) - now.perch.cost + (now.clear < tight ? -.3 : .3)
@@ -147,6 +160,7 @@ export class FollowCamera {
       }
     }
     const { at, yaw, pitch } = this.place(view, shot, this.distance)
+    this.widen = this.perch.above ? wide : 0
     this.shift.multiplyScalar(Math.exp(-7 * dt))
     this.shiftYaw = damp(this.shiftYaw, 0, 7, dt)
     this.shiftPitch = damp(this.shiftPitch, 0, 7, dt)
