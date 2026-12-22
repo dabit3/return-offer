@@ -8,7 +8,7 @@ const trees = ['cypress', 'hillcedar', 'eucalyptus', 'palmtree', 'sycamore', 'la
 
 // Heavy limbs start on the trunk's axis but are nearly as wide as the trunk, so
 // their open lower ends break through its far side. Tuck those ends inside.
-function seatLimbs(geometry: T.BufferGeometry) {
+export function seatLimbs(geometry: T.BufferGeometry) {
   const { position, normal, color, uv } = geometry.attributes
   const index = geometry.index!
   const parent = Array.from({ length: position.count }, (_, i) => i)
@@ -76,6 +76,7 @@ function seatLimbs(geometry: T.BufferGeometry) {
   for (const limb of limbs) {
     // One wide or slanted end can straddle the trunk, so seat all of it.
     const ends = limb.filter(i => open.has(weld[i]))
+    if (!ends.length) continue
     const nearest = ends.reduce((a, b) => spread(b) < spread(a) ? b : a, ends[0])
     const reach = Math.max(...limb.map(i => points[i].distanceTo(points[limb[0]]))) * .25
     const base = new Set(ends.filter(i => points[i].distanceTo(points[nearest]) < reach))
