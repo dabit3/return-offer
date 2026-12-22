@@ -4,6 +4,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { fetchAsset } from './city'
+import { pressCoat } from './coat'
 import type { Sound } from './sound'
 import { fadeNear, fadeWhole } from './near-fade'
 import { materialScan, relief } from './patina'
@@ -45,6 +46,9 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
       ${tone ? 'uniform vec4 clothingTone;' : ''}
     ` + shader.fragmentShader.replace('#include <normal_fragment_maps>', `
       #include <normal_fragment_maps>
+      ${name === 'kim' ? `float pressed = smoothstep(.02,.08,-cloth.z) * (1.-smoothstep(.2,.27,abs(cloth.x))) *
+        smoothstep(.02,.1,cloth.y) * (1.-smoothstep(.62,.7,cloth.y));
+      normal = normalize(mix(normal,nonPerturbedNormal*faceDirection,pressed));` : ''}
       float sleeve = smoothstep(.22,.32,abs(cloth.x));
       float fabricMask = (1.-smoothstep(cut.w-.035,cut.w,abs(cloth.x))) *
         smoothstep(cut.z,cut.z+.04,cloth.y) *
@@ -321,6 +325,12 @@ export class Assets {
           strands(node.material, name, atlas)
           hair.push(node)
         } else if (node.material.name !== 'Face') fabric(node.material, name, this.textures.textiles)
+        if (name === 'kim' && node.material.name === 'Material_0') {
+          // Inside faces of the crossed back panels show through as flakes.
+          node.material.side = T.FrontSide
+          node.material.shadowSide = T.DoubleSide
+          if (node.name !== 'crowd') pressCoat(node.geometry)
+        }
       })
       for (const mesh of hair) strandFringe(mesh, name, atlas)
     }
