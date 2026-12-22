@@ -187,8 +187,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1mzmxa8': ['Customers are back. I told them we take this very seriously. Everybody look serious.', 'We’re up. Put “human error” in the report. It was the model, but the model reads the reports.'],
 
   // morningafter
-  'vo-1benj4m': ['Recovered? A customer got yesterday’s burrito. Then a second one. Then no reply. Three problems, three photos.', 'Someone got yesterday’s lunch twice and can’t reach a human. Find what went wrong and get me three photos.'],
-  'vo-nzilgi': ['Good news. We found the missing owner. It’s you. Run Carmen’s dispatch in South Park.', 'Let’s try one intern instead of two robots. Take Carmen’s slip to Kim in South Park and bring it back signed.'],
+  'vo-1h155z9': ['Someone got yesterday’s burrito. Then he got it again. He complained and nobody replied, so on paper he’s happy. Three problems. Get me a photo of what caused each one.', 'We told investors we do same-day delivery. A customer got yesterday’s lunch. Twice. And nobody’s replied to him. Get me three photos, one for each thing that went wrong.'],
+  'vo-qaijq4': ['Good news. We found out whose fault it is. Nobody’s. So it’s yours. Go see Carmen in South Park.', 'Two robots did the same job, and no human noticed. The board’s going to love that. You’re running the next one, Miles. Meet Carmen in South Park.'],
 
   // paidpilot
   'vo-1xf8xwb': ['So it’s fully automated, and you need me to hand you a piece of paper. Sure. Five hundred bucks. Get Kim to sign it and bring it back.', 'Your robots keep sending every order twice. My husband thinks I have a problem. Get Kim to sign this and bring it back. Five hundred dollars.'],
