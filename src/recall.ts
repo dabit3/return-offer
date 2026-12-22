@@ -65,7 +65,7 @@ export class Recall {
   constructor(assets: Assets, private city: City, private road: Street, private plaza: Street,
     private taxi: Vehicle, private runner: Runner, private sound: Sound,
     private hit: () => void) {
-    this.carts = crossings.map(crossing => ({ ...crossing, robot: new Courier(assets), travel: 0, dodge: 0, moving: false, hit: false }))
+    this.carts = crossings.map(crossing => ({ ...crossing, robot: new Courier(assets), travel: 0, warned: false, moving: false, hit: false }))
     this.root.add(this.lane, this.pulse, ...this.carts.map(cart => cart.robot.root))
     this.reset()
   }
@@ -76,7 +76,7 @@ export class Recall {
     this.lane.visible = this.pulse.visible = false
     for (const cart of this.carts) {
       cart.travel = 0
-      cart.moving = cart.hit = false
+      cart.warned = cart.moving = cart.hit = false
       cart.robot.signal('ferryDispatch')
       this.placeCart(cart)
     }
@@ -98,11 +98,12 @@ export class Recall {
       if (!this.near(.6)) return { text: 'CLEAR OF THE RED LANE' }
       return { text: 'RED LANE   /   GO ' + this.turnFor(this.road, -this.clear), warning: true }
     }
-    const cart = this.carts.find(cart => cart.moving && !cart.hit && cart.travel < reach * 1.4)
+    const { s } = this.plaza.closest(this.runner.position)
+    const cart = this.carts.find(cart => cart.warned && !cart.hit && cart.travel < reach * 1.4 && s < cart.at + 1)
     if (cart) {
       // Stop steering once they're clear, or the last cart sends them into the store.
-      if (this.plazaSide * cart.dodge > 1.9) return { text: 'CLEAR OF THE CART' }
-      return { text: 'BURRITO CART   /   GO ' + this.turnFor(this.plaza, cart.dodge), warning: true }
+      if (this.plazaSide * cart.from > 1.9) return { text: 'CLEAR OF THE CART' }
+      return { text: 'PASS BEHIND THE CART   /   GO ' + this.turnFor(this.plaza, cart.from), warning: true }
     }
   }
 
@@ -269,13 +270,13 @@ export class Recall {
       const player = plaza.closest(runner.position)
       // Leave when the player is as far away in time as the middle of the plaza.
       const gap = cart.at - player.s
-      if (player.distance < 5 && player.s > 0 && gap > 0 && gap < Math.min(11, runner.speed * 1.4)) {
-        // Pass behind the cart, unless the player is already well beyond its start.
-        cart.dodge = this.plazaSide * cart.from < -1.5 ? -cart.from : cart.from
-        cart.moving = true
+      const near = player.distance < 5 && player.s > 0 && gap > 0
+      if (!cart.warned && near && gap < Math.min(18, runner.speed * 2.8)) {
+        cart.warned = true
         cart.robot.signal('escape')
         this.sound.play('bell', .55, 1.3)
       }
+      if (near && gap < Math.min(11, runner.speed * 1.4)) cart.moving = true
     }
     if (cart.moving) {
       cart.travel = Math.min(reach * 2, cart.travel + 3 * dt)

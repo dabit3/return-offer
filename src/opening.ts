@@ -167,10 +167,11 @@ export class Opening {
   private get delivery() {
     const { s, index } = this.approach.closest(this.runner.position)
     const turn = this.approach.closest(this.corner)
-    const before = s < turn.s - 3
-    const direct = s > turn.s - 85
-    return { destination: before ? this.corner : this.drop, direct,
-      path: direct ? this.approach.points.slice(index, before ? turn.index + 1 : undefined) : undefined }
+    const bend = turn.s - 40
+    const destination = s < bend - 6 ? this.approach.sample(bend) : s < turn.s - 3 ? this.corner : this.drop
+    if (s <= turn.s - 85) return { destination }
+    return { destination, direct: true, remaining: this.approach.length - s,
+      path: this.approach.points.slice(index) }
   }
 
   get locked() {
@@ -212,6 +213,8 @@ export class Opening {
         this.enter('verify')
         break
       case 'verify':
+        // Cut to the hatch's footing, so the swinging camera frames him from any approach.
+        runner.travel(offset(this.taxi, this.taxi.yaw, -4.82), this.taxi.yaw)
         this.danceAngle = runner.yawView
         runner.pose('dance', 0.16)
         this.sound.play('whoosh', 0.5)

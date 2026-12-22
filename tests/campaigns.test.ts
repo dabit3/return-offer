@@ -44,8 +44,13 @@ function recording(deliver: number, quit: number, sidesteps: number[][] = []) {
   return { use, cues, sprinting, tape }
 }
 const { use, cues, sprinting, tape } = recording(3142, 2302)
-const dodged = recording(2883, 2302, [[1462, 1490, 1], [1653, 1679, -1], [1819, 1845, 1], [2287, 2312, 1], [2434, 2462, -1],
-  [2524, 2526, -1], [2642, 2669, 1], [2717, 2720, 1], [2730, 2732, 1], [2737, 2738, 1], [2741, 2742, 1]])
+const dodged = recording(2911, 2302, [
+  [1462, 1490, 1], [1653, 1679, -1], [1819, 1845, 1], [2234, 2262, 1], [2314, 2317, 1], [2323, 2324, 1],
+  [2326, 2327, 1], [2331, 2333, 1], [2341, 2343, 1], [2351, 2353, 1], [2365, 2366, 1], [2391, 2427, -1],
+  [2499, 2502, -1], [2508, 2510, -1], [2516, 2518, -1], [2525, 2526, -1], [2529, 2530, -1], [2535, 2536, -1],
+  [2543, 2544, -1], [2609, 2641, 1], [2699, 2704, 1], [2710, 2713, 1], [2717, 2720, 1], [2739, 2742, 1],
+  [2751, 2753, 1], [2758, 2759, 1], [2762, 2763, 1], [2765, 2766, 1], [2771, 2773, 1],
+])
 
 function setup() {
   const ledger = new Ledger(':memory:')
@@ -392,7 +397,7 @@ describe('campaign verification', () => {
         frames: dodged.tape.slice(i, i + batchSize) }, now + Math.ceil((i + batchSize) * 1000 / 60), ledger)
     }
     expect(result).toMatchObject({ completed: 1, phase: 'ready', performance: { errors: 0 } })
-    expect(result.performance.activeMs).toBe(42_000)
+    expect(result.performance.activeMs).toBe(42_467)
   }, 30_000)
 
   it.each(['none', 'cached', 'unload'])('restarts after eviction on the final upload (pagehide: %s)', async hide => {

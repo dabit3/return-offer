@@ -73,6 +73,8 @@ export interface Objective {
   direct?: boolean
   // Drawn on the minimap in place of street directions.
   path?: Point[]
+  // Walking distance left, when the marker sits on a turn rather than the goal.
+  remaining?: number
 }
 
 export interface Crew {

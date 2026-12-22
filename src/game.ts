@@ -1499,7 +1499,7 @@ export class Game {
       obscura: this.viewer === this.obscura,
       camera: this.view.camera, person: player, yaw: objective?.tracking?.yaw ?? runner.yawView,
       objective, route: objective?.path ?? (objective?.direct && objective.destination ? [objective.destination] : route.points),
-      remaining: route.remaining, turn: route.turn,
+      remaining: objective?.remaining ?? route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line ?? this.passengerLine,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
