@@ -904,7 +904,8 @@ class Shells {
           const plan = (size: number, y: number, sides?: number) =>
             planRing({ size: [size, size], yaw: crown.yaw, sides }, [], { x, z }).map(p => new T.Vector3(p.x, y, p.z))
           const shaft = crown.height * .5
-          this.loft(plan(7.4, ground), plan(7.4, summit + shaft * .55), 64)
+          // The lot falls away to the west, so the shafts start below grade.
+          this.loft(plan(7.4, ground - 9), plan(7.4, summit + shaft * .55), 64)
           this.cap(plan(7.4, summit + shaft * .55))
           this.loft(plan(6, summit + shaft * .55, 8), plan(5.4, summit + shaft, 8), 64)
           this.loft(plan(5.6, summit + shaft, 8), plan(.3, summit + crown.height, 8), 64)
