@@ -1,168 +1,118 @@
 import { expect, it, vi } from 'vitest'
-import { compactFeed, liveFeed, tapedDemo } from '../src/keynote-feed'
-import { cropHalf, KeynoteShot, keynoteStrip, robotHalf, routeWidth, shotLimit, shots } from '../src/keynote-shot'
+import { tapedDemo } from '../src/keynote-feed'
+import { KeynoteShot, shots, square, starts, type Direction, type Spot } from '../src/keynote-shot'
+import { keynotePilot } from './keynote-pilot'
 
-it('scores the entire gold robot, not empty pavement, a clipped job number or the other H-204', () => {
-  const shot = new KeynoteShot(1)
-  shot.step(10, 0, 0)
-  expect(shot.live).toBe(false)
-  shot.step(0, 0, (shot.gold - shot.pan) / 210)
-  expect(shot.live).toBe(true)
-  shot.step(.1, 0, 0)
-  expect(shot.air).toBe(.1)
-  shot.step(.1, 0, -3)
-  expect(shot.pan).toBe(cropHalf)
-  expect(shot.issue).toBe('Gold cut off')
-  expect(shot.air).toBe(.1)
-  shot.seconds = 2
-  shot.pan = shot.copy
-  shot.step(.1, 0, 0)
-  expect(shot.air).toBe(.1)
-  shot.pan = shot.gold
-  expect(shot.issue).toBe('Two robots')
-  expect(shot.guide).toContain('PAN RIGHT')
-  shot.pan = shot.gold + cropHalf - robotHalf
-  expect(shot.issue).toBe('')
-  shot.pan++
-  expect(shot.issue).toBe('Gold cut off')
-  expect(shot.guide).toContain('PAN LEFT')
-})
+const still: Direction = { turn: 0, look: 0, cue: false, hold: false, miles: { forward: -1, side: 0 } }
 
-it('holds a pan cue through small corrections until the operator centers the shot', () => {
-  const shot = new KeynoteShot(0)
-  const dragTo = (x: number) => shot.step(0, 0, (x - shot.pan) / 210)
-  dragTo(shot.gold + 60)
-  expect(shot.guide).toBe('PAN LEFT')
-  dragTo(shot.gold + 28)
-  expect(shot.guide).toBe('PAN LEFT')
-  dragTo(shot.gold)
-  expect(shot.guide).toBe('ON TARGET')
-  dragTo(shot.gold + 28)
-  expect(shot.guide).toBe('ON TARGET')
-})
-
-it.each([0, 1, 2, 3])('requires following the moving target, not parking a finger on shot %i', index => {
-  const shot = new KeynoteShot(index)
-  const start = shot.gold / routeWidth
-  expect(shot.travel).toBe(index % 2 ? -1 : 1)
-  shot.step(0, 0, 0, start)
-  expect(shot.live).toBe(true)
-  for (let i = 0; i < shotLimit * 30; i++) shot.step(1 / 30, 0, 0, start)
-  expect(shot.air).toBeLessThan(3)
-  expect(shot.travel).toBe(0)
-})
-
-it('previews both direction changes on dropoff', () => {
-  const shot = new KeynoteShot(3)
-  shot.seconds = 2
-  expect(shot.travel).toBe(1)
-  shot.seconds = 3
-  expect(shot.travel).toBe(-1)
-})
-
-it.each(shots.map((_, i) => i))('keeps shot %i possible without ever showing a sliver of the double', index => {
-  const shot = new KeynoteShot(index)
-  let tight = false
-  for (let frame = 0; frame <= shotLimit * 30; frame++) {
-    shot.seconds = frame / 30
-    const side = Math.sign(shot.copy - shot.gold)
-    const gap = Math.abs(shot.copy - shot.gold)
-    const room = Math.min(gap - 2 * robotHalf, 2 * (cropHalf - robotHalf))
-    expect(room).toBeGreaterThan(40)
-    shot.pan = shot.gold + side * (room / 2 - (cropHalf - robotHalf))
-    expect(shot.pan).toBeGreaterThanOrEqual(cropHalf)
-    expect(shot.pan).toBeLessThanOrEqual(routeWidth - cropHalf)
-    expect(shot.issue).toBe('')
-    if (gap < cropHalf + robotHalf) {
-      tight = true
-      shot.pan = shot.copy - side * (cropHalf + robotHalf - 1)
-      expect(shot.issue).toBe('Two robots')
+function play(index: number, fps: number, hands = true) {
+  const shot = new KeynoteShot(index), pilot = keynotePilot(shot.kind), dt = 1 / fps
+  const miles: Spot = { ...starts[shot.kind === 'walk' ? 'walk' : 'block'] }
+  const start = shot.kind === 'pan' ? still : { ...still, miles }
+  for (let i = 0; i < 40 * fps && !shot.done && !shot.missed; i++) {
+    const live = shot.live && !shot.issue
+    const cue = shot.kind === 'cut' || shot.kind === 'pan' ? live ? 'LIVE' : shot.guide : shot.guide
+    const { side, hold } = hands ? pilot(cue, dt) : { side: 0, hold: false }
+    if (shot.kind === 'block') miles.side += side * dt * 4.6
+    if (shot.kind === 'walk') {
+      const range = Math.hypot(shot.gold.forward - miles.forward, shot.gold.side - miles.side)
+      const around = Math.atan2(miles.side - shot.gold.side, miles.forward - shot.gold.forward) - side * dt * 4.6 / range
+      miles.forward = shot.gold.forward + Math.cos(around) * range
+      miles.side = shot.gold.side + Math.sin(around) * range
     }
+    shot.step(dt, { ...start, turn: side, cue: hold, hold })
   }
-  if (index > 0) expect(tight).toBe(true)
-})
-
-function screen() {
-  return {
-    canvas: {}, save() {}, restore() {}, translate: vi.fn(), scale() {}, fillRect() {},
-    beginPath() {}, rect() {}, clip() {}, strokeRect: vi.fn(),
-    fillText: vi.fn(), drawImage: vi.fn(),
-  }
+  return shot
 }
 
-it.each([0, 1])('labels the touch targets at 320×176 and tracks the exact scored box on shot %i', index => {
-  const shot = new KeynoteShot(index)
-  const strip = keynoteStrip(320, 176, { touch: true, compactTouchLayout: true })
-  const unit = strip.width / routeWidth
-  const draw = () => {
-    const c = screen()
-    compactFeed(c as unknown as CanvasRenderingContext2D, .58, strip, { shot, misses: 0, retry: false })
-    expect(c.translate).toHaveBeenCalledWith(strip.x, strip.y)
-    const [left, , width] = c.strokeRect.mock.calls.at(-1)!
-    expect(left).toBeCloseTo((shot.pan - cropHalf) * unit)
-    expect(width).toBeCloseTo(2 * cropHalf * unit)
-    expect(c).toMatchObject({ lineWidth: 3 })
-    const labelX = (name: string) => c.fillText.mock.calls.find(([text]) => text === name)?.[1]
-    expect(labelX('GOLD')).toBeCloseTo(shot.gold * unit)
-    expect(labelX('WIDE ↓')).toBeDefined()
-    return labelX
-  }
-  expect(2 * robotHalf * unit).toBeGreaterThanOrEqual(28)
-  expect(strip.height).toBeGreaterThanOrEqual(44)
-  const cue = draw()
-  expect(cue(index ? 'DRAG →' : '← DRAG')).toBeCloseTo(shot.pan * unit)
-  expect(cue(index ? '← COPY' : 'COPY →')).toBeDefined()
-  shot.step(0, 0, 0, cue('GOLD') / strip.width)
-  expect(shot.live).toBe(true)
-  shot.seconds = 2
-  shot.step(0, 0, 0, shot.gold / routeWidth)
-  expect(draw()('COPY')).toBeCloseTo(shot.copy * unit)
+it('gives every shot its own physical job', () => {
+  expect(shots.map(({ kind }) => kind)).toEqual(['pan', 'block', 'walk', 'cut'])
 })
 
-it('leaves the original monitor alone on desktop and larger touch screens', () => {
-  for (const touch of [false, true]) {
-    const strip = keynoteStrip(956, 440, { touch, compactTouchLayout: false })
-    expect(strip.top).toBeUndefined()
-  }
+it.each(shots.flatMap((_, i) => [15, 30, 60].map(fps => [i, fps])))('clears shot %i from its cue alone at %i fps', (index, fps) => {
+  const shot = play(index, fps)
+  expect(shot).toMatchObject({ done: true, missed: false })
+  expect(shot.limit - shot.seconds).toBeGreaterThan(1)
 })
 
-it.each([
-  [0, 'PAN LEFT', 'GOLD MOVES RIGHT'],
-  [1, 'PAN RIGHT', 'GOLD MOVES LEFT'],
-] as const)('shows the acquisition direction before the travel direction on shot %i', (index, pan, travel) => {
-  const c = screen()
-  const shot = new KeynoteShot(index)
-  function labels(retry: boolean) {
-    c.fillText.mockClear()
-    liveFeed(c as unknown as CanvasRenderingContext2D, shot, { misses: retry ? 1 : 0, tape: true, retry, control: 'Left stick' })
-    return c.fillText.mock.calls.map(([text]) => text)
-  }
-  const ready = labels(false)
-  expect(ready).toEqual(expect.arrayContaining(['TO START', pan, 'LEFT STICK', 'WIDE  /  MOVE THE BOX ONTO GOLD']))
-  expect(ready).not.toContain(travel)
-  expect(labels(true)).toContain('TO RETRY')
-  shot.step(0, 0, 0, shot.gold / routeWidth)
-  const live = labels(true)
-  expect(live).not.toContain('TO RETRY')
-  expect(live).toContain(travel)
+it.each([0, 1, 2, 3])('waits for the operator before running the clock on shot %i', index => {
+  const shot = play(index, 30, false)
+  expect(shot).toMatchObject({ seconds: 0, air: 0, live: index === 2 && shot.live, done: false })
 })
 
-it('sends exactly the preview crop to air and exposes both job tags and the date throughout the tape', () => {
-  const c = screen()
-  const ctx = c as unknown as CanvasRenderingContext2D
+it('loses gold when the camera is parked on the pickup', () => {
   const shot = new KeynoteShot(0)
-  shot.pan = 273
-  liveFeed(ctx, shot, { misses: 0, tape: true, retry: false, control: 'Drag on WIDE' })
-  const [canvas, left, , width] = c.drawImage.mock.calls[0]
-  expect(canvas).toBe(c.canvas)
-  expect(left).toBe(shot.pan - cropHalf)
-  expect(width).toBe(2 * cropHalf)
+  while (!shot.live) shot.step(1 / 30, { ...still, turn: -1 })
+  while (!shot.missed && !shot.done) shot.step(1 / 30, still)
+  expect(shot.done).toBe(false)
+  expect(shot.air).toBeLessThan(4)
+})
+
+it('lets the copy slip round the screen when Miles stops blocking', () => {
+  const shot = new KeynoteShot(1), miles = { forward: square.forward, side: 2.9 }
+  while (!shot.missed && !shot.done) shot.step(1 / 30, { ...still, miles })
+  expect(shot.done).toBe(false)
+  expect(shot.miss).toBe('Two robots on air')
+})
+
+it('keeps the copy behind gold until Miles circles', () => {
+  const shot = new KeynoteShot(2)
+  const stand = { ...still, miles: starts.walk }
+  for (let i = 0; i < 600 && !shot.missed; i++) shot.step(1 / 30, stand)
+  expect(shot.done).toBe(false)
+  expect(shot.issue).toBe('Two robots')
+  expect(shot.guide).toMatch(/^CIRCLE (LEFT|RIGHT)$/)
+})
+
+it('blows the last cut when the button stays down through the copy', () => {
+  const shot = new KeynoteShot(3)
+  shot.step(1 / 30, still)
+  expect(shot.guide).toBe('HOLD')
+  let warned = false
+  while (!shot.missed && !shot.done) {
+    shot.step(1 / 30, { ...still, cue: true, hold: true })
+    warned ||= shot.guide === 'LET GO'
+  }
+  expect(shot).toMatchObject({ done: false, miss: 'Two robots on air' })
+  expect(warned).toBe(true)
+})
+
+it('shows both job tags and yesterday’s date throughout the tape', () => {
+  const c = {
+    canvas: {}, save() {}, restore() {}, translate() {}, scale() {}, fillRect() {}, beginPath() {}, rect() {}, clip() {},
+    strokeRect() {}, drawImage() {}, fillText: vi.fn(),
+  }
   for (const t of [0, .5, .99]) {
     c.fillText.mockClear()
-    tapedDemo(ctx, 'DEC 31, 2026', t)
+    tapedDemo(c as unknown as CanvasRenderingContext2D, 'DEC 31, 2026', t)
     const labels = c.fillText.mock.calls.map(([text]) => text)
     expect(labels.filter(text => text === 'H-204')).toHaveLength(2)
     expect(labels).toContain('YESTERDAY · DEC 31, 2026')
     expect(labels).toContain('ONE ORDER. ONE ROBOT.')
   }
+})
+
+it('warns before each time the copy barges into the cut, never for its feint', () => {
+  const shot = new KeynoteShot(3)
+  let warned = 0, entries = 0
+  for (let i = 0; i < 12 * 30 && !shot.done && !shot.missed; i++) {
+    const { incoming } = shot
+    shot.step(1 / 30, { ...still, cue: i === 0, hold: false })
+    if (incoming) warned++
+    if (shot.trespass && warned) {
+      expect(warned / 30).toBeGreaterThan(.4)
+      entries++
+      warned = 0
+    } else if (warned) expect(warned / 30).toBeLessThan(.7)
+  }
+  expect(entries).toBe(2)
+  expect(warned).toBe(0)
+})
+
+it('marks the copy while it crosses behind the screen', () => {
+  const shot = new KeynoteShot(1), miles = { forward: square.forward, side: 2.9 }
+  while (!shot.live || !shot.sneaking) shot.step(1 / 30, { ...still, miles })
+  expect(shot.guide).toBe('CUT IT OFF LEFT')
+  while (shot.sneaking) shot.step(1 / 30, { ...still, miles })
+  expect(shot.guide).toBe('BLOCK LEFT')
 })

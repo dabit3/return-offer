@@ -62,6 +62,7 @@ export class Driving {
   tireSpeed = 0
   touchedDown = false
   private rpm = 0
+  private load = 0
   private lastShift = 0
   private reverseTime = 0
   private cameraLift = 0
@@ -167,7 +168,7 @@ export class Driving {
     this.sound.play(car.kind === 'car' ? 'unlock' : 'ignition', 0.46)
   }
 
-  private disembark(car: Vehicle) {
+  disembark(car: Vehicle) {
     const p = offset(car, car.yaw, 0, -car.radius - 0.64)
     const q = offset(car, car.yaw, 0, car.radius + 0.64)
     const out = this.collision.blocked(p) && !this.collision.blocked(q) ? q : this.collision.safePoint(p)
@@ -190,7 +191,7 @@ export class Driving {
     this.tireSlip = this.tireSpeed = 0
     this.touchedDown = false
     this.impact = undefined
-    for (const track of ['engine', 'motor', 'wind', 'tireScreech', 'roadTires']) this.sound.loop(track, 0)
+    for (const track of ['drivingEngine', 'motor', 'inverter', 'wind', 'tireScreech', 'roadTires']) this.sound.loop(track, 0)
     this.active = undefined
     this.exit = false
     this.runner.root.visible = true
@@ -265,6 +266,7 @@ export class Driving {
       this.sound.play('bump', this.jolt * 0.85)
       this.impact = { ...nose, y: car.root.position.y + .55, strength: this.jolt, scrape: false }
       struck?.knock(car, heading + (direction < 0 ? Math.PI : 0), hit)
+      if (this.jolt > .55) this.sound.play('crash', this.jolt * .55, .94 + .12 * Math.random())
     }
     if (hit < 1.5) car.speed = direction * clamp(along * direction, 0, Math.abs(speed))
     else if (struck?.loose) car.speed = along + direction * hit * .18
@@ -299,7 +301,7 @@ export class Driving {
     if (controls.pressed('KeyH') && this.horn <= 0) {
       this.horn = 0.45
       this.honked = true
-      this.sound.play('horn', 0.64, car.kind === 'hatch' ? 1.4 : 1.02)
+      this.sound.play('horn', 0.64, car.kind === 'hatch' ? 1.14 : 1.02)
     }
     const road = this.city.closestStreet(car, localStreet, 20)
     const paved = !!road && road.distance < road.street.halfWidth + 1.12
@@ -380,7 +382,16 @@ export class Driving {
     }
     const revs = electric ? 0.65 + v * 0.048 : 0.64 + 0.128 * (v - (next - 1) * 5.85)
     this.rpm = damp(this.rpm, clamp(revs, 0.55, 2), 6, dt)
-    this.sound.loop(electric ? 'motor' : 'engine', 0.16 + Math.abs(forward) * 0.19, this.rpm)
+    // The throttle lifts for a moment while the gearbox shifts.
+    const shifting = !electric && this.gear > 1 && this.lastShift < .17
+    this.load = damp(this.load, shifting ? .12 : Math.abs(forward), 9, dt)
+    if (electric) {
+      this.sound.loop('motor', .07 + this.load * .1, this.rpm)
+      this.sound.loop('inverter', Math.min(.15, v * .009) * (.45 + .55 * this.load), .6 + v * .032)
+    } else {
+      this.sound.loop('drivingEngine', .15 + this.load * .2, this.rpm)
+      this.sound.brighten('drivingEngine', 500 + this.rpm * 700 + this.load * 3400)
+    }
     this.sound.loop('wind', Math.min(0.29, 0.009 * v), 0.8 + 0.024 * v)
     this.sound.loop('roadTires', Math.min(0.23, v * (paved ? 0.011 : 0.016)), 0.65 + v * 0.033)
   }

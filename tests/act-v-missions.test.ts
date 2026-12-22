@@ -3,10 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
 import type { Progress } from '../src/career'
-import type { Point } from '../src/math'
+import { offset, type Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import { TermSheetWar } from '../src/term-sheet-war'
+import { shots } from '../src/keynote-shot'
 import { TheKeynote } from '../src/the-keynote'
+import { keynotePilot } from './keynote-pilot'
 
 vi.mock('../src/actors', () => ({
   Actor: class {
@@ -26,6 +28,15 @@ vi.mock('../src/actors', () => ({
     place(_city: unknown, p: Point) { this.root.position.set(p.x, 2, p.z) }
     brake() {}
     roll() {}
+  },
+}))
+
+vi.mock('../src/courier', () => ({
+  Courier: class {
+    root = new Group()
+    bag = new Group()
+    signal() {}
+    animate() {}
   },
 }))
 
@@ -220,85 +231,106 @@ it.each([
 
 function keynote() {
   const station23 = station(TheKeynote)
-  const { mission, controls, input } = station23
+  const { mission, controls, runner, input } = station23
+  const held = { side: 0, hold: false }
+  Object.assign(controls, { down: () => held.hold, actionLabel: 'E' })
+  Object.assign(runner, { yawView: 0 })
+  runner.move.mockImplementation((dt: number, _controls: unknown, view?: { fixedYaw: number, constrain?: (x: number, z: number) => Point }) => {
+    const heading = view?.fixedYaw ?? (runner as unknown as { yawView: number }).yawView
+    const to = offset(runner.position, heading, 0, held.side * dt * 4.6)
+    runner.position = view?.constrain?.(to.x, to.z) ?? to
+  })
   const tape = () => input(undefined, .01, 'Space')
   const cue = () => mission.objective?.cue?.text ?? ''
-  const pan = (amount: number, dt = .05) => {
-    controls.steering = amount
-    mission.step(dt, 0)
+  const shot = () => Number(mission.objective?.goal[5])
+  const step = (side: number, hold: boolean, dt = 1 / 30) => {
+    const press = hold && !held.hold
+    Object.assign(held, { side, hold })
+    controls.steering = side
+    if (press) input(undefined, dt)
+    else mission.step(dt, 0)
     controls.steering = 0
   }
-  function loseShot() {
-    const direction = cue().endsWith('LEFT') ? -1 : 1
-    for (let i = 0; i < 15; i++) pan(direction)
-    expect(cue()).toContain('ON TARGET')
-    for (let i = 0; i < 90; i++) pan(0)
-  }
-  function track(number: number, fps = 30, drag = false) {
-    const label = 'SHOT ' + number + '/4'
-    expect(cue()).toContain(label)
-    for (let i = 0; i < fps * 6 && cue().startsWith(label); i++) {
-      const direction = cue().endsWith('LEFT') ? -1 : cue().endsWith('RIGHT') ? 1 : 0
-      if (drag) controls.lookX = direction * 1.45 / fps
-      pan(drag ? 0 : direction, 1 / fps)
-      controls.lookX = 0
+  const kinds = ['pan', 'block', 'walk', 'cut'] as const
+  function track(number: number, fps = 30) {
+    expect(shot()).toBe(number)
+    const pilot = keynotePilot(kinds[number - 1])
+    for (let i = 0; i < fps * 40 && shot() === number; i++) {
+      const { side, hold } = pilot(cue(), 1 / fps)
+      step(side, hold, 1 / fps)
     }
-    expect(cue()).not.toContain(label)
+    held.hold = false
+    expect(shot()).not.toBe(number)
     expect(mission.status).toBe('running')
   }
-  return { ...station23, tape, loseShot, track }
+  // Start the take, then stop directing.
+  function loseShot() {
+    const number = shot(), pilot = keynotePilot(kinds[number - 1])
+    const misses = mission.attempt.errors
+    let rolling = false
+    for (let i = 0; i < 1500 && mission.attempt.errors === misses; i++) {
+      rolling ||= mission.objective?.seconds !== undefined
+      const { side, hold } = rolling ? { side: 0, hold: number === 4 } : pilot(cue(), 1 / 30)
+      step(side, hold)
+    }
+    step(0, false, 0)
+    expect(mission.attempt.errors).toBe(misses + 1)
+  }
+  return { ...station23, tape, loseShot, track, cue }
 }
 
-it.each([15, 30, 60])('requires four moving shots, not four taps, at %i fps', fps => {
-  const { mission, sound, open, input, track, finish } = keynote()
+it.each([15, 30, 60])('clears four different physical shots from their cues at %i fps', fps => {
+  const { mission, sound, runner, open, input, track, finish } = keynote()
   open()
   for (let i = 0; i < 4; i++) input(undefined, 2)
-  expect(mission.objective?.timing).toBeUndefined()
-  expect(mission.objective?.cue?.text).toContain('PAN LEFT')
-  expect(mission.objective?.cue?.compact).toBe('LEFT')
-  expect(mission.objective?.progress).toBe(0)
+  expect(mission.objective).toMatchObject({ progress: 0, cue: { text: 'TURN LEFT' } })
+  expect(mission.objective?.seconds).toBeUndefined()
   for (let i = 1; i <= 4; i++) {
-    track(i, fps, i % 2 === 0)
+    runner.move.mockClear()
+    track(i, fps)
+    expect(runner.move.mock.calls.length > 0).toBe(i === 2 || i === 3)
     if (i < 4) expect(mission.objective).toMatchObject({ monitor: true, tape: 'ready', progress: i / 4 })
   }
   expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('Two offers') }))
+  expect(mission.attempt.errors).toBe(0)
   finish()
   expect(mission.result).toBe('Flagship keynote shipped')
 })
 
-it('labels the camera on approach and follows the active input while live', () => {
-  const { mission, controls, runner, open } = keynote()
+it('names the controls for the active input on every shot', () => {
+  const { mission, controls, runner, open, track } = keynote()
   runner.position = mission.objective!.destination!
-  expect(mission.objective?.prompt).toBe('Operate live camera')
+  expect(mission.objective?.prompt).toBe('Direct the broadcast')
   open()
-  controls.steering = -1
-  mission.step(.75, 0)
-  expect(mission.objective?.goal).toBe('A/D, ←/→ or drag. Gold only, 3s.')
-  controls.gamepad = true
-  expect(mission.objective?.goal).toBe('Left stick. Gold only, 3s.')
-  expect(mission.objective?.detail).toMatch(/^X · TAPE ×1/)
-  controls.gamepad = false
-  controls.touch = true
-  expect(mission.objective?.goal).toBe('Drag on WIDE. Gold only, 3s.')
-  expect(mission.objective?.detail).toMatch(/^TAPE ×1/)
+  const goals = (device?: 'touch' | 'gamepad') => {
+    controls.touch = device === 'touch'
+    controls.gamepad = device === 'gamepad'
+    const { goal } = mission.objective!
+    controls.touch = controls.gamepad = false
+    return goal
+  }
+  expect([goals(), goals('gamepad'), goals('touch')]).toEqual([
+    'Shot 1/4  A/D or ←/→ turns the camera. Follow gold.',
+    'Shot 1/4  Left stick turns the camera. Follow gold.',
+    'Shot 1/4  Stick or drag turns the camera. Follow gold.',
+  ])
+  track(1)
+  expect(goals()).toContain('WASD or arrows: run and block the copy')
+  track(2)
+  expect(goals()).toContain('A/D or ←/→ circles gold')
+  track(3)
+  expect(goals()).toContain('Hold E while gold is alone')
+  expect(mission.objective?.useAct).toBe(true)
 })
 
-it('lets a finger follow gold down WIDE and waits for fresh input on the next take or retry', () => {
-  const { mission, controls, open } = keynote()
-  controls.touch = true
+it('follows gold with a drag as well as the stick', () => {
+  const { mission, controls, open, cue } = keynote()
   open()
-  controls.swipe = { id: 1, startX: .5, x: .5, startY: .5, y: .5 }
-  for (let i = 0; i <= 100 && controls.swipe; i++) {
-    controls.swipe.x = (136 + 115 * i / 30) / 768
+  for (let i = 0; i < 600 && !mission.objective?.goal.includes('2/4'); i++) {
+    controls.lookX = cue().endsWith('LEFT') ? -.04 : cue().endsWith('RIGHT') ? .04 : 0
     mission.step(1 / 30, 0)
   }
-  expect(controls.swipe).toBeUndefined()
-  expect(mission.objective?.progress).toBe(.25)
-  controls.swipe = { id: 2, startX: .82, x: .82, startY: .5, y: .5 }
-  mission.step(.05, 0)
-  mission.step(4.5, 0)
-  expect(controls.swipe).toBeUndefined()
-  expect(mission.objective?.feedback).toContain('2 misses left')
+  expect(mission.objective?.goal).toContain('Shot 2/4')
 })
 
 it('retries only the blown shot, drops the feed at three misses, and resets on restart', () => {
@@ -309,9 +341,9 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   expect(mission.camera(camera)).toBe(true)
   track(1)
   loseShot()
-  expect(mission.objective).toMatchObject({ feedback: 'Gold cut off · 2 misses left', progress: .25 })
+  expect(mission.objective).toMatchObject({ feedback: 'Two robots on air · 2 misses left', progress: .25 })
   mission.step(30, 0)
-  expect(mission.objective?.cue?.text).toContain('SHOT 2/4')
+  expect(mission.objective?.goal).toContain('Shot 2/4')
   loseShot()
   expect(mission.objective?.feedback).toContain('1 miss left')
   loseShot()
@@ -320,8 +352,11 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   expect(mission.objective?.prompt).toBe('Retry shot 2')
   expect(mission.camera(camera)).toBe(false)
   expect(mission.retryCheckpoint()).toBe(true)
-  expect(mission.objective).toMatchObject({ progress: .25, monitor: true })
-  expect(mission.objective?.cue?.text).toContain('SHOT 2/4')
+  expect(mission.objective).toMatchObject({ progress: .25, monitor: true, tape: 'ready', feedback: '' })
+  expect(mission.objective?.goal).toContain('Shot 2/4')
+  expect(mission.objective?.seconds).toBeUndefined()
+  expect(mission.attempt.errors).toBe(3)
+  for (let i = 2; i <= 4; i++) track(i)
   expect(mission.attempt.errors).toBe(3)
   mission.leave()
   expect(obstacles.size).toBe(0)
@@ -330,31 +365,33 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
   expect(mission.objective).toMatchObject({ progress: 0, monitor: true, tape: 'ready' })
 })
 
-it.each([
-  ['keyboard', 'A/D, ←/→ or drag to frame gold.', 'Space · TAPE ×1'],
-  ['gamepad', 'Left stick to frame gold.', 'X · TAPE ×1'],
-  ['touch', 'drag WIDE box to gold.', 'TAPE ×1'],
-])('shows how to start, retry and spend the only tape on %s', (device, move, key) => {
-  const { mission, controls, open, loseShot, tape } = keynote()
-  controls.touch = device === 'touch'
-  controls.gamepad = device === 'gamepad'
+it.each([2, 3, 4])('retries shot %i with fresh misses but never refunds the tape', count => {
+  const { mission, open, tape, track, loseShot } = keynote()
   open()
-  expect(mission.objective?.goal).toBe('Start: ' + move)
-  expect(mission.objective?.detail).toBe(key + ': skip shot. Air both robots & old date.')
-  loseShot()
-  expect(mission.objective?.goal).toBe('Retry: ' + move)
-  expect(mission.objective?.detail).toBe(key + ': skip shot, erase 1 miss. Air both robots & old date.')
   tape()
   mission.step(3.2, 0)
-  expect(mission.objective).toMatchObject({ goal: 'Start: ' + move, progress: .25, tape: 'spent', detail: 'Tape spent.' })
+  for (let i = 2; i < count; i++) track(i)
+  for (let i = 0; i < 3; i++) loseShot()
+  expect(mission.objective?.prompt).toBe('Retry shot ' + count)
+  const { activeMs } = mission.attempt
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.attempt).toMatchObject({ activeMs, errors: 3 })
+  expect(mission.objective).toMatchObject({ tape: 'spent', detail: 'Backup tape used.' })
+  tape()
+  expect(mission.objective?.goal).toContain('Shot ' + count + '/4')
+  loseShot()
+  expect(mission.objective?.feedback).toContain('2 misses left')
+  for (let i = count; i <= 4; i++) track(i)
+  expect(mission.attempt.errors).toBe(4)
 })
 
-it('covers just the latest miss on this shot and ignores controls during the dated tape', () => {
+it('explains the tape as a trade and covers just the latest miss', () => {
   const { mission, open, tape, input, loseShot, controls } = keynote()
   open()
+  expect(mission.objective?.detail).toBe('One backup tape (Space): skips this shot, but scores it as the full 9s and airs yesterday’s date.')
   loseShot()
   loseShot()
-  expect(mission.objective?.detail).toContain('erase 1 miss')
+  expect(mission.objective?.detail).toBe('One backup tape (Space): skips this shot and a miss, but scores it as the full 9s and airs yesterday’s date.')
   vi.useFakeTimers()
   try {
     vi.setSystemTime(new Date(2027, 0, 1, 0, 15))
@@ -372,7 +409,7 @@ it('covers just the latest miss on this shot and ignores controls during the dat
   mission.step(3.2, 0)
   controls.steering = 0
   expect(mission.attempt.activeMs).toBe(liveMs)
-  expect(mission.objective).toMatchObject({ progress: .25, monitor: true, tape: 'spent' })
+  expect(mission.objective).toMatchObject({ progress: .25, tape: 'spent', detail: 'Backup tape used. Misses 1/3.' })
   tape()
   expect(mission.objective?.progress).toBe(.25)
   loseShot()
@@ -389,7 +426,7 @@ it('can recover live, save the tape for dropoff and replay with a fresh tape', (
   mission.step(.1, 0)
   loseShot()
   for (const i of [1, 2, 3]) track(i)
-  expect(mission.objective).toMatchObject({ progress: .75, monitor: true, tape: 'ready' })
+  expect(mission.objective).toMatchObject({ progress: .75, tape: 'ready' })
   tape()
   expect(mission.objective?.goal).toContain('Shot covered')
   mission.step(3.2, 0)
@@ -398,6 +435,86 @@ it('can recover live, save the tape for dropoff and replay with a fresh tape', (
   start({ completed: [mission.job.id], discovered: [] })
   open()
   expect(mission.objective?.tape).toBe('ready')
+})
+
+it('loads its own dodge cue, so a cold start is not silent', () => {
+  const { mission, sound } = keynote()
+  const load = vi.fn()
+  Object.assign(sound, { load, loadMissionDialogue: vi.fn() })
+  mission.preload()
+  expect(load.mock.calls.flat(2)).toContain('relay')
+})
+
+function dodgeCues({ mission, sound }: ReturnType<typeof keynote>) {
+  const state = mission as unknown as { shot: { dodging: boolean } }
+  const flips: number[] = [], cues: number[] = [], step = mission.step.bind(mission)
+  let time = 0, was = false
+  mission.step = (dt, look) => {
+    const heard = sound.play.mock.calls.length
+    step(dt, look)
+    time += dt
+    const { dodging } = state.shot
+    if (dodging && !was) flips.push(time)
+    was = dodging
+    if (sound.play.mock.calls.slice(heard).some(([name]) => name === 'relay')) cues.push(time)
+  }
+  // The first flip of each standoff, however long it hovers.
+  return { flips, cues, encounters: () => flips.filter((at, i) => !i || at - flips[i - 1] > .5) }
+}
+
+it.each([15, 30, 60])('cues the backing-off copy once per standoff at %i fps', fps => {
+  const run = keynote()
+  run.open()
+  run.track(1)
+  const { flips, cues, encounters } = dodgeCues(run)
+  run.track(2, fps)
+  expect(flips.length).toBeGreaterThan(10)
+  expect(cues).toHaveLength(2)
+  expect(cues).toEqual(encounters())
+})
+
+it('cues the copy again on a retake, after a retry and on a replay', () => {
+  const run = keynote()
+  const { mission, open, track, loseShot, start } = run
+  open()
+  track(1)
+  const { cues, encounters } = dodgeCues(run)
+  for (let heard = 0, i = 0; i < 3; i++) {
+    loseShot()
+    expect(cues.length).toBeGreaterThan(heard)
+    heard = cues.length
+  }
+  expect(mission.retryCheckpoint()).toBe(true)
+  const failed = cues.length
+  track(2)
+  expect(cues.length).toBeGreaterThan(failed)
+  mission.leave()
+  start()
+  open()
+  track(1)
+  const replayed = cues.length
+  track(2)
+  expect(cues.length).toBeGreaterThan(replayed)
+  expect(cues).toEqual(encounters())
+})
+
+it.each([1, 2, 3, 4])('scores a taped shot %i below filming it cleanly', count => {
+  const shot = count - 1
+  const attempt = (taped: boolean) => {
+    const { mission, open, tape, track } = keynote()
+    open()
+    for (let i = 1; i < count; i++) track(i)
+    const before = mission.attempt.activeMs
+    if (taped) {
+      tape()
+      mission.step(3.2, 0)
+    } else track(count)
+    expect(mission.attempt.errors).toBe(0)
+    return mission.attempt.activeMs - before
+  }
+  const filmed = attempt(false), taped = attempt(true)
+  expect(taped).toBeGreaterThanOrEqual(shots[shot].limit * 1000)
+  expect(filmed).toBeLessThan(taped)
 })
 
 function dealStation() {

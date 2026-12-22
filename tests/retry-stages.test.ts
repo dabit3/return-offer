@@ -1,12 +1,16 @@
 import { resolve } from 'node:path'
+import { PerspectiveCamera } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Objective } from '../src/assignment'
 import type { Controls } from '../src/controls'
 import type { Progress } from '../src/career'
 import '../server/replay/headless'
 import { hurdles } from '../src/office'
+import type { CableRun, WeightDrop } from '../src/release-trials'
+import { lab } from '../src/research-floor'
 import { angleDelta, bearing, clamp } from '../src/math'
 import { batchSize, capture, tick } from '../src/story-input'
+import { keynotePilot } from './keynote-pilot'
 
 interface Input { forward?: number, side?: number, lookX?: number, press?: string, hold?: string, sprint?: boolean }
 
@@ -59,6 +63,10 @@ function mission(index: number, failed: string[] = []) {
     const turn = angleDelta(crew.runner.yawView, bearing(crew.runner.position, destination))
     return { forward: 1, lookX: clamp(turn, -.06, .06) }
   }
+  const toCue = (): Input => {
+    const way = assignment.objective?.cue?.text.split(' ')[0]
+    return { side: way === 'LEFT' ? -1 : way === 'RIGHT' ? 1 : 0 }
+  }
   const fail = (input?: () => Input) => until(() => assignment.status === 'failed', input, 120)
   const retry = () => {
     expect(assignment.retryCheckpoint()).toBe(true)
@@ -78,7 +86,7 @@ function mission(index: number, failed: string[] = []) {
     if (state === 'restart') throw new Error('Replay lost')
     return state
   }
-  return { assignment, attempt, crew, step, until, goal, at, toMarker, fail, retry, verify }
+  return { assignment, attempt, crew, step, until, goal, at, toMarker, toCue, fail, retry, verify }
 }
 
 type Run = ReturnType<typeof mission>
@@ -162,16 +170,19 @@ describe('Stealth Mode', () => {
 // Missions that time out when nobody acts. A retry skips what came before.
 describe.each([
   { index: 0 }, { index: 1 }, { index: 3 }, { index: 4 }, { index: 7, walk: true }, { index: 8 },
-  { index: 11 }, { index: 14, walk: true }, { index: 16, walk: true }, { index: 19, walk: true }, { index: 20 },
-])('story $index', ({ index, walk }) => {
+  { index: 11 }, { index: 14, walk: true, idle: { forward: -1 } }, { index: 16, walk: true }, { index: 19, walk: true }, { index: 20 },
+])('story $index', ({ index, walk, idle }) => {
   it('retries the failed stage and verifies', () => {
     const run = mission(index)
     let presses = 0, moves = 0
     run.fail(() => {
-      const { prompt, seconds, goal } = run.assignment.objective!
+      const { prompt, seconds, goal, destination } = run.assignment.objective!
       // The pitch is untimed until the first move on the real board, so clear the warm-up and move once.
       if (/seat both bots/i.test(goal)) return { press: { 60: 'KeyD', 120: 'KeyS', 300: 'KeyD' }[++moves] }
-      if (walk && !prompt) return run.toMarker()
+      // Runway Weather has no marker: its practice cue says which way to run.
+      if (run.assignment.job.id === 'runwayweather' && goal.startsWith('Run to')) return run.toCue()
+      // The phones stay quiet until Miles moves.
+      if (walk && !prompt) return destination ? run.toMarker() : idle ?? {}
       if (!prompt || seconds !== undefined || presses > 12) return {}
       presses++
       return { press: 'KeyE', hold: 'KeyE' }
@@ -251,16 +262,67 @@ describe('later stages', () => {
     finishes(run, 'Retry second stop', act)
   })
 
-  it('connects the third relay after timing out there', () => {
+  it.each([
+    ['The investor called another car.', {}],
+    ['You missed the stop. Brake at the signal.', { forward: 1 }],
+    ['Stay on the test route.', { forward: 1, side: 1 }],
+  ])('puts Miles beside the robotaxi: %s', (reason, input) => {
+    const run = mission(3)
+    run.until(run.at('W to drive'), () => ({ press: run.assignment.objective!.prompt ? 'KeyE' : '' }))
+    run.fail(() => input)
+    expect(run.assignment.failure).toBe(reason)
+
+    const { runner, collision } = run.crew
+    expect(collision.blocked(runner.position)).toBe(false)
+    const crowded = runner.camera(new PerspectiveCamera(), 1 / 60, false)
+    expect(crowded).toBe(false)
+
+    run.retry()
+    expect(run.crew.driving.active).toBeDefined()
+    expect(run.goal()).toContain('W to drive')
+  })
+
+  it('routes the cable again after timing out with it half laid', () => {
     const run = mission(4)
+    const { position } = run.crew.runner
+    const trial = run.assignment as unknown as { online: number, drop: WeightDrop, run: CableRun, clock: number }
+    const near = (from: number, to: number) => Math.abs(to - from) < .12 ? 0 : Math.sign(to - from)
+    const route = [[0, -1.5], [0, -6.2], [-1.75, -6.2], [-1.75, .2], [1.75, .2], [1.75, -3.3]]
+    let leg = 0, pressed = false
     const act = (): Input => {
-      const { timing, prompt } = run.assignment.objective!
-      if (timing) return Math.abs(timing.cursor - timing.center) < timing.tolerance * .6 ? { press: 'KeyE' } : {}
-      return prompt ? { press: 'KeyE' } : run.toMarker()
+      const { goal, cue, prompt } = run.assignment.objective!
+      const x = position.x - lab.x, z = position.z - lab.z
+      if (goal.startsWith('Catch')) {
+        const plate = trial.drop.plates.find(plate => !plate.bad)
+        return plate ? { side: near(x, plate.x) } : {}
+      }
+      if (goal.startsWith('Sneak')) return { forward: Number(cue?.text === 'GO') }
+      if (goal.startsWith('Photograph')) {
+        pressed = !pressed && cue?.text === 'CHEATING' && trial.clock > .5
+        return pressed ? { press: 'KeyE' } : {}
+      }
+      if (/plug|relay/.test(goal)) {
+        const [side, forward] = [near(x, route[leg][0]), -near(z, route[leg][1])]
+        if (!side && !forward && leg < route.length - 1) leg++
+        return { side, forward }
+      }
+      return prompt ? { press: 'KeyE' } : {}
     }
-    run.until(() => (run.assignment as unknown as { online: number }).online === 2, act)
+    run.until(() => trial.run.linked === 2, act)
     run.fail()
-    finishes(run, 'Retry relay 3', act)
+    leg = 0
+    finishes(run, 'Retry relays', act)
+    expect(trial.run.linked).toBe(3)
+  })
+
+  it('reopens the quarter at the plan choice after three walkouts', () => {
+    const run = mission(16)
+    const act = (): Input => run.at('Pick how')() ? { press: 'KeyE' } : run.toCue()
+    run.step({ press: 'KeyE' })
+    run.until(run.at('Month 1'), act)
+    run.fail()
+    expect(run.attempt.errors).toBe(3)
+    finishes(run, 'Retry quarter', act)
   })
 
   it('retakes the second photo after two bad shots', () => {
@@ -275,5 +337,54 @@ describe('later stages', () => {
     run.until(() => shot() === 1, shoot(true))
     run.fail(shoot(false))
     finishes(run, 'Retry photo 2', shoot(true))
+  })
+
+  it('reshoots the last live shot of the Keynote without refunding the backup tape', () => {
+    const run = mission(21)
+    const shot = () => Number(run.goal()[5])
+    const held = { hold: '' }
+    let pilot = keynotePilot('pan'), taped = false
+    const direct = (upTo: number) => (): Input => {
+      const { cue, prompt, destination } = run.assignment.objective!
+      if (!cue) return prompt || !destination ? { press: prompt ? 'KeyE' : '' } : run.toMarker()
+      if (!taped) {
+        taped = true
+        return { press: 'Space' }
+      }
+      if (shot() > upTo) return {}
+      const { side, hold } = pilot(cue.text, tick)
+      const press = hold && !held.hold ? 'KeyE' : ''
+      held.hold = hold ? 'KeyE' : ''
+      return { side, press, hold: held.hold }
+    }
+    for (const [i, kind] of (['pan', 'block', 'walk'] as const).entries()) {
+      pilot = keynotePilot(kind)
+      run.until(() => shot() === i + 2, direct(i + 1))
+    }
+    pilot = keynotePilot('cut')
+    // Stay live while the copy walks in.
+    let frames = 0
+    run.fail(() => ++frames % 60 ? { hold: 'KeyE' } : { press: 'KeyE', hold: 'KeyE' })
+    expect(run.attempt.errors).toBe(3)
+    finishes(run, 'Retry shot 4', direct(4))
+    expect((run.assignment as unknown as { tape: string }).tape).toBe('spent')
+  })
+})
+
+describe('Everything Is Fine', () => {
+  it('shows the time of the winning try after a timeout', () => {
+    const run = mission(11)
+    expect(run.assignment.job.id).toBe('incidentreview')
+    run.fail()
+    const failedMs = run.attempt.activeMs
+    run.retry()
+    const prompt = (text: string) => () => run.assignment.objective?.prompt === text
+    run.until(prompt('Hold to stop feed'), () => ({ side: -1 }), 5)
+    run.until(run.at('Move right'), () => ({ hold: 'KeyE' }), 5)
+    run.until(prompt('Hold and move left'), () => ({ side: 1 }), 5)
+    run.until(() => run.assignment.status === 'done', () => ({ side: -1, hold: 'KeyE' }), 30)
+    const seconds = run.assignment.result.match(/^Service restored {2}· {2}Feed stopped {2}· {2}This\u00a0try\u00a0([\d.]+)\u00a0s$/)?.[1]
+    expect(Number(seconds)).toBeCloseTo((run.attempt.activeMs - failedMs) / 1000, 1)
+    expect(run.attempt.errors).toBe(1)
   })
 })

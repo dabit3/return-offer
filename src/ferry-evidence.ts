@@ -10,27 +10,42 @@ export const atPlaza = (x: number, z: number) => offset(plaza, plaza.yaw, -z, x)
 // Local +z points out toward the curb. The pickup kiosk hides the left courier.
 export const pickup = new T.Box3(new T.Vector3(.44, 0, -.42), new T.Vector3(2.14, 2.22, .52))
 export const carts = [1.72, 3.55].map(x => ({ x, z: -1.85, yaw: .24 }))
-const dispatch = -8.3, owners = -2.15
-export const entrance = { ...atPlaza(owners, 5.75), yaw: plaza.yaw }
-const boardCorners = (x: number) => [-1.32, 1.32].flatMap(dx =>
-  [.76, 2.17].map(y => new T.Vector3(x + dx, y, 0)))
-const plates = carts.flatMap(cart => [-.29, .29].flatMap(dx => [.47, .67].map(y =>
+export const deliveredCart = { x: -5.2, z: -.75, yaw: .12 }
+const dispatch = { x: 7.1, z: -2.4 }, delivered = { x: -8.1, z: 0 }, owners = { x: -2.15, z: 0 }
+export const entrance = { ...atPlaza(owners.x, 5.75), yaw: plaza.yaw }
+export const boards = [dispatch, delivered, owners]
+const boardCorners = ({ x, z }: typeof owners) => [-1.32, 1.32].flatMap(dx =>
+  [.76, 2.17].map(y => new T.Vector3(x + dx, y, z)))
+const plates = (robots: typeof carts) => robots.flatMap(cart => [-.17, .17].flatMap(dx => [.47, .67].map(y =>
   new T.Vector3(dx, y, .545).applyAxisAngle(new T.Vector3(0, 1, 0), cart.yaw).add(new T.Vector3(cart.x, 0, cart.z)))))
 
 const dates = {
-  name: 'Dates', time: '08:12', finding: 'Stale dispatch', clue: 'Get both dates in frame.',
-  center: new T.Vector3(dispatch, 1.44, 0), corners: boardCorners(dispatch), approach: atPlaza(dispatch, 3.7),
+  complaint: 'Yesterday’s lunch', time: '08:12', finding: 'Stale dispatch',
+  center: new T.Vector3(dispatch.x, 1.44, dispatch.z), corners: boardCorners(dispatch), approach: atPlaza(dispatch.x, dispatch.z + 3.7),
 }
 export const couriers = {
-  name: 'Robots', time: '08:35', finding: 'Same parcel', clue: 'Get both job numbers in frame.',
-  center: new T.Vector3(2.77, .78, -1.32), corners: plates, approach: atPlaza(4.6, 1.8),
+  complaint: 'Sent twice', time: '08:35', finding: 'Same parcel',
+  center: new T.Vector3(2.77, .78, -1.32), corners: plates(carts), approach: atPlaza(4.6, 1.8),
 }
 export const ownerBoard = {
-  name: 'Owner board', time: '09:04', finding: 'No owner', clue: 'Frame the status and shift list.',
-  center: new T.Vector3(owners, 1.44, 0), corners: boardCorners(owners), approach: atPlaza(owners, 3.7),
+  complaint: 'No reply', time: '09:04', finding: 'No owner',
+  center: new T.Vector3(owners.x, 1.44, owners.z), corners: boardCorners(owners), approach: atPlaza(owners.x, owners.z + 3.7),
 }
 export const evidence = [dates, couriers, ownerBoard]
 export type Evidence = typeof evidence[number]
+
+// Job #481 went out properly. It looks like evidence until the player reads it.
+export const decoys = [
+  {
+    finding: 'Checks out: right day', center: new T.Vector3(delivered.x, 1.44, delivered.z),
+    corners: boardCorners(delivered), approach: atPlaza(delivered.x, delivered.z + 3.7),
+  },
+  {
+    finding: 'Checks out: one robot', center: new T.Vector3(deliveredCart.x, .78, deliveredCart.z),
+    corners: plates([deliveredCart]), approach: atPlaza(deliveredCart.x, 2.6),
+  },
+]
+export type Subject = Evidence | typeof decoys[number]
 
 const ink = '#102329', paper = '#fff6e2', mint = '#87f4bf', amber = '#ffca57'
 type Context = CanvasRenderingContext2D
@@ -42,18 +57,18 @@ function type(c: Context, text: string, x: number, y: number, size: number, colo
   c.fillText(text, x, y, width)
 }
 
-function paperwork(c: Context) {
+function paperwork(c: Context, date: string, job: string) {
   c.fillStyle = '#173c41'
   c.fillRect(0, 0, 1200, 675)
   type(c, 'FERRY PLAZA    /    MORNING RUN', 600, 93, 52, paper, 1100)
   for (const [i, x] of [310, 890].entries()) {
     c.fillStyle = paper
     c.fillRect(x - 260, 143, 520, 478)
-    c.fillStyle = i ? '#087354' : '#b13d22'
+    c.fillStyle = '#087354'
     c.fillRect(x - 260, 143, 520, 107)
     type(c, i ? 'TODAY' : 'DISPATCH', x, 216, 54, paper, 460)
-    type(c, i ? 'JUN 15' : 'JUN 14', x, 425, 126, ink, 464)
-    type(c, i ? 'AM SHIFT' : 'JOB #482', x, 545, 49, ink, 460)
+    type(c, i ? 'JUN 15' : date, x, 425, 126, ink, 464)
+    type(c, i ? 'AM SHIFT' : 'JOB ' + job, x, 545, 49, ink, 460)
   }
 }
 
@@ -94,18 +109,20 @@ export function buildEvidence(assets: Assets, ground: number) {
   root.position.set(plaza.x, ground, plaza.z)
   root.rotation.y = -plaza.yaw
   const props = new Scenery()
-  for (const x of [dispatch, owners]) {
-    props.box([x, 1.44, -.075], [3, 1.72, .13], ink)
+  for (const { x, z } of boards) {
+    props.box([x, 1.44, z - .075], [3, 1.72, .13], ink)
     for (const side of [-1, 1]) {
-      props.box([x + side * 1.2, .32, -.08], [.085, .66, .1], ink)
-      props.box([x + side * 1.2, .04, -.08], [.24, .08, .83], ink)
+      props.box([x + side * 1.2, .32, z - .08], [.085, .66, .1], ink)
+      props.box([x + side * 1.2, .04, z - .08], [.24, .08, .83], ink)
     }
   }
-  const sheet = label(2.88, 1.62, 1200, paperwork)
+  const stale = label(2.88, 1.62, 1200, c => paperwork(c, 'JUN 14', '#482'))
+  const current = label(2.88, 1.62, 1200, c => paperwork(c, 'JUN 15', '#481'))
   const dashboard = label(2.88, 1.62, 1200, recovered)
-  sheet.position.set(dispatch, 1.44, 0)
-  dashboard.position.set(owners, 1.44, 0)
-  for (const sign of [sheet, dashboard]) {
+  stale.position.set(dispatch.x, 1.44, dispatch.z)
+  current.position.set(delivered.x, 1.44, delivered.z)
+  dashboard.position.set(owners.x, 1.44, owners.z)
+  for (const sign of [stale, current, dashboard]) {
     sign.material.emissiveMap = sign.material.map
     sign.material.emissive.setScalar(.85)
     sign.material.color.setScalar(.15)
@@ -127,12 +144,13 @@ export function buildEvidence(assets: Assets, ground: number) {
   })
   pickupSign.position.set(kiosk.x, 1.24, pickup.max.z + .01)
   props.box([kiosk.x, .57, .59], [1.84, .08, .32], '#c88450')
-  root.add(props.buildMerged(), pickupSign, sheet, dashboard)
-  const robots = carts.map(({ x, z, yaw }) => {
+  root.add(props.buildMerged(), pickupSign, stale, current, dashboard)
+  const robots = [...carts, deliveredCart].map(cart => {
+    const { x, z, yaw } = cart
     const robot = new Courier(assets)
     robot.root.position.set(x, 0, z)
     robot.root.rotation.y = yaw
-    robot.signal('ferryDispatch')
+    robot.signal(cart === deliveredCart ? 'ferryDelivered' : 'ferryDispatch')
     root.add(robot.root)
     return robot
   })

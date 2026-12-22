@@ -225,11 +225,16 @@ export class Actor {
   }
 
   text(assets: Assets) {
-    if (!this.actions.has('text')) {
-      const typing = assets.models.miles.animations.find(clip => clip.name === 'text')!
-      this.actions.set('text', this.mixer.clipAction(typing))
+    this.borrow(assets, 'text')
+  }
+
+  // Crowd rigs share the player's skeleton, so they can perform his clips.
+  borrow(assets: Assets, name: string, fade?: number, rate?: number, start?: number) {
+    if (!this.actions.has(name)) {
+      const clip = assets.models.miles.animations.find(clip => clip.name === name)!
+      this.actions.set(name, this.mixer.clipAction(clip))
     }
-    this.pose('text')
+    this.pose(name, fade, rate, start)
   }
 
   phoneAtTable(visible: boolean) {

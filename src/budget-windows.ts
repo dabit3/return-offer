@@ -1,28 +1,42 @@
 import * as T from 'three'
 import type { Actor } from './actors'
-import { clamp, damp } from './math'
+import { clamp, damp, turn } from './math'
 import { gripBar } from './reach'
 import { label, Scenery } from './scenery'
 
-const ink = '#142732', mint = '#65f3bb', gold = '#ffcf58', coral = '#ff815e'
+const ink = '#142732', cream = '#fff0d2', mint = '#65f3bb', gold = '#ffcf58', coral = '#ff815e'
 
-function sign(width: number, height: number, text: string, color = gold) {
-  const face = label(width, height, 768, (ctx, w, h) => {
-    ctx.fillStyle = ink
-    ctx.fillRect(0, 0, w, h)
-    ctx.fillStyle = color
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = 'bold ' + Math.floor(h * .7) + 'px sans-serif'
-    ctx.fillText(text, w / 2, h * .53, w * .91)
-  })
+function board(width: number, height: number, paint: (ctx: CanvasRenderingContext2D, w: number, h: number, text: string) => void) {
+  let shown = ''
+  const face = label(width, height, 768, () => {})
+  const canvas = face.material.map!.image as HTMLCanvasElement
   face.material.emissiveMap = face.material.map
   face.material.emissive.setScalar(.65)
-  return face
+  return {
+    face,
+    show(text: string) {
+      if (text === shown) return
+      shown = text
+      paint(canvas.getContext('2d')!, canvas.width, canvas.height, text)
+      face.material.map!.needsUpdate = true
+    },
+  }
+}
+
+function write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, span: number, color: string) {
+  ctx.fillStyle = color
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.font = 'bold ' + Math.floor(size) + 'px sans-serif'
+  ctx.fillText(text, x, y, span)
 }
 
 export function reportBanner() {
-  return sign(4.9, .53, '100% of staffed windows staffed.', mint)
+  return board(5.4, .62, (ctx, w, h, text) => {
+    ctx.fillStyle = ink
+    ctx.fillRect(0, 0, w, h)
+    write(ctx, text, w / 2, h * .53, h * .64, w * .93, mint)
+  })
 }
 
 function headset() {
@@ -48,7 +62,7 @@ function token() {
 
 export class BudgetKit {
   readonly headset = headset()
-  readonly tokens = [token(), token()]
+  readonly tokens = [token(), token(), token()]
   private grip?: ReturnType<typeof gripBar>
   private held = new T.Group()
 
@@ -72,66 +86,161 @@ export class BudgetKit {
   }
 }
 
-export function serviceWindow(team: string, customers: readonly string[]) {
+export type WindowState = 'closed' | 'staffed' | 'swamped'
+
+const stand = 1.12, spacing = 1.02, stride = 2.9
+
+interface Customer {
+  actor: Actor
+  mood: 'away' | 'waiting' | 'served' | 'fed up'
+  place: number
+  // The rest of the walk, in the booth's own coordinates.
+  path: T.Vector2[]
+}
+
+export function serviceWindow(team: string, awning: string, cast: Actor[]) {
   const root = new T.Group()
   const counter = new Scenery()
   counter.box([0, .44, 0], [3.4, .98, 1], ink)
   counter.box([0, .95, 0], [3.53, .1, 1.16], '#eed6ae')
-  counter.box([0, 1.69, -.5], [3.4, 1.62, .1], '#214843')
-  for (const x of [-1.64, 1.64]) {
-    counter.box([x, 1.7, .3], [.12, 1.66, .13], gold)
-    counter.box([x, .46, .51], [.06, .88, .04], '#bd9b60')
+  counter.box([0, .5, .51], [3.1, .5, .04], awning)
+  counter.box([0, 1.82, -.5], [3.4, 1.88, .1], '#9b6a3f')
+  for (const y of [1.35, 1.8]) counter.box([0, y, -.42], [3, .05, .16], cream)
+  for (const x of [-1.64, 1.64]) counter.box([x, 1.83, .3], [.12, 1.92, .13], cream)
+  counter.box([0, 2.7, 0], [3.64, .2, 1.24], ink)
+  for (let i = 0; i < 9; i++) {
+    counter.box([-1.62 + i * .405, 2.57, .74], [.405, .05, .4], i % 2 ? cream : awning, 0, .5)
+    counter.box([-1.62 + i * .405, 2.45, .92], [.405, .17, .035], i % 2 ? cream : awning)
   }
-  for (const y of [.12, .78, 2.29, 2.93]) {
-    counter.box([0, y, y > 1 ? .61 : .51], [y > 1 ? 3.64 : 3.4, .045, .05], gold)
-  }
-  counter.box([0, 2.61, 0], [3.64, .62, 1.24], ink)
   const shutter = new Scenery()
-  for (let i = 0; i < 10; i++) shutter.box([0, -.065 - i * .13, 0], [3.14, .12, .065], '#55737b')
+  for (let i = 0; i < 12; i++) shutter.box([0, -.065 - i * .13, 0], [3.14, .12, .065], '#55737b')
   const blind = shutter.buildMerged()
-  blind.position.set(0, 2.3, .32)
-  const heading = sign(3.5, .59, team.toUpperCase(), '#ffffff')
-  heading.position.set(0, 2.61, .63)
-  const names = customers.map(name => sign(2.45, .62, name))
-  for (const name of names) name.position.set(.31, 1.69, .4)
-  const faces = {
-    fund: sign(3, .6, 'STAFF HERE'),
-    covered: sign(3, .6, 'STAFFED', mint),
-    miles: sign(3, .6, 'DELIVERED', mint),
-    waiting: sign(3, .6, 'WAITING', coral),
-    open: sign(3, .6, 'HEADSET'),
-  }
-  for (const face of Object.values(faces)) face.position.set(0, .45, .515)
+  blind.position.set(0, 2.58, .32)
+
+  const heading = board(3.64, .96, (ctx, w, h, text) => {
+    const [count, state] = text.split(' ')
+    const staffed = state === 'staffed', swamped = state === 'swamped'
+    ctx.fillStyle = staffed ? mint : swamped ? coral : ink
+    ctx.fillRect(0, 0, w, h)
+    write(ctx, team, w * .37, h * .35, h * .5, w * .66, staffed || swamped ? ink : '#ffffff')
+    write(ctx, staffed ? 'STAFFED' : swamped ? 'SWAMPED' : 'NO STAFF', w * .37, h * .77, h * .27, w * .66,
+      staffed || swamped ? ink : gold)
+    ctx.fillStyle = staffed || swamped ? ink : gold
+    ctx.fillRect(w * .75, h * .1, w * .22, h * .8)
+    const line = Number(count), color = staffed || swamped ? cream : ink
+    write(ctx, String(line), w * .86, h * .42, h * .58, w * .2, color)
+    write(ctx, 'IN LINE', w * .86, h * .79, h * .18, w * .2, color)
+  })
+  heading.face.position.set(0, 3.26, .3)
+  heading.face.rotation.x = -.16
+
+  const halo = new T.Mesh(new T.RingGeometry(.8, 1, 64), new T.MeshBasicMaterial({ color: gold, transparent: true, opacity: .25 }))
   const light = new T.MeshBasicMaterial({ color: gold })
-  const ring = new T.Mesh(new T.RingGeometry(.19, .285, 64), light)
-  ring.position.set(-1.21, 1.69, .41)
-  ring.rotation.z = Math.PI / 2
-  const target = new T.Mesh(new T.RingGeometry(.84, .96, 48), new T.MeshBasicMaterial({ color: gold }))
-  target.rotation.x = -Math.PI / 2
-  target.position.z = 1.78
-  root.add(counter.buildMerged(), blind, heading, ring, target, ...names, ...Object.values(faces))
-  let raised = false
+  const clock = new T.Mesh(new T.RingGeometry(.8, 1, 64), light)
+  const target = new T.Group()
+  target.add(halo, clock)
+  target.rotation.set(-Math.PI / 2, 0, 0)
+  clock.position.z = .01
+  clock.rotation.z = Math.PI / 2
+  root.add(counter.buildMerged(), blind, heading.face, target)
 
-  function display(state: 'covered' | 'open' | 'miles' | 'waiting', wave: number, funding: boolean, report: boolean) {
-    raised = state === 'covered' || state === 'miles'
-    const current = funding && !raised ? faces.fund : faces[state]
-    heading.visible = !report
-    for (const face of Object.values(faces)) face.visible = !report && current === face
-    names.forEach((name, i) => {
-      name.visible = !report && !funding && wave === i
-      if (raised) name.position.set(0, 1.43, -.38)
-      else name.position.set(.31, 1.69, .4)
-    })
-    ring.visible = !funding && state === 'open'
-    target.visible = funding || state === 'open'
+  const customers: Customer[] = cast.map(actor => ({ actor, mood: 'away', place: 0, path: [] }))
+  const spot = new T.Vector3()
+  let open = false, line = 0
+
+  function put({ actor }: Customer, at: T.Vector2) {
+    spot.set(at.x, 0, at.y).applyAxisAngle(T.Object3D.DEFAULT_UP, root.rotation.y).add(root.position)
+    actor.position.x = spot.x
+    actor.position.z = spot.z
   }
 
-  function animate(dt: number, remaining: number) {
-    blind.scale.y = damp(blind.scale.y, raised ? .04 : 1, 9, dt)
-    const fraction = clamp(remaining, 0, 1)
-    ring.geometry.setDrawRange(0, Math.ceil(fraction * 64) * 6)
-    light.color.set(fraction < .35 ? coral : gold)
+  function away(customer: Customer) {
+    customer.mood = 'away'
+    customer.actor.root.visible = false
   }
 
-  return { root, target, display, animate }
+  // The first person in line stands on the right, nearest the way out.
+  function shuffle() {
+    let place = 0
+    for (const customer of customers) {
+      if (customer.mood === 'waiting') {
+        customer.place = place++
+        customer.path = [new T.Vector2(spacing * (1 - customer.place), stand)]
+      }
+    }
+    for (const customer of customers) {
+      if (customer.mood !== 'away' || place >= Math.min(line, cast.length)) continue
+      customer.mood = 'waiting'
+      customer.place = place++
+      customer.actor.root.visible = true
+      put(customer, new T.Vector2(-2.2, -1.4))
+      customer.path = [new T.Vector2(-2.2, stand), new T.Vector2(spacing * (1 - customer.place), stand)]
+    }
+  }
+
+  function exit(customer: Customer, mood: 'served' | 'fed up') {
+    customer.mood = mood
+    customer.path = [new T.Vector2(2.2, stand + .25), new T.Vector2(2.2, -1.4)]
+  }
+
+  return {
+    root, target,
+    clear: () => customers.forEach(away),
+    // Fill the line at once, before the camera sees it.
+    reset(count: number) {
+      line = count
+      customers.forEach(away)
+      shuffle()
+      for (const customer of customers) {
+        if (customer.mood !== 'waiting') continue
+        put(customer, customer.path.at(-1)!)
+        customer.path = []
+      }
+    },
+    join(count: number) {
+      line += count
+      shuffle()
+    },
+    serve() {
+      line--
+      const first = customers.filter(({ mood }) => mood === 'waiting').sort((a, b) => a.place - b.place)[0]
+      if (first) exit(first, 'served')
+      shuffle()
+    },
+    walkOut() {
+      line = 0
+      for (const customer of customers) if (customer.mood === 'waiting') exit(customer, 'fed up')
+    },
+    display(state: WindowState, available: boolean) {
+      open = state !== 'closed'
+      heading.show(line + ' ' + state)
+      target.visible = available
+    },
+    animate(dt: number, remaining: number) {
+      blind.scale.y = damp(blind.scale.y, open ? .04 : 1, 9, dt)
+      const fraction = clamp(remaining, 0, 1)
+      clock.geometry.setDrawRange(0, Math.ceil(fraction * 64) * 6)
+      light.color.set(fraction < .35 ? coral : gold)
+      for (const customer of customers) {
+        const { actor, path, mood } = customer
+        if (mood === 'away') continue
+        const from = spot.copy(actor.position).sub(root.position).applyAxisAngle(T.Object3D.DEFAULT_UP, -root.rotation.y)
+        const at = new T.Vector2(from.x, from.z)
+        if (path.length) {
+          const next = path[0], distance = at.distanceTo(next), step = stride * dt
+          if (distance > .01) actor.yaw = turn(actor.yaw, Math.atan2(next.x - at.x, at.y - next.y) - root.rotation.y, 14, dt)
+          if (distance <= step) {
+            at.copy(next)
+            path.shift()
+          } else at.lerp(next, step / distance)
+          put(customer, at)
+          actor.locomotion(stride)
+          if (!path.length && mood !== 'waiting') away(customer)
+        } else {
+          actor.yaw = turn(actor.yaw, Math.PI - root.rotation.y, 9, dt)
+          actor.pose(fraction < .35 ? 'scratch' : 'idle')
+        }
+      }
+    },
+  }
 }

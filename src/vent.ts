@@ -4,7 +4,7 @@ import { randomSource } from './math'
 let cloud: T.Texture | undefined
 
 // A soft, irregular sprite shared across steam jets, smoke and road dust.
-function plumeTexture() {
+export function plumeTexture() {
   if (cloud) return cloud
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256

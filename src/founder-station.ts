@@ -46,6 +46,7 @@ export abstract class FounderStation extends Assignment {
   protected get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
   protected get stationPose() { return 'idle' }
   protected get working() { return true }
+  protected get roaming() { return false }
   protected override get interactive() {
     return this.phase === 'walk' || (this.phase === 'work' && this.working)
   }
@@ -121,7 +122,7 @@ export abstract class FounderStation extends Assignment {
       }
       return
     }
-    this.face(dt, this.consolePoint, this.stationPose)
+    if (this.phase !== 'work' || !this.roaming) this.face(dt, this.consolePoint, this.stationPose)
     if (!sound.speaking) {
       if (this.phase === 'brief') this.phase = 'work'
       if (this.phase === 'outro') this.finish()

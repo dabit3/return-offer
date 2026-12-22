@@ -201,7 +201,7 @@ export class Railcar implements Obstacle {
       const ahead = offset(tip, this.yaw, along)
       if (along > -0.55 && distance(person, ahead) < this.radius + 0.55) gap = Math.max(0, along - 1.5)
     }
-    for (const obstacle of collision.objects) {
+    for (const obstacle of [...collision.objects, ...collision.railStops]) {
       if (obstacle === this || distance(this, obstacle) > 43) continue
       // Measure on the alignment, including the tight turns off Powell.
       const { s, distance: across } = this.line.track.closest(obstacle)

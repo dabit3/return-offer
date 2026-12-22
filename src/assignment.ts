@@ -10,7 +10,6 @@ import type { Controls } from './controls'
 import type { DealTerms } from './deal'
 import type { DevinSession } from './devin'
 import type { Driving } from './driving'
-import type { KeynoteShot } from './keynote-shot'
 import { bearing, distance, offset, turn } from './math'
 import type { Point } from './math'
 import type { MeetingDemo } from './meeting-demo'
@@ -18,8 +17,6 @@ import type { BoomCue } from './podcast'
 import type { Runner } from './runner'
 import type { MissionRun } from './scoring'
 import type { ReceiptReview } from './receipt-review'
-import type { Switchboard } from './renewal'
-import type { RunwayForecast } from './runway-forecast'
 import type { SprintFlight } from './sprint-flight'
 import type { Line, Music, Sound } from './sound'
 
@@ -39,13 +36,18 @@ export interface Objective {
   boom?: BoomCue
   meeting?: MeetingDemo
   wires?: ClosingWires
-  switchboard?: Switchboard
+  phones?: {
+    point: Point
+    label: string
+    status: string
+    progress: number
+    active: boolean
+    tone: 'good' | 'bad' | 'open' | 'off'
+  }[]
   timing?: { cursor: number, center: number, tolerance: number }
-  runway?: Readonly<RunwayForecast>
   flight?: SprintFlight
   cue?: {
     text: string
-    compact?: string
     warning?: boolean
     footer?: boolean
     stickHint?: boolean
@@ -65,8 +67,8 @@ export interface Objective {
   snapshot?: HTMLCanvasElement
   receipt?: { review: ReceiptReview, lens: T.Vector3 }
   monitor?: boolean
-  keynote?: { shot: KeynoteShot, misses: number, retry: boolean }
   tape?: Controls['tape']
+  useAct?: boolean
   fixedView?: boolean
   dialogue?: boolean
   actionOnly?: boolean
