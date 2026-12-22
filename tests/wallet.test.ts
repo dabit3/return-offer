@@ -248,17 +248,41 @@ it('drops an unsaved purchase for good once another tab has spent the cash', () 
   expect([next.owns(paint.id), next.cash, next.paint]).toEqual([false, 5020, other.paint])
 })
 
-it.each([walletKey, historyVersion])('saves nothing from before an erase when %s could not be read at first', key => {
+it.each([-1000, 0, 1000])('saves nothing from before an erase it could not see, with the clock %i ms off', offset => {
   const saved = flaky({ cash: 900, rides: 1 })
-  saved.fault.read = key
+  saved.fault.read = historyVersion
   const wallet = new Wallet(saved)
-  wallet.completeRide(35)
-  saved.items.set(historyVersion, String(Date.now() + 1000))
+  wallet.completeRide(perk.price)
+  expect(wallet.choose(perk.id)).toBe('bought')
+  saved.items.set(historyVersion, String(Date.now() + offset))
   saved.items.delete(walletKey)
   saved.fault.read = ''
   wallet.earn(10)
   wallet.earn(10)
   expect(saved.items.has(walletKey)).toBe(false)
+  expect([wallet.cash, wallet.owns(perk.id)]).toEqual([20, true])
+})
+
+it('saves nothing from before an erase when only the wallet could not be read', () => {
+  const saved = flaky({ cash: 900, rides: 1 })
+  saved.fault.read = walletKey
+  const wallet = new Wallet(saved)
+  wallet.completeRide(35)
+  saved.items.set(historyVersion, '1797896000000')
+  saved.items.delete(walletKey)
+  saved.fault.read = ''
+  wallet.earn(10)
+  expect(saved.items.has(walletKey)).toBe(false)
+})
+
+it('uses the stored wallet after an old erase when nothing was earned before it could be read', () => {
+  const saved = flaky({ cash: 900 })
+  saved.items.set(historyVersion, '1797896000000')
+  saved.fault.read = historyVersion
+  const wallet = new Wallet(saved)
+  saved.fault.read = ''
+  wallet.earn(10)
+  expect(new Wallet(saved).cash).toBe(910)
 })
 
 it('never buys an upgrade later when an out-of-date Garage button was refused', () => {

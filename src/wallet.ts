@@ -78,7 +78,6 @@ export class Wallet {
   private version?: string | null
   // Edits made since then that storage hasn't accepted.
   private pending: Edit[] = []
-  private opened = Date.now()
 
   constructor(private storage?: Pick<Storage, 'getItem' | 'setItem'>) {
     this.sync()
@@ -98,8 +97,11 @@ export class Wallet {
     try {
       if (this.version === undefined) {
         const first = currentVersion(this.storage)
-        // The version is the time of the last erase.
-        if (Number(first) > this.opened) return 'erased'
+        // This tab's edits may be older than that erase, so they stay in memory.
+        if (first !== null && this.pending.length) {
+          this.storage = undefined
+          return 'unreadable'
+        }
         this.version = first
       }
       // Erasing changes the version before it removes the wallet, so read the version last.
