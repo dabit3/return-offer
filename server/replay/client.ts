@@ -29,6 +29,8 @@ export class Replay {
     if (ids.length) void this.queue.then(() => this.worker?.postMessage({ forget: ids }))
   }
 
+  play(request: Request): Promise<ReplayState | 'restart'>
+  play(request: Request, build?: string): Promise<ReplayState | 'restart' | 'update'>
   async play(request: Request, build?: string) {
     if (this.pending >= 64) throw new Invalid(503)
     this.pending++
@@ -38,6 +40,8 @@ export class Replay {
   }
 
   private async send(request: Request, build?: string) {
+    // A new worker loads the city before its first replay.
+    const patience = this.worker ? 15_000 : 30_000
     const worker = this.worker ??= this.spawn()
     // The worker may have loaded a newer build than the one this upload was checked against.
     if (build && build !== this.hash) return 'update' as const
@@ -56,7 +60,7 @@ export class Replay {
         if (value) resolve(value)
         else reject(new Invalid(422))
       }
-      const limit = setTimeout(failed, 15_000)
+      const limit = setTimeout(failed, patience)
       worker.once('exit', failed).once('error', failed).once('message', receive)
       worker.postMessage(request)
     })

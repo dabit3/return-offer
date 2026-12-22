@@ -259,7 +259,7 @@ export class Game {
     window.addEventListener('pageshow', reloadIfErased)
   }
 
-  async prepare() {
+  async prepare(onWait?: () => void) {
     const saved = this.career.state.position
     if (saved || this.career.done(this.firstJob)) {
       const resume = this.career.available.find(job => job.id === this.career.state.assignment)
@@ -272,7 +272,7 @@ export class Game {
       this.quality = 0
       this.view.resize(presets[this.quality][1])
     }
-    await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career)])
+    await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career, onWait)])
     if (this.inOpening && this.career.done(this.firstJob)) this.roam()
     if (!this.inOpening) {
       this.target = this.career.available.find(job => job.id === this.career.state.assignment) ?? this.career.next

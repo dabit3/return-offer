@@ -10,6 +10,14 @@ declare const __REPLAY_BUILD__: string
 const build = typeof __REPLAY_BUILD__ === 'undefined' ? '' : __REPLAY_BUILD__
 
 const api = './api/campaigns'
+const maxSends = 20
+// One for a full keepalive budget, one for a timeout, one for the network.
+const maxLosses = 3
+
+class Refused extends Error {
+  readonly status: number
+  constructor(status: number) { super('Verification unavailable'); this.status = status }
+}
 
 interface Status {
   id: string
@@ -25,19 +33,18 @@ interface Status {
   forgiven?: boolean
 }
 
-// The server read the inputs and turned them down. Sending them again won't help.
-class Refused extends Error {}
 class Diverged extends Error {}
+// The server read the inputs and turned them down. Sending them again won't help.
 const refusals = [400, 403, 404, 410, 413, 415, 422]
+const refused = (error: unknown) => error instanceof Refused && refusals.includes(error.status)
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-async function request(path: string, body?: object): Promise<Status> {
+async function request(path: string, body?: object, patience = body ? 20_000 : 5000, keepalive = true): Promise<Status> {
   const response = await fetch(api + path, body ? {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(build && { 'X-Replay-Build': build }) },
-    body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(20_000),
-  } : { signal: AbortSignal.timeout(5000) })
-  if (refusals.includes(response.status)) throw new Refused('Verification refused')
-  if (!response.ok) throw new Error('Verification unavailable')
+    body: JSON.stringify(body), keepalive, signal: AbortSignal.timeout(patience),
+  } : { signal: AbortSignal.timeout(patience) })
+  if (!response.ok) throw new Refused(response.status)
   return response.json()
 }
 
@@ -85,11 +92,14 @@ export class Campaign {
       career.matchesScore(status.completed, status.performance)
   }
 
-  async connect(career: Career) {
+  async connect(career: Career, onWait = () => {}) {
     const { state } = career
     if (!state.campaign && career.jobs.some(job => job.type === 'story' && career.done(job))) return
+    const notice = state.campaign ? setTimeout(onWait, 1500) : undefined
     try {
-      const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
+      // After a reload, the server answers once it has replayed the last page's
+      // uploads. A new replay worker can take 30 seconds for the first one.
+      const status = state.campaign ? await request('/' + state.campaign, undefined, 35_000) : await request('', {})
       if (!status.id || (state.campaign && status.id !== state.campaign)) return
       if (build && status.build && status.build !== build) {
         this.notice = { kind: 'message' }
@@ -113,6 +123,7 @@ export class Campaign {
       this.status = status
       state.campaign = status.id
     } catch { /* Scoring and saves keep working without a verification server. */ }
+    finally { clearTimeout(notice) }
   }
 
   begin(job: Job, career: Career, sound: Sound, checkpoint = false) {
@@ -151,19 +162,34 @@ export class Campaign {
     const cursor = this.status
     const { id } = cursor
     const sequence = cursor.sequence++
-    const send = () => request('/' + id, { sequence, action, frames, pitch })
-    const upload = send().catch(async () => {
-      await wait(1000)
-      if (this.status === cursor) return send()
-    }).catch(async error => {
-      // Only the most recent batch is replayable. A later commit proves the
-      // server accepted this sequence; its own response will update the UI.
-      if (this.status === cursor && cursor.sequence > sequence + 1) {
-        const current = await request('/' + id)
-        if (current.id === id && current.sequence > sequence + 1) return
+    const earlier = this.queue
+    // Only the most recent batch is replayable. A later commit proves the
+    // server accepted this sequence; its own response will update the UI.
+    const superseded = async () => {
+      if (cursor.sequence <= sequence + 1) return false
+      const current = await request('/' + id).catch(() => undefined)
+      return current?.id === id && current.sequence > sequence + 1
+    }
+    const send = async () => {
+      let losses = 0
+      for (let sends = 1; this.status === cursor; sends++) {
+        try {
+          // Browsers refuse keepalive bodies beyond 64 KiB in flight.
+          return await request('/' + id, { sequence, action, frames, pitch }, undefined, !losses)
+        } catch (error) {
+          // 409: out of order, or still replaying. 429: ahead of real time.
+          // Both can clear once earlier batches settle. Resend a lost upload
+          // without waiting, because later batches can't queue until it lands.
+          const early = error instanceof Refused && (error.status === 409 || error.status === 429)
+          if (early) await earlier
+          else losses++
+          if (this.status !== cursor || ((early || losses > 1) && await superseded())) return
+          if (sends === maxSends || losses === maxLosses) throw error
+          await wait(1000)
+        }
       }
-      throw error
-    })
+    }
+    const upload = send()
     this.queue = Promise.all([this.queue, upload]).then(([, status]) => {
       if (!status || this.status !== cursor) return
       if (status.update) return this.interrupt(status, 'update', sound)
@@ -180,7 +206,7 @@ export class Campaign {
     }).catch(error => {
       if (this.status !== cursor) return
       this.disconnect(sound)
-      if (error instanceof Refused || error instanceof Diverged) return this.stop()
+      if (refused(error) || error instanceof Diverged) return this.stop()
       this.notice = { kind: 'message' }
       this.message = 'Reconnecting to the score server. Your progress is saved here.'
       void this.reconnect(id, sound)
@@ -216,7 +242,7 @@ export class Campaign {
         const updated = !!build && !!status.build && status.build !== build
         return this.interrupt(status, updated ? 'update' : 'restart', sound)
       } catch (error) {
-        if (error instanceof Refused) return this.stop()
+        if (refused(error)) return this.stop()
       }
     }
   }

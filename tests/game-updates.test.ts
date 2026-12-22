@@ -357,6 +357,47 @@ it('forgives only a mission the restart interrupted, and only once', async () =>
   expect(await status(career)).toMatchObject({ forgiven: false, restart: { errors: 1 } })
 }, 30_000)
 
+it.each([
+  ['update', false], ['restart', false], ['update', true], ['restart', true],
+])('settles several uploads in flight across an %s without adding an error (one lost: %s)', async (kind, lost) => {
+  if (kind === 'update') writeFileSync(updated, readFileSync('.replay/worker.js'))
+  await release(kind === 'update' ? updated : undefined)
+  const career = resume()
+  await career.campaign.connect(career)
+  const { start, play, sound } = tab(career)
+  start()
+  await play(batchSize * 2)
+  const { build } = await status(career)
+  let commits = 0
+  const run = Replay.prototype.play
+  vi.spyOn(Replay.prototype, 'play').mockImplementation(async function (this: Replay, request, named) {
+    const result = await run.call(this, request, named)
+    if (typeof result === 'object') commits++
+    return result
+  })
+  // The page still names the build it was made with while the new worker is cold.
+  await release(kind === 'update' ? updated : undefined)
+  expect((await status(career)).build).toBe(build)
+  if (kind === 'update') changePhysics()
+  now += 9300
+  const send = globalThis.fetch
+  let uploads = 0
+  if (lost) vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
+    if (init.body && ++uploads === 1) throw new TypeError('Failed to fetch')
+    return send(path, init)
+  })
+  for (let i = 0; i < 3; i++) {
+    career.campaign['frames'] = Array(batchSize).fill([0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0])
+    career.campaign.flush(sound)
+  }
+  await career.campaign.uploaded
+  expect(commits).toBe(0)
+  expect(career.campaign.recording).toBe(false)
+  if (kind === 'update') expect(career.campaign.notice).toMatchObject({ kind: 'update', forgiven: true })
+  else expect(career.campaign.notice).toMatchObject({ kind: 'replay', forgiven: true })
+  for (let i = 0; i < 2; i++) expect(await status(career)).toMatchObject({ sequence: 2, restart: { errors: 0 } })
+}, 30_000)
+
 // Two outages from a live test. The first ends before the upload is retried.
 it.each([
   [1800, 'replay'], [10_000, 'restart'],
@@ -375,7 +416,8 @@ it.each([
 
   close!()
   const playing = play(batchSize * 4)
-  await new Promise(resolve => setTimeout(resolve, kind === 'replay' ? 200 : 2500))
+  if (kind === 'replay') await new Promise(resolve => setTimeout(resolve, 200))
+  else await vi.waitFor(() => expect(career.campaign.message).toContain('Reconnecting'), 5000)
   await release(undefined, downtime)
   await playing
   await vi.waitFor(() => expect(career.campaign.notice).toEqual({ kind, completed: 0, forgiven: true }), 9000)

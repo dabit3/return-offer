@@ -15,6 +15,9 @@ const missionCount = 25
 const expiry = 90 * 86400_000
 // A server restart ends live missions. Don't charge players who were in one.
 const restartGrace = 10 * 60_000
+// Uploads pile up while a new worker loads the city, for up to 30 seconds.
+// The game sends a batch every three seconds, plus one when the page closes.
+const maxPending = 12
 const defaultFile = join(homedir(), '.local/share/return-offer/scores.sqlite')
 
 interface Row {
@@ -160,10 +163,10 @@ export class Campaigns {
     // An outdated page plays by older rules, so its inputs can't be replayed here.
     // Commit nothing.
     if (build && build !== this.replay.build) return { ...this.status(row, true), update: true }
-    // One closing keepalive may arrive while the preceding batch is in flight.
+    // Batches may queue behind a slow replay, but only in order and without gaps.
     const previous = this.busy.get(id)
-    if (row.link || batch.sequence !== row.sequence + Number(!!previous) ||
-        (previous && previous.sequence !== row.sequence)) throw new Invalid(409)
+    if (row.link || batch.sequence !== (previous ? previous.sequence + 1 : row.sequence) ||
+        batch.sequence >= row.sequence + maxPending) throw new Invalid(409)
     const result = previous
       ? previous.result.then(() => this.accept(owner, this.find(owner, id), batch, hash, now, ledger, build))
       : this.accept(owner, row, batch, hash, now, ledger, build)
@@ -176,6 +179,8 @@ export class Campaigns {
   private async accept(owner: string, row: Row, batch: Batch, hash: string, now: number, ledger: Ledger,
     build?: string): Promise<Status> {
     const { id } = row
+    // Batches queued behind the one that found the newer worker are outdated too.
+    if (build && build !== this.replay.build) return { ...this.status(row, true), update: true }
     if (row.link || batch.sequence !== row.sequence) throw new Invalid(409)
     if (now - row.updated > expiry) throw new Invalid(410)
     // Spend one server-clock tick per input. Bound both catch-up after a

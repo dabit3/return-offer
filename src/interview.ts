@@ -105,7 +105,15 @@ function whiteboard() {
 type Phase = 'brief' | 'rolling' | 'catch' | 'spin' | 'offer'
 
 const boardStart = 21.7
+const boardEnd = 133
 const boardSpeed = 5.67
+const snagSpeed = 2.4
+const gustSpeed = 7.2
+const gustTime = 1.5
+const reach = 3.4
+// Driveway lips along the hill. Each one hops the casters and costs the board a stride.
+const lips = [46, 62, 82, 102, 120]
+const lipLength = 6
 const slipStart = 1.88
 const slipEnd = 3.34
 
@@ -115,6 +123,8 @@ export class Interview extends Assignment {
   private at = 0
   private phase: Phase = 'brief'
   private stumble = 0
+  private pace = 0
+  private gust = gustTime
 
   constructor(crew: Crew) {
     const road = crew.city.streets.get('8451000')!
@@ -135,7 +145,8 @@ export class Interview extends Assignment {
 
   protected begin() {
     this.phase = 'brief'
-    this.stumble = 0
+    this.stumble = this.pace = 0
+    this.gust = gustTime
     this.at = boardStart
     this.board.panel.rotation.y = 0
     this.roll()
@@ -152,8 +163,11 @@ export class Interview extends Assignment {
     const p = this.path(this.at)
     const { city } = this.crew
     const slope = city.ground(offset(p, p.yaw, 0.5)) - city.ground(offset(p, p.yaw, -0.5))
-    this.board.frame.position.set(p.x, city.ground(p), p.z)
-    this.board.frame.rotation.set(Math.atan(slope), -p.yaw, 0.009 * Math.cos(this.at * 4), 'YXZ')
+    const bounce = this.lip ?? lipLength
+    const hop = Math.max(0, 1 - bounce / 4)
+    this.board.frame.position.set(p.x, city.ground(p) + 0.16 * hop * Math.abs(Math.sin(bounce * 1.9)), p.z)
+    const tilt = 0.009 * Math.cos(this.at * 4) + 0.13 * hop * Math.sin(bounce * 2.4)
+    this.board.frame.rotation.set(Math.atan(slope), -p.yaw, tilt, 'YXZ')
     const heading = bearing(this.path(this.at - 0.15), this.path(this.at + 0.15))
     this.board.frame.rotateY(p.yaw - heading)
   }
@@ -162,8 +176,46 @@ export class Interview extends Assignment {
     return { cursor: 0.5 + 0.48 * Math.sin(this.clock * 3.77 - 1.57), center: 0.5, tolerance: 0.132 }
   }
 
+  private get gap() {
+    return distance(this.crew.runner.position, this.board.frame.position)
+  }
+
   private get close() {
-    return distance(this.crew.runner.position, this.board.frame.position) < 3.4
+    return this.gap < reach
+  }
+
+  // Meters past the lip the casters are still bouncing from.
+  private get lip() {
+    const start = lips.find(lip => this.at >= lip && this.at < lip + lipLength)
+    return start === undefined ? undefined : this.at - start
+  }
+
+  // A long lead gets caught in the pavement seams, so a late start is
+  // recoverable. The board still outruns a walk until Miles is well behind.
+  private get rollSpeed() {
+    const free = this.gusting ? gustSpeed : mix(boardSpeed, snagSpeed, smoothstep(12, 40, this.gap))
+    return this.lip === undefined ? free : free * mix(0.55, 1, smoothstep(1, lipLength, this.lip))
+  }
+
+  // One last burst as Miles closes in, slower than a sprint so he never loses ground.
+  private get gusting() {
+    return this.gust > 0 && this.gust < gustTime
+  }
+
+  private get sprintCue() {
+    const { controls } = this.crew
+    if (controls.touch) return 'PUSH STICK FULLY UP TO SPRINT'
+    if (controls.gamepad) return 'HOLD ' + controls.label('ShiftLeft') + ' + STICK UP TO SPRINT'
+    return 'HOLD SHIFT + W / ↑ TO SPRINT'
+  }
+
+  private get chaseCue(): Objective['cue'] {
+    const { controls, runner } = this.crew
+    if (this.close) return { text: 'GRAB IT!' }
+    if (!controls.sprint || !(controls.forward || controls.side)) return { text: this.sprintCue, warning: true }
+    if (this.gusting) return { text: 'IT’S SPEEDING UP  /  KEEP GOING', warning: true }
+    const gap = Math.round(this.gap) + ' m'
+    return runner.speed > this.pace ? { text: gap + '  /  GAINING' } : { text: gap + '  /  KEEP SPRINTING', warning: true }
   }
 
   protected override get interactive() {
@@ -173,10 +225,15 @@ export class Interview extends Assignment {
   protected get task(): Objective {
     const title = this.job.name
     switch (this.phase) {
-      case 'brief': return { title, goal: 'Listen to the interview question.', prompt: this.introPrompt }
+      case 'brief': return {
+        title, goal: this.clock < slipStart ? 'Listen to the interview question.' : 'It’s getting away! Get ready to sprint.',
+        prompt: this.introPrompt, cue: this.clock < slipStart ? undefined : { text: this.sprintCue, warning: true },
+      }
       case 'rolling': return {
         title, goal: 'Sprint after the whiteboard!', destination: this.board.frame.position, lift: 2.4,
-        prompt: this.close ? 'Grab the whiteboard' : undefined, seconds: (133 - this.at) / boardSpeed, direct: true,
+        detail: 'Board ' + Math.round(this.gap) + ' m ahead  ·  ' + Math.ceil(Math.max(0, boardEnd - this.at)) + ' m of hill left',
+        prompt: this.close ? 'Grab the whiteboard' : undefined, progress: clamp(1 - (this.gap - reach) / 30, 0, 1),
+        cue: this.chaseCue, direct: true,
       }
       case 'catch': return {
         title, goal: 'Flip when the pointer hits green.',
@@ -235,7 +292,11 @@ export class Interview extends Assignment {
     }
     if (this.phase === 'rolling') {
       const inReach = this.close
-      this.at += dt * boardSpeed
+      const bouncing = this.lip !== undefined
+      if (this.gap < 6 || this.gusting) this.gust -= dt
+      this.pace = this.rollSpeed
+      this.at += dt * this.pace
+      if (!bouncing && this.lip !== undefined) sound.play('bump', 0.3)
       this.roll()
       sound.loop('caster', 0.53 / (1 + 0.023 * distance(board, runner.position)))
       this.walk(dt, board)
@@ -246,10 +307,10 @@ export class Interview extends Assignment {
         runner.travel(offset(board, heading, -0.95, -0.91), heading)
         this.phase = 'catch'
         this.clock = 0
-      } else if (this.at >= 133) {
+      } else if (this.at >= boardEnd) {
         sound.loop('caster', 0)
         sound.play('bump', 0.52)
-        this.fail('The whiteboard declined to proceed.', 9)
+        this.fail('The whiteboard declined to proceed. Sprint to keep up.', 9)
       }
       return
     }
