@@ -21,7 +21,7 @@ export const starts: Record<'block' | 'walk', Spot> = {
   walk: { forward: 4.2, side: 0 },
 }
 export const handheld = { forward: 7, orbit: 5 }
-const robotHalf = .5
+export const robotHalf = .5
 const personal = 1.9
 
 type Knot = readonly [seconds: number, side: number]

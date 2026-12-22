@@ -120,7 +120,8 @@ export class TheKeynote extends FounderStation {
     const { shot } = this
     if (shot.kind === 'block' || shot.kind === 'walk') {
       const middle = shot.kind === 'block' ? square.forward : handheld.forward
-      const side = this.miles.side * (camera.aspect < 1.3 ? .7 : .1)
+      // Wide screens slide left with the copy so it never passes under the mission card.
+      const side = camera.aspect < 1.3 ? this.miles.side * .7 : this.miles.side * .1 - 2.7 * smoothstep(0, 4.5, -shot.copy.side)
       return frameShot(camera, this.world({ forward: middle - 7.2, side }), ground + 7.4,
         this.world({ forward: middle + .6, side }), ground, wide(.72, 64))
     }

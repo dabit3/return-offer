@@ -2,11 +2,12 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import type { City } from './city'
 import { Courier } from './courier'
-import { lensTan, screenAt, square, tripod, type KeynoteShot, type Spot } from './keynote-shot'
+import { lensTan, robotHalf, screenAt, square, tripod, type KeynoteShot, type Spot } from './keynote-shot'
 import { bearing, offset, turn, type Point } from './math'
 import { Scenery } from './scenery'
 
 const navy = 0x15243a, steel = 0x76889b, gold = 0xffc33d, lavender = 0xb49cff, mint = 0x61ffbe, red = 0xff3148
+const ringRadius = .84
 
 function robot(assets: Assets, assigned: boolean) {
   const courier = new Courier(assets)
@@ -20,7 +21,7 @@ function robot(assets: Assets, assigned: boolean) {
     material.emissiveIntensity = .3
     node.material = material
   })
-  const ring = new T.Mesh(new T.RingGeometry(.72, .84, 40),
+  const ring = new T.Mesh(new T.RingGeometry(.72, ringRadius, 40),
     new T.MeshBasicMaterial({ color, toneMapped: false, side: T.DoubleSide }))
   ring.rotation.x = -Math.PI / 2
   ring.position.y = .05
@@ -91,12 +92,14 @@ export function keynoteStage(station: T.Group, panel: T.Mesh, assets: Assets, ci
 
   // Subdivided so it can lie on the sloping plaza and the deck instead of cutting through them.
   const reach = 10, rows = 10
+  // Drawn just inside the judged lens, so the cone clears the copy's ring exactly when the shot does.
+  const inset = ringRadius * Math.hypot(1, lensTan.walk) - robotHalf
   const wedge = new T.PlaneGeometry(2, 1, rows, rows)
   const wedgeUv = wedge.getAttribute('uv'), wedgeAt = wedge.getAttribute('position')
   function drape(shot: KeynoteShot) {
     const sin = Math.sin(shot.yaw), cos = Math.cos(shot.yaw)
     for (let i = 0; i < wedgeAt.count; i++) {
-      const along = wedgeUv.getY(i) * reach, across = (wedgeUv.getX(i) * 2 - 1) * along * lensTan.walk
+      const along = wedgeUv.getY(i) * reach, across = (wedgeUv.getX(i) * 2 - 1) * Math.max(0, along * lensTan.walk - inset)
       const spot = { forward: shot.eye.forward + along * cos - across * sin, side: shot.eye.side + along * sin + across * cos }
       wedgeAt.setXYZ(i, spot.side, height(spot) + .14, -spot.forward)
     }
