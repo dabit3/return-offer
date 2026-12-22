@@ -935,7 +935,7 @@ function passengerHud(width: number, height: number) {
   return { hud, controls, scale, show }
 }
 
-it.each([[320, 440], [500, 440]])('keeps the ride card, caption, exit warning and route marker apart on a %i×%i touch screen', (width, height) => {
+it.each([[320, 440], [420, 440], [480, 440], [500, 440]])('keeps the ride card, caption, exit warning and route marker apart on a %i×%i touch screen', (width, height) => {
   const { hud, controls, scale, show } = passengerHud(width, height)
   for (const alert of [true, false]) {
     const shown = show(passengerLine, alert)
