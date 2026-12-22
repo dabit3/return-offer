@@ -2,6 +2,7 @@ import './photo-mode.css'
 import { Vector3 } from 'three'
 import type { PerspectiveCamera } from 'three'
 import { clamp } from './math'
+import { nearFade } from './near-fade'
 import { gradePhotoPixels } from './photo-grade'
 import type { Obstacle } from './collision'
 import type { Controls } from './controls'
@@ -258,7 +259,7 @@ export class PhotoMode {
     this.camera.aim(this.view.camera, this.ground)
     const { speed, focus, flash } = this.view.uniforms
     const saved = [speed.value, focus.value, flash.value]
-    speed.value = focus.value = flash.value = 0
+    speed.value = focus.value = flash.value = nearFade.value = 0
     this.view.render()
     speed.value = saved[0]
     focus.value = saved[1]

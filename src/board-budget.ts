@@ -147,7 +147,7 @@ export class BoardBudget extends FounderStation {
   }
 
   override camera(cam: PerspectiveCamera) {
-    if (this.phase === 'walk' || this.phase === 'brief') return false
+    if (this.phase === 'walk' || this.phase === 'brief') return super.camera(cam)
     const ground = this.crew.city.ground(rack)
     const phone = innerHeight < 480 && cam.aspect > 1.2
     if (this.stage === 'report') {

@@ -113,7 +113,13 @@ export class TheKeynote extends FounderStation {
   }
 
   override camera(camera: PerspectiveCamera) {
-    if (this.status !== 'running' || (this.phase !== 'work' && this.phase !== 'outro')) return false
+    if (this.status === 'running' && this.phase === 'brief') {
+      // The broadcast display is across the lawn, so step back far enough to hold all of it beside Miles.
+      const floor = this.station.position.y
+      return frameShot(camera, this.world({ forward: -5.2, side: -2 }), floor + 2.1,
+        this.world({ forward: screenAt.forward, side: 2.1 }), floor + 1.8, clamp(MathUtils.radToDeg(2 * Math.atan(.42 / camera.aspect)), 34, 84))
+    }
+    if (this.status !== 'running' || (this.phase !== 'work' && this.phase !== 'outro')) return super.camera(camera)
     const ground = this.crew.city.ground(this.consolePoint)
     const wide = (tan: number, max: number) => clamp(MathUtils.radToDeg(2 * Math.atan(tan / camera.aspect)), 34, max)
     if (this.phase === 'outro') {

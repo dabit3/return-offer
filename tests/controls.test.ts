@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { Controls, stickInput } from '../src/controls'
+import { Controls, driveInput, stickInput } from '../src/controls'
 import { PhotoMode } from '../src/photo-mode'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -420,4 +420,47 @@ it('shows the streetcar bell without a seat toggle', () => {
   const layout = controls.touchLayout()
   expect(layout.get('KeyH')?.text).toBe('BELL')
   expect(layout.has('KeyF')).toBe(false)
+})
+
+it('keeps the gas on while a thumb steers hard, and ignores small drift between the axes', () => {
+  expect(driveInput(.7, .7)[1]).toBe(1)
+  expect(driveInput(.7, .7)[0]).toBeGreaterThan(.6)
+  expect(driveInput(1, .15)).toEqual([1, 0])
+  expect(driveInput(.05, 1)).toEqual([0, 1])
+  expect(driveInput(-.7, -.7)).toEqual(driveInput(.7, .7).map(value => -value))
+  const controls = input()
+  controls.stick = { id: 1, x: 0, y: 0, dx: 1, dy: -1 }
+  expect(Math.hypot(controls.side, controls.forward)).toBeCloseTo(1)
+  controls.driving = true
+  expect([controls.steering, controls.forward]).toEqual([1, 1])
+})
+
+it('latches a stick click into a sprint until the stick recenters, and rumbles only the active pad', () => {
+  const handlers = new Map<string, (event: object) => void>()
+  const controls = input(handlers)
+  const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }))
+  const axes = [0, -1, 0, 0]
+  const playEffect = vi.fn(() => Promise.resolve('complete'))
+  const vibrate = vi.fn()
+  vi.stubGlobal('navigator', { vibrate, getGamepads: () => [{ connected: true, mapping: 'standard', axes, buttons, vibrationActuator: { playEffect } }] })
+  buttons[10].pressed = true
+  controls.pollGamepad(.016)
+  buttons[10].pressed = false
+  controls.pollGamepad(.016)
+  expect(controls.sprint).toBe(true)
+  controls.rumble(.5, .2)
+  expect(playEffect).toHaveBeenCalledExactlyOnceWith('dual-rumble', { duration: 200, strongMagnitude: .5, weakMagnitude: .3 })
+  axes[1] = 0
+  controls.pollGamepad(.016)
+  axes[1] = -1
+  controls.pollGamepad(.016)
+  expect(controls.sprint).toBe(false)
+  vi.stubGlobal('HTMLButtonElement', class {})
+  handlers.get('keydown')!({ code: 'KeyW' })
+  controls.rumble(.5, .2)
+  expect(playEffect).toHaveBeenCalledOnce()
+  expect(vibrate).not.toHaveBeenCalled()
+  controls.touch = true
+  controls.rumble(.5, .2)
+  expect(vibrate).toHaveBeenCalledExactlyOnceWith(70)
 })

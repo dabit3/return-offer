@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Assets, Prop } from './assets'
+import { ghostOf } from './near-fade'
 
 export type XYZ = [number, number, number]
 const box = new T.BoxGeometry()
@@ -46,6 +47,7 @@ function instances(template: T.Object3D, matrices: T.Matrix4[], shadow: boolean)
     mesh.customDepthMaterial = part.material.userData.depthMaterial
     mesh.receiveShadow = true
     group.add(mesh)
+    if (part.material.userData.ghost) group.add(ghostOf(mesh, part.material.userData.ghost))
   })
   return group
 }
