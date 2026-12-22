@@ -189,6 +189,12 @@ export class Pitch extends Assignment {
       this.say(1, 3)
     } else if (phase === 'intro' && (this.skipIntro() || !sound.speaking)) {
       this.change('demo')
+      this.saveStage('Retry seating', () => {
+        this.raise = new Fundraiser(this.company)
+        this.demo = new MeetingDemo()
+        this.remaining = limit
+        this.change('demo')
+      })
     } else if (phase === 'demo' || phase === 'marketplace') {
       const result = this.demo.update(dt, this.crew.controls)
       if (result === 'blocked') {

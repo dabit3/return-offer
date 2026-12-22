@@ -140,6 +140,29 @@ export class Interview extends Assignment {
     this.board.panel.rotation.y = 0
     this.roll()
     this.say(1, 3)
+    this.saveStage('Retry chase', () => {
+      const { runner, city } = this.crew
+      runner.travel(this.spawn, this.spawn.yaw)
+      this.contact.place(city, this.job, bearing(this.job, runner.position))
+      this.chase()
+    })
+  }
+
+  private chase() {
+    // The smoothstep ramp averages half speed. Keep the same head start.
+    this.at = boardStart + boardSpeed * (slipEnd - slipStart) / 2
+    this.roll()
+    this.pursue()
+  }
+
+  private pursue() {
+    const { runner } = this.crew
+    this.phase = 'rolling'
+    this.contact.pose('explain')
+    runner.yawView = bearing(runner.position, this.board.frame.position)
+    runner.pitch = -0.25
+    runner.lastLook = 2
+    this.clock = 0
   }
 
   private path(at: number) {
@@ -213,11 +236,8 @@ export class Interview extends Assignment {
       const slip = smoothstep(slipStart, slipEnd, this.clock)
       this.face(dt, slip > 0 ? board : this.job, 'idle')
       const skipped = this.skipIntro()
-      if (skipped) {
-        // The smoothstep ramp averages half speed. Keep the same head start.
-        this.at = boardStart + boardSpeed * (slipEnd - slipStart) / 2
-        this.roll()
-      } else if (this.clock < slipEnd) {
+      if (skipped) return this.chase()
+      if (this.clock < slipEnd) {
         if (slip > 0) {
           this.at += dt * boardSpeed * slip
           this.roll()
@@ -225,13 +245,7 @@ export class Interview extends Assignment {
         }
         return
       }
-      this.phase = 'rolling'
-      this.contact.pose('explain')
-      runner.yawView = bearing(runner.position, board)
-      runner.pitch = -0.25
-      runner.lastLook = 2
-      this.clock = 0
-      if (skipped) return
+      this.pursue()
     }
     if (this.phase === 'rolling') {
       const inReach = this.close
