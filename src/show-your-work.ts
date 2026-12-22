@@ -73,7 +73,7 @@ export class ShowYourWork extends FounderStation {
       progress: 0, receipt: { review: review!, lens: this.lens }, prompt: 'Project proof',
     }
     const { stage, target, origin, direction, checked } = course
-    const day = 'Day ' + Math.floor(course.day)
+    const day = 'Day ' + Math.round(course.day)
     const base = { actionOnly: true, fixedView: true, feedback: this.hint }
     if (stage === 'verify') return {
       ...base, goal: 'Backup expires on day 30. Replaying the purge.', detail: day,
