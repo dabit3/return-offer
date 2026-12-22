@@ -305,20 +305,20 @@ export class Hud {
       else y = heat.y + heat.h + 58
     }
     const radio = this.radioBounds, k = this.scale
-    if (radio && x + w / 2 > radio.left / k && x - w / 2 < radio.right / k && y > radio.top / k && y - 52 < radio.bottom / k) {
-      const below = radio.bottom / k + 58
-      if (below < this.height - 60) y = below
-    }
     const gauge = data.drive && !data.drive.cockpit && !this.crowded ? this.speedometerBox() : undefined
     if (gauge?.tucked) {
       // The radio button sits left of the gauge, so the marker keeps to the gap between them.
-      const top = this.missionBottom + 60 / k, bottom = Math.max(top + 44 / k, gauge.y + gauge.h)
+      const top = this.missionBottom + 60 / k, bottom = Math.max(top + 44 / k, gauge.y + gauge.h, radio ? radio.bottom / k : 0)
       if (y > top && y - 52 < bottom) {
         const from = 160 / k + w / 2, to = gauge.x - 4 - w / 2
         const shown = from < to ? clamp(x, from, to) : (from + to) / 2
         if (!off) turn = -Math.atan2(x - shown, 58)
         x = shown
       }
+    }
+    if (radio && x + w / 2 > radio.left / k && x - w / 2 < radio.right / k && y > radio.top / k && y - 52 < radio.bottom / k) {
+      const below = radio.bottom / k + 58
+      if (below < this.height - 60) y = below
     }
     const caption = this.crowded
     if (caption && y > caption.y && y - 52 < caption.y + caption.h) {

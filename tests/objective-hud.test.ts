@@ -959,6 +959,8 @@ it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 
   'keeps the speed clear of the phone button, EXIT and route distance on a %i×%i touch screen (target x %i)', (width, height, x) => {
     const { hud, controls, scale, show } = passengerHud(width, height)
     const { pin } = show(undefined, false, x)
+    hud.radioBounds = { left: 10, right: 157, top: hud['missionBottom'] * scale + 108, bottom: hud['missionBottom'] * scale + 160 }
+    expect(show(undefined, false, x).pin).toEqual(pin)
     const speed = hud['speedBounds']!, half = ('90 m'.length * 9.5 + 19) / 2 * scale
     const radioTop = hud['missionBottom'] * scale + 60
     const [left, top, right, bottom] = [speed.x, speed.y, speed.x + speed.w, speed.y + speed.h].map(n => n * scale)

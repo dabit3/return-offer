@@ -256,6 +256,28 @@ it('gives the short-screen radio caption lane to Ferry Dash until the passenger 
   }
 })
 
+it.each([
+  [320, 440, true, 'Short caption'], [480, 440, true, 'Short caption'], [320, 440, false, 'Full bulletin'],
+  [390, 844, true, 'Full bulletin'], [500, 440, true, 'Full bulletin'],
+])('shows the right length of radio bulletin at %i×%i (driving %s)', async (width, height, active, expected) => {
+  const { Game } = await import('../src/game')
+  const toggleAttribute = vi.fn()
+  const game = Object.assign(Object.create(Game.prototype), {
+    driving: { active }, radio: { enabled: true, bulletin: { kind: 'Tech flash', text: 'Full bulletin' }, caption: () => 'Short caption' },
+    virality: { display: () => undefined }, radioPanel: { toggleAttribute }, radioButton: { getAttribute: () => 'true' }, radioKind: {}, hud: {},
+    radioText: { parentElement: { getBoundingClientRect: () => ({}) } },
+  })
+  vi.stubGlobal('innerWidth', width)
+  vi.stubGlobal('innerHeight', height)
+  try {
+    game.displayRadio(true, false)
+    expect(game.radioText.textContent).toBe(expected)
+    expect(toggleAttribute).toHaveBeenCalledWith('data-brief', expected === 'Short caption')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('keeps the Deck Drop waypoint until the player picks up the deck', async () => {
   const { Game } = await import('../src/game')
   const target: Place = { ...deckPickup, id: deckDropId, name: deckDropTitle, area: 'Russian Hill', type: 'gig' }
