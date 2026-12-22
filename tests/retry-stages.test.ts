@@ -108,6 +108,13 @@ describe('Stealth Mode', () => {
     run.until(run.at('Connect your work'), run.toMarker, 8)
   })
 
+  it.each([[0, -1], [1, -1], [0, 1], [-1, 0]])('reaches the laptop after wandering off toward %i, %i', (forward, side) => {
+    const run = mission(index)
+    toLaptop(run)
+    for (let i = 0; i < 90; i++) run.step({ forward, side })
+    run.until(run.at('robot'), run.toMarker, 12)
+  })
+
   it('gives the drive a full meter however slow the walk was', () => {
     const run = mission(index)
     toLaptop(run)
