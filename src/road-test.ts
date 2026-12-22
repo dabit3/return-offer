@@ -11,6 +11,8 @@ import { roadPose } from './streets'
 const title = 'Human in the Loop'
 const stops = [163, 373]
 const deadline = 34
+const box = 11
+const roadside = 8.4
 
 function laneMarkings() {
   const geometry = new T.PlaneGeometry(8, 22)
@@ -65,6 +67,10 @@ export class RoadTest extends Assignment {
   private at = 0
   private remaining = deadline
   private warning = false
+  private side = 0
+  private strayed = 0
+  private astray = 0
+  private offRoad = 0
 
   constructor(crew: Crew) {
     const { city, assets } = crew
@@ -107,6 +113,7 @@ export class RoadTest extends Assignment {
     this.at = 48
     this.stop = 0
     this.warning = false
+    this.astray = this.offRoad = 0
     this.remaining = deadline
     this.zones.forEach(zone => { zone.visible = true })
     const { city, collision } = this.crew
@@ -142,6 +149,11 @@ export class RoadTest extends Assignment {
     return stops[this.stop] - this.at < speed * speed / 36 + 0.24 * speed + 1
   }
 
+  // A stop counts once the front of the car is well inside the box.
+  private get reach() {
+    return box + this.taxi.halfLength * 0.65
+  }
+
   protected override get interactive() {
     return this.phase === 'ready' || this.phase === 'drive' || this.phase === 'sign'
   }
@@ -155,9 +167,14 @@ export class RoadTest extends Assignment {
         task.prompt = 'Get behind the wheel'
         break
       case 'drive': {
-        const brake = this.crew.controls.touch ? 'BRAKE' : 'Space'
-        task.goal = this.warning ? 'Hold ' + brake + ' to stop in the box.' :
-          this.crew.controls.touch ? 'Drive to the green box.' : 'W to drive. Stop in the green box.'
+        const { controls } = this.crew
+        const brake = controls.touch ? 'BRAKE' : 'Space'
+        const way = this.side > 0 ? 'left' : 'right'
+        const steer = controls.touch ? 'Drag ' + way : controls.gamepad ? 'Left stick ' + way : way === 'left' ? 'A' : 'D'
+        if (this.astray) task.cue = { text: 'BACK ON THE ROAD', warning: true, footer: false }
+        task.goal = this.astray ? steer + ' to steer back onto the road, or the test ends.' :
+          this.warning ? 'Hold ' + brake + ' to stop in the box.' :
+          controls.touch ? 'Drive to the green box.' : 'W to drive. Stop in the green box.'
         task.destination = this.road.sample(stops[this.stop])
         task.direct = true
         task.seconds = this.remaining
@@ -191,6 +208,7 @@ export class RoadTest extends Assignment {
     this.saveStage(this.stop ? 'Retry second stop' : 'Retry first stop', () => {
       this.remaining = remaining
       this.warning = false
+      this.astray = this.offRoad = 0
       this.at = start
       this.taxi.speed = 0
       this.taxi.place(city, { x, z }, yaw)
@@ -206,19 +224,28 @@ export class RoadTest extends Assignment {
     this.at = course.s
     this.remaining -= dt
     const delta = stops[this.stop] - course.s
-    if (this.remaining <= 0 || delta < -11 || course.distance > 8.4 || this.at < 27) {
+    const center = this.road.sample(course.s)
+    this.side = (this.taxi.x - center.x) * Math.cos(center.yaw) + (this.taxi.z - center.z) * Math.sin(center.yaw)
+    // The grace period pauses while the player steers back or the car is on its way,
+    // but not for long: a car stuck on the sidewalk still fails.
+    const returning = course.distance < this.strayed || controls.side * this.side < 0
+    this.strayed = course.distance
+    this.offRoad = course.distance > roadside ? this.offRoad + dt : 0
+    if (!this.offRoad) this.astray = 0
+    else if (!returning || !this.astray) this.astray += dt
+    if (this.remaining <= 0 || delta < -box || this.astray > 1.5 || this.offRoad > 4 || this.at < 27) {
       driving.disembark(this.taxi)
       driving.clear()
       this.fail(this.remaining <= 0 ? 'The investor called another car.' :
-        delta < -11 ? 'You missed the stop. Brake at the signal.' : 'Stay on the test route.', 10)
+        delta < -box ? 'You missed the stop. Brake at the signal.' : 'Stay on the test route.', 10)
       return
     }
     if (this.brakeNow && !this.warning) {
       this.warning = true
       sound.play('pager', 0.68)
     }
-    if (delta > 11 && this.taxi.speed < 1.5) this.warning = false
-    if (delta > 11 || course.distance > 4 || Math.abs(this.taxi.speed) > 0.48) return
+    if (delta > this.reach && this.taxi.speed < 1.5) this.warning = false
+    if (delta > this.reach || course.distance > 4 || Math.abs(this.taxi.speed) > 0.48) return
     this.taxi.speed = 0
     this.taxi.brake(true)
     sound.play('gate', 0.67)
