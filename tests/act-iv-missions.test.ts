@@ -391,8 +391,9 @@ it('follows each recorded sentence through the last word of all three compact pa
   for (let i = 0; i < 3; i++) {
     const [{ line, sample }] = director.cast([briefing])
     crew.sound.line = line
-    const [first, middle, last] = line.text.split(/(?<=\.) /)
-    const finalStart = sample.endsWith('-3') ? 6.83 : sample.endsWith('-2') ? 6.48 : 6.28
+    const sentences = line.text.split(/(?<=\.) /)
+    const first = sentences[0], middle = sentences.at(-2), last = sentences.at(-1)
+    const finalStart = sample.endsWith('-3') ? 7.87 : sample.endsWith('-2') ? 9.02 : 9.37
     expect(captionAt(1)).toMatchObject({ heading: 'UNPLUG', text: 'Priya: ' + first })
     expect(captionAt(finalStart - .3)?.text).toBe(middle)
     expect(captionAt(finalStart)?.text).toBe(last)
