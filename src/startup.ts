@@ -363,7 +363,14 @@ export class Startup extends Assignment {
       const fov = (miles ? 28 : 30) * clamp(1.08 / cam.aspect, 1, 1.85)
       return frameShot(cam, eye, actor.y + (miles ? 1.56 : 1.58), focus, height, fov)
     }
-    if (phase === 'name' || phase === 'tour' || phase === 'quit' || phase === 'brief') {
+    if (phase === 'brief') {
+      // Side-on from the sidewalk, so Miles is still in shot with the audience he has worn down.
+      const facing = bearing(runner.position, this.contact.position)
+      const middle = offset(runner.position, facing, distance(runner.position, this.contact.position) / 2)
+      const eye = offset(middle, facing, 0.3, 4.1)
+      return frameShot(cam, eye, runner.position.y + 1.95, middle, runner.position.y + 0.85, 52 * clamp(1.53 / cam.aspect, 1, 1.77))
+    }
+    if (phase === 'name' || phase === 'tour' || phase === 'quit') {
       const dolly = smoothstep(0, 6, this.clock)
       const eye = this.point(52.62 + 1.58 * dolly, this.street.halfWidth + 4.49)
       const focus = this.point(54.85 + 0.42 * dolly, this.street.halfWidth - 0.74)

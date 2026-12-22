@@ -16,7 +16,7 @@ export class TheKeynote extends FounderStation {
   private recorded = ''
 
   protected get intro() {
-    return 'Follow the gold package. Keep the other robot out of the shot. It’s not lying. It’s framing.'
+    return 'Stay on the gold package, and keep its copy off the air. It’s not lying. It’s framing. If it all goes wrong, we’ve got one backup tape.'
   }
 
   constructor(crew: Crew) {

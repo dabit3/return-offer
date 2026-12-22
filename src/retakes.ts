@@ -233,7 +233,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-10wo5o6': ['We’re all staying. It’s mostly loyalty. Also, the vans smelled like a hackathon. Civic Center, ten minutes to showtime.', 'We turned them down. They offered Dev four million and a nap pod. He’s been very quiet. Get to Civic Center. We’re on in ten.'],
 
   // thekeynote
-  'vo-xp7kpq': ['Forty thousand people are here to watch a robot carry a box. Stay on the gold package and crop out its twin. This is our moon landing. Both kinds.', 'Stay on the gold package and keep the other robot out. If it gets in the shot, we’re calling it multi-agent.'],
+  'vo-12ul12k': ['Forty thousand people are here to watch a robot carry a box. Show them the gold one, never its twin. We’ve got one backup tape. Same as the moon landing.', 'Keep gold on the air and the other robot off it. If it gets in, we’re calling it multi-agent. There’s one backup tape. It’s from yesterday, but nobody here knows what day it is.'],
   'vo-wyz02v': ['That was a robot carrying a box, and a man in row two wept. Redwood and Harbor want to invest. Apex wants to buy us.', 'Check your inbox, Miles. Redwood and Harbor want to fund us. Apex wants to buy us so it can stop hearing about us.'],
 
   // termsheetwar
