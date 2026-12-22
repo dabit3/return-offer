@@ -409,7 +409,7 @@ async function playCampaign() {
     if (site === 'thekeynote') {
       assert.match(await run(site, 'miss'), /Three misses/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
-      assert.match(await press('e'), /SHOT 1\/4/)
+      assert.match(await press('e'), /Shot 1\/4/)
       assert.match(await press('r'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }

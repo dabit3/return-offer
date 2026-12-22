@@ -252,7 +252,7 @@ export function installMissionInput() {
         const cue = labels.find(label => /^(LIVE|TURN|GOLD CUT|TWO ROBOTS|BLOCK|CIRCLE|KEEP|HOLD|LET GO|STAY|STEP)/.test(label)) ?? ''
         const cover = cut.includes('cover') && shot === 1
         const save = cut.includes('save') && shot === 4
-        const missed = labels.some(label => label.includes('misses left'))
+        const missed = labels.some(label => /\bmiss(es)? left\b/.test(label))
         const keys = new Set()
         if (shot !== taken) {
           taken = shot
@@ -266,8 +266,9 @@ export function installMissionInput() {
           if (turn && action !== 2) keys.add(turn)
         } else if (shot === 2) {
           // Step off the mark, then cut the copy off on whichever side it tries next.
-          const side = cue.endsWith('LEFT') ? -1 : 1
-          if (!verified) {
+          const waiting = /^BLOCK (LEFT|RIGHT)$/.test(cue)
+          const side = cue.endsWith('LEFT') ? -1 : cue.endsWith('RIGHT') ? 1 : Math.sign(action)
+          if (!verified || (waiting && time - verified > .5)) {
             verified = time
             action = side
           } else if (Math.sign(action) !== side) {
