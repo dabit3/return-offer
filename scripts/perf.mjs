@@ -104,7 +104,7 @@ try {
           if (gap <= step) { x = tx; z = tz; step -= gap; leg++ } else { x += (tx - x) / gap * step; z += (tz - z) / gap * step; step = 0 }
         }
         const target = path[Math.min(leg + 1, path.length - 1)]
-        game.runner.travel({ x, z }, leg < path.length - 1 ? Math.atan2(target[0] - x, target[1] - z) : game.runner.yawView)
+        game.runner.travel({ x, z }, leg < path.length - 1 ? Math.atan2(target[0] - x, z - target[1]) : game.runner.yawView)
       }
       window.afterFrame = (_, cost) => {
         costs.push(cost)
