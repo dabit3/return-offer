@@ -32,7 +32,7 @@ export class RunwayWeather extends FounderStation {
 
   protected open() {
     this.atDesk = true
-    const host = offset(this.job, this.job.yaw ?? 0, -.47, .28)
+    const host = offset(this.job, this.job.yaw ?? 0, -.47, .6)
     this.contact.place(this.crew.city, host, bearing(host, this.crew.runner.position))
     this.updateScreen('$' + this.forecast.openingCash + 'K  /  ' + this.forecast.waiting + ' WAITING')
   }

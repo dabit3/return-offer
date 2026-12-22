@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { Group, InstancedMesh, Mesh, MeshStandardMaterial, Scene } from 'three'
-import { beforeAll, expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { acquiHireJob } from '../src/acqui-hire-rumor'
 import type { Assets } from '../src/assets'
 import type { Crew } from '../src/assignment'
@@ -229,6 +229,9 @@ it('starts the shuttle chase on clear parkland with a clear run to 20th Street',
 it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
   'keeps %s and its approach clear of existing stations and landmarks',
   (_, Mission) => {
+    const brush = new Proxy({}, { get: () => () => {} })
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) })
+    onTestFinished(() => { vi.unstubAllGlobals() })
     const crew = { city, scene: new Scene() } as Crew
     const collision = new Collision(city)
     wharfWalk(city, collision)
@@ -260,6 +263,18 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
             expect(collision.blocked(point, 0.4)).toBe(false)
             for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
           }
+        }
+      }
+      return
+    }
+    if (mission instanceof TermSheetWar) {
+      // The whole negotiating lawn, out to where a bidder can wander off.
+      for (let side = -12.5; side <= 12.5; side += .5) {
+        for (let forward = -1.5; forward <= 4.3; forward += .4) {
+          const point = offset(mission.spawn, job.yaw!, forward, side)
+          expect(collision.blocked(point, .4), JSON.stringify({ side, forward })).toBe(false)
+          expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + .3)
+          for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
         }
       }
       return
