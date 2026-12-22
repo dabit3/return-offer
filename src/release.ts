@@ -128,24 +128,6 @@ export class Release extends Assignment {
     return this.testing || this.phase === 'choose'
   }
 
-  override get objective() {
-    const task = super.objective
-    if (this.status !== 'failed' || !task) return task
-    return { ...task, prompt: 'Retry ' + trials[this.online] }
-  }
-
-  // Finished tests stay finished. Only the failed one starts over.
-  override retryCheckpoint() {
-    if (this.status !== 'failed') return false
-    this.status = 'running'
-    this.failure = ''
-    this.crew.sound.clear()
-    this.crew.sound.play('click')
-    if (this.online === 1) this.crew.runner.travel(spot(0, loadingLine), 0)
-    this.approach()
-    return true
-  }
-
   private get steer() {
     const { touch, gamepad } = this.crew.controls
     return touch || gamepad ? 'Stick' : ''
@@ -225,7 +207,16 @@ export class Release extends Assignment {
     this.photoSpot.visible = this.weights.root.visible = this.cable.root.visible = false
   }
 
+  // Finished tests stay finished. Only the failed one starts over.
   private approach() {
+    this.saveStage('Retry ' + trials[this.online], () => {
+      if (this.online === 1) this.crew.runner.travel(spot(0, loadingLine), 0)
+      this.open()
+    })
+    this.open()
+  }
+
+  private open() {
     this.setUp()
     this.phase = (['weights', 'sneak', 'cable'] as const)[this.online]
     this.clock = 0
