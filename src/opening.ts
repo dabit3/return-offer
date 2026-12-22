@@ -165,9 +165,12 @@ export class Opening {
 
   // Off the road, street directions loop back to Marine Drive and make the distance jump.
   private get delivery() {
-    const { s } = this.approach.closest(this.runner.position)
-    const turn = this.approach.closest(this.corner).s
-    return { destination: s < turn - 3 ? this.corner : this.drop, direct: s > turn - 85 }
+    const { s, index } = this.approach.closest(this.runner.position)
+    const turn = this.approach.closest(this.corner)
+    const before = s < turn.s - 3
+    const direct = s > turn.s - 85
+    return { destination: before ? this.corner : this.drop, direct,
+      path: direct ? this.approach.points.slice(index, before ? turn.index + 1 : undefined) : undefined }
   }
 
   get locked() {

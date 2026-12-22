@@ -71,6 +71,8 @@ export interface Objective {
   actionOnly?: boolean
   flash?: number
   direct?: boolean
+  // Drawn on the minimap in place of street directions.
+  path?: Point[]
 }
 
 export interface Crew {
