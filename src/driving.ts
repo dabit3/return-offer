@@ -156,7 +156,7 @@ export class Driving {
     this.sound.play(car.kind === 'car' ? 'unlock' : 'ignition', 0.46)
   }
 
-  private disembark(car: Vehicle) {
+  disembark(car: Vehicle) {
     const p = offset(car, car.yaw, 0, -car.radius - 0.64)
     const q = offset(car, car.yaw, 0, car.radius + 0.64)
     const out = this.collision.blocked(p) && !this.collision.blocked(q) ? q : this.collision.safePoint(p)

@@ -10,8 +10,8 @@ import { spoken } from './voice'
 const hut = { x: -1806, z: -5362, yaw: -1.66 }
 const rig = offset(hut, hut.yaw, 0, -3.58)
 const lane = (x: number) => offset(rig, hut.yaw, -1.04, x - 0.35)
-const briefing = spoken('Priya', 'Support has fifty copies of the same ticket. At least the team ships consistently. Let’s get customers back online.')
-const restored = spoken('Priya', 'Customers are back. Leave the incident timeline up. The next hire should know what actually happened.')
+const briefing = spoken('Priya', 'Support has fifty tickets. Forty-nine say we’re down. One says he likes it better this way. Get them back online.')
+const restored = spoken('Priya', 'We’re back. The review is blameless, so nobody say Dev’s name.')
 
 export class IncidentReview extends Assignment {
   private rollback = new Rollback()
@@ -47,6 +47,11 @@ export class IncidentReview extends Assignment {
     this.block(rig, 2.95, 0.47, hut.yaw)
     this.contact.place(city, offset(hut, hut.yaw, -0.85), hut.yaw - 1.7)
     this.block(this.contact.position, 0.36)
+    this.saveStage('Retry rollback', () => {
+      this.rollback = new Rollback()
+      this.desk.reset(progress.company ?? 'Your startup')
+      runner.travel(this.spawn, hut.yaw)
+    })
     this.say(1)
     this.crew.sound.play('looseleaf', 0.43, 1.2)
   }

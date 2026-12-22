@@ -1,6 +1,7 @@
 import type * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
+import type { Progress } from './career'
 import { clamp, offset, smoothstep } from './math'
 import { seriesAStage, tableX } from './series-a-stage'
 
@@ -19,7 +20,7 @@ export class SeriesARoom extends FounderStation {
   ]
 
   protected get intro() {
-    return 'Two tables, one projector. Hold the beam on a table to get a bid. We need both paddles up before somebody checks their email.'
+    return 'Two funds, one projector, no attention span. Hold the beam on a table to get a bid. We need both paddles up before somebody finds their phone.'
   }
 
   constructor(crew: Crew) {
@@ -28,6 +29,12 @@ export class SeriesARoom extends FounderStation {
       x: 3759, z: -3091, yaw, payout: 0, result: 'Series A term sheet signed',
       brief: 'Aim the projector. Get both paddles up at once.',
     }, 'casey', 'equity', '#ffd798', 'SERIES A ROOM')
+  }
+
+  protected override begin(progress: Progress) {
+    super.begin(progress)
+    for (const table of this.tables) this.block(offset(this.station.position, yaw, 4.65, table.x), 0.74, 1.19, yaw + Math.PI / 2)
+    this.block(offset(this.station.position, yaw, 5.4), 0.23, 1.1, yaw + Math.PI / 2)
   }
 
   protected reset() {
@@ -40,9 +47,7 @@ export class SeriesARoom extends FounderStation {
     for (const table of this.tables) {
       table.interest = 0
       table.raised = false
-      this.block(offset(this.station.position, yaw, 4.65, table.x), 0.74, 1.19, yaw + Math.PI / 2)
     }
-    this.block(offset(this.station.position, yaw, 5.4), 0.23, 1.1, yaw + Math.PI / 2)
     this.stage.update(0, this.aim, this.tables, false)
   }
 
@@ -94,7 +99,7 @@ export class SeriesARoom extends FounderStation {
     if (this.tables.every(table => table.raised)) {
       this.clock = 0
       this.succeed('$8M  /  TERM SHEET SIGNED',
-        'Eight million for twenty percent. The term sheet is signed, and the roadmap is still yours. Tell the team before you tell the press.')
+        'Eight million for twenty percent. They didn’t ask one question about the product. The roadmap’s still ours.')
     }
   }
 

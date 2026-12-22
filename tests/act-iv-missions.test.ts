@@ -314,8 +314,13 @@ it('starts the clock at the first unplug, expires before a late patch, and reset
   post(2)
   input(undefined, 45)
   expect(mission.status).toBe('failed')
-  expect(mission.objective?.prompt).toBe('Retry mission')
+  expect(mission.objective?.prompt).toBe('Retry alert 2')
   expect(mission.objective?.goal).toContain('1 of 3')
+  const { errors } = mission.attempt
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.objective?.progress).toBeCloseTo(1 / 3)
+  expect(mission.objective?.seconds).toBeGreaterThanOrEqual(30)
+  expect(mission.attempt.errors).toBe(errors)
   mission.leave()
   expect(obstacles.size).toBe(0)
   mission.start({ completed: [], discovered: [], failed: ['secondshift'] })
@@ -386,8 +391,9 @@ it('follows each recorded sentence through the last word of all three compact pa
   for (let i = 0; i < 3; i++) {
     const [{ line, sample }] = director.cast([briefing])
     crew.sound.line = line
-    const [first, middle, last] = line.text.split(/(?<=\.) /)
-    const finalStart = sample.endsWith('-3') ? 6.83 : sample.endsWith('-2') ? 6.48 : 6.28
+    const sentences = line.text.split(/(?<=\.) /)
+    const first = sentences[0], middle = sentences.at(-2), last = sentences.at(-1)
+    const finalStart = sample.endsWith('-3') ? 7.87 : sample.endsWith('-2') ? 9.02 : 9.37
     expect(captionAt(1)).toMatchObject({ heading: 'UNPLUG', text: 'Priya: ' + first })
     expect(captionAt(finalStart - .3)?.text).toBe(middle)
     expect(captionAt(finalStart)?.text).toBe(last)
@@ -615,7 +621,9 @@ it('does not charge wide shots or run the clock during Casey’s briefing; reset
   mission.step(24, 0)
   expect(mission.status).toBe('failed')
   expect(mission.objective?.goal).toContain('swing back to refill the first')
-  expect(mission.objective?.prompt).toBe('Retry mission')
+  expect(mission.objective?.prompt).toBe('Retry at desk')
+  expect(mission.retryCheckpoint()).toBe(true)
+  expect(mission.objective).toMatchObject({ progress: 0, seconds: 30 })
   mission.leave()
   expect(obstacles.size).toBe(0)
   start(['seriesaroom'])
