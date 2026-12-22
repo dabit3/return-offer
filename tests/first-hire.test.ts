@@ -76,8 +76,18 @@ function until(mission: FirstHire, move: (seconds: number) => void, cue: string)
   expect(mission.objective?.cue?.text).toBe(cue)
 }
 
-function finale(input = 'keyboard') {
-  const run = setup(input)
+type Move = (seconds: number, forward?: number, side?: number) => void
+
+// Sidestep a charge, then walk back to the middle of the doorway once it bounces.
+function dodge(mission: FirstHire, move: Move, dir = -1) {
+  until(mission, move, 'STEP ASIDE')
+  move(0.4, 0, dir)
+  for (let i = 0; i < 40 && /^(STEP ASIDE|DODGED)/.test(mission.objective?.cue?.text ?? ''); i++) move(0.1)
+  for (let i = 0; i < 80 && mission.objective?.progress !== 1 && mission['was']!.side * dir > 0.2; i++) move(0.05, 0, -dir)
+}
+
+function finale(input = 'keyboard', fps = 30) {
+  const run = setup(input, fps)
   const { move, mission } = run
   move(10.9 / 4.32, 1)
   move(8.8 / 4.32, -1)
@@ -94,11 +104,95 @@ it('catches Miles if he stands still, counts one mistake and lets him try again'
   expect(mission['attempt'].errors).toBe(1)
   expect(mission.status).toBe('running')
   expect(mission.objective?.feedback).toMatch(/lane turns red/)
-  until(mission, move, 'STEP ASIDE')
-  expect(mission['attempt'].errors).toBe(1)
-  move(0.4, 0, -1)
-  move(1)
+  for (let i = 0; i < 3; i++) dodge(mission, move)
   expect(mission.objective?.progress).toBe(1)
+  expect(mission['attempt'].errors).toBe(1)
+})
+
+it.each([
+  [5.65, -2.55], [5.65, 2.55], [7.6, -2.55], [7.6, 2.55],
+])('catches Miles standing still in the doorway corner at %s, %s on every charge', (at, side) => {
+  for (const dodges of [0, 1, 2]) {
+    const { mission, move, runner } = finale('keyboard', 60)
+    const p = plaza(at, side)
+    runner.position.set(p.x, 2.44, p.z)
+    mission['dodges'] = dodges
+    until(mission, move, 'STEP ASIDE')
+    move(1.2)
+    expect(mission['attempt'].errors).toBe(1)
+  }
+})
+
+it('bounces the first two charges off the door, then rolls the third into the room', () => {
+  const { mission, move } = finale()
+  move(2.4 / 4.32, 0, 1)
+  for (const left of [2, 1]) {
+    until(mission, move, 'STEP ASIDE')
+    move(0.4, 0, left === 2 ? -1 : 1)
+    until(mission, move, 'DODGED · ' + left + ' MORE')
+    expect(mission.objective).toMatchObject({ progress: 2 / 3, detail: '2 / 3 muted  ·  ' + (3 - left) + ' / 3 dodged' })
+    // An ordinary sidestep stays on the strip, so the next charge follows without a walk back.
+    move(0.9)
+    expect(mission.objective?.cue?.text).toBe('GET READY')
+  }
+  dodge(mission, move)
+  move(0.2)
+  expect(mission.objective).toMatchObject({ progress: 1, goal: 'All quiet. Kim is rolling back.' })
+  expect(mission['attempt'].errors).toBe(0)
+})
+
+it.each([[0, 0.6, 0], [0, 0.7, 1], [2, 0.37, 0], [2, 0.47, 1]])('gives Miles less time on each charge (charge %s, %s s late)', (level, delay, errors) => {
+  const { mission, move } = finale()
+  move(2.4 / 4.32, 0, 1)
+  for (let i = 0; i < level; i++) dodge(mission, move)
+  for (let i = 0; i < 400 && mission.objective?.cue?.text !== 'STEP ASIDE'; i++) move(1 / 30)
+  move(delay)
+  move(0.6, 0, 1)
+  move(0.2)
+  expect(mission['attempt'].errors).toBe(errors)
+  expect(mission['dodges'] + mission['muted'] - 2).toBe(level + 1 - errors)
+})
+
+it.each([5.7, 7])('leaves the same time to dodge the last charge from %s m out', at => {
+  for (const [late, errors] of [[0.3, 0], [0.45, 1]]) {
+    const { mission, move, runner } = finale('keyboard', 60)
+    const p = plaza(at)
+    runner.position.set(p.x, 2.44, p.z)
+    mission['dodges'] = 2
+    until(mission, move, 'GET READY')
+    for (let i = 0; i < 400 && mission.objective?.cue?.text !== 'STEP ASIDE'; i++) move(1 / 60)
+    move(late)
+    move(0.8, 0, -1)
+    expect(mission['attempt'].errors).toBe(errors)
+  }
+})
+
+it.each([15, 60])('catches the same late dodge at %s fps', fps => {
+  const { mission, move } = finale('keyboard', fps)
+  move(2.4 / 4.32, 0, 1)
+  dodge(mission, move)
+  dodge(mission, move)
+  for (let i = 0; i < 100 && mission.objective?.cue?.text !== 'STEP ASIDE'; i++) move(1 / 15)
+  move(6 / 15)
+  move(0.8, -1, -1)
+  expect(mission['attempt'].errors).toBe(1)
+})
+
+it('silences the countdown before the horn', () => {
+  const { mission, move, sound } = finale()
+  const ringing = new Set<object>()
+  let overlap = 0
+  sound.play.mockImplementation((name: string) => {
+    if (name === 'horn') overlap = ringing.size
+    if (name !== 'relay') return
+    const source = { stop: () => ringing.delete(source) }
+    ringing.add(source)
+    return { source }
+  })
+  move(2.4 / 4.32, 0, 1)
+  until(mission, move, 'STEP ASIDE')
+  expect(sound.play).toHaveBeenCalledWith('horn', expect.anything(), expect.anything())
+  expect(overlap).toBe(0)
 })
 
 it('points Miles behind the next bot, including after he runs past it', () => {
@@ -111,6 +205,16 @@ it('points Miles behind the next bot, including after he runs past it', () => {
   runner.position.set(p.x, 2.44, p.z)
   move(0.1)
   expect(mission.objective?.cue?.text).toBe('GET BEHIND THE BOT')
+})
+
+it.each([-1, 1])('still pushes a bot when Miles walks up beside the fence (side %s)', side => {
+  const { mission, move, runner } = setup()
+  const i = side + 1
+  const bot = mission['bots'][i]
+  const p = plaza(bot.forward - 1.7, bot.side + side * 1.15)
+  runner.position.set(p.x, 2.44, p.z)
+  move(10 / 4.32, 1)
+  expect(mission['bots'][i].forward).toBeGreaterThanOrEqual(doorway)
 })
 
 it('keeps the last bot waiting until Miles is in the doorway', () => {
@@ -134,12 +238,11 @@ it.each([['keyboard', 15], ['arrows', 30], ['controller', 30], ['touch', 60]] as
     move(2.5 / pace, 0, -1)
     move(9.3 / pace, 1)
     expect(mission.objective?.progress).toBe(2 / 3)
-    expect(mission.objective?.cue?.text).toBe('STAND IN THE DOORWAY')
     move(2.4 / pace, 0, 1)
-    until(mission, move, 'STEP ASIDE')
-    move(0.4, 0, 1)
+    for (let i = 0; i < 3; i++) dodge(mission, move)
     move(1)
     expect(mission.objective?.progress).toBe(1)
+    expect(mission['clock']).toBeLessThan(30)
     expect(mission['attempt'].errors).toBe(0)
     expect(sound.say).toHaveBeenCalledTimes(1)
     move(1.5)
