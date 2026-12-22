@@ -18,6 +18,8 @@ const post = { forward: 1.9, side: 0 }
 const reach = 1.8
 // The lane locks after a different wait each try, so Miles has to watch for red instead of counting.
 const aimTimes = [1.3, 0.8, 1.7]
+// How far off center a charge can end, wide enough to reach Miles at the front corners of the doorway strip.
+const mouth = 2.9
 // Three charges, each locking sooner and rolling faster. The first two bounce off the door.
 const charges = 3
 const lockTimes = [0.45, 0.37, 0.32]
@@ -200,7 +202,7 @@ export class FirstHire extends Assignment {
       // Follow Miles until the lane locks, but always finish inside the doorway.
       const slope = across / Math.max(1, ahead)
       const end = this.dodges < charges - 1 ? doorway - 0.3 : doorway
-      this.target = { forward: end, side: clamp(bot.side + (end - bot.forward) * slope, -decoy.side, decoy.side) }
+      this.target = { forward: end, side: clamp(bot.side + (end - bot.forward) * slope, -mouth, mouth) }
       const aim = aimTimes[(this.tries - 1) % aimTimes.length]
       // Beeps come faster as the lock nears. Each cuts off the last, so the horn is never buried.
       while (this.beeps < 6 && this.timer >= aim * Math.sqrt((this.beeps + 1) / 7)) {

@@ -109,6 +109,20 @@ it('catches Miles if he stands still, counts one mistake and lets him try again'
   expect(mission['attempt'].errors).toBe(1)
 })
 
+it.each([
+  [5.65, -2.55], [5.65, 2.55], [7.6, -2.55], [7.6, 2.55],
+])('catches Miles standing still in the doorway corner at %s, %s on every charge', (at, side) => {
+  for (const dodges of [0, 1, 2]) {
+    const { mission, move, runner } = finale('keyboard', 60)
+    const p = plaza(at, side)
+    runner.position.set(p.x, 2.44, p.z)
+    mission['dodges'] = dodges
+    until(mission, move, 'STEP ASIDE')
+    move(1.2)
+    expect(mission['attempt'].errors).toBe(1)
+  }
+})
+
 it('bounces the first two charges off the door, then rolls the third into the room', () => {
   const { mission, move } = finale()
   move(2.4 / 4.32, 0, 1)
