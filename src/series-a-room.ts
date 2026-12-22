@@ -150,7 +150,7 @@ export class SeriesARoom extends FounderStation {
     if (!next) return { text: this.index ? this.answered ? 'GOOD ANSWER' : 'QUESTIONS COMING' : 'SWING LEFT OR RIGHT' }
     const wanted = next.wants === undefined ? '' : slides[next.wants].name
     if (this.index && next.wants !== this.slide) {
-      if (next.interest < fading) return { text: next.name + ' IS LEAVING  /  ' + wanted, warning: true }
+      if (next.interest < fading) return { text: next.name + ' IS LEAVING  /  SHOW ' + wanted, warning: true }
       // The first ask with questions spells out the button. After that the sign on the desk is enough.
       return { text: next.name + ' WANTS ' + wanted + (this.index === 1 ? '  /  CHANGE SLIDE' : '') }
     }

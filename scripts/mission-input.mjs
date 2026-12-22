@@ -417,7 +417,7 @@ export function installMissionInput() {
         const banner = labels.join(' ')
         const cue = banner.match(/(?:SWING|NUDGE) (LEFT|RIGHT)/)?.[1] ?? ''
         // Change the slide until it matches the one the investor wants.
-        if (!/WANTS (GROWTH|MOAT|TEAM)|LEAVING {2}\/ {2}(GROWTH|MOAT|TEAM)/.test(banner)) window.flipped = time
+        if (!/WANTS (GROWTH|MOAT|TEAM)|LEAVING {2}\/ {2}SHOW (GROWTH|MOAT|TEAM)/.test(banner)) window.flipped = time
         else if (time - (window.flipped ?? 0) >= 0.3) {
           window.flipped = time
           if (touch) await window.thumb('act')
