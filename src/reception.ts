@@ -196,7 +196,7 @@ export class Reception {
   // Returns everything the player shouldn't walk through.
   gather(bell: Point, yaw: number) {
     for (const name of this.present) this.guests[name].root.visible = true
-    const taken = Object.values(places).map(([ahead, side]) => offset(bell, yaw, ahead, side))
+    const taken = this.present.map(name => offset(bell, yaw, ...places[name]))
     for (const seat of Object.values(this.seats)) if (seat.visible) taken.push(offset(bell, yaw, -seat.position.z, seat.position.x))
     if (this.board.visible) taken.push(offset(bell, yaw, -this.board.position.z, this.board.position.x))
     return taken
