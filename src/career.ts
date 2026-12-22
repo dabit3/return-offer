@@ -352,9 +352,10 @@ export class Career {
     return this.story.slice(this.story.indexOf(next)).filter(job => this.done(job)).length
   }
 
-  // The verifier hasn't seen the name picked in a clear it is missing.
-  missionState(job: Job): Progress {
-    return job.id === 'found' && this.campaign.recording ? { ...this.state, company: undefined } : this.state
+  // A recorded mission must start from what the verifier has seen, not from an
+  // unrecorded replay or a clear it is missing.
+  missionState(): Progress {
+    return this.campaign.recording ? { ...this.state, ...this.campaign.choices } : this.state
   }
 
   canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
@@ -595,6 +596,11 @@ export class Career {
     if (job.id === 'termsheetwar') {
       result.outcome = alternate ? 'acquired' : 'independent'
       result.terms = venture.terms
+    }
+    // The ending just played used the verified deal, so the credits must too.
+    if (job.id === 'returnoffer' && scored && this.campaign.choices?.outcome) {
+      const { outcome, terms } = this.campaign.choices
+      Object.assign(result, { outcome, terms })
     }
     if (job.id === 'notafeature' && venture.sprint) result.sprint = venture.sprint
     if (venture.company) result.company = venture.company

@@ -1,4 +1,4 @@
-import type { Career, Job } from './career'
+import type { Career, Job, Progress } from './career'
 import type { Controls } from './controls'
 import type { Fundraiser } from './fundraiser'
 import { shareActions } from './fundraiser'
@@ -20,6 +20,9 @@ class Refused extends Error {
   constructor(status: number) { super('Verification unavailable'); this.status = status }
 }
 
+// What a verified clear carries into later missions. Replaying a mission can change these in the save, but not on the server.
+export type Choices = Pick<Progress, 'company' | 'renewal' | 'sprint' | 'outcome' | 'terms'>
+
 interface Status {
   id: string
   sequence: number
@@ -29,6 +32,7 @@ interface Status {
   performance: Career['performance']
   link: string | null
   failed?: string[]
+  choices?: Choices
   build?: string
   update?: boolean
   forgiven?: boolean
@@ -64,6 +68,12 @@ export class Campaign {
   notice?: Interruption | { kind: 'message' }
   get online() { return !!this.status }
   get needsRestart() { return !!this.status?.restart }
+  get choices(): Choices | undefined {
+    const choices = this.status?.choices
+    if (!choices) return
+    const { company, renewal, sprint, outcome, terms } = choices
+    return { company, renewal, sprint, outcome, terms }
+  }
   get uploaded() { return this.queue }
   get submittedSequence() {
     return !this.recording && this.action === 'play' && !this.needsRestart ? this.status?.sequence : undefined
