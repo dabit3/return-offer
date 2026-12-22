@@ -25,7 +25,7 @@ describe('Founder Phone state', () => {
   })
 })
 
-it('leaves Tab alone on other HUD controls but opens from the game and closes from the phone', () => {
+it('leaves Tab alone on other HUD controls, opens from the game, closes from the phone and ignores a held Enter', () => {
   const canvas = { focus: vi.fn() }
   const body = {}
   const launcher = { setAttribute: vi.fn() }
@@ -50,6 +50,11 @@ it('leaves Tab alone on other HUD controls but opens from the game and closes fr
   expect(pressTab()).toHaveBeenCalledOnce()
   expect(phone.open).toBe(true)
   document.activeElement = close
+  for (const repeat of [false, true]) {
+    const enter = { code: 'Enter', key: 'Enter', repeat, target: close, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() }
+    onKeydown(enter)
+    expect(enter.preventDefault).toHaveBeenCalledTimes(repeat ? 1 : 0)
+  }
   expect(pressTab()).toHaveBeenCalledOnce()
   expect(phone.open).toBe(false)
 })

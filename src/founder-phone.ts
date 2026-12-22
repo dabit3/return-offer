@@ -124,7 +124,9 @@ export class FounderPhone {
         return
       }
       e.stopImmediatePropagation()
-      if (e.code === 'Tab' || e.code === 'Escape') {
+      // A held Enter would press Rides twice and confirm its own warning.
+      if (e.repeat && e.key === 'Enter') e.preventDefault()
+      else if (e.code === 'Tab' || e.code === 'Escape') {
         e.preventDefault()
         if (!e.repeat) this.render(e.code === 'Tab' && this.state.toggle(this.context()), true)
       } else if (e.code.startsWith('Arrow')) {
