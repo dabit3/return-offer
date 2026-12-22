@@ -124,7 +124,9 @@ function touchHud(width: number, height: number) {
 it.each([[240, 135], [320, 176], [384, 140], [480, 176], [568, 215], [640, 320], [235, 235], [390, 844], [1280, 720]])(
   'keeps an act’s score and its touch action in view at %i×%i', (width, height) => {
     const { hud, controls, canvas, fillText } = touchHud(width, height)
-    Object.assign(hud, { soundButton: { dataset: { state: 'on' } }, radar: vi.fn() })
+    Object.assign(hud, {
+      soundButton: { dataset: { state: 'on' }, getBoundingClientRect: () => ({ left: width, bottom: 0 }) }, radar: vi.fn(),
+    })
     Object.assign(hud.c, { clearRect: vi.fn() })
     controls.dialogue = true
     hud.draw({
