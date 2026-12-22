@@ -690,7 +690,7 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       seconds: 13, progress: 1 / 3, cue: { text: 'CATCH KIM NEXT' } },
     { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Or go left and stop the feed.',
       seconds: 20, actionOnly: true },
-    { title: 'Everything Is Fine', goal: '← Stop the feed first. It’s safer.', detail: 'Or go right: faster, but it can jam.',
+    { title: 'Everything Is Fine', goal: '← Stop the feed first, then roll back.', detail: 'Or roll back now: faster, but it can jam.',
       seconds: 19, actionOnly: true, prompt: 'Hold to stop feed', progress: 0 },
     { title: 'Everything Is Fine', goal: 'Hold the switch while you move left.', detail: 'Feed stopped  ·  No more jams',
       seconds: 15, actionOnly: true, prompt: 'Hold and move left', progress: 0.7 },
