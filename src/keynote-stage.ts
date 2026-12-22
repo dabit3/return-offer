@@ -92,8 +92,8 @@ export function keynoteStage(station: T.Group, panel: T.Mesh, assets: Assets, ci
 
   // Subdivided so it can lie on the sloping plaza and the deck instead of cutting through them.
   const reach = 10, rows = 10
-  // Drawn just inside the judged lens, so the cone clears the copy's ring exactly when the shot does.
-  const inset = ringRadius * Math.hypot(1, lensTan.walk) - robotHalf
+  // Drawn just inside the judged lens, so a clean shot never shows the copy's ring touching the cone.
+  const inset = ringRadius * Math.hypot(1, lensTan.walk) - robotHalf + .1
   const wedge = new T.PlaneGeometry(2, 1, rows, rows)
   const wedgeUv = wedge.getAttribute('uv'), wedgeAt = wedge.getAttribute('position')
   function drape(shot: KeynoteShot) {
