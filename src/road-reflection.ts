@@ -91,10 +91,6 @@ export class RoadReflection {
 
   get position() { return this.camera.position }
 
-  get textures() {
-    return Object.values(this.walls.uniforms).map(uniform => uniform.value).filter(value => value instanceof T.Texture)
-  }
-
   update(p: Point, blocks: Map<number, { buildings?: T.Group }>, material: T.Material) {
     if (this.gl.getContext().isContextLost() ||
         (distance(this.last, p) < 5.5 && this.gl.properties.has(this.target))) return

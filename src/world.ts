@@ -50,7 +50,6 @@ import type { Point } from './math'
 import { distance, offset } from './math'
 import { buildings, facadeMaterial } from './buildings'
 import type { View } from './render'
-import { uploadTextures } from './texture-upload'
 import { WindowReflection } from './reflection'
 import { RoadReflection } from './road-reflection'
 import { prepareVehicles } from './bodywork'
@@ -186,7 +185,7 @@ export class World {
   readonly stuntCrests: readonly StuntCrest[]
   private stuntMarkers: ReturnType<typeof launchMarkers>
 
-  constructor(private view: View, city: City, assets: Assets, collision: Collision) {
+  constructor(view: View, city: City, assets: Assets, collision: Collision) {
     const { scene } = view
     this.scene = scene
     this.time = view.uniforms.time
@@ -250,7 +249,6 @@ export class World {
     this.update(p, this.time.value)
     await Promise.all([this.terrain.ready(p), this.landmarks.ready(p)])
     while (this.pending.length) this.loadBlock()
-    await uploadTextures(this.view.gl, this.roadside.textures)
     this.roadside.update(p, this.blocks, this.buildings.walls)
   }
 

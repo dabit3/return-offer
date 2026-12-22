@@ -12,7 +12,6 @@ import { Lamps } from './lamps'
 import { vaultLight } from './vault-light'
 import { CameraBlend, lens, LensHistory, metering } from './lens'
 import { releaseHiddenImageTextures } from './texture-residency'
-import { releaseEncoded, uploadTextures, visibleTextures } from './texture-upload'
 import { fringeName } from './assets'
 
 function updateDynamicMatrices(scene: T.Scene) {
@@ -367,19 +366,16 @@ export class View {
   }
 
   async warmup() {
+    if (this.contextLost) return
+    updateDynamicMatrices(this.scene)
+    this.gl.setRenderTarget(this.target)
     try {
-      if (this.contextLost) return
-      updateDynamicMatrices(this.scene)
-      this.gl.setRenderTarget(this.target)
       await this.gl.compileAsync(this.scene, this.camera)
-      await uploadTextures(this.gl, visibleTextures(this.scene, this.camera, material =>
-        (this.gl.properties.get(material) as { uniforms?: Record<string, { value: unknown }> }).uniforms))
       if (!this.contextLost) {
         this.gl.setRenderTarget(this.clouds)
         this.marine.render(this.gl)
       }
     } finally {
-      releaseEncoded()
       this.gl.setRenderTarget(null)
     }
   }
