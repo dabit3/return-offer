@@ -65,12 +65,14 @@
         <span class="phone-arrow" aria-hidden="true">↗</span>
       </button>
       <nav class="phone-apps" aria-label="Quick apps">
+        <button type="button" data-app="rides" aria-pressed="false"><span aria-hidden="true">➤</span><strong>Rides</strong><small>Off duty</small></button>
+        <button type="button" data-app="garage" aria-pressed="false"><span aria-hidden="true">$</span><strong>Garage</strong><small>$0</small></button>
         <button type="button" data-app="weather"><span aria-hidden="true">☀</span><strong>Mood</strong><small>Golden Hour</small></button>
         <button type="button" data-app="radio" aria-pressed="false"><span aria-hidden="true">♫</span><strong>Radio</strong></button>
         <button type="button" data-app="photo"><span aria-hidden="true">◎</span><strong>Photo</strong></button>
         <button type="button" data-app="tracker"><span aria-hidden="true">▦</span><strong>Tracker</strong></button>
       </nav>
-      <div class="phone-wire"><h3 id="wire-title">SF Wire</h3><span><i aria-hidden="true"></i> LIVE FEED</span></div>
+      <div class="phone-wire"><h3 id="wire-title">SF Wire</h3><span><i aria-hidden="true"></i> <span class="phone-tag">LIVE FEED</span></span></div>
       <ol class="phone-feed" aria-labelledby="wire-title" tabindex="-1"></ol>
       <div class="phone-homebar" aria-hidden="true"></div>
     </section>

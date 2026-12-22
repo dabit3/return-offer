@@ -5,6 +5,7 @@ import { DeckDrop, deckPickup } from '../src/deck-drop'
 import * as scripts from '../src/dialogue'
 import { LombardTrial, lombardCheckpoints, lombardStart } from '../src/lombard-trial'
 import { retakes } from '../src/retakes'
+import { riders } from '../src/riders'
 import { Shuffle } from '../src/shuffle'
 import { Sound } from '../src/sound'
 import { overheard, streetReplies } from '../src/street-banter'
@@ -41,6 +42,10 @@ describe('the voice bank', () => {
   it('matches the voice to the speaker and script, including the street crowd', () => {
     for (const [speaker, lines] of Object.entries(streetReplies)) {
       for (const text of lines) expect(mouthTracks[voiceId(speaker, text)], text).toBeTruthy()
+    }
+    for (const { name, hello, bump, happy, late } of riders) {
+      expect(production.cast).toHaveProperty(name)
+      for (const text of [hello, bump, happy, late]) expect(retakes[voiceId(name, text)], text).toHaveLength(2)
     }
     for (const text of overheard) expect(mouthTracks[voiceId('pedestrian', text)], text).toBeTruthy()
     for (const line of scripts.firstHireLines) {

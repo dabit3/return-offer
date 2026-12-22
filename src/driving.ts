@@ -76,6 +76,8 @@ export class Driving {
     scene.add(this.personal.root)
   }
 
+  paint(color?: number) { this.personal.paint(color, 0.94) }
+
   private summon() {
     const runner = this.runner
     const nearest = this.city.closestStreet(runner.position, localStreet, 130)

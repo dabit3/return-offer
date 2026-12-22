@@ -1,0 +1,168 @@
+import { distance, type Point } from './math'
+import { currentVersion, walletKey } from './player-history'
+
+// Spending money for free roam. It never touches career earnings, mission
+// points or the verified score, so editing it can't change a shared result.
+export interface Upgrade {
+  id: string
+  name: string
+  detail: string
+  price: number
+  paint?: number
+}
+
+export const upgrades: readonly Upgrade[] = [
+  { id: 'paint-fog', name: 'Karl the Fog', detail: 'Coupe paint · Low visibility, high valuation', price: 300, paint: 0xaebdc4 },
+  { id: 'paint-ocean', name: 'Blue Ocean Strategy', detail: 'Coupe paint · Zero competitors, zero customers', price: 600, paint: 0x1f6fb5 },
+  { id: 'water', name: 'Cold water & aux cord', detail: 'Rider tips +25%', price: 900 },
+  { id: 'paint-matcha', name: 'Ceremonial Matcha', detail: 'Coupe paint · Notes of grass and dilution', price: 1200, paint: 0x6f9f45 },
+  { id: 'black', name: 'Black car permit', detail: 'Longer rides · Base fares +50%', price: 2500 },
+  { id: 'paint-gold', name: 'Exit Liquidity Gold', detail: 'Coupe paint · Tell everyone. Nobody asked', price: 6000, paint: 0xd9a32c },
+]
+
+export const findersFee = 50
+export const fullTen = 500
+const reach = 36
+const walkIn = 60
+
+// A route's length sets its price; the time left on the clock multiplies it.
+export function hustlePay(elapsed: number, limit: number) {
+  return Math.round(limit * (2 + 8 * Math.max(0, 1 - elapsed / limit)) / 5) * 5
+}
+
+interface Landing extends Point { id: string }
+
+interface Saved {
+  cash: number
+  rides: number
+  owned: string[]
+  found: string[]
+  paint?: string
+  landing?: Landing
+}
+
+const texts = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+const amount = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0 ? value as number : 0
+
+function landed(value: unknown) {
+  const { id, x, z } = (value ?? {}) as Partial<Landing>
+  return typeof id === 'string' && Number.isFinite(x) && Number.isFinite(z) ? { id, x: x!, z: z! } : undefined
+}
+
+export class Wallet {
+  private state: Saved = { cash: 0, rides: 0, owned: [], found: [] }
+  private unsaved = false
+  private version: string | null | undefined
+
+  constructor(private storage?: Pick<Storage, 'getItem' | 'setItem'>) {
+    this.version = this.history
+    this.load()
+  }
+
+  get cash() { return this.state.cash }
+  get rides() { return this.state.rides }
+  get paint() { return upgrades.find(item => item.id === this.state.paint)?.paint }
+
+  owns(id: string) { return this.state.owned.includes(id) }
+  equipped(id: string) { return this.state.paint === id }
+
+  private get history() {
+    try {
+      return this.storage && currentVersion(this.storage)
+    } catch {
+      return this.version
+    }
+  }
+
+  private load() {
+    try {
+      const saved = JSON.parse(this.storage?.getItem(walletKey) ?? 'null')
+      if (!saved || typeof saved !== 'object') return
+      const owned = texts(saved.owned)
+      this.state = {
+        cash: amount(saved.cash), rides: amount(saved.rides), owned, found: texts(saved.found),
+        paint: owned.includes(saved.paint) ? saved.paint : undefined, landing: landed(saved.landing),
+      }
+    } catch {
+      // Keep the balance from this session.
+    }
+  }
+
+  // Read first so a second tab's earnings and purchases aren't overwritten,
+  // unless the last write failed and only memory has the latest balance.
+  private change(edit: (state: Saved) => void) {
+    // Another tab erased this browser's history. This tab is about to reload,
+    // and writing now would bring the old wallet back.
+    if (this.history !== this.version) return
+    if (!this.unsaved) this.load()
+    edit(this.state)
+    try {
+      this.storage?.setItem(walletKey, JSON.stringify(this.state))
+      this.unsaved = false
+    } catch {
+      this.unsaved = true
+      // The in-memory balance still works for this session.
+    }
+  }
+
+  earn(cash: number) {
+    this.change(state => { state.cash += amount(Math.round(cash)) })
+  }
+
+  completeRide(cash: number) {
+    this.change(state => {
+      state.cash += amount(Math.round(cash))
+      state.rides++
+    })
+  }
+
+  // Buys an upgrade, or switches an owned paint on and off.
+  choose(id: string) {
+    const item = upgrades.find(upgrade => upgrade.id === id)
+    if (!item) return
+    // Another tab may have changed the paint since this tab's button was drawn.
+    const shown = this.equipped(id)
+    let outcome: 'bought' | 'equipped' | 'removed' | 'short' | undefined
+    this.change(state => {
+      if (state.owned.includes(id)) {
+        if (item.paint === undefined) return
+        outcome = shown ? 'removed' : 'equipped'
+        state.paint = outcome === 'equipped' ? id : undefined
+      } else if (state.cash < item.price) outcome = 'short'
+      else {
+        state.cash -= item.price
+        state.owned.push(id)
+        if (item.paint !== undefined) state.paint = id
+        outcome = 'bought'
+      }
+    })
+    return outcome
+  }
+
+  // Fast travel is free, so the place you land on doesn't pay until you
+  // leave and come back. Its neighbors pay once you walk toward them. It's
+  // saved so a reload doesn't lift the wait.
+  arrive(id: string, at: Point) {
+    this.change(state => { state.landing = { id, x: at.x, z: at.z } })
+  }
+
+  explore<P extends Point & { id: string }>(places: readonly P[], at: Point) {
+    if (this.state.landing && distance(this.state.landing, at) >= walkIn) {
+      this.change(state => { state.landing = undefined })
+    }
+    const { landing } = this.state
+    const place = places.find(item => {
+      if (item.id === landing?.id || this.state.found.includes(item.id)) return false
+      return distance(item, at) < Math.min(reach, landing ? distance(item, landing) / 2 : reach)
+    })
+    if (!place) return
+    let pay = 0
+    this.change(state => {
+      if (state.found.includes(place.id)) return
+      state.found.push(place.id)
+      pay = findersFee + (state.found.length % 10 ? 0 : fullTen)
+      state.cash += pay
+    })
+    return pay ? { place, pay, count: this.state.found.length } : undefined
+  }
+}

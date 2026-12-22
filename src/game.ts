@@ -70,6 +70,8 @@ import { canSummonValet } from './valet'
 import { NeighborhoodBanner } from './neighborhood-banner'
 import { World } from './world'
 import { moodNames } from './weather'
+import { Rides } from './rides'
+import { upgrades, Wallet } from './wallet'
 import { zeroDisengagementId } from './zero-disengagement'
 
 const presets: [string, number][] = [['Performance', 0.7], ['High', 1], ['Ultra', 1.26]]
@@ -127,6 +129,11 @@ export class Game {
   private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
   private founderMode = new FounderMode()
+  private wallet = new Wallet({
+    getItem: key => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+  })
+  private rides: Rides
   private active?: Assignment
   private get campaign() { return this.career.campaign }
   private award?: string
@@ -188,6 +195,7 @@ export class Game {
     this.pedestrians = new Pedestrians(scene, assets, city, directions, this.collision, this.traffic)
     this.streetRiders = new StreetRiders(scene, assets, city, this.collision)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
+    this.driving.paint(this.wallet.paint)
     this.drivingEffects = new DrivingEffects(scene)
     view.lamps.headlights = this.drivingEffects.beams
     const groundContacts = this.world.terrain.lawn.contacts
@@ -217,6 +225,8 @@ export class Game {
       ...cityPlaces, ...localEncounters,
       sutroOverlook, sutroBridgeOverlook, this.slalom.place,
     ])
+    this.rides = new Rides(scene, assets, city, directions, this.collision,
+      this.career.places.filter(place => place.type === 'place' && !place.platform && !place.id.startsWith('stunt-')))
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
     this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
@@ -225,7 +235,7 @@ export class Game {
     this.phone = new FounderPhone(canvas, () => this.phoneContext, open => {
       controls.reset()
       controls.phoneOpen = open
-    }, action => this.phoneAction(action))
+    }, action => this.phoneAction(action), id => this.buy(id))
     this.fundraise.onclick = () => this.pause('career')
     this.hud.soundButton.addEventListener('click', () => {
       sound.switchPlayback()
@@ -296,7 +306,7 @@ export class Game {
   }
 
   private updatePassenger() {
-    const passenger = this.world.ferryDash.commentary ?? this.world.twinPeaksDrift.commentary ??
+    const passenger = this.rides.commentary ?? this.world.ferryDash.commentary ?? this.world.twinPeaksDrift.commentary ??
       this.world.zeroDisengagement.commentary
     if (passenger !== this.passenger) {
       this.passenger = passenger
@@ -331,9 +341,22 @@ export class Game {
     this.handheldRadio = handheld && this.radio.enabled
   }
 
+  private buy(id: string) {
+    const outcome = this.wallet.choose(id)
+    if (!outcome || outcome === 'short') return
+    this.driving.paint(this.wallet.paint)
+    this.sound.start()
+    this.sound.play(outcome === 'bought' ? 'ipoBell' : 'take', .45)
+  }
+
   private phoneAction(action: PhoneAction) {
     this.sound.start()
-    if (action === 'weather') this.view.weather.cycle()
+    if (action === 'rides') {
+      if (this.rides.toggle()) {
+        this.cancelHustles()
+        this.phone.close()
+      }
+    } else if (action === 'weather') this.view.weather.cycle()
     else if (action === 'radio') this.toggleRadio(true)
     else if (action === 'photo') this.openPhoto()
     else if (action === 'tracker') this.pause('tracker')
@@ -374,7 +397,10 @@ export class Game {
         { name: 'Twin Peaks Drift', best: this.world.twinPeaksDrift.best },
         { name: ferryDashTitle, best: this.world.ferryDash.best },
       ],
-    }, moodNames[this.view.weather.mood], this.radio.enabled, this.valetAvailable)
+    }, moodNames[this.view.weather.mood], this.radio.enabled, this.valetAvailable, {
+      cash: this.wallet.cash, rides: this.wallet.rides, onDuty: this.rides.engaged,
+      items: upgrades.map(item => ({ ...item, owned: this.wallet.owns(item.id), equipped: this.wallet.equipped(item.id) })),
+    })
   }
 
   private pause(page: Page) {
@@ -492,6 +518,7 @@ export class Game {
   }
 
   private beginMission(job: Job) {
+    this.rides.clear()
     this.campaign.begin(job, this.career, this.sound)
     if (!this.campaign.recording) return
     // Random free-roam traffic and crowds must not push a player off the
@@ -509,17 +536,27 @@ export class Game {
     }
   }
 
+  private cancelHustles() {
+    this.coffee.cancel()
+    this.deckDrop.cancel()
+    this.world.lombardTrial.cancel()
+    this.world.zeroDisengagement.cancel()
+    this.world.twinPeaksDrift.cancel()
+    this.world.ferryDash.cancel()
+    this.slalom.cancel()
+  }
+
+  private get timedHustles() {
+    const { ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial } = this.world
+    return [ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial, this.slalom, this.deckDrop, this.coffee]
+  }
+
   private roam(cancelHustles = true) {
     this.interruptMission()
     if (this.viewer) this.leaveViewer()
     if (cancelHustles) {
-      this.coffee.cancel()
-      this.deckDrop.cancel()
-      this.world.lombardTrial.cancel()
-      this.world.zeroDisengagement.cancel()
-      this.world.twinPeaksDrift.cancel()
-      this.world.ferryDash.cancel()
-      this.slalom.cancel()
+      this.cancelHustles()
+      this.rides.clear()
     }
     this.fundraise.hidden = true
     const leaving = this.inOpening || this.active
@@ -570,7 +607,8 @@ export class Game {
       if (this.active.status === 'done' && this.active.job.type === 'story') return this.career.next
       return
     }
-    if (this.career.state.assignment) return
+    // Fast travel would drop the passenger without saying so.
+    if (this.career.state.assignment || this.rides.riding) return
     if (this.target?.type === 'story' || this.target?.type === 'gig') return this.target
   }
 
@@ -606,6 +644,7 @@ export class Game {
     this.scooterHits.clear()
     this.driving.clear()
     this.drivingEffects.clear()
+    const dropped = this.rides.riding
     this.roam()
     this.founderMode.clear()
     sound.play('map', 0.54)
@@ -619,10 +658,12 @@ export class Game {
       this.inOpening = true
       this.opening.restart()
     } else {
+      if (dropped && !mission) this.rides.canceled()
       this.neighborhoodBanner.travel(runner.position)
       const p = mission?.spawn ?? arrival(place, this.city)
       const spot = collision.safePoint(p)
       runner.travel(spot, p.yaw ?? runner.yawView)
+      this.wallet.arrive(place.id, spot)
       if (place.pitch !== undefined) runner.pitch = place.pitch
       runner.pose('idle')
     }
@@ -898,7 +939,11 @@ export class Game {
           this.sound.play('bell', 0.58)
           this.triggerHeat('side-hustle-gate')
         }
-        if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && demo.start(driving.active)) {
+        const accept = controls.pressed('KeyE') || (controls.touch && driving.honked)
+        const ride = this.updateRides(dt, accept)
+        if (ride || this.rides.engaged) {
+          // A rider on board has the clock. Don't start a hustle under them.
+        } else if (accept && demo.start(driving.active)) {
           this.coffee.cancel()
           this.deckDrop.cancel()
           this.slalom.cancel()
@@ -1049,6 +1094,8 @@ export class Game {
         }
       }
     }
+    if (!driving.active) this.updateRides(dt, false)
+    this.payHustle()
     if (!driving.active && demo.exitCar()) this.sound.play('fail', 0.42)
     if (!driving.active && ferry.exitCar()) this.sound.play('fail', 0.42)
     if (!driving.active && drift.exitCar()) this.sound.play('fail', 0.42)
@@ -1065,10 +1112,38 @@ export class Game {
       this.target = undefined
     }
     const place = career.discover(runner.position, runner.yawView)
-    if (place && this.tipTime <= 0) this.notify(place.name)
+    const find = this.wallet.explore(career.places, runner.position)
+    if (find) {
+      this.notify(find.place.name + '   ·   Finder’s fee +$' + find.pay, 4)
+      this.sound.play('bell', .4, 1.2)
+    } else if (place && this.tipTime <= 0) this.notify(place.name)
     if (this.started && this.time - this.lastSave > 12) {
       career.checkpoint(runner.position, runner.yawView)
       this.lastSave = this.time
+    }
+  }
+
+  private updateRides(dt: number, accept: boolean) {
+    const { driving, rides, wallet } = this
+    const busy = this.slalom.running || this.timedHustles.some(hustle => 'seconds' in hustle && hustle.seconds !== undefined)
+    const ride = rides.update(dt, driving.active, accept, driving.bumped, busy,
+      { tips: wallet.owns('water'), black: wallet.owns('black') })
+    if (ride?.kind === 'pickup') {
+      this.sound.play('door', .5)
+    } else if (ride?.kind === 'finish') {
+      wallet.completeRide(ride.pay)
+      this.sound.play('door', .5)
+      this.sound.play('ipoBell', .5)
+    }
+    return ride
+  }
+
+  private payHustle() {
+    for (const { result } of this.timedHustles) {
+      if (!result?.pay) continue
+      this.wallet.earn(result.pay)
+      result.text += '  ·  +$' + result.pay
+      result.pay = undefined
     }
   }
 
@@ -1356,6 +1431,8 @@ export class Game {
     if (viewer === this.world.optionalEncounters.alcatraz) {
       return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
+    const ride = !this.railway.aboard && this.rides.objective(this.driving.active, this.controls.touch)
+    if (ride && this.rides.engaged && (this.driving.active || !this.target)) return ride
     const onFoot = !this.driving.active && !this.railway.aboard
     const driveLabel = this.controls.label('KeyF', 'Tap CAR')
     const ferry = !this.railway.aboard
@@ -1394,6 +1471,7 @@ export class Game {
     if (deck) return deck
     const slalom = this.slalom.objective(this.runner.position, onFoot, this.sound.speaking)
     if (slalom) return slalom
+    if (ride) return ride
     const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
       const cart = !this.sound.speaking && this.founderMode.objective(this.runner.position, place)
@@ -1480,7 +1558,7 @@ export class Game {
     }, 155)
     const car = driving.active
     this.district = road?.street.area || 'San Francisco'
-    const sideHustle = this.world.ferryDash.result ?? this.world.twinPeaksDrift.result ?? this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
+    const sideHustle = this.rides.result ?? this.world.ferryDash.result ?? this.world.twinPeaksDrift.result ?? this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
       this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
@@ -1509,6 +1587,7 @@ export class Game {
         : this.active?.status === 'done' ? this.award
         : sideHustle && !sideHustle.failed ? sideHustle.text : undefined,
       failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
+      headline: !this.inOpening && !this.active ? this.rides.result?.headline : undefined,
       heat: this.virality?.display(this.heatSuppressed || !!objective?.dialogue),
       founderMode: !this.heatSuppressed && !car && !this.railway.aboard && this.founderMode.seconds > 0
         ? { seconds: this.founderMode.seconds, toast: this.founderMode.showToast } : undefined,
