@@ -200,3 +200,10 @@ it('warns before leaving the car with a rider waiting, and again once they board
   game.leaveOrEnterCar()
   expect(toggle).toHaveBeenCalledOnce()
 })
+
+it.each([[false, false, undefined], [true, false, 'ride'], [false, true, 'timed run'], [true, true, 'ride + timed run']])(
+  'names what travel would cancel (ride %s, timed run %s)', async (engaged, hustling, stakes) => {
+    const { Game } = await import('../src/game')
+    const game = Object.create(Game.prototype, { rides: { value: { engaged } }, hustling: { value: hustling } })
+    expect(game.stakes).toBe(stakes)
+  })

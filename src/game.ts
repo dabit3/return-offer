@@ -442,7 +442,7 @@ export class Game {
     sound.pause(true)
     this.atlas.open(page, {
       player: runner.position, yaw: runner.yawView, driving: !!this.driving.active,
-      activities: career.available, pay: place => this.placePay(place), locked: this.locked, riding: this.rides.engaged,
+      activities: career.available, pay: place => this.placePay(place), locked: this.locked, stakes: this.stakes,
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
       career: career.profile(place => this.atlas.locate(place), {
@@ -475,7 +475,7 @@ export class Game {
             verticalFarming, coldPlunge, windToken, beatPoet, artProvenance, copperArchitecture, philanthropy, defenseTech,
             biotechLongevity, courtside].map(encounter => encounter.place.id)),
           this.world.stuntCrests.map(({ approach }) => ({ place: approach, best: this.stuntProgress.best(approach.id) })),
-          this.stuntProgress.total, this.controls.touch ? 'Tap CAR' : 'Press ' + this.controls.label('KeyF'), this.rides.engaged)
+          this.stuntProgress.total, this.controls.touch ? 'Tap CAR' : 'Press ' + this.controls.label('KeyF'), this.stakes)
       },
     })
     this.atlas.setGamepadHint(this.controls.gamepad)
@@ -504,7 +504,7 @@ export class Game {
     this.started = true
     if (action === 'restart') return void this.restart()
     if (action === 'travel') return void this.travel(place)
-    this.roam(action !== 'route' && !this.rides.engaged)
+    this.roam(action !== 'route' && !this.stakes)
     if (action === 'route') {
       this.target = place
       this.sound.play('turn')
@@ -578,6 +578,11 @@ export class Game {
 
   private get hustling() {
     return this.slalom.running || this.timedHustles.some(hustle => 'seconds' in hustle && hustle.seconds !== undefined)
+  }
+
+  // What traveling or starting a mission would cancel.
+  private get stakes() {
+    return [this.rides.engaged && 'ride', this.hustling && 'timed run'].filter(Boolean).join(' + ') || undefined
   }
 
   private get timedHustles() {
@@ -1400,7 +1405,9 @@ export class Game {
       this.career.state.assignment = undefined
     }
     if (controls.pressed('KeyR')) {
-      if (!this.rides.engaged || this.confirmDrop('KeyR', 'On ride duty', 'drop the ride and start a mission')) return void this.restart()
+      const { stakes } = this
+      if (!stakes || this.confirmDrop('KeyR', this.rides.engaged ? 'On ride duty' : 'Timed run in progress',
+        'drop the ' + stakes + ' and start a mission')) return void this.restart()
     }
     if (controls.pressed('KeyB') && !this.viewer) {
       if (!this.locked && (driving.active || this.active?.ride)) this.view.switchCamera()
