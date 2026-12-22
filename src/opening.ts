@@ -163,11 +163,11 @@ export class Opening {
     }
   }
 
-  // Street directions would loop back to Marine Drive for a player who overshoots.
+  // Off the road, street directions loop back to Marine Drive and make the distance jump.
   private get delivery() {
     const { s } = this.approach.closest(this.runner.position)
     const turn = this.approach.closest(this.corner).s
-    return { destination: s < turn - 3 ? this.corner : this.drop, direct: s > turn - 45 }
+    return { destination: s < turn - 3 ? this.corner : this.drop, direct: s > turn - 85 }
   }
 
   get locked() {
