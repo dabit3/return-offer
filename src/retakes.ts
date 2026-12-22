@@ -11,6 +11,10 @@ export const retakes: Record<string, readonly [string, string]> = {
   cab08: ['The demo worked. Twelve million, wired.', 'Twelve million dollars. They loved the demo.'],
   cab09: ['Does that mean I’m hired?', 'Can I have a badge now?'],
   cab10: ['It means you made round two.', 'You can have a visitor sticker. It expires at five.'],
+  cab11: ['You forgot to leave an item in the vehicle.', 'This laptop is not part of your trip.'],
+  cab12: ['It has our sticker on it!', 'You stole it first!'],
+  cab13: ['My records show a fleet laptop.', 'Ownership is a legacy feature.'],
+  cab14: ['Signal lost. You have been rated one star.', 'Trip ended. Your rating has been adjusted.'],
 
   driver01: ['The investors want a driverless tour of the waterfront. You’re up.', 'We sold the board a waterfront ride with nobody behind the wheel.'],
   driver02: ['Where do I sit?', 'Then who’s steering?'],

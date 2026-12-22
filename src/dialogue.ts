@@ -14,6 +14,13 @@ export const openingLines: Line[] = [
   spoken('Priya', 'You got a second interview.', 'cab10'),
 ]
 
+export const recallLines: Line[] = [
+  spoken('Robotaxi', 'Item removed. Please return the laptop to the vehicle.', 'cab11'),
+  spoken('Miles', 'It’s our laptop!', 'cab12'),
+  spoken('Robotaxi', 'I have verified that you are human. Humans steal.', 'cab13'),
+  spoken('Robotaxi', 'Item not found. A cleaning fee has been applied.', 'cab14'),
+]
+
 export const finale: Line[] = [
   spoken('Asha', 'Hey! My demo’s in that cab!', 'finale01'),
   openingLines[3],

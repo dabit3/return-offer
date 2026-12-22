@@ -32,9 +32,26 @@ const now = 1_800_000_000_000
 const dispose: (() => void)[] = []
 
 // Recorded opening: sprint out, verify, dance, collect, return, deliver.
-const use = new Set([721, 853, 1125, 2889])
-const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 3249, 3357, 3489])
-const sprinting = (i: number) => i < 721 || (i >= 1221 && i < 2889)
+// Running straight takes five hits. The sidesteps in the second take miss them all.
+function recording(deliver: number, quit: number, sidesteps: number[][] = []) {
+  const use = new Set([721, 853, 1125, deliver])
+  const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 1770, 1867, 2094, quit, deliver + 247, deliver + 354, deliver + 461])
+  const sprinting = (i: number) => i < 721 || (i >= 1221 && i < deliver)
+  const tape = Array.from({ length: deliver + 462 }, (_, i) => {
+    const sprint = Number(sprinting(i))
+    const side = sidesteps.find(([from, to]) => i >= from && i < to)?.[2] ?? 0
+    return [sprint, side, 0, 0, 0, Number(use.has(i)), 0, -1, sprint, Number(cues.has(i)), 0]
+  })
+  return { use, cues, sprinting, tape }
+}
+const { use, cues, sprinting, tape } = recording(3142, 2302)
+const dodged = recording(2911, 2302, [
+  [1462, 1490, 1], [1653, 1679, -1], [1819, 1845, 1], [2234, 2262, 1], [2314, 2317, 1], [2323, 2324, 1],
+  [2326, 2327, 1], [2331, 2333, 1], [2341, 2343, 1], [2351, 2353, 1], [2365, 2366, 1], [2391, 2427, -1],
+  [2499, 2502, -1], [2508, 2510, -1], [2516, 2518, -1], [2525, 2526, -1], [2529, 2530, -1], [2535, 2536, -1],
+  [2543, 2544, -1], [2609, 2641, 1], [2699, 2704, 1], [2710, 2713, 1], [2717, 2720, 1], [2739, 2742, 1],
+  [2751, 2753, 1], [2758, 2759, 1], [2762, 2763, 1], [2765, 2766, 1], [2771, 2773, 1],
+])
 
 function setup() {
   const ledger = new Ledger(':memory:')
@@ -673,18 +690,25 @@ describe('campaign verification', () => {
     expect(await send(first, now + 1000)).toEqual(interrupted)
     await expect(send(begin, now + 1000)).rejects.toMatchObject({ status: 409 })
 
-    const tape = Array.from({ length: 3490 }, (_, i) => {
-      const sprint = Number(sprinting(i))
-      return [sprint, 0, 0, 0, 0, Number(use.has(i)), 0, -1, sprint, Number(cues.has(i)), 0]
-    })
     let result = interrupted
     for (let i = 0; i < tape.length; i += batchSize) {
       result = await send({ action: i ? 'play' : 'begin', sequence: result.sequence,
         frames: tape.slice(i, i + batchSize) }, now + 1000 + Math.ceil((i + batchSize) * 1000 / 60))
     }
     expect(result).toMatchObject({ completed: 1, phase: 'ready', link: null,
-      performance: { activeMs: 43100, errors: 1 } })
+      performance: { activeMs: 47317, errors: 6 } })
     await expect(send({ ...begin, action: 'play', sequence: result.sequence }, now + 70_000)).rejects.toBeInstanceOf(Invalid)
+  }, 30_000)
+
+  it('verifies a clean delivery and charges no errors for dodging every hazard', async () => {
+    const { scores, ledger } = setup()
+    let result = scores.start('owner', now)
+    for (let i = 0; i < dodged.tape.length; i += batchSize) {
+      result = await scores.play('owner', result.id, { action: i ? 'play' : 'begin', sequence: result.sequence,
+        frames: dodged.tape.slice(i, i + batchSize) }, now + Math.ceil((i + batchSize) * 1000 / 60), ledger)
+    }
+    expect(result).toMatchObject({ completed: 1, phase: 'ready', performance: { errors: 0 } })
+    expect(result.performance.activeMs).toBe(42_467)
   }, 30_000)
 
   it.each(['none', 'cached', 'unload'])('restarts after eviction on the final upload (pagehide: %s)', async hide => {
@@ -711,7 +735,7 @@ describe('campaign verification', () => {
     campaign.begin(first, career, sound)
     const controls = { forward: 0, side: 0, turn: 0, lookX: 0, lookY: 0, sprint: false,
       pressed: (_key: string) => false, down: () => false }
-    for (let i = 0; i < 3489; i++) {
+    for (let i = 0; i < 3603; i++) {
       controls.forward = Number(sprinting(i))
       controls.sprint = !!controls.forward
       controls.pressed = key => key === 'KeyE' && use.has(i)
@@ -724,10 +748,10 @@ describe('campaign verification', () => {
         expect(campaign.online).toBe(true)
       }
     }
-    expect(scores.read('owner', started.id)).toMatchObject({ sequence: 19, phase: 'running' })
+    expect(scores.read('owner', started.id)).toMatchObject({ sequence: 20, phase: 'running' })
     scores['replay'].close()
-    time = now + 60_000
-    attempt.activeMs = 42_100
+    time = now + 62_000
+    attempt.activeMs = 46_450
     const opening = { stage: 'pitch', clock: 0, attempt, step() { this.stage = 'done' } }
     const game = Object.assign(Object.create(Game.prototype), {
       controls, sound, career, inOpening: true, opening, firstJob: first, runner: { position, yawView: 0 }, travel: vi.fn(),

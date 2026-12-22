@@ -65,6 +65,10 @@ if (phone) {
       await issue('touchStart', [{ x, y }])
       await issue('touchMove', [gesture === 'run' ? { x, y: y - 64 } : { x: x + (gesture === 'left' ? -64 : 64), y }])
     }
+    if (gesture.startsWith('steer')) {
+      const dx = { steerleft: -45, steerright: 45 }[gesture] ?? 0
+      await issue('touchMove', [{ x: x + dx, y: y - (dx ? 45 : 64) }])
+    }
     if (gesture === 'stop') await issue('touchEnd')
     if (gesture === 'act') await p.touchscreen.tap(Math.floor(width / 2) - 61, Math.floor(height / 2) - 73)
   })

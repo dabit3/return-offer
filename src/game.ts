@@ -549,9 +549,9 @@ export class Game {
       this.active.leave()
       this.sound.releaseMissionDialogue()
       this.active = undefined
-      this.traffic.closedStreet = undefined
     }
     if (leaving) {
+      this.traffic.closeRoad()
       this.course.objects.delete(this.opening.taxi)
       this.storyCrew.collision = this.runner.collision = this.driving.collision = this.collision
     }
@@ -733,6 +733,8 @@ export class Game {
     const before = opening.stage
     this.campaign.input(controls, this.sound)
     opening.step(dt, controls)
+    // The pickup camera hides oncoming cars leaving before the robotaxi reverses.
+    if (before !== 'take' && opening.stage === 'take') this.traffic.closeRoad(opening.road.id)
     this.campaign.flush(this.sound, opening.stage === 'done' ? 'ready' : undefined)
     if (opening.stage === 'done') {
       if (before !== 'done') this.settle(this.firstJob, () => {
@@ -1351,6 +1353,9 @@ export class Game {
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)
+    const openingCamera = this.inOpening && !cutaway ? this.view.camera.position : undefined
+    this.pedestrians.clearCamera(openingCamera)
+    if (this.inOpening) this.opening.clearCamera(openingCamera)
     // The cockpit can also see pedestrians in its rear-view mirror.
     if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
     if (!this.inOpening && !this.active && !this.viewer && !(eyes && car)) this.streetRiders.recycleBlocked(this.view.camera)
@@ -1560,8 +1565,8 @@ export class Game {
         : this.viewer === this.world.optionalEncounters.alcatraz ? this.viewer.reading : undefined,
       obscura: this.viewer === this.obscura,
       camera: this.view.camera, person: player, yaw: objective?.tracking?.yaw ?? runner.yawView,
-      objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
-      remaining: route.remaining, turn: route.turn,
+      objective, route: objective?.path ?? (objective?.direct && objective.destination ? [objective.destination] : route.points),
+      remaining: objective?.remaining ?? route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line ?? this.passengerLine,
       streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',

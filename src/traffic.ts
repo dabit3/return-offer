@@ -120,6 +120,7 @@ export function streetSet(city: City, center: Point, radius: number) {
 
 export class Traffic {
   closedStreet?: string
+  private feeders = new Set<string>()
   dropoff?: Point
   parked: Vehicle[] = []
   private moving: Driver[] = []
@@ -185,6 +186,20 @@ export class Traffic {
     return false
   }
 
+  // Also close the streets meeting it, so no car waits in a junction the player has to cross.
+  closeRoad(id?: string) {
+    this.closedStreet = id
+    this.feeders.clear()
+    const road = id ? this.city.streets.get(id) : undefined
+    if (!road) return
+    for (const at of [0, road.length]) for (const { street } of this.directions.exits(road, at)) this.feeders.add(street.id)
+    for (const d of this.moving) if (d.car.root.visible && this.closed(d.street)) this.hide(d.car)
+  }
+
+  private closed(street: Street) {
+    return street.id === this.closedStreet || this.feeders.has(street.id)
+  }
+
   clear() {
     for (const car of this.parked) this.hide(car)
     for (const d of this.moving) this.hide(d.car)
@@ -207,7 +222,7 @@ export class Traffic {
     for (const car of this.parked) {
       if (car.root.visible) continue
       const road = this.pickRoad(count++)
-      if (!road || road.id === this.closedStreet || road.halfWidth < 4.65 || road.name === 'Marine Dr') continue
+      if (!road || this.closed(road) || road.halfWidth < 4.65 || road.name === 'Marine Dr') continue
       if (road.reserved) continue
       const near = road.closest(center)
       const sign = this.seed() < 0.5 ? 1 : -1
@@ -320,7 +335,7 @@ export class Traffic {
     for (const driver of this.moving) {
       if (driver.car.root.visible) continue
       const road = this.pickRoad(count++)
-      if (road && !road.reserved && road.id !== this.closedStreet) this.spawn(driver, center, road, initial, opening)
+      if (road && !road.reserved && !this.closed(road)) this.spawn(driver, center, road, initial, opening)
     }
   }
 
@@ -329,7 +344,7 @@ export class Traffic {
       street !== d.street && !street.reserved && localStreet(street) && (!street.oneWay || from === 0)
       && (street.name !== 'The Embarcadero' || d.street.name === street.name)
       && street.length > 9 && (d.car.kind !== 'bus' || street.halfWidth >= 5.5)
-      && street.id !== this.closedStreet && (!opening || street.id !== '19507000'))
+      && !this.closed(street) && (!opening || street.id !== '19507000'))
     if (!choices.length) return
     if (d.street.name === 'The Embarcadero') {
       const junction = d.street.sample(end(d))

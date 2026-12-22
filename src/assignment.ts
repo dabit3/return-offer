@@ -74,6 +74,10 @@ export interface Objective {
   direct?: boolean
   // The camera faces the stage, not the way Miles is facing. Keep the marker on the ground, clear of signs.
   staged?: boolean
+  // Drawn on the minimap in place of street directions.
+  path?: Point[]
+  // Walking distance left, when the marker sits on a turn rather than the goal.
+  remaining?: number
 }
 
 export interface Crew {
