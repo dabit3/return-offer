@@ -31,6 +31,7 @@ export class WeightDrop {
   // What the last landing did, for the cart's reaction.
   last: { event: 'caught' | 'corrupt' | 'missed', ago: number, lost?: number } = { event: 'missed', ago: Infinity }
   private wave = 0
+  private started = false
   private next = 0.4
 
   get loaded() { return this.stack.reduce((sum, size) => sum + size, 0) }
@@ -64,6 +65,13 @@ export class WeightDrop {
     this.plates = this.plates.filter(plate => plate.fall < 1)
     const under = landed.filter(plate => Math.abs(plate.x - cart) < (plate.bad ? 0.55 : 0.68))
     const caught = under.find(plate => !plate.bad)
+    if (!caught && !this.started) {
+      // Drops are free practice until the first catch.
+      this.wave = 0
+      this.feedback = 'Get under the green ring before the weight lands.'
+      return
+    }
+    this.started = true
     if (under.some(plate => plate.bad)) {
       const lost = this.stack.pop()
       this.last = { event: 'corrupt', ago: 0, lost }
