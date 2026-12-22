@@ -199,6 +199,8 @@ export class PaidPilot extends Assignment {
     runner.yawView = parkYaw
     runner.pitch = -0.25
     sound.play('ding')
+    // The sprint starts in 1.5 seconds, so its cue cannot wait behind earlier lines.
+    sound.clear()
     this.say(3)
   }
 
