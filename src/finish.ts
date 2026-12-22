@@ -240,6 +240,9 @@ export class Finish {
   // Slide the bell shot out from behind the panel on wide screens.
   frameShot(camera: PerspectiveCamera) {
     if (camera.aspect < 1.2) return camera.clearViewOffset()
-    camera.setViewOffset(camera.aspect, 1, -.2 * camera.aspect * smoothstep(0, 1.4, this.age), 0, camera.aspect, 1)
+    // Pull back and slide the whole ceremony into the space beside the panel.
+    const t = smoothstep(0, 1.4, this.age)
+    const zoom = 1 + .34 * t
+    camera.setViewOffset(camera.aspect, 1, -.51 * camera.aspect * t, (1 - zoom) / 2, camera.aspect * zoom, zoom)
   }
 }
