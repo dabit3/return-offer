@@ -327,7 +327,10 @@ export class StreetFights {
       if (fight.phase === 'leave') {
         spot.state = 'gone'
         this.hide(slot)
-      } else spot.state = 'out'
+      } else {
+        spot.state = 'out'
+        slot.actor.borrow(this.assets, 'fall', 0, 0, LIE)
+      }
     } else {
       spot.cooldown = this.clock + 25
       if (slot.spot === spot) this.lieDown(slot.actor, spot)
@@ -479,7 +482,7 @@ export class StreetFights {
       }
       case 'down':
         if (actor.current && actor.current.time >= LIE) actor.borrow(this.assets, 'fall', 0, 0, LIE)
-        if (fight.timer < -1.5) {
+        if (fight.timer < -LIE - 0.5) {
           this.settle(fight)
           this.fight = undefined
         }
