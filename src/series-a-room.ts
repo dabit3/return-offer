@@ -20,7 +20,7 @@ export class SeriesARoom extends FounderStation {
   ]
 
   protected get intro() {
-    return 'Two funds, one projector, no attention span. Hold the beam on a table to get a bid. We need both paddles up before somebody finds their phone.'
+    return 'Both funds are in there, and they’re already bored. Hold the beam on a table to get a bid. We need both paddles up before somebody finds their phone.'
   }
 
   constructor(crew: Crew) {

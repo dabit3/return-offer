@@ -40,7 +40,7 @@ export const invert: Line[] = [
   spoken('Miles', 'Can I talk through my approach?', 'invert02'),
   spoken('Gabe', 'You can, but it just rolled through a stop sign.', 'invert03'),
   spoken('Gabe', 'You just flipped the entire board.', 'invert04'),
-  spoken('Miles', 'Constant time. Constant space.', 'invert05'),
+  spoken('Miles', 'It runs in constant time, though.', 'invert05'),
   spoken('Gabe', "You're hired. You're on call.", 'invert06'),
   spoken('Miles', 'When do I start?', 'invert07'),
   spoken('Gabe', 'Eight minutes ago.', 'invert08'),

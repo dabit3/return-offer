@@ -224,12 +224,59 @@ it.each([[320, 568, 266, 104], [390, 660, 336, 104], [568, 320, 514, 104], [667,
         hud.draw({ title: '', sound: 'on', ...result } as Display)
         const [left, top, w] = box.mock.calls[0]
         expect(left).toBeGreaterThan(0)
-        expect((left + w) * scale < soundLeft || top * scale > soundBottom).toBe(true)
+        expect((left + w) * scale <= soundLeft - 7.99 || top * scale >= soundBottom + 7.99).toBe(true)
         expect(text.mock.calls.filter(([s]) => s.startsWith('MISSION'))).toHaveLength(1)
       }
     }
   },
 )
+
+it.each([[320, 568], [360, 800], [390, 844], [430, 932]])('centers result cards below the sound button at %i×%i', (width, height) => {
+  const scorecard = { heading: '+40,938 pts   /   +$11,867 bonus', detail: '33.28s active   ·   1 error   ·   695,478 pts total',
+    better: [{ label: 'No errors', gain: '+6,469 pts   /   +$841' }] }
+  const objective = { title: '', goal: '', prompt: 'Retry rollback' }
+  const line = { speaker: 'Kim', text: 'Service is back.' }
+  for (const touch of [true, false]) {
+    for (const result of [{ completion: 'Service restored', scorecard }, { completion: 'Service restored', scorecard, actComplete: 'Act II complete' },
+      { completion: 'Service restored', scorecard, line }, { failure: 'The outage spread.', objective }]) {
+      const { hud, controls, box, scale } = setup({ title: '', goal: '' }, width, height)
+      const action = vi.spyOn(hud as unknown as { actionButton: Hud['actionButton'] }, 'actionButton')
+      const subtitle = vi.spyOn(hud as unknown as { subtitle: Hud['subtitle'] }, 'subtitle').mockReturnValue(height / scale)
+      controls.touch = touch
+      hud.soundButton.getBoundingClientRect = () => ({ left: width - 54, bottom: 104 }) as DOMRect
+      hud.draw({ title: '', sound: 'on', ...result } as unknown as Display)
+      const [left, top, w] = box.mock.calls[0]
+      const actions = vi.mocked(hud.canvas.parentElement!.style.setProperty).mock.calls.find(([name]) => name === '--mission-actions-x')!
+      expect(parseFloat(actions[1]!)).toBeCloseTo((left + w / 2) * scale)
+      if (top * scale < 112) {
+        expect((left + w) * scale).toBeLessThanOrEqual(width - 61.99)
+        continue
+      }
+      expect((left + w / 2) * scale).toBeCloseTo(width / 2)
+      expect(subtitle).toHaveBeenCalledTimes('line' in result ? 1 : 0)
+      if ('failure' in result) {
+        const [, x, , span] = action.mock.calls[0]
+        expect((x + span / 2) * scale).toBeCloseTo(width / 2)
+      }
+    }
+  }
+})
+
+it.each([[320, 480], [360, 400], [390, 480], [390, 844]])('keeps failure cards clear of active touch targets at %i×%i', (width, height) => {
+  for (const objective of [undefined, { title: '', goal: '', prompt: 'Retry' },
+    { title: '', goal: '', prompt: 'Launch', monitor: true, actionOnly: true }]) {
+    const { hud, controls, box, scale } = setup({ title: '', goal: '', actionOnly: objective && 'actionOnly' in objective }, width, height)
+    controls.onFootMission = false
+    hud.draw({ title: '', sound: 'on', objective, failure: 'The car is gone.' } as unknown as Display)
+    const [left, top, w, h] = box.mock.calls[0]
+    const targets = controls.touchLayout()
+    expect(targets.has('KeyB')).toBe(!objective)
+    for (const [key, { x, y, radius }] of targets) {
+      if (key !== 'KeyM' && key !== 'KeyB') continue
+      expect((left + w) * scale <= x - radius || top * scale >= y + radius || (top + h) * scale <= y - radius).toBe(true)
+    }
+  }
+})
 
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
   const goal = '3 crews walked out. Run to the red countdown first, and use a cloud burst when two lines wait.'
@@ -478,6 +525,18 @@ it('changes the cart retry action with the device without hiding the live touch 
   }
 })
 
+it.each(['touch', 'gamepad'])('keeps the minimap off the pager boxes with %s at 667×375', input => {
+  const objective = { ...patchLead, cue: { text: 'DOWN + LEFT / TAKE OUTAGE', footer: true } }
+  const { hud, controls } = setup(objective, 667, 375)
+  Object.assign(controls, { touch: input === 'touch', gamepad: input === 'gamepad' })
+  hud['radar'] = vi.fn()
+  const display = { title: objective.title, sound: 'on' } as Display
+  hud.draw({ ...display, objective })
+  expect(hud['radar']).not.toHaveBeenCalled()
+  hud.draw(display)
+  expect(hud['radar']).toHaveBeenCalledOnce()
+})
+
 it('keeps the 235px square pager action below the deck when switching away from touch', () => {
   const { hud, controls, text, box, scale } = setup(patchLead, 235, 235)
   const objective = { ...patchLead, cue: { text: 'PATCH OUTAGE TO TONI', footer: true } }
@@ -559,8 +618,9 @@ it.each([[235, 95, 184], [320, 130, 250]])('keeps both pager rows clear on a %i 
   }
 })
 
-it.each([[480, 176], [667, 262], [320, 180], [320, 176], [240, 135]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
+it.each([[844, 390], [667, 375], [480, 176], [667, 262], [320, 180], [320, 176], [240, 135]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
   const { hud, controls, text, box, scale } = setup(patchLead, width, height)
+  hud['radar'] = vi.fn()
   const line = { speaker: 'Priya', text: 'Follow the pulse.' }
   for (const [direction, prompt] of [
     ['DOWN + RIGHT / TAKE JOBS', undefined],

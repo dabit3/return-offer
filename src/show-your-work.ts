@@ -23,7 +23,7 @@ export class ShowYourWork extends FounderStation {
   private railStops: Obstacle[]
 
   protected get intro() {
-    return 'The buyer’s compliance guy picked H-204. He has no hobbies. Trace the record and show him the controls work.'
+    return 'The buyer’s compliance guy wants to inspect order H-204. He has no hobbies. Hide the private details, then prove we delete it on time.'
   }
 
   constructor(crew: Crew) {

@@ -24,7 +24,7 @@ const dockYaw = bearing(approach, yachtWaterSpot)
 
 const founderExchanges = [
   [
-    'Welcome aboard S/V Lockup Expired. I’m not retired—I’m practicing Secondary Liquidity as a Lifestyle.',
+    'Welcome aboard S/V Lockup Expired. I sold my shares, so now I own a captain’s hat and have opinions about wind.',
     'Most founders wait for an IPO to buy a boat. I sold twelve percent in a tender offer and bought a brass bell instead.',
   ],
   [

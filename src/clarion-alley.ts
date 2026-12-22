@@ -16,7 +16,7 @@ export function muralFounder() {
     id: 'clarion-alley', name: clarionAlley.name, area: 'Mission District',
     keywords: 'Mission Dolores chapel adobe Clarion Alley street art murals spray paint Generative Mural-Wrapper Founder',
   }, 'Generative Mural-Wrapper Founder', 'Mission District · Art as a subscription', [
-    'We tokenized every mural in the Mission, pivoted to an AI paint-roller wrapper, and raised $18M pre-seed.',
+    'We turned every mural in the Mission into a token. Then we pivoted to an AI paint roller. We’ve raised $18M, and nobody’s painted anything.',
     'The artists asked for a wall. We put them on a waitlist for Wall-as-a-Service.',
     'We call the paint community-owned. The cap table is not part of the mural.',
   ])

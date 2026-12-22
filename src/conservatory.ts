@@ -21,7 +21,7 @@ export function verticalFarmingFounder() {
     id: 'conservatory-vertical-farming', name: title, area: 'Golden Gate Park',
     keywords: 'Conservatory of Flowers Victorian glasshouse greenhouse microgreens arugula',
   }, title, 'Conservatory of Flowers · Seed Round', [
-    'We raised $65M to grow artisanal microgreens in a SoMa server rack — $19 per arugula leaf, zero sun.',
+    'We raised $65M to grow arugula in a SoMa server rack. It’s $19 a leaf. It’s never seen the sun, and neither have our engineers.',
     'Our basil has an enterprise tier. The free plan gets one leaf and an ad for pesto.',
     'The Conservatory grows plants with sunlight. We put that on the roadmap after our Series B.',
   ])

@@ -756,10 +756,11 @@ describe('campaign verification', () => {
     const game = Object.assign(Object.create(Game.prototype), {
       controls, sound, career, inOpening: true, opening, firstJob: first, runner: { position, yawView: 0 }, travel: vi.fn(),
     })
-    window.addEventListener('pagehide', event => game.interruptMission(!event.persisted))
+    game.interruptOnExit()
     sound.endedCues++
     game.updateOpening(1 / 60)
     if (hide !== 'none') window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: hide === 'cached' }))
+    if (hide === 'cached') window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: false }))
     await campaign.uploaded
     expect(campaign.needsRestart).toBe(true)
     expect(game.travel).not.toHaveBeenCalled()

@@ -28,8 +28,8 @@ export const artProvenanceFounder = () => new LandmarkFounder(
     pitch: -.21,
   }, 'AI Art-Provenance Curator Founder', artPitch, [
     `${artPitch}. It’s a certificate of authenticity for an original thought we can’t verify you had.`,
-    'The house roast has a longer chain of custody than the image, but the barista isn’t on the cap table.',
-    'The museum gets the attribution, the model gets the royalties, and you get a receipt for the oat milk.',
+    'The coffee here lists the farm it came from. The art just says “various.”',
+    'The museum gets the credit, we get the money, and the artist gets an email.',
   ],
 )
 
@@ -40,8 +40,8 @@ export const copperArchitectureFounder = () => new LandmarkFounder(
     pitch: -.28,
   }, 'Spatial-Architecture Brutalist Founder', copperPitch, [
     `${copperPitch}. Each rack ages at the same rate as its owner’s conviction.`,
-    'Air cooling is out. Our ventilation strategy is a site-specific critique of airflow.',
-    'The verdigris is proof of work. You have to leave your Series A outside for eleven winters.',
+    'The building has no ventilation. The architect called it a statement. The fire marshal called it something else.',
+    'Copper takes eleven years to turn green. Our investors wanted it by March, so we painted it.',
   ],
 )
 

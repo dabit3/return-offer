@@ -6,6 +6,7 @@ import { MeetingDemo } from '../src/meeting-demo'
 import { receiptBounds } from '../src/receipt-projection'
 import { ReceiptReview } from '../src/receipt-review'
 import { ReconnectNotice, reconnectMessage } from '../src/reconnect-notice'
+import { unsavedFinish } from '../src/update-notice'
 
 type Box = { x: number, y: number, w: number, h: number }
 
@@ -118,13 +119,14 @@ const screens: [number, number, boolean][] = [
 ]
 const keyboards: [number, number, boolean][] = [[640, 360, false], [844, 390, false], [1290, 800, false]]
 
-function check(width: number, height: number, touch: boolean, scene: Partial<Display>) {
+function check(width: number, height: number, touch: boolean, scene: Partial<Display>, tip = reconnectMessage) {
   const draw = setup(width, height, touch)
   const plain = draw(scene)
-  const all = draw({ ...scene, tip: reconnectMessage, reconnecting: true })
+  const all = draw({ ...scene, tip, reconnecting: tip === reconnectMessage })
   // Nothing else moves, and the message is drawn last on its own panel.
   expect(all.slice(0, plain.length)).toEqual(plain)
   const [panel, ...lines] = all.slice(plain.length)
+  expect(panel).toBeDefined()
   for (const { x, y, w, h } of lines) {
     expect(x).toBeGreaterThan(panel.x)
     expect(x + w).toBeLessThan(panel.x + panel.w)
@@ -142,6 +144,11 @@ function check(width: number, height: number, touch: boolean, scene: Partial<Dis
   }
   return lines.map(({ text }) => text).join(' ')
 }
+
+it.each(screens)('shows the unsaved warning instead of a saved claim at %i×%i (touch: %s)', (width, height, touch) => {
+  expect(check(width, height, touch, scenes.running, unsavedFinish)).toBe(unsavedFinish)
+  expect(check(width, height, touch, scenes.result, unsavedFinish)).toBe(unsavedFinish)
+})
 
 for (const [width, height, touch] of screens) {
   it.each(Object.keys(scenes))(`shows the reconnect message clear of the %s HUD at ${width}×${height} ${touch ? 'touch' : 'keyboard'}`, scene => {

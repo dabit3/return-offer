@@ -88,7 +88,7 @@ it('shows both job tags and yesterday’s date throughout the tape', () => {
     const labels = c.fillText.mock.calls.map(([text]) => text)
     expect(labels.filter(text => text === 'H-204')).toHaveLength(2)
     expect(labels).toContain('YESTERDAY · DEC 31, 2026')
-    expect(labels).toContain('ONE ORDER. ONE ROBOT.')
+    expect(labels).toContain('JUST THE ONE ROBOT')
   }
 })
 
