@@ -1,9 +1,11 @@
-import type { Material, Matrix4, WebGLProgramParametersWithUniforms } from 'three'
+import { InstancedMesh, Vector3, type Camera, type Material, type Matrix4, type WebGLProgramParametersWithUniforms } from 'three'
 
 // Metres in front of the follow camera where trees and people are cut away,
 // so nothing between the lens and Miles can fill the screen.
 export const nearFade = { value: 0 }
+export const follow = { value: undefined as Camera | undefined }
 const solid = { value: 0 }
+const girth = .4, fadeLength = 1.8
 
 // A tree or a person goes as one piece, by where it stands, so no leaves are
 // left hanging without their trunk. Branches reaching back from a tree further
@@ -21,7 +23,7 @@ export function fadeNear(shader: WebGLProgramParametersWithUniforms, player = fa
     vec4 standing = vec4(0., 0., 0., 1.);
     fadeGirth = 0.;
     #ifdef USE_INSTANCING
-      fadeGirth = .4;
+      fadeGirth = ${girth.toFixed(1)};
       standing = instanceMatrix * standing;
     #endif
     fadeRoot = (${root ? 'viewMatrix * standingRoot' : 'modelViewMatrix'} * standing).xyz;
@@ -35,35 +37,67 @@ export function fadeNear(shader: WebGLProgramParametersWithUniforms, player = fa
       bool body = rise < 2.2 && length(limb - rise * up) < 1.3;
       if (!body && dot(point, level) < nearFade) discard;
       float ahead = dot(body || fadeGirth > 0. ? fadeRoot : point, level) - fadeGirth;
-      bool blended = false;
-      #ifndef OPAQUE
-        blended = fadeGirth > 0.;
-      #endif
-      if (blended) {
-        fadeAlpha = smoothstep(nearFade, nearFade + 1.8, ahead);
-        if (fadeAlpha < .02) discard;
+      if (fadeGirth > 0.) {
+        fadeAlpha = smoothstep(nearFade, nearFade + ${fadeLength.toFixed(1)}, ahead);
+        #ifdef OPAQUE
+          if (fadeAlpha < 1.) discard;
+        #else
+          if (fadeAlpha < .02) discard;
+        #endif
       } else {
         float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
         if (smoothstep(.96, 1., ahead / nearFade) <= grain) discard;
       }
     }
+    #ifdef FADING
+      if (fadeAlpha == 1.) discard;
+    #endif
   `).replace('#include <opaque_fragment>', `
     #include <opaque_fragment>
     #ifndef OPAQUE
-      if (fadeGirth > 0.) {
-        #ifdef USE_ALPHATEST
-          gl_FragColor.a = 1.;
-        #endif
-        gl_FragColor.a *= fadeAlpha;
-      }
+      #ifdef FADING
+        gl_FragColor.a = 1.;
+      #endif
+      gl_FragColor.a *= fadeAlpha;
     #endif
   `)
 }
 
-// Blend a tree's own materials so it can fade. Batches draw these first
-// among blended surfaces, which keeps glass and water in front of them.
+// Give a tree's material a blended twin that draws the tree only while it fades.
+// Solid trees stay opaque, so everything behind the fading one is already drawn.
 export function fadeWhole(material: Material) {
-  material.transparent = true
-  material.forceSinglePass = true
-  material.userData.fadesWhole = true
+  const { userData } = material
+  if (userData.ghost) return
+  material.userData = {}
+  const ghost = material.clone()
+  material.userData = userData
+  ghost.transparent = true
+  ghost.forceSinglePass = true
+  ghost.defines = { ...ghost.defines, FADING: '' }
+  ghost.onBeforeCompile = material.onBeforeCompile
+  userData.ghost = ghost
+}
+
+const root = new Vector3(), eye = new Vector3(), level = new Vector3()
+
+// The solid mesh wakes its ghost for the next frame, a metre before it is needed.
+export function ghostOf(mesh: InstancedMesh, material: Material) {
+  const ghost = new InstancedMesh(mesh.geometry, material, mesh.count)
+  ghost.instanceMatrix = mesh.instanceMatrix
+  ghost.receiveShadow = true
+  ghost.renderOrder = 3 // After glass and water, so they still show through the tree.
+  ghost.visible = false
+  mesh.onBeforeRender = () => {
+    ghost.visible = false
+    const camera = follow.value
+    if (!camera || !nearFade.value) return
+    eye.setFromMatrixPosition(camera.matrixWorld)
+    camera.getWorldDirection(level).setY(0).normalize()
+    for (let i = 0; i < mesh.count && !ghost.visible; i++) {
+      root.fromArray(mesh.instanceMatrix.array, i * 16 + 12).applyMatrix4(mesh.matrixWorld)
+      const ahead = root.sub(eye).dot(level) - girth - nearFade.value
+      ghost.visible = ahead > -1 && ahead < fadeLength + 1
+    }
+  }
+  return ghost
 }

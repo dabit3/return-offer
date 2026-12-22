@@ -40,7 +40,7 @@ import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
 import { FounderMode } from './matcha-carts'
-import { nearFade } from './near-fade'
+import { follow, nearFade } from './near-fade'
 import { splashKayak } from './mccovey-cove'
 import { Opening } from './opening'
 import { Pedestrians } from './pedestrians'
@@ -1297,6 +1297,7 @@ export class Game {
       else eyes = runner.camera(this.view.camera, dt, eyes)
     }
     const following = !cutaway && !eyes && !car && !this.viewer && !this.railway.aboard
+    follow.value = this.view.camera
     nearFade.value = following ? distance(this.view.camera.position, runner.position) * .85 : 0
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)

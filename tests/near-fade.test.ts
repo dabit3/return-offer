@@ -34,7 +34,12 @@ it('never cuts the player\'s hands away', () => {
 it('fades a passing tree with blending rather than dots', () => {
   const material = new T.MeshLambertMaterial({ alphaTest: .32 })
   fadeWhole(material)
-  expect(material.transparent).toBe(true)
+  const ghost = material.userData.ghost as T.Material
+  expect(material.transparent).toBe(false)
+  expect(ghost.transparent).toBe(true)
+  expect(ghost.defines).toHaveProperty('FADING')
+  fadeWhole(material)
+  expect(material.userData.ghost).toBe(ghost)
   const { vertexShader, fragmentShader } = T.ShaderLib.lambert
   const shader = { uniforms: {}, vertexShader, fragmentShader } as unknown as T.WebGLProgramParametersWithUniforms
   fadeNear(shader)
