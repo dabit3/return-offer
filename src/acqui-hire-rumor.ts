@@ -3,21 +3,23 @@ import { type Actor, Vehicle } from './actors'
 import { Assignment, type Crew, frameShot, type Objective } from './assignment'
 import type { Job } from './career'
 import { type City, roadPose } from './city'
-import { bearing, distance, offset, smoothstep } from './math'
+import { angleDelta, bearing, distance, offset, type Point, smoothstep } from './math'
 import { label } from './scenery'
 import { spoken } from './voice'
 
 const twentiethStreet = '1061000'
-const stall = 6
+const stall = 4
 const pace = 1.6
 const centerStop = 159
+// Beyond this angle the camera no longer swings to the marker by itself.
+const offCourse = .72
 
 export function acquiHireJob(city: City): Job {
   const start = roadPose(city.streets.get(twentiethStreet)!, centerStop, 46)
   return {
     id: 'acquihirerumor', name: 'Acqui-Hire Rumor', area: 'Dolores Park', type: 'story',
     ...start, yaw: start.yaw - Math.PI / 2, payout: 0, result: 'Core team retained',
-    brief: `Catch Dev, Toni and Kim in any order. Each save delays the next Parallax shuttle by ${stall}s. The marker tracks who leaves soonest.`,
+    brief: `Catch Dev, Toni and Kim, shortest timer first. Each save delays the next Parallax shuttle by ${stall}s. The marker tracks who leaves soonest.`,
   }
 }
 
@@ -51,6 +53,7 @@ function countdown() {
 interface Pickup {
   name: string
   seconds: number
+  wait: number
   stop: ReturnType<typeof roadPose>
   actor: Actor
   van: Vehicle
@@ -64,6 +67,10 @@ export class AcquiHireRumor extends Assignment {
   private readonly team: Pickup[]
   private phase: 'intro' | 'chase' | 'miss' | 'outro' = 'intro'
   private message = ''
+  private slow = 1
+  private looked = false
+  private turned = false
+  private leg?: { from: string, side: 'LEFT' | 'RIGHT', at: Point }
 
   constructor(crew: Crew) {
     super(crew, acquiHireJob(crew.city), 'kim', [
@@ -82,17 +89,18 @@ export class AcquiHireRumor extends Assignment {
     sign.rotation.y = Math.PI / 2
     sign.position.set(1.01, 1.31, .65)
     this.team = [
-      { name: 'Dev', actor: this.character('dev'), at: centerStop, seconds: 12 },
-      { name: 'Toni', actor: this.character('toni'), at: centerStop - 22, seconds: 14 },
-      { name: 'Kim', actor: this.contact, at: centerStop + 22, seconds: 17 },
-    ].map(({ name, actor, at, seconds }) => {
+      // Dev waits longest before walking off, to leave time to find him and learn to sprint.
+      { name: 'Dev', actor: this.character('dev'), at: centerStop, seconds: 16, wait: 4 },
+      { name: 'Toni', actor: this.character('toni'), at: centerStop - 22, seconds: 17, wait: 3 },
+      { name: 'Kim', actor: this.contact, at: centerStop + 22, seconds: 18, wait: 1 },
+    ].map(({ name, actor, at, seconds, wait }) => {
       const van = new Vehicle(crew.assets, 'van', false, 0xff592c)
       van.root.add(sign.clone())
       const stop = roadPose(road, at, 2.8)
       const marker = countdown()
       this.set.add(van.root, marker.tag)
       if (actor !== this.contact) this.set.add(actor.root)
-      return { name, seconds, stop, actor, van, marker, remaining: seconds, hold: 0, saved: false }
+      return { name, seconds, wait, stop, actor, van, marker, remaining: seconds, hold: 0, saved: false }
     })
   }
 
@@ -110,9 +118,12 @@ export class AcquiHireRumor extends Assignment {
 
   private gather(vans: number) {
     this.message = ''
+    this.slow = 1
+    this.looked = this.turned = false
+    this.leg = undefined
     for (const p of this.team) {
       p.remaining = p.seconds
-      p.hold = 0
+      p.hold = p.wait
       p.saved = false
       p.actor.root.visible = true
       p.marker.tag.visible = false
@@ -156,13 +167,53 @@ export class AcquiHireRumor extends Assignment {
     const next = this.next
     const saved = this.team.filter(p => p.saved).length
     const recap = this.clock < 2.2 && this.message
+    const name = next.name.toUpperCase()
+    const away = this.heading(next) > offCourse
+    const side = this.side(next)
+    const cue = away && (recap || !this.turned) ? `TURN ${side} TO ${name}: ${this.turnInput(side).toUpperCase()}`
+      : recap ? `CATCH ${name} NEXT` : this.slow > .4 ? this.sprintHint : undefined
     return {
-      title, goal: recap || 'Run to your teammates in any order',
+      title, goal: recap || 'Run to whoever leaves next',
       detail: `${saved} / 3 safe   ·   ${next.name} leaves next`,
-      destination: next.actor.position, lift: 3.4, direct: true,
+      // The name tag keeps its size on screen, so the marker needs more clearance from afar.
+      destination: next.actor.position, lift: this.tagHeight(next) + .6 + .02 * this.away(next), direct: true,
       seconds: next.remaining, progress: saved / this.team.length,
-      cue: recap ? { text: 'CATCH ' + next.name.toUpperCase() + ' NEXT' } : undefined,
+      cue: cue ? { text: cue } : undefined,
     }
+  }
+
+  private away({ actor }: Pickup) {
+    return distance(this.crew.runner.position, actor.position)
+  }
+
+  private tagHeight(p: Pickup) {
+    return 2.17 + this.away(p) * .025
+  }
+
+  private angle({ actor }: Pickup) {
+    const { position, yawView } = this.crew.runner
+    return angleDelta(yawView, bearing(position, actor.position))
+  }
+
+  private heading(p: Pickup) {
+    return Math.abs(this.angle(p))
+  }
+
+  // The same test as the HUD's edge arrow, so the two always agree.
+  private side(p: Pickup) {
+    return this.angle(p) < 0 ? 'LEFT' : 'RIGHT'
+  }
+
+  private turnInput(side?: 'LEFT' | 'RIGHT') {
+    const { touch, gamepad } = this.crew.controls
+    if (touch) return 'use right thumb'
+    if (gamepad) return 'use right stick'
+    return `hold ${side ? side === 'LEFT' ? 'I' : 'O' : 'I / O'} or drag mouse`
+  }
+
+  private get sprintHint() {
+    const { controls } = this.crew
+    return controls.touch ? 'PUSH STICK FULLY TO SPRINT' : 'HOLD ' + controls.label('ShiftLeft').toUpperCase() + ' TO SPRINT'
   }
 
   private save(p: Pickup) {
@@ -175,6 +226,8 @@ export class AcquiHireRumor extends Assignment {
     if (delayed) {
       delayed.hold += stall
       delayed.remaining += stall
+      const { position } = this.crew.runner
+      this.leg = { from: p.name, side: this.side(this.next), at: { x: position.x, z: position.z } }
       this.message = `${p.name} stayed  ·  ${delayed.name} +${stall}s`
     } else {
       this.phase = 'outro'
@@ -185,6 +238,13 @@ export class AcquiHireRumor extends Assignment {
 
   private retryTip(missed: Pickup) {
     const saved = this.team.find(p => p.saved)
+    const strayed = this.heading(missed) > offCourse || !!this.leg && this.away(missed) > distance(this.leg.at, missed.actor.position) + 1
+    if (strayed) {
+      // A retry starts over already facing the first marker, so only later turns have a side.
+      if (!this.leg) return `Keep the ${missed.name} marker in front of you. To turn, ${this.turnInput()}.`
+      const { from, side } = this.leg
+      return `After ${from}, turn ${side.toLowerCase()} to face ${missed.name}: ${this.turnInput(side)}.`
+    }
     if (!saved) return 'Sprint toward the shortest timer.'
     const other = this.team.find(p => !p.saved && p !== missed)
     if (!other) return 'Sprint to the last marker.'
@@ -208,13 +268,17 @@ export class AcquiHireRumor extends Assignment {
       this.crew.sound.play('door')
       return
     }
+    this.slow = this.crew.controls.sprint ? 0 : this.slow + dt
+    const { controls } = this.crew
+    if ((controls.lookX || controls.turn) && this.heading(urgent) > offCourse) this.looked = true
     this.walk(dt, urgent.actor.position)
-    const caught = this.team.find(p => !p.saved && distance(this.crew.runner.position, p.actor.position) < 2.6)
+    if (this.looked && this.heading(urgent) < offCourse) this.turned = true
+    const caught = this.team.find(p => !p.saved && this.away(p) < 2.6)
     if (caught) this.save(caught)
   }
 
   protected play(dt: number) {
-    const { sound, runner } = this.crew
+    const { sound } = this.crew
     if (this.phase === 'intro') {
       if (!sound.speaking || this.skipIntro()) {
         this.phase = 'chase'
@@ -235,14 +299,17 @@ export class AcquiHireRumor extends Assignment {
       }
       if (!sound.speaking) this.finish()
     }
-    for (const { actor, marker, saved, name, remaining, hold } of this.team) {
+    const soonest = this.next
+    for (const p of this.team) {
+      const { actor, marker, saved, name, remaining, hold } = p
       if (actor !== this.contact) actor.animate(dt)
-      marker.tag.visible = this.phase === 'chase' || this.overview
+      marker.tag.visible = (this.phase === 'chase' && (!saved || this.clock < 2.2)) || this.overview
+      marker.tag.renderOrder = saved ? 0 : p === soonest ? 2 : 1
       if (!marker.tag.visible) continue
       marker.tag.position.copy(actor.position)
-      marker.tag.position.y += 2.17 + distance(runner.position, actor.position) * .025
+      marker.tag.position.y += this.tagHeight(p)
       const status = saved ? 'SAFE' : Math.ceil(remaining) + 's'
-      marker.update(name.toUpperCase() + '  ' + status, saved || hold ? '#99ffda' : remaining < 5 ? '#ff805e' : '#ffdc68')
+      marker.update(name.toUpperCase() + '  ' + status, saved || hold && this.team.some(p => p.saved) ? '#99ffda' : remaining < 5 ? '#ff805e' : '#ffdc68')
     }
   }
 
