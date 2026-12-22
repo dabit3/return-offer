@@ -95,6 +95,64 @@ interface Fight {
   hit: boolean
 }
 
+const lay = {
+  a: new T.Vector3(), b: new T.Vector3(), axis: new T.Vector3(),
+  turn: new T.Quaternion(), parent: new T.Quaternion(), world: new T.Quaternion(),
+}
+
+// Swing a joint about a level axis so the segment out to `end` lies flat.
+function level(bone: T.Object3D, end: T.Object3D, k: number) {
+  const { a, b, axis, turn, parent, world } = lay
+  bone.getWorldPosition(a)
+  end.getWorldPosition(b).sub(a)
+  const flat = Math.hypot(b.x, b.z)
+  if (flat < 1e-3) return
+  axis.set(-b.z, 0, b.x).divideScalar(flat)
+  turn.setFromAxisAngle(axis, -clamp(Math.atan2(b.y, flat), -1.2, 1.2) * k)
+  bone.parent!.getWorldQuaternion(parent).invert()
+  bone.getWorldQuaternion(world).premultiply(turn)
+  bone.quaternion.copy(parent.multiply(world))
+  bone.updateMatrixWorld(true)
+}
+
+// The fall clip ends curled up on one elbow with the knees raised, which reads as
+// hovering. A held fall is laid out flat on the pavement with its shadow under it.
+function sprawl(actor: Actor) {
+  const bone = (name: string) => actor.model.getObjectByName(name)!
+  const chains = [
+    ['Spine02', 'Head'], ['neck', 'head_end'],
+    ['LeftArm', 'LeftForeArm'], ['LeftForeArm', 'LeftHand'], ['RightArm', 'RightForeArm'], ['RightForeArm', 'RightHand'],
+    ['LeftUpLeg', 'LeftLeg'], ['LeftLeg', 'LeftFoot'], ['RightUpLeg', 'RightLeg'], ['RightLeg', 'RightFoot'],
+  ].map(([from, to]) => [bone(from), bone(to)] as const)
+  const contacts = ['Hips', 'Spine', 'Head', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftHand', 'RightHand'].map(bone)
+  const [head, left, right] = [bone('Head'), bone('LeftFoot'), bone('RightFoot')]
+  const { shadow } = actor
+  const p = new T.Vector3()
+  const q = new T.Vector3()
+  let k = 0
+  actor.afterPose = dt => {
+    const held = actor.action === 'fall' && actor.current?.timeScale === 0
+    k = dt ? clamp(k + (held ? dt : -dt) / 0.35, 0, 1) : held ? 1 : 0
+    shadow.scale.set(1, 1, 1)
+    shadow.rotation.z = 0
+    shadow.position.x = shadow.position.z = 0
+    if (!k) return
+    for (const [from, to] of chains) level(from, to, k)
+    let low = Infinity
+    for (const joint of contacts) low = Math.min(low, joint.getWorldPosition(p).y)
+    actor.model.position.y -= (low - actor.position.y - 0.07) * k
+    head.getWorldPosition(p)
+    left.getWorldPosition(q).lerp(right.getWorldPosition(lay.a), 0.5)
+    actor.root.worldToLocal(p)
+    actor.root.worldToLocal(q)
+    const length = Math.hypot(p.x - q.x, p.z - q.z)
+    shadow.position.x = (p.x + q.x) / 2 * k
+    shadow.position.z = (p.z + q.z) / 2 * k
+    shadow.rotation.z = Math.atan2(q.z - p.z, p.x - q.x)
+    shadow.scale.set(1 + (length * 1.15 / 1.01 - 1) * k, 1 + (0.7 / 0.89 - 1) * k, 1)
+  }
+}
+
 export class StreetFights {
   readonly root = new T.Group()
   line?: StreetLine
@@ -120,6 +178,7 @@ export class StreetFights {
     for (let i = 0; i < SLOTS; i++) {
       const name = sleepers[i] ?? crowd[i]
       const actor = new Actor(assets, name, grime[i % grime.length])
+      sprawl(actor)
       actor.root.visible = false
       this.root.add(actor.root)
       const bed = new T.Mesh(new T.BoxGeometry(0.85, 0.05, 2), i % 2 ? bag : cardboard)

@@ -124,6 +124,7 @@ export class Actor {
   gripping = false
   leftGrip?: () => void
   rightGrip?: () => void | 'support'
+  afterPose?: (dt: number) => void
   readonly expression: Face
   private dialogue?: Assets['speech']
   private skull: T.Object3D
@@ -295,6 +296,7 @@ export class Actor {
     if (this.texting) this.type?.(this.mixer.time)
     this.lookAt(dt, sound, target)
     this.attention = undefined
+    this.afterPose?.(dt)
     if (this.action === 'table' && !this.texting) {
       this.gesture?.(dt, this.mixer.time, sound?.line?.speaker.toLowerCase() === this.name)
     }
