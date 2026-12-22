@@ -427,7 +427,7 @@ function negotiation(pace: number) {
     const at = () => lawn(runner.position)
     const past = (side: number) => () => ready() || at().side * sign > side
     for (const side of [-3.6, 3.6]) {
-      if (at().side * sign > side + 1.1 || mission.objective!.goal.includes('papers')) continue
+      if (at().side * sign > side + 1.1 || /papers|Sign/.test(mission.objective!.goal)) continue
       const lawyer = () => lawn(lawyers[side * sign < 0 ? 0 : 1]).depth
       go(sign, 0, past(side - 1.5))
       if (ready()) break
@@ -481,11 +481,15 @@ it('costs one mistake and a second to hit a lawyer, then lets Miles past', () =>
 })
 
 it('calls the lawyers off once both payouts are final', () => {
-  const { mission, runner, pick, bid, go } = negotiation(7.92)
+  const { mission, runner, pick, bid, go, input } = negotiation(7.92)
   pick('team')
   bid()
   const { errors } = mission.attempt
   go(1, 0, () => lawn(runner.position).side > -3.6)
+  for (let t = 0; t < 6; t += .1) mission.step(.1, 0)
+  go(-1, 0, () => mission.objective?.prompt === 'Take final papers')
+  input()
+  go(1, 0, () => lawn(runner.position).side > 3.6)
   for (let t = 0; t < 6; t += .1) mission.step(.1, 0)
   expect(mission.attempt.errors).toBe(errors)
 })

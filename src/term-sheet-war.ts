@@ -176,11 +176,12 @@ export class TermSheetWar extends Assignment {
     actor.locomotion(leaving ? stroll : 3)
   }
 
-  private get late() { return this.phase === 'close' || this.bidders.some(bidder => bidder.raised === raises) }
+  private get late() { return this.bidders.some(bidder => bidder.raised === raises) }
+  private get agreed() { return this.bidders.every(bidder => bidder.raised === raises) }
 
   private patrol(lawyer: TermSheetWar['lawyers'][number], dt: number) {
     const { actor, mark, route } = lawyer
-    const off = this.phase === 'papers'
+    const off = this.agreed
     const pace = guard.pace[this.late ? 1 : 0]
     const moving = dt > 0 && !lawyer.idle && !off && !lawyer.rest
     lawyer.rest = Math.max(0, lawyer.rest - dt)
@@ -250,7 +251,7 @@ export class TermSheetWar extends Assignment {
     }
     if (this.stun) return {
       ...base, goal: 'A lawyer stopped you.', detail: 'He has billed you. Now run right past him.',
-      seconds: this.phase === 'papers' ? undefined : this.left, cue: cue('BILLED FOR ONE HOUR', undefined, true),
+      seconds: this.left, cue: cue('BILLED FOR ONE HOUR', undefined, true),
     }
     if (this.phase === 'papers') {
       const ready = distance(this.crew.runner.position, this.job) < desk
@@ -373,7 +374,7 @@ export class TermSheetWar extends Assignment {
       const gap = distance(runner.position, lawn(lawyer.side, lawyer.depth))
       if (lawyer.idle && Math.abs(local(runner.position).side - lawyer.side) > 2.4) lawyer.idle = false
       this.patrol(lawyer, dt)
-      if (lawyer.idle || gap > guard.radius || this.phase === 'extension' || this.phase === 'papers') continue
+      if (lawyer.idle || gap > guard.radius || this.phase === 'extension' || this.agreed) continue
       lawyer.idle = true
       this.stun = billed
       this.mistake()
