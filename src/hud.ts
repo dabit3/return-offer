@@ -26,6 +26,7 @@ import { compactFeed } from './keynote-feed'
 import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
+import type { Scorecard } from './career'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
 import { drawMeeting } from './meeting-screen'
 
@@ -51,7 +52,7 @@ export interface Display {
   missionLabel?: string
   actComplete?: string
   campaignComplete?: string
-  scorecard?: { heading: string, detail: string }
+  scorecard?: Scorecard
   street: string
   district: string
   mood: Mood
@@ -2073,9 +2074,24 @@ export class Hud {
     const gap = (dense ? 6 : 10) * unit
     const actions = actionRail ? 0 : (this.layout.thumb || 44) / this.scale + gap
     const available = this.height - 2 * edge - header - pad - actions
-    const row = dense ? Math.min(24 * unit, available / lines.length) : (this.layout.thumb ? 21 : short ? 24 : 31) * unit
-    const height = header + lines.length * row + pad
-    const top = short ? edge : Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
+    const better = card ? card.better : []
+    const best = better.at(-1)
+    const inner = w - 48 * unit
+    this.c.font = meta
+    const split = better.some(({ label, gain }) => this.c.measureText(label + '    ' + gain).width > inner)
+    const extra = best ? better.length * (split ? 2 : 1) + 1 + Number(!!card && !!card.outlook) : 0
+    const divider = 12 * unit
+    // Without room for the whole comparison, keep only its best row.
+    const full = !dense && !!best && (available - divider) / (lines.length + extra) >= 25 * unit
+    if (best && !full) {
+      lines.push(...this.lines(best.label + ': ' + best.gain.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
+        .map(text => ({ text, font: meta, color: yellow })))
+    }
+    const roomy = (dense ? 24 : this.layout.thumb ? 21 : short ? 24 : 31) * unit
+    const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) : roomy
+    const height = header + lines.length * row + (full ? extra * row + divider : 0) + pad
+    const centered = Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
+    const top = short ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered
     this.box(left, top, w, height, black, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
     this.text(fail ? 'MISSION FAILED' : 'MISSION COMPLETE', x, top + header * .56,
@@ -2084,6 +2100,19 @@ export class Hud {
     for (const line of lines) {
       this.text(line.text, x, y, line.font, line.color, 'center')
       y += row
+    }
+    if (full && card) {
+      this.box(x - inner / 2, y - row / 2 + 4 * unit, inner, 1, '#425462')
+      y += divider
+      this.text('A BETTER RUN WOULD HAVE PAID', x, y, meta, muted, 'center', inner)
+      y += row
+      for (const { label, gain } of better) {
+        this.text(label, split ? x : x - inner / 2, y, meta, white, split ? 'center' : 'left')
+        if (split) y += row
+        this.text(gain, split ? x : x + inner / 2, y, meta, yellow, split ? 'center' : 'right')
+        y += row
+      }
+      if (card.outlook) this.text(card.outlook, x, y, meta, mint, 'center', inner)
     }
     const next = top + height + gap
     if (retry && !retryWithAct) {
