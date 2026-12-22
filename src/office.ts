@@ -88,15 +88,17 @@ export function office(assets: Assets, city: City, street: Street) {
 
   furniture('desk', 1.48, deskAt, edge + 0.9, 0.56, 0.87)
   furniture('chair', 1.05, deskAt + 0.13, curb - 0.52, 0.36, 0.38, Math.PI + 0.12)
-  furniture('meter', 1.42, 52.27, curb + 0.32, 0.15, 0.15, 0.27)
-  furniture('packing', 0.58, 53.49, curb - 0.83, 0.38, 0.38)
+  furniture('meter', 1.42, 48.6, curb + 0.32, 0.15, 0.15, 0.27)
+  furniture('packing', 0.58, 53.49, edge + 0.6, 0.38, 0.38)
   furniture('dispenser', 1.18, 57.68, edge + 0.78, 0.31, 0.31)
   furniture('cone', 0.66, 52.64, edge + 0.31, 0.24, 0.24)
   furniture('cone', 0.66, 58.34, edge + 0.31, 0.24, 0.24)
-  const delivery = missionParking.start + missionParking.length * 3
-  furniture('crate', 0.69, delivery, curb + 0.46, 0.32, 0.33)
+  // Past the robot and against the buildings, so the walk back to the robot
+  // leads away from the crate rather than through it.
+  const delivery = 71.6
+  furniture('crate', 0.69, delivery, curb + 2.9, 0.32, 0.33)
   const unit = laptop()
-  place(unit, delivery, curb + 0.46, -0.17, 0.708)
+  place(unit, delivery, curb + 2.9, -0.17, 0.708)
   const signs = [...companies, 'Stealth Startup'].map(name => {
     const panel = sign(name)
     place(panel, deskAt, edge + 0.2, Math.PI / 2, 2.28)
