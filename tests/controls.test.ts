@@ -39,7 +39,7 @@ it('follows the last deliberate input and labels the corresponding bindings', ()
   handlers.get('keydown')!({ code: 'KeyW' })
   controls.pollGamepad(0.016)
   expect(controls.actionLabel).toBe('E')
-  expect(controls.choiceLabel).toBe('A / D')
+  expect(controls.choiceLabel).toBe('A/D ←/→')
   axes[0] = 0.7
   controls.pollGamepad(0.016)
   expect(controls.actionLabel).toBe('A')

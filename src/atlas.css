@@ -329,6 +329,16 @@
   white-space: normal;
 }
 #career .score-runs + .restart-game { margin-top: 0.75em; }
+#career .credits { margin-bottom: 0.75em; }
+#career .credits dialog[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(44em, 94vw);
+  height: min(48em, 94vh);
+}
+#career .credits dialog > div:last-child { flex: none; margin-top: 1em; }
+#career .credits .finish-roll { display: block; margin: 0; }
+#career .credits .finish-roll p { flex: none; color: inherit; line-height: 0.9; margin: 0; }
 #career .restart-game {
   padding: 0.85em;
   border: 1px solid #89f5c738;
@@ -339,7 +349,7 @@
 #career .restart-game .new-save { background: var(--mint); color: var(--slate); }
 #career .restart-game .new-save:hover { filter: brightness(1.1); }
 #career .restart-game > .erase { color: var(--accent); border-color: #ff977955; }
-#career .restart-game dialog {
+#career .score-runs dialog {
   width: min(32em, 94vw);
   max-height: 94vh;
   padding: clamp(14px, 4vw, 32px);

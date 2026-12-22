@@ -70,6 +70,15 @@ function element<T extends HTMLElement = HTMLElement>(selector: string) {
   return document.querySelector<T>(selector)!
 }
 
+export function dialogInput(dialog: HTMLDialogElement, action: AtlasInput) {
+  const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
+  if (action === 'travel') {
+    for (const button of buttons) {
+      if (button === document.activeElement) button.click()
+    }
+  } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
+}
+
 export class Atlas {
   private menu = element('#menu')
   private canvas = element<HTMLCanvasElement>('#streets')
@@ -148,7 +157,11 @@ export class Atlas {
       this.setGamepadHint(false)
       // Holding Enter on the shortcut must not activate the newly focused button.
       if (e.repeat && e.key === 'Enter') return e.preventDefault()
-      if (this.confirmation) return
+      if (this.confirmation) {
+        const step = ['ArrowDown', 'KeyS'].includes(e.code) ? 1 : ['ArrowUp', 'KeyW'].includes(e.code) ? -1 : 0
+        if (step && this.scrollCredits(step)) e.preventDefault()
+        return
+      }
       if (e.key === 'Tab') return
       if (e.target === this.boarding && e.key !== 'Escape') return
       if (e.target === this.search) {
@@ -217,12 +230,8 @@ export class Atlas {
       return
     }
     if (dialog) {
-      const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
-      if (action === 'travel') {
-        for (const button of buttons) {
-          if (button === document.activeElement) button.click()
-        }
-      } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
+      if ((action === 'previous' || action === 'next') && this.scrollCredits(action === 'next' ? 1 : -1)) return
+      dialogInput(dialog, action)
       return
     }
     if (action === 'previousTab' || action === 'nextTab') {
@@ -238,6 +247,12 @@ export class Atlas {
       if (this.page === 'map') this.cycle(delta)
       else element('#' + this.page).scrollBy(0, delta * 140)
     }
+  }
+
+  private scrollCredits(step: number) {
+    const roll = this.confirmation?.querySelector('.finish-roll')
+    roll?.scrollBy(0, step * 120)
+    return !!roll
   }
 
   private saveInput(action: AtlasInput) {
