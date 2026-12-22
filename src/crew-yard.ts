@@ -71,6 +71,7 @@ export class CrewYard {
   private beams: T.Mesh[] = []
   private walkers: Walker[] = []
   private queue: Walker[][] = [[], [], []]
+  private lost = [0, 0, 0]
   readonly helper: Actor
 
   constructor(assets: Assets) {
@@ -119,6 +120,7 @@ export class CrewYard {
       walker.actor.root.visible = false
     }
     for (const line of this.queue) line.length = 0
+    this.lost.fill(0)
     this.hire(helper)
   }
 
@@ -142,7 +144,11 @@ export class CrewYard {
     walker.actor.root.position.set(counterX[line] + (line - 1) * 1.6, 0, slotZ(lineLimit) - 1.6)
   }
 
+  /** The counter that just lost a crew, or -1. */
+  get lostLine() { return this.lost.findIndex(left => left > 0) }
+
   leave(line: number, happy: boolean) {
+    if (!happy) this.lost[line] = 2
     const walker = this.queue[line].shift()
     if (!walker) return
     for (const [slot, w] of this.queue[line].entries()) w.slot = slot
@@ -163,8 +169,10 @@ export class CrewYard {
       const burst = run.burst > 0 && waiting > 0
       const slow = run.slowed(i)
       const hurry = run.urgent(i)
-      const color = burst ? sky : hurry ? coral : waiting ? amber : mint
-      const status = burst ? 'Cloud burst' : hurry && i !== at ? 'Leaving in ' + run.secondsLeft(i) : slow ? run.slow!.name : i === at && waiting ? 'Serving' :
+      const lost = this.lost[i] > 0
+      this.lost[i] = Math.max(0, this.lost[i] - dt)
+      const color = burst ? sky : lost || hurry ? coral : waiting ? amber : mint
+      const status = burst ? 'Cloud burst' : lost ? 'Crew left' : hurry && i !== at ? 'Leaving in ' + run.secondsLeft(i) : slow ? run.slow!.name : i === at && waiting ? 'Serving' :
         i === helperLine && run.helper && waiting ? 'Helper on it' : waiting ? waiting + ' waiting' : 'Clear'
       panel.paint(color, status, waiting ? (i === at || burst ? run.work[i] : strain) : 0,
         i === at || burst ? mint : coral, waiting)

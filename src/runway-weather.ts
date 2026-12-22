@@ -101,7 +101,7 @@ export class RunwayWeather extends Assignment {
     const run = this.run
     const { controls } = this.crew
     if (this.phase === 'brief') return {
-      title, goal: 'Mei’s briefing', detail: 'Stand at a counter to serve its line.', prompt: this.introPrompt, actionOnly: true,
+      title, goal: 'Mei’s briefing', detail: 'Serve crews for 3 months. 3 walkouts and you fail.', prompt: this.introPrompt, actionOnly: true,
     }
     if (this.phase === 'outro') return { title, goal: '', dialogue: true }
     const footer = (controls.touch || controls.gamepad) && controls.shortScreen
@@ -128,12 +128,13 @@ export class RunwayWeather extends Assignment {
     const oldest = run.busiest
     const target = this.at >= 0 && run.lines[this.at].length && !run.urgent(oldest) ? this.at : oldest
     const hurry = target >= 0 && target !== this.at && run.urgent(target)
+    const lost = this.yard!.lostLine
     const walks = run.walkouts + '/' + walkoutLimit + ' walkouts'
-    const slow = run.slow && run.slowed(run.slow.line) ? run.slow.name + ' · ' + counters[run.slow.line] + ' takes longer' : ''
+    const slow = run.slow && run.slowed(run.slow.line) ? run.slow.name + ' · Each ' + counters[run.slow.line] + ' crew takes longer.' : ''
     return {
       title,
-      goal: (run.monthName ? run.monthName + ' · ' : '') + walks,
-      detail: slow || (run.helper ? 'Your hire covers ' + counters[helperLine] + '.' : run.bursts ? 'A burst serves every counter at once.' : undefined),
+      goal: run.monthName + ' · ' + walks,
+      detail: lost >= 0 ? 'A ' + counters[lost] + ' crew walked out.' : slow || (run.helper ? 'Your hire runs ' + counters[helperLine] + '. You run ' + counters.filter((_, i) => i !== helperLine).join(' and ') + '.' : run.bursts ? 'A burst serves every counter at once.' : undefined),
       progress: run.progress, actionOnly: true,
       prompt: run.bursts && run.queued && !run.burst ? 'Cloud burst · ' + run.bursts + ' left' : undefined,
       cue: target < 0 ? { text: 'NEXT CREWS COMING', warning: false, footer } : {

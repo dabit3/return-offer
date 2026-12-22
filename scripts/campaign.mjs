@@ -284,7 +284,7 @@ async function checkBranches() {
     assert.deepEqual((await get()).sprint, sprint)
     await run('runwayweather', 'buyer', [
       { name: 'plan-' + days, labels: ['Pick how to cover the quarter.', 'Flex cloud · 6 bursts'] },
-      { name: 'backlog-' + days, labels: ['Renewals · 0/3 walkouts'] },
+      { name: 'backlog-' + days, labels: ['Month 1 of 3 · 0/3 walkouts'] },
       { name: 'closing-' + days, labels: ['MISSION COMPLETE'] },
     ])
   }
@@ -294,7 +294,7 @@ async function checkBranches() {
   await press('Enter')
   await run('runwayweather', 'buyer', [
     { name: 'relay-plan', labels: ['Pick how to cover the quarter.', 'Flex cloud · 6 bursts'] },
-    { name: 'relay-jam', labels: ['Early launch · 0/3 walkouts'] },
+    { name: 'relay-jam', labels: ['Month 2 of 3 · 0/3 walkouts'] },
   ])
   for (const [outcome, terms, ending, payout] of [
     ['independent', 'team', 'Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],

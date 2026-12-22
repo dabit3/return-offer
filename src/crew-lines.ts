@@ -24,12 +24,12 @@ const lull = 0.9
 type Arrival = readonly [at: number, line: number]
 // Demand per month is 60, 120 and 50 crews. A cleared month starts the next one early.
 export const quarter = [
-  { name: 'Renewals', arrivals: [[0, 1], [0.5, 1], [2.2, 0], [2.7, 0], [4.6, 2], [5.1, 2]] },
-  { name: 'Early launch', arrivals: [
+  { arrivals: [[0, 1], [0.5, 1], [2.2, 0], [2.7, 0], [4.6, 2], [5.1, 2]] },
+  { arrivals: [
     [0, 2], [0.4, 2], [1.2, 0], [1.6, 0], [2.6, 1], [3.2, 1], [3.8, 0], [4.3, 2], [5, 2], [5.8, 0], [6.3, 0], [6.8, 1],
   ] },
-  { name: 'Rollout stalls', arrivals: [[0, 1], [0.5, 1], [1.4, 0], [2.4, 2], [2.9, 2]] },
-] as const satisfies readonly { name: string, arrivals: readonly Arrival[] }[]
+  { arrivals: [[0, 1], [0.5, 1], [1.4, 0], [2.4, 2], [2.9, 2]] },
+] as const satisfies readonly { arrivals: readonly Arrival[] }[]
 export const practiceLine = 0
 
 export interface CrewEvents {
@@ -81,7 +81,7 @@ export class CrewLines {
   get progress() { return this.plan ? (this.served + this.walkouts) / this.total : 0 }
   get queued() { return this.lines.reduce((sum, line) => sum + line.length, 0) }
   get done() { return this.month >= quarter.length }
-  get monthName() { return quarter[Math.min(this.month, quarter.length - 1)]?.name ?? '' }
+  get monthName() { return 'Month ' + Math.min(this.month + 1, quarter.length) + ' of ' + quarter.length }
   get crews() {
     const arrived = this.served * crewsPerGroup
     // Report the exact sprint backlog rather than rounding it up to whole groups.

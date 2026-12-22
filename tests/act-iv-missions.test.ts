@@ -135,8 +135,8 @@ it('practices one crew, then plays a quarter from the cues with Quarter hire', (
   expect(plan.choices).toMatchObject({ items: ['Quarter hire · helper at Support', 'Flex cloud · 3 bursts'], selected: 0 })
   expect(mission.attempt.errors).toBe(0)
   tap('KeyE')
-  expect(mission.objective?.goal).toBe('Renewals · 0/3 walkouts')
-  expect(mission.objective?.detail).toBe('Your hire covers Support.')
+  expect(mission.objective?.goal).toBe('Month 1 of 3 · 0/3 walkouts')
+  expect(mission.objective?.detail).toBe('Your hire runs Support. You run Dispatch and Shift.')
   expect(mission.objective?.prompt).toBeUndefined()
   follow('ArrowLeft', 'ArrowRight')
   finish()
@@ -159,7 +159,7 @@ it.each([
   expect(mission.objective?.cue?.text).toContain(line.toUpperCase())
   expect(mission.objective?.prompt).toBe('Cloud burst · 6 left')
   follow('KeyA', 'KeyD', true)
-  expect([...details]).toContain(slow + ' · ' + line + ' takes longer')
+  expect([...details]).toContain(slow + ' · Each ' + line + ' crew takes longer.')
   finish()
   expect(mission.result).toContain(result)
   expect(Number(mission.result.match(/\$(\d+)k/)![1])).toBeGreaterThanOrEqual(480)
@@ -180,7 +180,12 @@ it('fails after three walkouts, counts each as an error and restarts with the sp
   const { mission, follow, tap, hold } = walkYard(sprint)
   follow('KeyA', 'KeyD')
   tap('KeyE')
-  hold(30)
+  let notice: string | undefined
+  for (let i = 0; i < 60 && mission.status !== 'failed'; i++) {
+    hold(0.5)
+    if (mission.attempt.errors === 1) notice ??= mission.objective?.detail
+  }
+  expect(notice).toMatch(/^A (Dispatch|Support|Shift) crew walked out\.$/)
   expect(mission.status).toBe('failed')
   expect(mission.objective?.goal).toBe('3 crews walked out. Run to the red countdown first.')
   expect(mission.attempt.errors).toBe(3)
