@@ -37,6 +37,17 @@ export class Switchboard {
 
   get lock() { return this.lockTime / lockSeconds }
 
+  // Copy the board at the offer, with the waiting crew’s patience restored.
+  snapshot() {
+    const { phase, signal, holdUsed, first } = this
+    const board = Object.assign(new Switchboard(), { phase, signal, holdUsed, first })
+    for (const call of board.calls) {
+      if (call !== board.pending) Object.assign(call, this.calls.find(({ id }) => id === call.id))
+    }
+    board.pending.progress = this.pending.progress
+    return board
+  }
+
   tune(dt: number, raise: boolean, hold: boolean) {
     if (this.phase === 'ready') {
       if (!raise) return
@@ -190,6 +201,15 @@ export class Renewal extends FounderStation {
     }
   }
 
+  // The saved crew stays saved. Risking the other one again starts at the offer.
+  private saveOffer() {
+    const saved = this.board.snapshot()
+    this.saveStage('Retry second crew', () => {
+      this.board = saved.snapshot()
+      this.updateScreen('ZERO  /  BANK 30 DAYS')
+    })
+  }
+
   private sign(days: 30 | 90) {
     this.venture.renewal = { days, first: this.board.first! }
     this.succeed(days === 90 ? 'RENEWED  /  ONE QUARTER' : '30-DAY BRIDGE AGREED',
@@ -201,6 +221,7 @@ export class Renewal extends FounderStation {
     const event = this.board.tune(dt, controls.down('KeyE', 'Enter'), controls.pressed('Space'))
     switch (event) {
       case 'offer':
+        this.saveOffer()
         this.updateScreen('ZERO  /  BANK 30 DAYS')
         sound.play('ding')
         break
