@@ -271,6 +271,36 @@ describe('campaign verification', () => {
     expect(refused).toEqual([])
   }, 30_000)
 
+  it.each([false, true])('resumes from the server after losing the closing batch, with the mission cleared locally: %s', async cleared => {
+    const { job, campaign, scores, id, clock, upload, warm } = await coldStart()
+    warm()
+    for (let i = 0; i < 2; i++) upload()
+    await campaign.uploaded
+    campaign['status'] = undefined
+    // The page counted input and an error that never reached the server.
+    const next = { id: 'next', type: 'story' } as Job
+    const career = new Career([job, next], [])
+    career.state.campaign = id
+    if (cleared) Object.assign(career.state, { completed: [job.id], runs: { [job.id]: { activeMs: 8000, errors: 0 } } })
+    else career.state.attempt = { id: job.id, activeMs: 8000, errors: 1 }
+    const { fetch } = globalThis
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) =>
+      init.body ? fetch(url, init) : Response.json(await scores.resume('owner', id)))
+    const verified = () => JSON.parse(scores['find']('owner', id).state).progress.attempt
+    await career.campaign.connect(career)
+    expect(career.next).toBe(job)
+    expect(career.state.attempt).toMatchObject({ id: job.id, errors: 1 })
+    expect(career.state.attempt?.activeMs).toBeCloseTo(6000)
+    clock.time += 3000
+    career.campaign.begin(job, career, { endedCues: 0 } as Sound)
+    career.campaign['frames'] = Array(batchSize).fill(idle)
+    career.campaign.flush({ endedCues: 0 } as Sound)
+    await career.campaign.uploaded
+    expect(career.campaign.online).toBe(true)
+    expect(verified()).toMatchObject({ id: job.id, errors: 1 })
+    expect(verified().activeMs).toBeCloseTo(9000)
+  }, 30_000)
+
   // Play in real time against a slow first replay, with the client's own request timeouts.
   async function slowStart(count: number, deliver: (sequence: number, attempt: number) => 'lost' | 'unanswered' | number,
     firstReplay = 14_000, end?: 'running', frame = idle) {
@@ -336,16 +366,17 @@ describe('campaign verification', () => {
         campaign.flush(sound, i === count - 1 ? end : undefined)
       }
       const reloaded = new Career([job], [])
+      const waiting = vi.fn()
       if (end) {
         // The old page can't retry once it closes.
         campaign['status'] = undefined
         await vi.advanceTimersByTimeAsync(500)
         reloaded.state.campaign = started.id
-        void reloaded.campaign.connect(reloaded)
+        void reloaded.campaign.connect(reloaded, waiting)
       }
       await vi.advanceTimersByTimeAsync(60_000)
       await campaign.uploaded
-      return { campaign, reloaded, replayed, statuses, row: scores.read('owner', started.id) }
+      return { campaign, reloaded, waiting, replayed, statuses, row: scores.read('owner', started.id) }
     } finally {
       vi.useRealTimers()
     }
@@ -374,10 +405,17 @@ describe('campaign verification', () => {
   })
 
   it.each([[14_000, 3], [25_000, 8], [29_000, 10]])('reconnects after a reload during a %i ms first replay with %i batches', async (ms, count) => {
-    const { reloaded, replayed } = await slowStart(count, () => 0, ms, 'running')
+    const { reloaded, waiting, replayed } = await slowStart(count, () => 0, ms, 'running')
     expect(replayed).toEqual(Array.from({ length: count }, (_, i) => i))
     expect(reloaded.campaign.online).toBe(true)
     expect(reloaded.campaign['status']?.sequence).toBe(count)
+    expect(waiting).toHaveBeenCalledOnce()
+  })
+
+  it('explains the wait only when reconnecting is slow', async () => {
+    const { reloaded, waiting } = await slowStart(3, () => 0, 20, 'running')
+    expect(reloaded.campaign.online).toBe(true)
+    expect(waiting).not.toHaveBeenCalled()
   })
 
   it('keeps verification when touch input fills the browser keepalive budget', async () => {

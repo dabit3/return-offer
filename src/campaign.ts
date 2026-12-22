@@ -74,9 +74,10 @@ export class Campaign {
       career.matchesScore(status.completed, status.performance)
   }
 
-  async connect(career: Career) {
+  async connect(career: Career, onWait = () => {}) {
     const { state } = career
     if (!state.campaign && career.jobs.some(job => job.type === 'story' && career.done(job))) return
+    const notice = state.campaign ? setTimeout(onWait, 1500) : undefined
     try {
       // After a reload, the server answers once it has replayed the last page's
       // uploads. A new replay worker can take 30 seconds for the first one.
@@ -94,6 +95,7 @@ export class Campaign {
       this.status = status
       state.campaign = status.id
     } catch { /* Scoring and saves keep working without a verification server. */ }
+    finally { clearTimeout(notice) }
   }
 
   begin(job: Job, career: Career, sound: Sound, checkpoint = false) {
