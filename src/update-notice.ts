@@ -4,9 +4,12 @@ export interface Interruption {
   completed: number
   // The server resumes this attempt without counting the interruption as an error.
   forgiven: boolean
+  // The server verified the whole campaign. Only the score link is missing here.
+  finished?: boolean
 }
 
-export function interruptionText({ kind, completed, forgiven }: Interruption, finished: boolean) {
+export function interruptionText({ kind, completed, forgiven, finished: verified }: Interruption, finished: boolean) {
+  if (verified) return { title: 'Your finish is verified', body: 'Reload, then open Career to get your score link.' }
   const missions = completed === 1 ? '1 verified mission is' : completed + ' verified missions are'
   const safe = completed ? 'Your ' + missions + ' safe. ' : ''
   const again = 'start this mission again with the time already on its clock.' +
