@@ -66,7 +66,7 @@ export function architecturalPaint(map: T.Texture) {
         timber = abs(normal.y) > .5 ? p.xz : vec2(abs(normal.x) > .5 ? p.z : p.x,p.y);
         if (length(m[0].xyz) > length(m[1].xyz)) timber = timber.yx;
         timber += fract(m[3].xy);
-        broad = step(2., length(position));
+        broad = step(8., min(min(length(m[0].xyz),length(m[1].xyz)),length(m[2].xyz)));
       `)
     shader.fragmentShader = patina + '\nvarying vec2 timber;\nvarying float broad;\n' + shader.fragmentShader
       .replace('#include <map_fragment>', `
@@ -74,7 +74,7 @@ export function architecturalPaint(map: T.Texture) {
         vec3 chip = detailScan(mix(4.,2.,coated),timber*vec2(2.8,1.6));
         vec3 dust = detailScan(1.,timber*.54);
         // The scans repeat every couple of metres, which reads as tiling on
-        // whole roofs modelled in metres once a pixel covers a few centimetres.
+        // surfaces many metres across once a pixel covers a few centimetres.
         float near = 1. - broad * smoothstep(.02,.08,max(length(dFdx(timber)),length(dFdy(timber))));
         chip *= near;
         dust *= near;

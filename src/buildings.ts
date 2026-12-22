@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Assets } from './assets'
 import type { Building, City } from './city'
 import type { Collision } from './collision'
@@ -372,6 +373,20 @@ function grade(city: City, a: T.Vector2, b: T.Vector2) {
 }
 
 const disc = new T.CylinderGeometry(1, 1, 1, 24).rotateX(Math.PI / 2)
+// One quarter of Saint Mary's roof, a pair of hyperbolic paraboloids rising
+// from a unit square to a narrow cross. Instances scale it to the cathedral.
+const slot = .048
+const quarterShell = mergeGeometries([-1, 1].map(side => {
+  const surface = new T.PlaneGeometry(1, 1, 8, 14)
+  const { position, uv } = surface.attributes
+  for (let i = 0; i < position.count; i++) {
+    const t = uv.getY(i), s = side > 0 ? uv.getX(i) : 1 - uv.getX(i)
+    const corner = 1 + (slot - 1) * t
+    position.setXYZ(i, side * (slot + (corner - slot) * s), t, 1 + (corner - 1) * s)
+  }
+  return surface.deleteAttribute('uv').deleteAttribute('normal')
+}))
+quarterShell.computeVertexNormals()
 
 class Shells {
   private positions: number[] = []
@@ -962,26 +977,15 @@ class Shells {
   private cathedral(crown: Extract<Crown, { kind: 'saddle' }>, center: Point, summit: number) {
     const yaw = crown.yaw * Math.PI / 180
     const { half, height } = crown
-    const shell = 0xf1efe9, glass = 0x23282d, slot = 1.3
-    const across = 8, up = 14
+    const shell = 0xf1efe9, glass = 0x23282d, gap = slot * half
     for (let quarter = 0; quarter < 4; quarter++) {
-      for (const side of [-1, 1]) {
-        const surface = new T.PlaneGeometry(1, 1, across, up)
-        const { position, uv } = surface.attributes
-        for (let i = 0; i < position.count; i++) {
-          const t = uv.getY(i), s = side > 0 ? uv.getX(i) : 1 - uv.getX(i)
-          const corner = half + (slot - half) * t
-          position.setXYZ(i, side * (slot + (corner - slot) * s), height * t, half + (corner - half) * s)
-        }
-        surface.computeVertexNormals()
-        this.detail.solid(surface, [center.x, summit, center.z], [1, 1, 1], shell, yaw + quarter * Math.PI / 2)
-      }
+      this.detail.solid(quarterShell, [center.x, summit, center.z], [half, height, half], shell, yaw + quarter * Math.PI / 2)
       const angle = yaw + quarter * Math.PI / 2
       const out = (r: number) => [center.x + Math.sin(angle) * r, center.z + Math.cos(angle) * r]
       const [x, z] = out(half - .4)
-      this.detail.box([x, summit + height / 2, z], [slot * 2, height, .5], glass, angle)
+      this.detail.box([x, summit + height / 2, z], [gap * 2, height, .5], glass, angle)
       const [rx, rz] = out(half / 2)
-      this.detail.box([rx, summit + height, rz], [slot * 2, .5, half], glass, angle)
+      this.detail.box([rx, summit + height, rz], [gap * 2, .5, half], glass, angle)
     }
     const peak = summit + height
     this.detail.cylinder([center.x, peak + 8, center.z], .22, 16.8, 0xd6cba8)
