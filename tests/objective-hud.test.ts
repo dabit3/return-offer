@@ -536,8 +536,9 @@ it.each([[235, 95, 184], [320, 130, 250]])('keeps both pager rows clear on a %i 
   }
 })
 
-it.each([[480, 176], [667, 262], [320, 180], [320, 176], [240, 135]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
+it.each([[844, 390], [667, 375], [480, 176], [667, 262], [320, 180], [320, 176], [240, 135]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
   const { hud, controls, text, box, scale } = setup(patchLead, width, height)
+  hud['radar'] = vi.fn()
   const line = { speaker: 'Priya', text: 'Follow the pulse.' }
   for (const [direction, prompt] of [
     ['DOWN + RIGHT / TAKE JOBS', undefined],
