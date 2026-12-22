@@ -165,13 +165,14 @@ export class Opening {
 
   // Off the road, street directions loop back to Marine Drive and make the distance jump.
   private get delivery() {
-    const { s, index } = this.approach.closest(this.runner.position)
+    const { s, index, distance } = this.approach.closest(this.runner.position)
     const turn = this.approach.closest(this.corner)
     const bend = turn.s - 40
     const destination = s < bend - 6 ? this.approach.sample(bend) : s < turn.s - 3 ? this.corner : this.drop
-    if (s <= turn.s - 85) return { destination }
-    return { destination, direct: true, remaining: this.approach.length - s,
-      path: this.approach.points.slice(index) }
+    // Count the whole walk, not just the leg to the next marker, so it never jumps up.
+    const remaining = this.approach.length - s + (s > 0 ? 0 : distance)
+    if (s <= turn.s - 85) return { destination, remaining }
+    return { destination, direct: true, remaining, path: this.approach.points.slice(index) }
   }
 
   get locked() {
