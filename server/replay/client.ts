@@ -19,7 +19,9 @@ export class Replay {
   // A rebuild can replace the file while this server runs. Identify what the worker loads.
   private spawn() {
     this.hash = replayBuild(this.file)
-    return new Worker(this.file, { env: {}, execArgv: [] })
+    const worker = new Worker(this.file, { env: {}, execArgv: [] })
+    // An upload can be turned away before anyone listens for a failed start.
+    return worker.on('error', () => { if (this.worker === worker) this.worker = undefined })
   }
 
   forget(ids: string[]) {

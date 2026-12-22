@@ -315,6 +315,22 @@ it.each(['first start', 'restart'])('checks an upload against the worker that lo
   }
 }, 30_000)
 
+it('survives a rebuilt worker that fails to start after turning a page away', async () => {
+  writeFileSync(updated, readFileSync('.replay/worker.js'))
+  const replay = new Replay(updated)
+  const { build } = replay
+  const batch = { action: 'begin' as const, sequence: 0, frames: [[0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0]] }
+  const request = () => ({ id: 'a', phase: 'ready' as const, progress: { completed: [], discovered: [] }, batch })
+  try {
+    writeFileSync(updated, 'throw new Error("No city")')
+    expect(await replay.play(request(), build)).toBe('update')
+    const worker = replay['worker']!
+    await new Promise(resolve => worker.once('exit', resolve))
+    writeFileSync(updated, readFileSync('.replay/worker.js'))
+    expect(await replay.play(request(), build)).toMatchObject({ phase: 'running' })
+  } finally { replay.close() }
+}, 30_000)
+
 it('forgives only a mission the restart interrupted, and only once', async () => {
   await release()
   const career = resume()
