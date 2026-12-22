@@ -16,7 +16,7 @@ export class TheKeynote extends FounderStation {
   private recorded = ''
 
   protected get intro() {
-    return 'Follow the gold package. One order, one robot. Keep the other one out of the shot.'
+    return 'Stay on the gold package, and keep its copy off the air. It’s not lying. It’s framing. If it all goes wrong, we’ve got one backup tape.'
   }
 
   constructor(crew: Crew) {
@@ -153,7 +153,7 @@ export class TheKeynote extends FounderStation {
     this.clock = 0
     const next = this.shot.index + 1
     if (next === shots.length) return this.succeed('STANDING OVATION',
-      'Forty thousand viewers. Two offers. Redwood and Harbor want in together. Apex wants the whole company.')
+      'Forty thousand viewers, and only half were bots. Two offers. Redwood and Harbor want in together. Apex wants the whole company.')
     this.shot = new KeynoteShot(next)
     this.saveShot()
     this.crew.sound.play('click')

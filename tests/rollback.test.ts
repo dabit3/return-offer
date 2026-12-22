@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { incidentSign } from '../src/incident-desk'
 import { brakeX, lastGoodX, Rollback, rollbackX } from '../src/rollback'
 
 function run(rig: Rollback, seconds: number, side = 0, hold = false, fps = 60) {
@@ -108,4 +109,34 @@ it('releases a partial pull without teleporting Miles and fails once when the cl
   expect(run(rig, 22, 1)).toEqual(['timeout'])
   expect(run(rig, 3, -1, true)).toEqual([])
   expect(rig.recovered).toBe(false)
+})
+
+it('puts the burst countdown on the big sign and turns it red when a pull can no longer finish', () => {
+  const rig = new Rollback()
+  expect(incidentSign(rig).meter).toMatchObject({ label: 'BURST IN', value: '4.6', fill: 1 })
+  run(rig, 1, 1)
+  expect(incidentSign(rig)).toMatchObject({ message: 'GRAB NOW', meter: { value: '3.6' } })
+  run(rig, 1, 0, true)
+  expect(incidentSign(rig)).toMatchObject({ message: 'MOVE LEFT', detail: 'KEEP HOLDING', meter: { value: '2.6' } })
+  run(rig, 1, 0, true)
+  const late = incidentSign(rig)
+  expect(late).toMatchObject({ message: 'LET GO', meter: { value: '1.6' } })
+  expect(late.meter!.fill).toBeLessThan(late.meter!.mark!)
+  run(rig, 1.7, 0, true)
+  expect(incidentSign(rig)).toMatchObject({ message: 'JAMMED', meter: { label: 'ENDS IN', value: '1.5' } })
+  run(rig, 0.1)
+  expect(incidentSign(rig)).toMatchObject({ message: 'PRINTING', meter: { value: '1.4' } })
+})
+
+it('drops the countdown once the feed is stopped', () => {
+  const rig = new Rollback()
+  run(rig, 1, -1)
+  run(rig, 1.4, 0, true)
+  expect(incidentSign(rig)).toMatchObject({ message: 'BRAKING', meter: { label: 'STOPPED' } })
+  run(rig, 2, 0, true)
+  expect(incidentSign(rig)).toEqual({ message: 'FEED OFF', detail: 'SAFE TO ROLL BACK   →', color: '#79f5bf' })
+  run(rig, 2, 1)
+  expect(incidentSign(rig)).toEqual({ message: 'HOLD + MOVE LEFT', detail: 'NO MORE BURSTS', color: '#79f5bf' })
+  run(rig, 0.1, 0, true)
+  expect(incidentSign(rig)).toEqual({ message: 'MOVE LEFT', detail: 'KEEP HOLDING', color: '#79f5bf' })
 })

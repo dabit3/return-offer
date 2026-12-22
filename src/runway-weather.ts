@@ -1,110 +1,233 @@
 import type { PerspectiveCamera } from 'three'
-import { frameShot, type Crew, type Objective } from './assignment'
+import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import type { Progress } from './career'
-import { FounderStation } from './founder-station'
-import { bearing, offset } from './math'
-import { months, plans, RunwayForecast, walkout } from './runway-forecast'
+import { counters, CrewLines, helperLine, plans, practiceLine, walkoutLimit } from './crew-lines'
+import { counterX, CrewYard, lane, servingAt } from './crew-yard'
+import { clamp, mix, offset, smoothstep, type Point } from './math'
+import type { Sprint } from './sprint'
+import { spoken } from './voice'
 
-export class RunwayWeather extends FounderStation {
-  private forecast!: RunwayForecast
-  private signing = false
-  private atDesk = false
+const center = { x: -1835, z: -5383 }
+const across = Math.PI / 2
+export const yardPoint = (x: number, z: number) => offset(center, across, -z, x)
+export const yardX = (p: Point) => (p.x - center.x) * Math.cos(across) + (p.z - center.z) * Math.sin(across)
+const overheadAt = 4.2
+const host = yardPoint(-6.7, 0.5)
+const yardView = {
+  fixedYaw: across,
+  constrain(x: number, z: number) {
+    const dx = x - center.x, dz = z - center.z
+    const c = Math.cos(across), s = Math.sin(across)
+    return yardPoint(clamp(dx * c + dz * s, lane.left, lane.right), clamp(dz * c - dx * s, lane.back, lane.front))
+  },
+}
 
-  protected get intro() {
-    return this.forecast.sprint?.buyer
-      ? 'The buyer paid up. Some crews are still waiting. Hold to boost, release to save. Clear the queue and keep a year of runway.'
-      : 'Hire for the quarter or pay for cloud bursts. Hold to boost, release to save. Clear the queue with a year of cash left.'
-  }
+const lines = [
+  spoken('Mei', 'Crews line up at three counters. Stand at one to serve its line. Three walkouts and the quarter’s over.'),
+  spoken('Mei', 'The buyer paid, but the crews from the sprint are still in line. Stand at a counter to serve it. Three walkouts and we’re done.'),
+  spoken('Mei', 'Three months of payroll. Zero crews waiting. Now make sure the pager knows who’s on call.'),
+  spoken('Mei', 'Capacity can flex without a permanent hiring bill. Now put names on the alerts before the next shift logs in.'),
+]
+
+function direction(from: number, to: number) {
+  return Math.abs(to - from) < 0.4 ? '' : to > from ? 'RIGHT' : 'LEFT'
+}
+
+export class RunwayWeather extends Assignment {
+  private phase: 'brief' | 'practice' | 'plan' | 'run' | 'outro' = 'brief'
+  private yard?: CrewYard
+  private run = new CrewLines()
+  private at = -1
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'runwayweather', name: 'Runway Weather', area: 'Crissy Field', type: 'story',
-      x: -1862, z: -5368, yaw: Math.PI / 4, payout: 0, result: 'Growth plan approved',
-      brief: 'Run a quarter of live demand with Mei.',
-    }, 'mei', 'equity', '#b6e497', 'RUNWAY WEATHER')
+      ...center, yaw: across, payout: 0, result: 'Growth plan approved',
+      brief: 'Keep Mei’s crews served for a quarter.',
+    }, 'mei', lines, 'equity', ['click', 'ding', 'decline', 'pager', 'applause'])
   }
 
-  protected reset(progress: Progress) {
-    this.forecast = new RunwayForecast(progress.sprint)
-    this.signing = false
-    this.atDesk = false
-  }
+  override get spawn() { return { ...yardPoint(0, 0.6), yaw: across } }
 
-  protected open() {
-    this.atDesk = true
-    const host = offset(this.job, this.job.yaw ?? 0, -.47, .28)
-    this.contact.place(this.crew.city, host, bearing(host, this.crew.runner.position))
-    this.updateScreen('$' + this.forecast.openingCash + 'K  /  ' + this.forecast.waiting + ' WAITING')
-  }
-
-  override camera(camera: PerspectiveCamera) {
-    if (!this.atDesk || this.status !== 'running') return false
-    const yaw = this.job.yaw ?? 0
-    const floor = this.contact.position.y
-    const portrait = camera.aspect < 1
-    if (this.crew.sound.speaking) {
-      return frameShot(camera, offset(this.contact.position, yaw, -1.85, -.94), floor + 1.55,
-        offset(this.contact.position, yaw, 0, portrait ? 0 : -.18), floor + 1.34, portrait ? 44 : 29)
+  protected begin(progress: Progress) {
+    const { city, assets } = this.crew
+    this.phase = 'brief'
+    this.at = -1
+    if (!this.yard) {
+      this.yard = new CrewYard(assets)
+      this.yard.root.position.set(center.x, city.ground(center), center.z)
+      this.yard.root.rotation.y = -across
+      this.set.add(this.yard.root)
     }
-    const eye = offset(this.job, yaw, -3.2, 3.2)
-    return frameShot(camera, eye, floor + 1.74, offset(this.job, yaw, 0, portrait ? -1.15 : .2),
-      floor + 1.14, portrait ? 66 : 34)
+    this.resetLines(progress.sprint)
+    this.run.join(practiceLine)
+    this.contact.place(city, host, across + Math.PI / 2)
+    this.closedDriveway = { ...center, yaw: across, radius: 6.6, halfLength: 4.4 }
+    this.say(this.run.sprint?.buyer ? 2 : 1)
+  }
+
+  private resetLines(sprint?: Sprint) {
+    const yard = this.yard!
+    this.run = new CrewLines(sprint, {
+      joined: line => yard.join(line),
+      served: (line, by) => {
+        yard.leave(line, true)
+        this.crew.sound.play(by === 'miles' ? 'ding' : 'click', by === 'miles' ? 0.55 : 0.45)
+      },
+      walked: line => {
+        yard.leave(line, false)
+        this.crew.sound.play('decline', 0.7)
+      },
+    })
+    yard.reset(false)
+  }
+
+  private openPlans() {
+    this.phase = 'plan'
+    this.selected = 0
+    this.saveStage('Retry quarter', () => {
+      this.resetLines(this.run.sprint)
+      this.at = -1
+      this.phase = 'plan'
+      this.selected = 0
+    })
+  }
+
+  protected override get interactive() {
+    return this.phase === 'practice' || this.phase === 'plan' || this.phase === 'run'
   }
 
   override get result() {
-    const run = this.forecast
-    if (!run?.plan) return this.job.result
-    return run.plan.name + ' · ' + run.servedCrews + ' crews served · $' + run.cashK + 'k left'
+    const { plan, crews, cash } = this.run
+    if (!plan || !this.run.done) return this.job.result
+    return plan.name + ' · ' + crews + ' crews served · $' + cash + 'k left'
   }
 
-  protected get work(): Omit<Objective, 'title'> {
-    const run = this.forecast
+  private cue(target: number) {
+    const { controls } = this.crew
+    const name = counters[target]
+    const move = direction(yardX(this.crew.runner.position), counterX[target])
+    if (this.at === target) return 'SERVING ' + name.toUpperCase()
+    const hint = controls.touch ? ' / drag left stick' : controls.gamepad ? ' / left stick' : ' / hold A D or ← →'
+    return (move ? move + ' TO ' : '') + name.toUpperCase() + (this.phase === 'practice' ? hint.toUpperCase() : '')
+  }
+
+  protected get task(): Objective {
+    const title = this.job.name
+    const run = this.run
+    const { controls } = this.crew
+    if (this.phase === 'brief') return {
+      title, goal: 'Mei’s briefing', detail: 'Serve crews for 3 months. 3 walkouts and you fail.', prompt: this.introPrompt, actionOnly: true,
+    }
+    if (this.phase === 'outro') return { title, goal: '', dialogue: true }
+    const footer = (controls.touch || controls.gamepad) && controls.shortScreen
+    if (this.phase === 'practice') {
+      const text = this.cue(practiceLine)
+      return {
+        title, goal: 'Run to ' + counters[practiceLine] + '. Stand there to serve the crew.',
+        detail: 'Standing at a counter serves the person at the front.',
+        actionOnly: true, progress: run.work[practiceLine],
+        cue: { text, warning: false, footer },
+      }
+    }
+    if (this.phase === 'plan') {
+      const cloud = run.burstBudget(plans[1])
+      return {
+        title, goal: 'Pick how to cover the quarter.',
+        detail: 'Hire: $60k/mo, a helper works ' + counters[helperLine] + '. Flex cloud: $40k/mo, ' + cloud +
+          ' cloud bursts serve every counter at once.',
+        choices: { items: ['Quarter hire · helper at ' + counters[helperLine], 'Flex cloud · ' + cloud + ' bursts'], selected: this.selected },
+        prompt: 'Open the counters',
+      }
+    }
+    // Finish the line at this counter unless a crew elsewhere is close to leaving.
+    const oldest = run.busiest
+    const target = this.at >= 0 && run.lines[this.at].length && !run.urgent(oldest) ? this.at : oldest
+    const hurry = target >= 0 && target !== this.at && run.urgent(target)
+    const lost = this.yard!.lostLine
+    const walks = run.walkouts + '/' + walkoutLimit + ' walkouts'
+    const slow = run.slow && run.slowed(run.slow.line) ? run.slow.name + ' · Each ' + counters[run.slow.line] + ' crew takes longer.' : ''
     return {
-      goal: 'Clear the queue. Keep 12 months of cash.',
-      detail: run.plan && run.warning ? 'Boost through the outage. ' + walkout + ' waiting = walkout.' :
-        (!run.plan && run.waiting ? 'Boost early. ' : '') + 'At ' + walkout + ' waiting, crews walk.',
-      progress: run.progress, runway: run,
-      choices: run.plan ? undefined : { items: plans.map(plan => plan.name), selected: this.selected },
-      actionOnly: !!run.plan,
-      prompt: !run.plan ? 'Start quarter' : this.signing ? 'Release to start' :
-        run.stalled ? run.boosting ? 'Keep holding' : 'Boost now' :
-          run.boosting ? 'Release to save' : 'Hold to boost',
+      title,
+      goal: run.monthName + ' · ' + walks,
+      detail: lost >= 0 ? 'A ' + counters[lost] + ' crew walked out.' : slow || (run.helper ? 'Your hire runs ' + counters[helperLine] + '. You run ' + counters.filter((_, i) => i !== helperLine).join(' and ') + '.' : run.bursts ? 'A burst serves every counter at once.' : undefined),
+      progress: run.progress, actionOnly: true,
+      prompt: run.bursts && run.queued && !run.burst ? 'Cloud burst · ' + run.bursts + ' left' : undefined,
+      cue: target < 0 ? { text: 'NEXT CREWS COMING', warning: false, footer } : {
+        text: this.cue(target) + (hurry ? ' · ' + run.secondsLeft(target) + 'S' : ''), warning: hurry, footer,
+      },
     }
   }
 
-  protected interact(dt: number) {
-    const { sound, controls } = this.crew
-    const run = this.forecast
-    if (!run.plan) {
-      if (!this.select(plans.length)) return
-      run.plan = plans[this.selected]
-      this.signing = controls.down('KeyE', 'Enter')
-      sound.play('click')
-      this.updateScreen(run.plan.name.toUpperCase() + '  /  01')
+  protected play(dt: number) {
+    const { runner, sound, controls } = this.crew
+    const run = this.run
+    this.yard!.update(dt, this.elapsed, run, this.phase === 'run' || this.phase === 'practice' ? this.at : -1)
+    if (this.phase === 'brief') {
+      this.face(dt, host, 'idle')
+      if (!sound.speaking || this.skipIntro() || this.clock >= overheadAt) {
+        this.phase = 'practice'
+        this.contact.pose('idle')
+      }
       return
     }
-
-    const held = controls.down('KeyE', 'Enter')
-    if (this.signing && held) return
-    this.signing = false
+    if (this.phase === 'outro') {
+      this.face(dt, host, 'idle')
+      if (!sound.speaking) this.finish()
+      return
+    }
+    if (this.phase === 'plan') {
+      runner.freeze(across, dt)
+      runner.pose('idle')
+      if (!this.select(plans.length)) return
+      const plan = plans[this.selected]
+      sound.play('click')
+      this.yard!.hire(plan === plans[0])
+      run.open(plan)
+      if (run.backlog) sound.play('pager', 0.6)
+      this.phase = 'run'
+      return
+    }
+    runner.look(dt, controls)
+    runner.move(dt, controls, yardView)
+    this.at = servingAt(yardX(runner.position))
+    if (this.phase === 'practice') {
+      run.advance(dt, this.at)
+      if (!run.queued) {
+        this.openPlans()
+        sound.play('turn', 0.6)
+      }
+      return
+    }
+    if (this.use && run.rent()) sound.play('turn', 0.8)
     const month = run.month
-    const stalled = run.stalled
-    const waiting = run.waiting
-    if (held !== run.boosting) sound.play(held ? 'turn' : 'click', 0.65)
-    const failure = run.advance(dt, held)
-    if (failure) return this.fail(failure)
-    if (!run.remaining) {
-      return this.succeed('0 WAITING  /  $' + run.cashK + 'K', run.plan === plans[0]
-        ? 'Three months of payroll. Zero crews waiting. Now make sure the pager knows who’s on call.'
-        : 'Capacity can flex without a permanent hiring bill. Now put names on the alerts before the next shift logs in.')
+    const walked = run.walkouts
+    if (run.advance(dt, this.at)) {
+      for (let i = walked; i < Math.min(run.walkouts, walkoutLimit); i++) this.mistake()
+      if (run.walkouts >= walkoutLimit) {
+        return this.showFailure(walkoutLimit + ' crews walked out. Run to the red countdown first' +
+          (run.bursts ? ', and use a cloud burst when two lines wait.' : '.'))
+      }
     }
-    if (run.stalled && !stalled) {
-      sound.play('pager')
-      this.updateScreen(run.outage!.name.toUpperCase() + '  /  BOOST')
-    } else if (run.month !== month || stalled && !run.stalled) {
-      sound.play('ding', 0.65)
-      this.updateScreen(months[run.month].toUpperCase() + '  /  0' + (run.month + 1))
+    if (run.done) {
+      this.phase = 'outro'
+      this.contact.pose('talk')
+      sound.play('applause', 0.45)
+      this.say(run.helper ? 3 : 4)
+      return
     }
-    if (waiting < 24 && run.waiting >= 24) sound.play('decline', 0.5)
+    if (run.month !== month) sound.play(run.slowed(run.slow?.line ?? -1) ? 'pager' : 'ding', 0.6)
+  }
+
+  override camera(cam: PerspectiveCamera) {
+    if (!this.yard || this.status === 'ready') return false
+    const y = this.yard.root.position.y
+    const wide = this.phase === 'brief' ? smoothstep(0.6, overheadAt, this.clock) : 1
+    const portrait = cam.aspect < 1
+    const back = portrait ? 6.5 : 8.4
+    const eye: Point = yardPoint(mix(-3.2, 0, wide), mix(2.6, back, wide))
+    const focus: Point = yardPoint(mix(-5.5, 0, wide), mix(0.3, -1.7, wide))
+    const fov = Math.max(45, Math.atan(0.5 / cam.aspect) * 360 / Math.PI)
+    return frameShot(cam, eye, y + mix(1.75, portrait ? 11.5 : 6.4, wide), focus, y + mix(1.3, 0.7, wide), fov)
   }
 }
