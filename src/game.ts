@@ -1557,7 +1557,10 @@ export class Game {
 
   private displayRadio(available: boolean, interrupted: boolean) {
     if (this.radioPanel.hidden === available) this.radioPanel.hidden = !available
-    if (!available) return
+    if (!available) {
+      this.hud.radioBounds = undefined
+      return
+    }
     const enabled = String(this.radio.enabled)
     if (this.radioButton.getAttribute('aria-pressed') !== enabled) this.radioButton.setAttribute('aria-pressed', enabled)
     const { kind, text } = this.radio.bulletin

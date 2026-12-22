@@ -242,6 +242,9 @@ it('gives the short-screen radio caption lane to Ferry Dash until the passenger 
     vi.stubGlobal('innerHeight', 720)
     game.displayRadio(true, true)
     expect(game.radioKind.textContent).toBe('Standby')
+    expect(game.hud.radioBounds).toBeDefined()
+    game.displayRadio(false, false)
+    expect(game.hud.radioBounds).toBeUndefined()
   } finally {
     vi.unstubAllGlobals()
   }
