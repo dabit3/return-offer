@@ -300,11 +300,15 @@ export class Opening {
 
   camera(cam: T.PerspectiveCamera) {
     if (this.stage === 'dance') {
-      // Watch from the open lane, clear of the taxi and his swinging arms.
+      // Watch from the open lane, or from up the curb when the taxi would stand between.
       const { taxi, runner: { position } } = this
+      const angle = bearing(taxi, position) - taxi.yaw
+      const beside = Math.sin(angle) > 0 && Math.cos(angle) * distance(taxi, position) > .25 - taxi.halfLength
       const move = smoothstep(0, 3.36, this.clock)
-      const eye = offset(position, taxi.yaw, -1.5 + move * .8, -3.5 + move * .3)
-      const focus = offset(position, taxi.yaw, .45)
+      const eye = beside
+        ? offset(position, taxi.yaw, 3.2 - move * .3, 2 - move * .4)
+        : offset(position, taxi.yaw, -1.5 + move * .8, -3.5 + move * .3)
+      const focus = offset(position, taxi.yaw, beside ? 0 : .45)
       return frameShot(cam, eye, position.y + 1.38, focus, position.y + 1.02,
         38 * clamp(1.3 / cam.aspect, 1, 1.6))
     }
