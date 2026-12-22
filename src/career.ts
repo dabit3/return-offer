@@ -918,14 +918,13 @@ export class Career {
     const switcher = this.runPanel(inMission, restart)
     if (switcher) profile.append(switcher)
     profile.append(restart)
-    const runs = this.scored
-    const performance = campaignScore(runs)
+    const { performance } = this
     const scorecard = document.createElement('div')
     scorecard.className = 'scorecard'
     const score = document.createElement('strong')
     score.textContent = points(performance.score) + '   /   ' + dollars(performance.bonus) + ' bonus'
     const stats = document.createElement('div')
-    stats.textContent = runs.length + '/' + this.story.length + ' missions   ·   ' + (sideJobCount - this.sideJobsLeft) + '/' + sideJobCount + ' side jobs   ·   ' + runStats(performance)
+    stats.textContent = this.scored.length + '/' + this.story.length + ' missions   ·   ' + (sideJobCount - this.sideJobsLeft) + '/' + sideJobCount + ' side jobs   ·   ' + runStats(performance)
     const rules = document.createElement('p')
     rules.textContent = 'Faster clears earn more points. Each error adds ' + errorPenaltyMs / 1000 +
       's. Each first clear adds 1¢ to the value of every point. Retries count; replays don’t.'
