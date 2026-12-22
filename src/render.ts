@@ -12,6 +12,7 @@ import { Lamps } from './lamps'
 import { vaultLight } from './vault-light'
 import { CameraBlend, lens, LensHistory, metering } from './lens'
 import { releaseHiddenImageTextures } from './texture-residency'
+import { Surroundings } from './surroundings'
 import { fringeName } from './assets'
 
 function updateDynamicMatrices(scene: T.Scene) {
@@ -179,6 +180,7 @@ export class View {
   readonly camera = new T.PerspectiveCamera(55, 1, 0.12, 36000)
   readonly gl: T.WebGLRenderer
   windows?: WindowReflection
+  private surroundings = new Surroundings()
   readonly sun = new SunLight()
   readonly ambient = new T.HemisphereLight()
   readonly weather = new Weather()
@@ -374,6 +376,9 @@ export class View {
       if (!this.contextLost) {
         this.gl.setRenderTarget(this.clouds)
         this.marine.render(this.gl)
+        const { windows } = this
+        this.surroundings.collect(this.gl, this.scene, windows && this.scale >= 1
+          ? (part, turn) => windows.prepare(this.gl, this.scene, this.camera, part, turn) : undefined)
       }
     } finally {
       this.gl.setRenderTarget(null)
@@ -442,7 +447,7 @@ export class View {
     this.gl.setRenderTarget(this.target)
     // The main view allocates the sun's comparison sampler on its first
     // render. Secondary views reuse that atlas with shadow updates disabled.
-    if (this.sun.shadow.map) this.windows?.draw(this.gl, this.scene, cam, this.scale)
+    if (this.sun.shadow.map && this.surroundings.ready) this.windows?.draw(this.gl, this.scene, cam, this.scale)
     // Swap only the local actor's materials. Accessories on his back would
     // block the view when he turns to look over his shoulder.
     body?.traverseVisible(node => {
@@ -497,5 +502,6 @@ export class View {
     }
     this.gl.setRenderTarget(output)
     this.post.render(this.gl)
+    this.surroundings.advance()
   }
 }

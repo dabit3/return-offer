@@ -363,6 +363,21 @@ export class WindowReflection extends PlanarMirror {
     return true
   }
 
+  // Draw one part of the scene as windows ahead and to either side would reflect it.
+  prepare(gl: T.WebGLRenderer, scene: T.Scene, eye: T.PerspectiveCamera, part: T.Object3D, turn: number) {
+    const others = scene.children.filter(node => node.visible && node !== part && !(node instanceof T.Light))
+    for (const node of others) node.visible = false
+    this.image.value = null
+    eye.getWorldDirection(this.normal).setY(0).normalize().negate().applyAxisAngle(up, turn)
+    try {
+      this.capture(gl, scene, eye, this.normal, this.normal.dot(eye.position) - 1)
+    } finally {
+      for (const node of others) node.visible = true
+      this.plane.set(0, 0, 0, 0)
+      this.age = 0
+    }
+  }
+
   draw(gl: T.WebGLRenderer, scene: T.Scene, eye: T.PerspectiveCamera, scale: number) {
     if (scale < 1 || !this.select(eye)) {
       this.plane.set(0, 0, 0, 0)
