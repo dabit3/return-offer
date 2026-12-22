@@ -157,7 +157,7 @@ export class ShowYourWork extends FounderStation {
     }
     runner.move(dt, controls, { fixedYaw: yaw, constrain: (x, z) => {
       const p = fromFloor({ x, z })
-      const inside = course.constrain(p.x, p.y)
+      const inside = course.steer(p.x, p.y)
       return onFloor(inside.x, inside.y)
     } }, 1, pace)
     const { x, y } = fromFloor(runner.position)

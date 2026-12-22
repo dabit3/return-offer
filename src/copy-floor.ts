@@ -187,8 +187,7 @@ export class CopyFloor {
       if (!gate) return
       model.root.position.x = this.x(gate.day)
       model.root.scale.x = course.heading
-      const passed = (course.position.x - gate.day * dayWidth) * course.heading > 0.35
-      model.update(gate.lane, passed, i === next && course.stunned === 'gate')
+      model.update(gate.lane, course.passed.has(gate), i === next && course.stunned === 'gate')
     })
     this.purge.visible = !replaying
     this.purge.position.x = course.front - length / 2

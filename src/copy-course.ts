@@ -16,6 +16,7 @@ export const pace = 4.8
 export const lead = 6.5
 const thickness = 0.35, slack = 0.85
 const stun = 0.8
+const laneHold = 0.45, brake = 1.2
 
 export interface Gate { day: number, lane: number }
 export const gates: Record<'trace' | 'rewind', Gate[]> = {
@@ -32,9 +33,11 @@ export class CopyCourse {
   stage: 'trace' | 'rewind' | 'verify' = 'trace'
   readonly checked = new Set<Copy>()
   readonly position = { x: 0, y: 0 }
+  readonly passed = new Set<Gate>()
   front = -lead
   private started = false
   private hit?: { cause: 'gate' | 'purge', to: number, left: number }
+  private held?: { lane: number, left: number }
   private replay = 0
 
   get day() {
@@ -75,9 +78,17 @@ export class CopyCourse {
     const dx = x(gate?.day ?? target.day) - this.position.x
     const dy = (gate?.lane ?? target.copy.lane) - this.position.y
     const across = Math.abs(dy) > 0.5
-    const along = Math.abs(dx) > (gate && across ? thickness + Math.abs(dy) : 0.5) || (gate && !across)
+    const along = Math.abs(dx) > (gate && across ? thickness + Math.abs(dy) + brake : 0.5) || (gate && !across)
     return [across ? dy > 0 ? 'DOWN' : 'UP' : '', along ? (gate ? this.heading : dx) > 0 ? 'RIGHT' : 'LEFT' : '']
       .filter(Boolean).join(' + ')
+  }
+
+  // Miles settles briefly in the open lane, so momentum or a late key release can't carry him past it.
+  steer(px: number, py: number) {
+    const from = this.position.y
+    const lane = this.gate?.lane ?? this.target.copy.lane
+    if ((from - lane) * (py - lane) < 0) this.held = { lane, left: laneHold }
+    return this.constrain(px, this.held?.lane ?? py)
   }
 
   constrain(px: number, py: number) {
@@ -91,6 +102,7 @@ export class CopyCourse {
 
   // The mission moves Miles between begin and settle.
   begin(dt: number) {
+    if (this.held && (this.held.left -= dt) <= 0) this.held = undefined
     if (this.hit) {
       this.hit.left -= dt
       this.position.x = approach(this.position.x, this.hit.to, dt * 5)
@@ -103,7 +115,9 @@ export class CopyCourse {
     if (this.started) {
       const { speed, stop } = chase[stage]
       const reach = Math.max(this.front * heading + speed * dt, this.position.x * heading - lead)
-      this.front = heading * Math.min(reach, x(stop) * heading)
+      // It backs off a copy Miles ran past, so he can always return for it.
+      const missed = this.ahead(this.target.day) < -1 ? x(this.target.day) * heading - lead : Infinity
+      this.front = heading * Math.min(reach, x(stop) * heading, missed)
     }
     return false
   }
@@ -112,7 +126,13 @@ export class CopyCourse {
     const from = this.position.x
     this.position.x = px
     this.position.y = py
-    const gate = this.gates.find(({ day, lane }) => Math.abs(px - x(day)) < thickness && Math.abs(py - lane) > slack)
+    // A passed gate stays down until Miles is back in front of it.
+    for (const gate of this.gates) {
+      if (this.ahead(gate.day) <= -thickness) this.passed.add(gate)
+      else if (this.ahead(gate.day) >= thickness) this.passed.delete(gate)
+    }
+    const gate = this.gates.find(item => !this.passed.has(item)
+      && Math.abs(this.ahead(item.day)) < thickness && Math.abs(py - item.lane) > slack)
     if (gate) {
       const side = Math.sign(from - x(gate.day)) || -this.heading
       this.hit = { cause: 'gate', to: this.constrain(x(gate.day) + side, py).x, left: stun }
@@ -132,6 +152,7 @@ export class CopyCourse {
     if (this.checked.size === copies.length) {
       this.stage = 'rewind'
       this.started = false
+      this.passed.clear()
       this.front = x(deadline) + lead
     } else this.retreat(lead)
     return copy

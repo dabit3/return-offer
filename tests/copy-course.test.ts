@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { damp } from '../src/math'
 import { backup, copies, CopyCourse, dayWidth, gates, pace } from '../src/copy-course'
 
 const dt = 1 / 60
@@ -8,15 +9,22 @@ function play(speed = pace, reaction = 0.25) {
   const course = new CopyCourse()
   const seen: string[] = []
   const hits: string[] = []
+  const v = { x: 0, y: 0 }
   for (let t = 0; t < 60; t += dt) {
     seen.push(course.direction)
     if (course.stage === 'rewind' && course.origin === backup) return { time: t, hits }
-    if (course.begin(dt)) continue
+    if (course.begin(dt)) {
+      v.x = v.y = 0
+      continue
+    }
     const way = seen.at(-1 - Math.round(reaction / dt)) ?? ''
     const dx = Number(way.includes('RIGHT')) - Number(way.includes('LEFT'))
     const dy = Number(way.includes('DOWN')) - Number(way.includes('UP'))
-    const step = speed * dt / Math.max(1, Math.hypot(dx, dy))
-    const p = course.constrain(course.position.x + dx * step, course.position.y + dy * step)
+    // Miles keeps momentum, as Runner.move does.
+    const top = speed / Math.max(1, Math.hypot(dx, dy)), accel = dx || dy ? 11 : 16
+    v.x = damp(v.x, dx * top, accel, dt)
+    v.y = damp(v.y, dy * top, accel, dt)
+    const p = course.steer(course.position.x + v.x * dt, course.position.y + v.y * dt)
     const event = course.settle(p.x, p.y)
     if (event === 'gate' || event === 'purge') hits.push(event)
   }
@@ -25,9 +33,27 @@ function play(speed = pace, reaction = 0.25) {
 
 it('is clean for a player who follows the prompts, and still clears for a slow one', () => {
   for (const reaction of [0, 0.1, 0.25]) expect(play(pace, reaction).hits).toEqual([])
+  for (const reaction of [0.3, 0.4, 0.5]) expect(play(pace, reaction).time).toBeLessThan(30)
   const slow = play(pace * 0.5)
   expect(slow.time).toBeLessThan(60)
   expect(slow.hits).toContain('purge')
+})
+
+it('lets Miles go back for a copy he ran past, through gates that stay down', () => {
+  const course = new CopyCourse()
+  course.settle(20 * dayWidth, -1.9)
+  for (const [day, lane] of [[24, 1.9], [27, 0], [29, 0]]) course.settle(day * dayWidth, lane)
+  course.settle(28.9 * dayWidth, 0)
+  for (let t = 0; t < 20; t += dt) course.begin(dt)
+  expect(course.direction).toBe('LEFT')
+  let event
+  for (let at = 28.9 * dayWidth; !event && at > 0; at -= 0.08) {
+    expect(course.begin(dt)).toBe(false)
+    event = course.settle(at, 0)
+  }
+  expect(event).toBe(copies[1])
+  expect(course.gate).toEqual({ day: 24, lane: 1.9 })
+  expect(course.passed.has(course.gate!)).toBe(false)
 })
 
 it('never lets a straight run through', () => {
