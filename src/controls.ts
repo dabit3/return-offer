@@ -44,6 +44,7 @@ export class Controls {
   footerCue?: 'pager' | 'standard'
   compactFlight = false
   tape?: 'ready' | 'playing' | 'spent'
+  useAct = false
   passenger = false
   choice?: number
   panel?: {
@@ -130,12 +131,10 @@ export class Controls {
         }
       }
       const area = this.dragArea
-      // The keynote strip slides edge to edge, except under the TAPE and MAP buttons.
-      const sliding = area && y >= area.y && y <= area.y + area.height &&
-        (this.tape || x >= area.x && x <= area.x + area.width)
-      if (touchButtonsVisible && e.pointerType !== 'mouse' && (!sliding || this.tape)) {
+      const sliding = area && y >= area.y && y <= area.y + area.height && x >= area.x && x <= area.x + area.width
+      if (touchButtonsVisible && e.pointerType !== 'mouse' && !sliding) {
         for (const [code, button] of this.touchLayout()) {
-          // Don't spend a tape on a drag starting just outside its circle.
+          // Don't spend the tape on a drag starting just outside its circle.
           const hit = this.tape && code === 'Space' ? button.radius : button.radius * 1.25
           if (Math.hypot(button.x - x, button.y - y) > hit) continue
           this.buttons.set(id, code)
@@ -339,16 +338,13 @@ export class Controls {
     })
     if (this.tape) {
       const action = buttons.get('KeyE')!
-      buttons.delete('KeyE')
+      const tape = buttons.get('Space')!
       buttons.delete('KeyB')
       buttons.delete('KeyF')
-      if (this.tape === 'ready') {
-        const strip = this.dragArea
-        const fits = strip && (action.x - action.radius > strip.x + strip.width ||
-          action.y - action.radius > strip.y + strip.height)
-        buttons.set('Space', !short && fits ? { ...action, text: 'TAPE' }
-          : { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' })
-      } else buttons.delete('Space')
+      if (this.tape !== 'ready') buttons.delete('Space')
+      else if (this.useAct) tape.text = 'TAPE'
+      else buttons.set('Space', !short ? { ...action, text: 'TAPE' } : { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' })
+      if (!this.useAct) buttons.delete('KeyE')
     } else if (this.switchboard) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
@@ -374,7 +370,7 @@ export class Controls {
       const pitch = thumb + 10
       let column = 0
       for (const [key, button] of buttons) {
-        if (this.tape && key === 'Space') continue
+        if (this.tape && !this.useAct && key === 'Space') continue
         const utility = key === 'KeyM' || key === 'KeyB'
         const slot = utility ? key === 'KeyM' ? 0 : 2 : column++
         button.x = x - (slot + .5) * pitch

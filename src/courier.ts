@@ -7,6 +7,8 @@ const messages = {
   airport: ['SFO   T2', '#70fbd4'],
   ferryDispatch: ['#482', '#ffdb58'],
   pilotDispatch: ['#204', '#ffcf4b'],
+  keynote: ['H-204', '#ffcf4b'],
+  keynoteCopy: ['H-204', '#c8b5ff'],
   warning: ['SCAN', '#ffcf4b'],
   scanning: ['FREEZE', '#ff5a4a'],
   escape: ['HUMAN!', '#ff5a4a'],

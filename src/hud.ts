@@ -22,8 +22,6 @@ import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
-import { compactFeed } from './keynote-feed'
-import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptLayout } from './receipt-projection'
 import { hudLayout, wireLayout, wrap } from './hud-layout'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
@@ -338,10 +336,8 @@ export class Hud {
 
   private cameraHeader(task: Objective, available: number) {
     const x = this.layout.edge, y = x
-    const strip = this.controls.dragArea
-    const margin = strip ? strip.x / this.scale - x * 2 : 0
-    const w = Math.min(available, margin > 210 ? margin : 460)
-    const limit = (strip?.top ?? strip?.y ?? innerHeight) / this.scale - y * 2
+    const w = Math.min(available, 460)
+    const limit = this.height - y * 2 - (task.cue ? this.cueHeight + bannerGap : 0)
     const rows = [
       [task.goal, white], [task.detail, task.tape === 'ready' ? yellow : muted], [task.feedback, coral],
     ] as const
@@ -399,7 +395,7 @@ export class Hud {
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
     if (this.controls.footerCue === 'pager') return this.pagerHeader(task, available)
-    if (task.tape && touch && (tiny || (this.controls.dragArea?.top ?? Infinity) < 160)) {
+    if (task.tape && touch && tiny) {
       return this.cameraHeader(task, this.width - edge - 118 / this.scale)
     }
     if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
@@ -1283,26 +1279,17 @@ export class Hud {
 
   private footerStrip(cue: NonNullable<Objective['cue']>, prompt?: string) {
     // A landscape grip can still reach the strip even when the stick is docked.
-    let left = this.controls.compactTouchLayout || !this.controls.pagerDock ? this.pagerLeft : this.layout.edge
+    const left = this.controls.compactTouchLayout || !this.controls.pagerDock ? this.pagerLeft : this.layout.edge
     let right = this.width - this.layout.edge
     const y = this.height - 32
     if (this.controls.touch) {
-      const button = this.controls.touchLayout().get(this.controls.tape ? 'Space' : 'KeyE')
+      const button = this.controls.touchLayout().get('KeyE')
       if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
-      const stick = this.controls.stick
-      if (cue.compact && stick) {
-        const before = (stick.x - stickTravel - thumbRadius - 3) / this.scale
-        if (before - this.layout.edge > right - left) {
-          left = this.layout.edge
-          right = before
-        }
-      }
     }
     const available = right - left
     const cap = prompt ? 34 : 0
     this.c.font = '700 21px ' + condensed
-    const message = prompt ?? (this.controls.touch && cue.compact && this.c.measureText(cue.text).width + 16 > available
-      ? cue.compact : cue.text)
+    const message = prompt ?? cue.text
     const natural = this.c.measureText(message).width
     const w = Math.min(available, natural + cap + 16)
     const x = clamp((this.width - w) / 2, left, right - w)
@@ -2115,9 +2102,7 @@ export class Hud {
     const task = data.objective
     this.controls.compactFlight = !!task?.flight && this.controls.compactTouchLayout
     if (this.controls.compactFlight !== (button.dataset.flight === 'true')) button.dataset.flight = String(this.controls.compactFlight)
-    const strip = task?.tape && task.tape !== 'playing' ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
-    this.controls.dragArea = strip
-    if (strip && task?.keynote) compactFeed(c, this.scale, strip, task.keynote)
+    this.controls.dragArea = undefined
     // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
     const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
     this.controls.result = result && (this.controls.onFootMission || !!data.scorecard) && !retryWithAct

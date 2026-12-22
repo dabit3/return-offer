@@ -36,7 +36,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | Mission | What you do |
 | --- | --- |
 | 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
-| 23 · The Keynote | Slide the box along WIDE with the gold H-204, or pan with A/D, arrows or stick. Keep gold fully in frame and its double out for three seconds per shot. Spend your only tape (Space, gamepad X or TAPE) to skip the shot and erase its latest miss, but both robots and yesterday’s date go on air. Three misses drop the stream. |
+| 23 · The Keynote | Direct four live shots of the gold H-204 on the plaza runway, keeping its copy off the air: turn the tripod camera with A/D, arrows, stick or drag; run and block the copy out of the square; circle gold with a handheld camera; then hold E (A or ACT) while gold is alone and let go when the copy barges in. Your only backup tape (Space, gamepad X or TAPE) skips a shot and erases its latest miss, but airs both robots and yesterday’s date. Three misses drop the stream. |
 | 24 · Term Sheet War | Route two wires without crossing. Series B has separate banks; selling to Apex adds a key handover. Take the premium and route payroll through escrow, or pay the team first. |
 | 25 · Return Offer | Outrun the robotaxi on Marine Drive, dance through its human check, return Asha’s laptop and ring the bell together. Both deals lead to free roam and replay. |
 
@@ -201,7 +201,7 @@ npm run record -- buyer-runwayweather 30 1280 38 3000
 # Record Act V finale gameplay with one named screenshot per mission.
 npm run record -- actv 30 1280 145 3000
 
-# The Keynote: cover a missed crosswalk shot or save the tape for dropoff.
+# The Keynote: cover a missed pickup shot or save the tape for dropoff.
 npm run record -- cover-thekeynote 30 1280 40 3000
 npm run record -- save-thekeynote 30 1280 40 3000
 

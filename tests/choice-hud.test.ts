@@ -649,39 +649,16 @@ it.each([
     box.mockClear()
     hud['challenge']({
       title: 'The Keynote', goal: 'Follow gold.', monitor: true, tape,
-      cue: { text: tape === 'playing' ? 'YESTERDAY · DEC 19, 2026' : 'SHOT 4/4 · TWO ROBOTS · PAN LEFT', footer: true },
+      cue: { text: tape === 'playing' ? 'YESTERDAY · DEC 19, 2026' : 'TWO ROBOTS  ·  CIRCLE LEFT' },
     }, 0)
     const [[x, y, w, h]] = box.mock.calls
-    expect(y * scale).toBeGreaterThan(height * .77)
+    expect(y * scale).toBeGreaterThan(height * .5)
     expect((y + h) * scale).toBeLessThan(height)
     const button = controls.touchLayout().get('Space')
-    if (button) expect((x + w) * scale).toBeLessThan(button.x - button.radius)
+    if (button) expect((x + w) * scale < button.x - button.radius || (y + h) * scale < button.y - button.radius).toBe(true)
     else expect(tape).not.toBe('ready')
   }
 })
-
-it.each([[240, 135, 107], [240, 135, 90], [240, 350, 70], [320, 180, 143], [390, 360, 174]])(
-  'keeps a readable pan direction clear of the stick and tape at %i×%i from x=%i', (width, height, x) => {
-    const { hud, controls, box, fillText, measureText } = layout(width, height, true)
-    controls.actionOnly = true
-    controls.tape = 'ready'
-    controls.stick = { id: 1, x, y: height - 36, dx: 1, dy: 1 }
-    const scale = hud['scale']
-    const button = controls.touchLayout().get('Space')!
-    hud['challenge']({
-      title: 'The Keynote', goal: 'Follow gold.', monitor: true, tape: 'ready',
-      cue: { text: 'SHOT 4/4 · GOLD CUT OFF · PAN RIGHT', compact: 'RIGHT', footer: true },
-    }, 0)
-    const [[label]] = fillText.mock.calls
-    const [[left, top, w]] = box.mock.calls
-    expect(label).toBe('RIGHT')
-    expect(fillText.mock.calls[0]).toHaveLength(3)
-    expect(w - 10).toBeGreaterThanOrEqual(measureText(label).width * .8)
-    expect(left).toBeGreaterThanOrEqual(0)
-    expect(top * scale > button.y + button.radius || (left + w) * scale < button.x - button.radius).toBe(true)
-    expect((left + w) * scale <= x - 57 || left * scale >= x + 57).toBe(true)
-  },
-)
 
 it.each([
   [1280, 720, 'keyboard'],

@@ -328,7 +328,7 @@ async function playCampaign() {
     showyourwork: ['H-204', 'Project proof'],
     seriesaroom: ['RIGHT BID  /  SWING LEFT'],
     acquihirerumor: ['Dev stayed  ·  Toni +6s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
-    thekeynote: ['SHOT 4/4 · ON TARGET'],
+    thekeynote: ['HOLD E TO GO LIVE'],
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
     returnoffer: ['25/25 CAMPAIGN COMPLETE'],
   }
