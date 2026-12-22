@@ -79,12 +79,20 @@ export class FirstHire extends Assignment {
     this.block(plaza(doorway + 1.45), 4.1, 1.45, plazaYaw)
     this.block(plaza(-4.6), 4.1, 0.06, plazaYaw)
     for (const side of [-4, 4]) this.block(plaza(1.7, side), 0.06, 6.4, plazaYaw)
-    this.bots = starts.map((forward, i) => {
-      const side = (i - 1) * 2.55
-      const body = this.block(plaza(forward, side), 0.36, 0.34, plazaYaw)
-      this.carts[i].update(this.crew.city, body, 0, false, false)
-      return { forward, side, body, pushed: false }
+    this.bots = starts.map(() => ({
+      forward: 0, side: 0, pushed: false, body: this.block(plaza(0), 0.36, 0.34, plazaYaw),
+    }))
+    this.lineUp()
+    this.saveStage('Retry stand-up', () => {
+      this.crew.runner.travel(this.spawn, plazaYaw)
+      this.lineUp()
+      this.room.update(0)
     })
+    this.room.update('intro')
+    this.say(1)
+  }
+
+  private lineUp() {
     this.muted = 0
     this.last = 'wait'
     this.timer = 0
@@ -100,8 +108,11 @@ export class FirstHire extends Assignment {
     this.room.guide()
     this.room.point()
     this.room.lure()
-    this.room.update('intro')
-    this.say(1)
+    for (const [i, bot] of this.bots.entries()) {
+      Object.assign(bot, { forward: starts[i], side: (i - 1) * 2.55, pushed: false })
+      Object.assign(bot.body, plaza(bot.forward, bot.side))
+      this.carts[i].update(this.crew.city, bot.body, 0, false, false)
+    }
   }
 
   protected override get interactive() {

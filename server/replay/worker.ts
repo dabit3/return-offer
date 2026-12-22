@@ -32,7 +32,7 @@ function crewFor(collision: Collision, controls: Controls, sound: Sound): Crew {
 const marina = new Marina(assets, city, map)
 const house = new Residence(crewFor(map, {} as Controls, new Dialogue() as unknown as Sound))
 
-function start(progress: Progress) {
+export function start(progress: Progress) {
   const collision = new Collision(city, map)
   collision.objects = new Set(map.objects)
   collision.interiors = [...map.interiors]
