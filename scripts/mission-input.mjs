@@ -32,7 +32,6 @@ export function installMissionInput() {
     const apex = cut.includes('acquired')
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
-      runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
     }
     if (site === 'returnoffer') {
@@ -63,8 +62,10 @@ export function installMissionInput() {
           up('KeyW')
           action = muted
           verified = i
-          if (muted === 3) up('KeyD')
-          else down(muted === 1 ? 'KeyS' : 'KeyD')
+          if (muted === 3) {
+            up('KeyA')
+            up('KeyD')
+          } else down(muted === 1 ? 'KeyS' : 'KeyD')
         } else if (muted === 0) {
           if (!approached) approached = i
           if (i - approached === Math.round(0.45 * fps)) down('KeyW')
@@ -80,9 +81,13 @@ export function installMissionInput() {
             down('KeyW')
           }
         } else if (muted === 2) {
-          // Stand in the doorway, then sidestep once the last cart locks on.
-          if (labels.includes('STEP ASIDE')) down('KeyD')
-          else if (i - verified === Math.round(0.55 * fps)) up('KeyD')
+          // Walk right into the doorway, sidestep left from each of the three charges, then walk back.
+          const dodging = labels.includes('STEP ASIDE')
+          const returning = labels.includes('STAND IN THE DOORWAY')
+          if (dodging) down('KeyA')
+          else up('KeyA')
+          if (returning) down('KeyD')
+          else up('KeyD')
         }
       }
     } else if (site === 'publicbeta') {
@@ -314,19 +319,6 @@ export function installMissionInput() {
           taken = 0
         }
       } else {
-        if (site === 'runwayweather' && action === 2 && cut !== 'miss') {
-          const queue = labels.find(label => /^\d+ \/ \d+ waiting$/.test(label))
-          const waiting = parseInt(queue, 10)
-          const closing = labels.includes('ROLLOUT STALLS')
-          const outage = labels.includes('Boost now') || labels.includes('Keep holding')
-          if ((outage || waiting >= (closing ? 8 : 14)) && !taken) {
-            down('KeyE')
-            taken = 1
-          } else if (!outage && (!queue || waiting <= (closing ? 0 : 4)) && taken) {
-            up('KeyE')
-            taken = 0
-          }
-        }
         const choice = founderChoices[site][action - 1]
         if (choice && (instruction(choice[0]) || instruction('E   ' + choice[0]))) {
           if (!verified) verified = time
@@ -335,7 +327,7 @@ export function installMissionInput() {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
-              if (site === 'termsheetwar' || site === 'runwayweather') verified = time
+              if (site === 'termsheetwar') verified = time
             } else {
               press('KeyE')
               action++
@@ -343,6 +335,30 @@ export function installMissionInput() {
             }
           }
         }
+      }
+    } else if (site === 'runwayweather') {
+      // Play from the cue alone, using arrows on the buyer route and A/D otherwise.
+      const [left, right] = cut.includes('buyer') ? ['ArrowLeft', 'ArrowRight'] : ['KeyA', 'KeyD']
+      const plan = instruction('Pick how to cover the quarter.')
+      const cue = !plan && labels.find(label => /^(LEFT|RIGHT) TO /.test(label))
+      const want = !cue || cut === 'miss' && action ? 0 : cue.startsWith('LEFT') ? -1 : 1
+      if (want !== taken) {
+        if (taken) up(taken < 0 ? left : right)
+        if (want) down(want < 0 ? left : right)
+        taken = want
+      }
+      if (plan) {
+        if (!verified) verified = time
+        if (cut.includes('buyer') && !approached && time - verified > 1) {
+          press(right)
+          approached = 1
+        } else if (time - verified > 2 && !action) {
+          press('KeyE')
+          action = 1
+        }
+      } else if (action && labels.some(label => label.includes('Cloud burst · ')) && time - verified > 6) {
+        press('KeyE')
+        verified = time
       }
     } else if (site === 'paidpilot') {
       const running = instruction('Sprint to Carmen before #204 ships twice.')

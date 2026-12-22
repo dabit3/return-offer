@@ -22,7 +22,8 @@ function setup(task: Objective, width: number, height: number) {
     measureText: (s: string) => ({ width: s.length * (c.font.startsWith('700') ? 11 : 9) }),
   }
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    c, box, controls, arrow: vi.fn(), marker: vi.fn(), touchButton: vi.fn(), soundButton: { dataset: { state: 'on' } },
+    c, box, controls, arrow: vi.fn(), marker: vi.fn(), touchButton: vi.fn(),
+    soundButton: { dataset: { state: 'on' }, getBoundingClientRect: () => ({ left: width, bottom: 0 }) },
     canvas: { parentElement: { style: { setProperty: vi.fn() } } },
   })
   const text = vi.fn<Hud['text']>()
@@ -209,14 +210,35 @@ it.each(['completion', 'failure'] as const)('hides scene text behind the %s card
   expect(box.mock.calls[0][4]).toMatch(/^#[0-9a-f]{6}$/)
 })
 
+it.each([[320, 568, 266, 104], [390, 660, 336, 104], [568, 320, 514, 104], [667, 340, 563, 54], [740, 360, 636, 54]])(
+  'keeps result cards clear of the sound button at %i×%i', (width, height, soundLeft, soundBottom) => {
+    const scorecard = { heading: '+40,938 pts   /   +$11,867 bonus', detail: '33.28s active   ·   1 error   ·   695,478 pts total',
+      better: [{ label: 'No errors', gain: '+6,469 pts   /   +$841' }, { label: 'No errors, 10s faster', gain: '+15,366 pts   /   +$1,998' }],
+      outlook: 'Worth +$3,842 by mission 25' }
+    for (const touch of [true, false]) {
+      for (const result of [{ completion: 'Beta service restored  ·  Feed stopped in 9.3 s', scorecard, actComplete: 'Act II complete' },
+        { failure: 'The outage spread. Stop the feed or pull left between bursts.' }]) {
+        const { hud, controls, box, text, scale } = setup({ title: '', goal: '' }, width, height)
+        controls.touch = touch
+        hud.soundButton.getBoundingClientRect = () => ({ left: soundLeft, bottom: soundBottom }) as DOMRect
+        hud.draw({ title: '', sound: 'on', ...result } as Display)
+        const [left, top, w] = box.mock.calls[0]
+        expect(left).toBeGreaterThan(0)
+        expect((left + w) * scale < soundLeft || top * scale > soundBottom).toBe(true)
+        expect(text.mock.calls.filter(([s]) => s.startsWith('MISSION'))).toHaveLength(1)
+      }
+    }
+  },
+)
+
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
-  const goal = '36 crews walked. Boost before the queue fills.'
-  const task = { title: 'Runway Weather', goal, prompt: 'Retry mission' }
+  const goal = '3 crews walked out. Run to the red countdown first, and use a cloud burst when two lines wait.'
+  const task = { title: 'Runway Weather', goal, prompt: 'Retry quarter' }
   const { hud, text, controls, box, scale } = setup(task, 430, 260)
   hud.draw({ title: task.title, objective: task, failure: goal, sound: 'on' } as Display)
   const labels = text.mock.calls.map(([label]) => label)
   expect(labels).toContain('MISSION FAILED')
-  expect(labels).toContain('Retry mission')
+  expect(labels).toContain('Retry quarter')
   expect(labels.join(' ').split(goal)).toHaveLength(2)
   const [, top, , h] = box.mock.calls[0]
   expect(controls.panel!.y).toBeGreaterThan((top + h) * scale)
@@ -230,7 +252,7 @@ it('fits the drone briefing, forecast and next route between radar, turn and but
   const turn = { at: 36, name: 'Marine Dr', angle: 1 }
   const tasks: Objective[] = [
     { title: 'Not a Feature', goal: 'Pilot Mei’s drone. Test two fixes or sell a slot for $120k.', destination, direct: true },
-    { title: 'Runway Weather', goal: 'Run a quarter of live demand with Mei.', destination, direct: true },
+    { title: 'Runway Weather', goal: 'Keep Mei’s crews served for a quarter.', destination, direct: true },
     { title: 'The Second Shift', goal: 'Follow the route to Torpedo Wharf.', destination },
   ]
   for (const task of tasks) {

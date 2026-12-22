@@ -11,7 +11,7 @@ export class TermSheetWar extends FounderStation {
   private wires?: ClosingWires
 
   protected get intro() {
-    return 'Redwood and Harbor went in together. Apex wants the whole company. One extension, Miles. A bigger cut for you, or cash for the team today.'
+    return 'Redwood and Harbor want to invest. Apex wants the whole company. One extension, Miles. A bigger cut for you, or cash for the team today. Founders skip this part on podcasts.'
   }
 
   constructor(crew: Crew) {
@@ -103,9 +103,9 @@ export class TermSheetWar extends FounderStation {
     this.alternate = this.wires!.outcome === 'acquired'
     this.venture.terms = this.terms
     if (!this.alternate) return this.succeed('INDEPENDENT  /  SERIES B',
-      'You kept the company independent on clean Series B terms with the whole crew intact. Meet Priya near the Golden Gate where this whole summer started.')
+      'Clean Series B. You still own the company, so you still have to go to the meetings. Priya’s by the Golden Gate.')
     this.succeed('STRATEGIC EXIT SIGNED', this.terms === 'founder'
       ? 'Apex signed. You got the premium. The team gets a calendar invite for ninety days from now. Priya’s by the Golden Gate.'
-      : 'Full liquidity, every engineer vested, and your product shipping to millions. Meet Priya near the Golden Gate where this whole summer started.')
+      : 'Sold, and the team gets paid today. Nobody knew what to do with that. One of the lawyers asked if it was legal. Priya’s by the Golden Gate.')
   }
 }
