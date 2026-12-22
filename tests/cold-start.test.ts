@@ -8,7 +8,7 @@ import type { Crew } from '../src/assignment'
 import type { Progress } from '../src/career'
 import { City } from '../src/city'
 import { Collision } from '../src/collision'
-import type { Controls } from '../src/controls'
+import { Controls } from '../src/controls'
 import type { Driving } from '../src/driving'
 import { fogSeconds } from '../src/fog-run'
 import type { FogRun } from '../src/fog-run'
@@ -69,7 +69,7 @@ function attempt() {
   const input = new Playback(), voice = new Dialogue(), scene = new Scene()
   const sound = voice as unknown as Sound
   const runner = new Runner(assets, city, collision, sound, { imprint: () => 'gravel' })
-  const controls = input as unknown as Controls
+  const controls = Object.assign(input, { label: Controls.prototype.label, gamepad: false }) as unknown as Controls
   const mission = new Incident({
     scene, runner, driving: {} as Driving, sound, collision, city, assets, controls, groundContacts: new Map(),
   } as Crew)
@@ -96,7 +96,7 @@ function attempt() {
   // Someone who only follows the marker: no fog chasing, no jumps, no steering.
   const newcomer = (pace: 'walk' | 'sprint') => () =>
     mission.objective?.prompt ? step('idle', { hold: act }) : step(pace)
-  return { mission, course, runner, frames, step, until, ready, racks, newcomer }
+  return { mission, controls, course, runner, frames, step, until, ready, racks, newcomer }
 }
 
 async function verify(frames: number[][]) {
@@ -162,6 +162,24 @@ it('jumps with the shared jump input during the run', () => {
   for (let i = 0; i < 6; i++) step('sprint')
   expect(runner.lift).toBeGreaterThan(0.4)
 })
+
+it('names the jump control on each device until the last steam joint is behind', () => {
+  const { mission, controls, course, runner, step, until, ready, racks, newcomer } = attempt()
+  const cue = () => mission.objective?.cue?.text
+  ready()
+  expect(cue()).toBeUndefined()
+  for (const index of [1, 2]) {
+    until(() => racks() === index, newcomer('sprint'))
+    expect(cue()).toBe('Space · Jump the steam')
+    controls.gamepad = true
+    expect(cue()).toBe('X · Jump the steam')
+    controls.gamepad = false
+    const { joints, to } = course['legs'][index]
+    const last = distance(joints.at(-1)!, to)
+    until(() => distance(runner.position, to) < last - 1.3, () => step('sprint'))
+    expect(cue()).toBeUndefined()
+  }
+}, 60_000)
 
 it('retries the leg that ran out of time with earlier breakers still thrown', () => {
   const { mission, step, until, ready } = attempt()

@@ -134,6 +134,11 @@ export class FogRun {
   get boosted() { return this.boost > 0 }
   get scalded() { return this.scald > 0 }
 
+  steamAhead(index: number, player: Point) {
+    const leg = this.legs[index]
+    return leg.joints.some(joint => distance(player, leg.to) > distance(joint, leg.to) - steamRadius)
+  }
+
   // Undefined leaves the runner's ordinary walk and sprint speeds alone.
   pace(sprint: boolean) {
     if (this.scald > 0) return 2.4

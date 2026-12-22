@@ -289,7 +289,15 @@ export class Incident extends Assignment {
       progress: (this.index + this.hold / pullTime) / 3, seconds: this.left,
       destination: this.target, lift: 2.88, direct: true,
       prompt: this.close ? 'Hold to throw breaker' : undefined,
+      cue: this.jumpCue,
     }
+  }
+
+  private get jumpCue() {
+    const { controls, runner } = this.crew
+    if (this.close || !this.course.steamAhead(this.index, runner.position)) return
+    const button = controls.label('Space')
+    return { text: controls.touch ? 'Tap ' + button + ' to clear the steam' : button + ' · Jump the steam', footer: false }
   }
 
   private get tally() { return 'Fog caught ' + this.course.caught + ' / ' + this.course.total }
