@@ -2881,7 +2881,7 @@ await p.addInitScript(
           if (!cut.includes('cinema') && controls) c.drawImage(controls, 0, 0)
         }
         const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
-        const herding = site === 'firsthire' && state.includes('1 / 3 muted') && i - verified === Math.round(3.5 * fps)
+        const herding = site === 'firsthire' && labels.includes('STEP ASIDE')
         const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
         const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Help Bay Bikes') :
           site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
