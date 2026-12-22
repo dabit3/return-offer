@@ -742,8 +742,8 @@ export class Game {
     const before = opening.stage
     this.campaign.input(controls, this.sound)
     opening.step(dt, controls)
-    // The pickup camera hides oncoming cars leaving before the robotaxi reverses.
-    if (before !== 'take' && opening.stage === 'take') this.traffic.closeRoad(opening.road.id)
+    // The dance and pickup cameras stand in the road. Each cut hides the cars leaving it.
+    if (opening.stage !== before && (opening.stage === 'dance' || opening.stage === 'take')) this.traffic.closeRoad(opening.road.id)
     this.campaign.flush(this.sound, opening.stage === 'done' ? 'ready' : undefined)
     if (opening.stage === 'done') {
       if (before !== 'done') this.settle(this.firstJob, () => {
