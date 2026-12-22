@@ -1,15 +1,16 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { Actor, contact } from './actors'
+import { Actor, contact, type Vehicle } from './actors'
 import type { Assets } from './assets'
 import type { City, Street } from './city'
 import type { Collision } from './collision'
 import { bicycle, type RiderVisual } from './cyclist'
 import { localStreet } from './directions'
-import { approach, clamp, distance, offset, turn } from './math'
+import { approach, bearing, clamp, distance, offset, turn } from './math'
 import type { Point } from './math'
 import { gripBar, twoBone } from './reach'
 import { orbitCycleway, roadPose } from './streets'
+import { streetImpact } from './street-impact'
 import { streetSet } from './traffic'
 import { curbside } from './vehicle-motion'
 
@@ -65,8 +66,9 @@ function scooter(assets: Assets): RiderVisual {
   })
   rider.leftGrip = limbs[0]
   rider.rightGrip = limbs[1]
-  root.add(scooterModel(), rider.root, contact(0.61, 1.52, 0.62))
-  return { root, animate: dt => rider.animate(dt) }
+  const shadow = contact(0.61, 1.52, 0.62)
+  root.add(scooterModel(), rider.root, shadow)
+  return { root, shadow, animate: dt => rider.animate(dt) }
 }
 
 interface Rider extends RiderVisual {
@@ -81,6 +83,8 @@ interface Rider extends RiderVisual {
   blocked: boolean
   blockedFor: number
   flinch: number
+  impact?: ReturnType<typeof streetImpact>
+  rejoining?: boolean
   reactionAnchor?: T.Vector3
 }
 
@@ -153,6 +157,9 @@ export class StreetRiders {
           rider.speed = rider.cruise
           rider.elapsed = rider.nextCheck = rider.blockedFor = rider.flinch = 0
           rider.blocked = false
+          rider.impact = undefined
+          rider.rejoining = false
+          rider.shadow.visible = true
           rider.reactionAnchor = undefined
           rider.root.visible = true
           this.pose(rider, 0, span)
@@ -199,7 +206,41 @@ export class StreetRiders {
     }
   }
 
-  update(player: Point, yaw: number, dt: number) {
+  private recover(rider: Rider, dt: number, low: number, high: number) {
+    const { road, sign, root, impact } = rider
+    rider.flinch = 0
+    if (impact) {
+      rider.shadow.visible = false
+      rider.speed = rider.blockedFor = rider.nextCheck = 0
+      if (!impact(dt, this.city, this.collision)) {
+        rider.impact = undefined
+        rider.shadow.visible = true
+        rider.rejoining = true
+        rider.s = clamp(road!.closest(root.position).s + 2 * sign, low, high)
+      }
+    } else {
+      const lane = roadPose(road!, rider.s, riderSide(road!, sign))
+      const gap = distance(root.position, lane)
+      const yaw = bearing(root.position, lane)
+      const step = Math.min(gap, 2.6 * dt)
+      const next = offset(root.position, yaw, step)
+      if (this.collision.blocked(next, 0.32) || Math.abs(this.city.ground(next) - root.position.y) > 0.32) {
+        rider.blockedFor += dt
+        return
+      }
+      rider.blockedFor = 0
+      root.position.set(next.x, this.city.ground(next), next.z)
+      root.rotation.y = turn(root.rotation.y, -yaw, 7, dt)
+      rider.animate(dt, rider.s * sign - gap + step)
+      if (gap <= step) {
+        rider.speed = 2.6
+        rider.rejoining = false
+      }
+    }
+    rider.reactionAnchor?.copy(root.position)
+  }
+
+  update(player: Point, yaw: number, dt: number, car?: Vehicle) {
     const initial = !Number.isFinite(this.last.x)
     if (distance(player, this.last) > 36) {
       this.last = { x: player.x, z: player.z }
@@ -223,6 +264,13 @@ export class StreetRiders {
       }
       const { road, sign, s } = rider
       const [low, high] = this.limits(road!)
+      if (car && span < 6 && !rider.impact && !rider.rejoining) {
+        rider.impact = streetImpact(car, rider.root, rider.kind === 'cyclist' ? 1.12 : 1.02, rider.speed)
+      }
+      if (rider.impact || rider.rejoining) {
+        this.recover(rider, dt, low, high)
+        continue
+      }
       const left = sign === 1 ? high - s : s - low
       rider.nextCheck -= dt
       if (rider.nextCheck <= 0) {

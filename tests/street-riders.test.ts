@@ -1,5 +1,6 @@
 import { Frustum, Group, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three'
 import { expect, it, vi } from 'vitest'
+import type { Vehicle } from '../src/actors'
 import { Street, roadPose, type City } from '../src/city'
 import { Collision, touches } from '../src/collision'
 import { StreetBanter } from '../src/street-banter'
@@ -20,7 +21,7 @@ it('recycles a rider that reaches a crosswalk without moving its reaction to the
   const at = roadPose(road, s, 4.35)
   root.position.set(at.x, 0, at.z)
   const player = roadPose(road, s, 8)
-  const rider = { road, s, root, kind: 'scooter', sign: 1, speed: 0, cruise: 5, elapsed: 0, nextCheck: 0, flinch: 0, animate() {} }
+  const rider = { road, s, root, shadow: new Group(), kind: 'scooter', sign: 1, speed: 0, cruise: 5, elapsed: 0, nextCheck: 0, flinch: 0, animate() {} }
   const riders: StreetRiders = Object.assign(Object.create(StreetRiders.prototype), {
     riders: [rider], streets: [road], last: player, nextSpawn: 0.85,
     city: { ground: () => 1, nearTracks: () => false }, collision: { blocked: () => false },
@@ -46,6 +47,35 @@ it('recycles a rider that reaches a crosswalk without moving its reaction to the
   expect(Math.abs(rider.s - s)).toBeGreaterThan(35)
   streetBanter.update(6, false)
   expect(streetBanter.line?.at).toMatchObject(anchor)
+})
+
+it('tips the bike and rider together, then rolls back into the lane after the car leaves', () => {
+  const road = new Street(['test', 'Test St', '', 0, 70, 12, 0, 0, 0, 0, -400])
+  const s = 36, side = curbside(road.halfWidth, 1)
+  const player = roadPose(road, s - 2.6, side)
+  const root = new Group()
+  root.position.set(side, 1, -s)
+  const rider = { root, shadow: new Group(), kind: 'cyclist', road, s, sign: 1, speed: 6, cruise: 6,
+    elapsed: 0, nextCheck: 0, blocked: false, blockedFor: 0, flinch: 0, animate() {} }
+  const riders: StreetRiders = Object.assign(Object.create(StreetRiders.prototype), {
+    riders: [rider], streets: [road], last: player, nextSpawn: 0.85,
+    city: { ground: () => 1 }, collision: { blocked: () => false },
+  })
+  const car = { ...player, speed: 20, radius: 1, halfLength: 2.2, root: new Group() } as Vehicle
+  car.root.position.y = 1
+  riders.update(player, player.yaw, 1 / 30, car)
+  const after = roadPose(road, s + 20)
+  for (let i = 0; i < 22; i++) riders.update(after, player.yaw, 1 / 30)
+  expect(Math.abs(root.rotation.z)).toBeGreaterThan(1.4)
+  expect(root.position.x).toBeGreaterThan(side + 1)
+  expect(rider.shadow.visible).toBe(false)
+  expect(rider.speed).toBe(0)
+  for (let i = 0; i < 120; i++) riders.update(after, player.yaw, 1 / 30)
+  expect(root.rotation.z).toBeCloseTo(0)
+  expect(root.position.x).toBeCloseTo(side)
+  expect(rider.shadow.visible).toBe(true)
+  expect(rider.speed).toBeGreaterThan(4)
+  expect(rider.s).toBeGreaterThan(s + 5)
 })
 
 it('leaves clearance for a van passing a rider on 18th Street', () => {

@@ -13,6 +13,7 @@ import type { Runner } from './runner'
 import type { Point } from './math'
 import { bearing, clamp, distance, mix, offset, randomSource, segmentT, turn } from './math'
 import { roadPose } from './streets'
+import { streetImpact } from './street-impact'
 import { streetSet, type Crossing, type Traffic } from './traffic'
 import { marketCrowd } from './market'
 
@@ -29,6 +30,7 @@ interface Walker {
   clock: number
   waiting: string
   dodging: boolean
+  impact?: ReturnType<typeof streetImpact>
   flinch?: { at: Point, until: number }
   passing?: { direction: number, remaining: number }
   crossing?: Crossing & { to: number, landing: Point, speed: number, waiting: number }
@@ -194,6 +196,8 @@ export class Pedestrians {
     walker.sign = speed < 0 ? -1 : 1
     walker.waiting = idle
     walker.dodging = false
+    walker.impact = undefined
+    walker.actor.lift = 0
     walker.flinch = undefined
     walker.actor.root.rotation.z = 0
     walker.passing = undefined
@@ -304,7 +308,8 @@ export class Pedestrians {
       const along = (dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw)) * Math.sign(car.speed || 1)
       const side = dx * Math.cos(car.yaw) + dz * Math.sin(car.yaw)
       const clearance = car.radius + 0.96
-      if (along > -car.halfLength - 0.8 && along < car.halfLength + 0.75 + Math.abs(car.speed) * 0.9 && Math.abs(side) < clearance) {
+      // Leave time to sidestep a slow car, but not to outrun a fast bumper.
+      if (along > -car.halfLength - 0.8 && along < car.halfLength + 1.2 + Math.abs(car.speed) * 0.15 && Math.abs(side) < clearance) {
         const away = (side < 0 ? -1 : 1) * clearance - side
         goal = { ...goal, ...offset(goal, car.yaw, 0, away) }
         w.dodging = true
@@ -747,7 +752,24 @@ export class Pedestrians {
       }
       w.elapsed += dt
       w.clock += dt
-      if (span < 44 || w.elapsed > 0.055) {
+      if (!w.impact && car && span < 6) {
+        w.impact = streetImpact(car, actor.root)
+        if (w.impact) {
+          w.blocked = undefined
+          actor.pose('jog', 0.12, 0.12)
+        }
+      }
+      if (w.impact) {
+        w.flinch = undefined
+        const falling = w.impact(dt, this.city, this.collision)
+        actor.lift = falling ? actor.position.y - this.city.ground(actor.position) : 0
+        if (!falling) {
+          w.impact = undefined
+          w.dodging = !w.corner
+          actor.pose('idle')
+        }
+        w.elapsed = 0
+      } else if (span < 44 || w.elapsed > 0.055) {
         this.walk(w, w.elapsed, clock, player, span, dancing, car)
         w.elapsed = 0
       }

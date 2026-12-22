@@ -1164,7 +1164,7 @@ export class Game {
       this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, this.indoors)
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
-    if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
+    if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt, this.driving.active)
   }
 
   private updateStreetBanter(quiet: boolean) {
