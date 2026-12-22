@@ -15,7 +15,49 @@ uniform sampler2D skyMap;
 uniform vec3 sun;
 uniform float dusk;
 uniform float fog;
+uniform float skyTime;
 const float PI2 = 6.283185307;
+
+float skyHash(vec2 p) {
+  vec3 q = fract(p.xyx * .1031);
+  q += dot(q,q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float skyNoise(vec2 p) {
+  vec2 cell = floor(p), f = p - cell;
+  f *= f * (3.-2.*f);
+  return mix(mix(skyHash(cell),skyHash(cell+vec2(1.,0.)),f.x),
+             mix(skyHash(cell+vec2(0.,1.)),skyHash(cell+1.),f.x),f.y);
+}
+
+// A flat stratus deck seen from below. Its texture stretches towards the
+// horizon and is lost there before it can alias.
+float stratusDeck(vec3 ray) {
+  float up = max(ray.y,0.) + .07;
+  vec2 p = ray.xz / up * 1.15 + vec2(.021,.013) * skyTime;
+  p += .7 * skyNoise(p*.6 - .008*skyTime);
+  float deck = .56*skyNoise(p) + .29*skyNoise(p*2.3+7.) + .15*skyNoise(p*5.1+19.);
+  return mix(.5,deck,smoothstep(.02,.3,ray.y));
+}
+
+// One star at most in each cell of a cube face, so none stretch at the zenith.
+vec3 stars(vec3 ray) {
+  vec3 a = abs(ray);
+  vec2 face = a.y > max(a.x,a.z) ? ray.xz/a.y : a.x > a.z ? ray.zy/a.x : ray.xy/a.z;
+  float side = a.y > max(a.x,a.z) ? 0. : a.x > a.z ? 1.+step(0.,ray.x) : 3.+step(0.,ray.z);
+  vec2 grid = face * 74.;
+  vec2 cell = floor(grid);
+  float seed = skyHash(cell + side*173.);
+  vec2 at = .25 + .5*vec2(skyHash(cell+side*31.+5.),skyHash(cell+side*47.+11.));
+  float pixel = max(length(fwidth(ray)) * 74.,.001);
+  float radius = max(.05,pixel*.75);
+  float light = 1. - smoothstep(radius*.25,radius,length(grid-cell-at));
+  float magnitude = smoothstep(.93,1.,seed);
+  float twinkle = .82 + .18*sin(skyTime*(1.3+2.*fract(seed*91.)) + seed*400.);
+  return mix(vec3(1.,.83,.67),vec3(.72,.85,1.),fract(seed*57.))
+    * 6. * light * (.1+magnitude*magnitude) * step(.93,seed) * twinkle * min(1.,.0025/(radius*radius));
+}
 vec3 sky(vec3 ray) {
   float azimuth = atan(ray.z, ray.x) + ${skyHeading};
   vec2 uv = vec2(0.5 + azimuth / PI2, 0.5 + asin(clamp(ray.y, -0.99, 0.99)) / 3.14159);
@@ -24,7 +66,12 @@ vec3 sky(vec3 ray) {
   vec2 dy = dFdy(uv);
   dx.x -= round(dx.x);
   dy.x -= round(dy.x);
-  vec3 src = textureGrad(skyMap, uv, dx, dy).rgb;
+  // Two copies of the clouds slide with the wind and take turns fading out
+  // as each one resets, so the photograph drifts without ever running away.
+  vec2 wind = vec2(.011,.0016) * smoothstep(.03,.3,ray.y);
+  vec2 phase = fract(skyTime/170. + vec2(0.,.5));
+  vec3 src = mix(textureGrad(skyMap,uv+wind*(phase.x-.5),dx,dy).rgb,
+                 textureGrad(skyMap,uv+wind*(phase.y-.5),dx,dy).rgb,abs(2.*phase.x-1.));
   vec3 cloud = 1.19 * src * src / max(1.0 - src * src, vec3(0.035));
   float height = smoothstep(-0.04, 0.42, ray.y);
   float sunDot = max(dot(ray, sun), 0.0);
@@ -39,11 +86,22 @@ vec3 sky(vec3 ray) {
              + 8.*pow(sunDot,2800.) + 37.*smoothstep(.999976,.999994,sunDot));
   vec3 afterglow = mix(vec3(.022,.032,.105),vec3(.37,.082,.065), amber)
     * mix(1.36,.36,height);
-  vec3 color = mix(clouds + rays, clouds * vec3(.083,.087,.18) + afterglow, dusk);
+  vec3 night = clouds * vec3(.083,.087,.18) + afterglow;
+  if (dusk > .01) {
+    float clear = 1.-smoothstep(.3,1.,dot(cloud,vec3(.3,.4,.3)));
+    night += stars(ray) * clear * smoothstep(.06,.4,ray.y) * (1.-.8*amber);
+  }
+  vec3 color = mix(clouds + rays, night, dusk);
+  if (fog < .001) return color;
   // Light from the disk is spread through the stratus rather than
   // shining at full intensity behind a grey overlay.
   vec3 overcast = mix(vec3(.32,.45,.59),vec3(.14,.24,.37),height);
-  overcast += vec3(.39,.26,.14)*forward + .46*min(clouds,vec3(1.6)) + .048*rays;
+  float deck = stratusDeck(ray);
+  overcast += vec3(.39,.26,.14)*forward + mix(.4,.12,height)*min(clouds,vec3(1.6)) + .048*rays;
+  overcast = mix(overcast,vec3(dot(overcast,vec3(.3,.5,.2)))*vec3(.94,1.,1.07),.6);
+  overcast *= mix(1.,.62+.95*smoothstep(.22,.78,deck),.9*smoothstep(.02,.3,ray.y));
+  // Meet the mist over the water, so distant hills dissolve into the bank.
+  overcast = mix(vec3(.33,.43,.545) + vec3(.24,.17,.09)*forward,overcast,smoothstep(.015,.16,ray.y));
   return mix(color,overcast,fog);
 }
 `
@@ -57,6 +115,7 @@ export function addSky(scene: T.Scene, assets: Assets, city: City, dusk: { value
     skyMap: { value: assets.textures.pacific },
     sun: { value: SUN },
     time: clock,
+    skyTime: clock,
     dusk,
     fog,
     rings: { value: spray.rings },
