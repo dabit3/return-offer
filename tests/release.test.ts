@@ -266,7 +266,7 @@ it.each([0, 1, 4])('brings the first big weight after two small ones, however ma
     drop.step(tick, cart)
     time += tick
   }
-  expect(drop.loaded).toBe(2)
+  expect(time).toBeCloseTo(0.4 + (misses + 2) * 1.45, 1)
 })
 
 it('knocks the top weight off when a NaN lands in the cart', () => {
