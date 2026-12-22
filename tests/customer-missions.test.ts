@@ -224,6 +224,25 @@ it('warns about the chase, flags a press out of range and leaves the miss on scr
   expect(run.hint).toBe('Catch the second #204 before it ships')
 })
 
+it('keeps explaining a shipped duplicate until the rescan, even through late presses', () => {
+  const { run, fly, tap } = station(30)
+  Object.assign(run.drone, receipt)
+  tap()
+  Object.assign(run.drone, { x: -3, z: 0 })
+  fly(0, 0, 10)
+  tap()
+  expect(run.hint).toMatch(/^Duplicate shipped: \+1 error/)
+  Object.assign(run.drone, receipt)
+  tap()
+  Object.assign(run.drone, { x: -3, z: 0 })
+  expect(run.hint).toBe('Catch the second #204 before it ships')
+  tap()
+  expect(run.hint).toMatch(/^Out of range/)
+  Object.assign(run.drone, run.shift)
+  fly()
+  expect(run.hint).toMatch(/^Hold Test/)
+})
+
 it('keeps a caught duplicate through repeated taps, then undoes it on purpose', () => {
   const { run, fly, tap, dispatch } = station(30)
   dispatch()
