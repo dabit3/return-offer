@@ -181,6 +181,10 @@ canvas {
 #sound[data-layout=touch] { top: 10px; right: 60px; }
 @media (max-width: 492px) and (min-height: 321px) {
   #sound:not([hidden]) { top: 60px; right: 10px; }
+  /* The radio button above is 44px tall and starts 60px under the mission card. */
+  .radio-bulletin { margin-top: max(4px, calc(var(--stars-bottom, 0px) - var(--mission-bottom) - 104px)); }
+  [data-brief] .radio-bulletin { width: calc(100vw - 150px); }
+  [data-brief] .radio-bulletin strong { display: none; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   #tech-radio:not([hidden]) {
@@ -192,7 +196,8 @@ canvas {
   }
   #tech-radio button { justify-content: center; width: 44px; min-height: 44px; }
   #tech-radio :is(button span, kbd) { display: none; }
-  .radio-bulletin { font-size: 12px; }
+  /* Drop below the star headline. The radio button starts 8px under the mission card. */
+  .radio-bulletin { margin-top: max(4px, calc(var(--stars-bottom, 0px) - var(--mission-bottom) - 52px)); font-size: 12px; }
 }
 @media (max-height: 320px) {
   .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {

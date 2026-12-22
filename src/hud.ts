@@ -110,6 +110,7 @@ export class Hud {
   private layout!: ReturnType<typeof hudLayout>
   private missionBounds?: Bounds
   private speedBounds?: Bounds
+  private heatBounds?: Bounds
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
   private stuntBounds?: Bounds
@@ -291,13 +292,19 @@ export class Hud {
     const delta = bearing(data.person, target) - data.yaw
     const screen = new T.Vector3(target.x, this.city.ground(target) + height, target.z).project(data.camera)
     const off = Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
-    const x = off ? Math.sin(delta) < 0 ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
+    let x = off ? Math.sin(delta) < 0 ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
     const panel = this.missionBounds
     const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
-    const y = Math.max(safe, off ? this.height * 0.5 : (0.5 - screen.y / 2) * this.height)
+    let y = Math.max(safe, off ? this.height * 0.5 : (0.5 - screen.y / 2) * this.height)
     if (this.layout.short && y > this.height - 90) return
     const text = metric(data.objective?.beeline ? d : data.remaining || d)
     const w = text.length * 9.5 + 19
+    // The star card is drawn later, so this is its place in the last frame.
+    const heat = this.heatBounds
+    if (heat && x + w / 2 > heat.x && x - w / 2 < heat.x + heat.w && y > heat.y && y - 52 < heat.y + heat.h) {
+      if (off) x = heat.x - w / 2 - 10
+      else y = heat.y + heat.h + 58
+    }
     c.save()
     c.translate(x, y)
     this.box(-w / 2, -52, w, 26, black)
@@ -1886,12 +1893,14 @@ export class Hud {
     c.save()
     c.translate(place.right, place.top)
     c.scale(unit, unit)
-    const height = this.viralityCard(heat, time, (this.width - 2 * this.layout.edge) / unit)
+    const card = this.viralityCard(heat, time, (this.width - 2 * this.layout.edge) / unit)
     c.restore()
-    return place.top + height * unit
+    const w = card.w * unit, h = card.h * unit
+    this.heatBounds = { x: place.right - w, y: place.top, w, h }
+    return place.top + h
   }
 
-  // Draws leftward from the origin and returns the height used.
+  // Draws leftward from the origin and returns the size used.
   private viralityCard(heat: HeatDisplay, time: number, available: number) {
     const c = this.c
     const right = 0, top = 0
@@ -1922,9 +1931,9 @@ export class Hud {
     const rail = compact && innerWidth > 492
     const guide = heat.guide && (rail ? heatGuideShort : heat.guide)
     const headline = guide && (compact || this.controls.touch) ? undefined : toast?.headline
-    if (!guide && !headline) return top + h
+    if (!guide && !headline) return { w, h }
     const alpha = guide ? 1 : toast?.alpha ?? 0
-    if (alpha <= 0.01) return top + h
+    if (alpha <= 0.01) return { w, h }
     const toastW = rail ? 290 : Math.min(368, available)
     const toastX = right - toastW
     const toastY = top + h + 10
@@ -1949,7 +1958,7 @@ export class Hud {
       this.text(line, toastX + 14, toastY + (newsH || 8) + 11 + i * 21, bodyFont, yellow, 'left', maxLineW)
     })
     c.restore()
-    return toastY + toastH
+    return { w: Math.max(w, toastW), h: toastY + toastH }
   }
 
   clearNeighborhoodBanner() {
@@ -2274,10 +2283,12 @@ export class Hud {
       this.routeLabel(data.missionLabel.toUpperCase(), edge + 15 * unit, edge + 20 * unit, unit)
     }
     if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
+    this.heatBounds = undefined
     let bannerTop = 0
     if (data.heat && !data.telescope && !data.obscura && !data.objective?.dialogue) {
       bannerTop = this.virality(data.heat, data.time, !!data.drive) + 10
     }
+    this.canvas.parentElement!.style.setProperty('--stars-bottom', data.drive ? bannerTop * this.scale + 'px' : '0px')
     if (data.founderMode) {
       const right = this.width - (this.controls.touch ? 22 : 38)
       const top = Math.max(this.controls.touch ? 108 : 94, bannerTop)

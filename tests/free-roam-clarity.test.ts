@@ -87,3 +87,26 @@ it('points at an objective until its prompt takes over', async () => {
   hud.marker(data, { x: 0, z: 0 }, 1)
   expect(text).toHaveBeenCalledOnce()
 })
+
+it('moves the route distance out from under the star card', async () => {
+  const { Hud } = await import('../src/hud')
+  const { PerspectiveCamera } = await import('three')
+  const translate = vi.fn()
+  const hud = Object.assign(Object.create(Hud.prototype), {
+    c: new Proxy({}, { get: (_, key) => key === 'translate' ? translate : vi.fn(), set: () => true }),
+    text: vi.fn(), box: vi.fn(), city: { ground: () => 0 }, width: 1150, height: 646,
+  })
+  Object.defineProperty(hud, 'layout', { value: { short: false } })
+  const side = { person: { x: 0, z: 0 }, yaw: 0, remaining: 0, time: 0, camera: new PerspectiveCamera(), objective: {} }
+  const at = (yaw: number) => {
+    translate.mockClear()
+    hud.marker({ ...side, yaw }, { x: 0, z: 100 }, 1)
+    return translate.mock.calls[0]
+  }
+  const right = [Math.PI / 2, -Math.PI / 2].find(yaw => at(yaw)[0] > 575)!
+  expect(at(right)).toEqual([1092, 323])
+  hud.heatBounds = { x: 740, y: 107, w: 390, h: 200 }
+  expect(at(right)[0]).toBeLessThan(740)
+  expect(at(right)[1]).toBe(323)
+  expect(at(-right)).toEqual([58, 323])
+})
