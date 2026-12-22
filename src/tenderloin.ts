@@ -320,6 +320,11 @@ export class StreetFights {
     actor.borrow(this.assets, 'fall', 0, 0, LIE)
   }
 
+  private holdFlat(actor: Actor) {
+    actor.borrow(this.assets, 'fall', 0, 0, LIE)
+    if (actor.current) actor.current.time = LIE
+  }
+
   private settle(fight: Fight) {
     const { slot, spot } = fight
     slot.actor.rightGrip = undefined
@@ -329,7 +334,7 @@ export class StreetFights {
         this.hide(slot)
       } else {
         spot.state = 'out'
-        slot.actor.borrow(this.assets, 'fall', 0, 0, LIE)
+        this.holdFlat(slot.actor)
       }
     } else {
       spot.cooldown = this.clock + 25
@@ -481,7 +486,7 @@ export class StreetFights {
         break
       }
       case 'down':
-        if (actor.current && actor.current.time >= LIE) actor.borrow(this.assets, 'fall', 0, 0, LIE)
+        if (-fight.timer >= LIE) this.holdFlat(actor)
         if (fight.timer < -LIE - 0.5) {
           this.settle(fight)
           this.fight = undefined
