@@ -1,0 +1,493 @@
+import * as T from 'three'
+import { Actor } from './actors'
+import { crowd, type Assets, type Character } from './assets'
+import type { City, Street } from './city'
+import { roadPose } from './city'
+import type { Collision } from './collision'
+import { bearing, clamp, distance, offset, randomSource, turn, type Point } from './math'
+import { neighborhoodAt } from './neighborhood-banner'
+import { reachArm } from './reach'
+import type { Runner } from './runner'
+import { Shuffle } from './shuffle'
+import type { StreetLine } from './street-banter'
+import { spoken } from './voice'
+
+export const drifterLines = {
+  wake: [
+    'You just stepped on my bedroom, Patagonia.',
+    'Nice vest. Is the laptop in the vest or in the bag?',
+    'I had a Series A once. Now I have this corner, and you’re on it.',
+    'You woke me up for a product demo? Let’s see how you handle a punch.',
+  ],
+  hurt: [
+    'Ow! Who taught you that, your executive coach?',
+    'Ow! Is that what they teach at the startup gym?',
+  ],
+  out: [
+    'Fine. Let’s circle back tomorrow.',
+    'I’m taking a little sabbatical right here.',
+  ],
+  escaped: [
+    'Yeah, run back to your WeWork!',
+    'Go on! Sprint like your runway depends on it!',
+  ],
+  robbed: [
+    'Thanks for the AirPods. Five stars.',
+    'I’ll take the phone. Consider it a seed round.',
+  ],
+  mumble: [
+    'Five more minutes. The board can wait.',
+    'No. I’m not taking your Calendly link.',
+  ],
+}
+
+export type DrifterLine = keyof typeof drifterLines
+export type FightEvent = 'start' | 'swing' | 'hit' | 'landed' | 'whiff' | 'won' | 'robbed' | 'escaped'
+
+const RANGE = 75
+const SLOTS = 8
+const WAKE = 4.2
+const CHASE = 4.6
+const REACH = 1.15
+const PUNCH = 1.75
+const GIVE_UP = 19
+const CHASE_LIMIT = 15
+const DOWN_TIME = 3.4
+const LIE = 2.25
+const grime = [0x5b5548, 0x4c513f, 0x6a5a49, 0x434a52, 0x5d4f55, 0x6f6a5c]
+const sleepers: Character[] = ['lou', 'otto', 'kyle', 'max', 'isaac', 'nik', 'blake', 'dev']
+
+export function inTenderloin(p: Point) {
+  return neighborhoodAt(p)?.name === 'TENDERLOIN'
+}
+
+interface Spot {
+  id: string
+  x: number
+  z: number
+  y: number
+  yaw: number
+  wall: number
+  hostile: boolean
+  bedding: 'cardboard' | 'bag' | 'tent' | 'cart'
+  state: 'asleep' | 'out' | 'gone'
+  cooldown: number
+  mumbled: number
+}
+
+interface Slot {
+  actor: Actor
+  bed: T.Mesh
+  tent: T.Object3D
+  cart: T.Object3D
+  spot?: Spot
+  arm: ReturnType<typeof reachArm>
+}
+
+interface Fight {
+  slot: Slot
+  spot: Spot
+  phase: 'rise' | 'chase' | 'windup' | 'swing' | 'stagger' | 'down' | 'leave' | 'return'
+  timer: number
+  elapsed: number
+  hp: number
+  yaw: number
+  hit: boolean
+}
+
+export class StreetFights {
+  readonly root = new T.Group()
+  line?: StreetLine
+  hits = 0
+  private slots: Slot[] = []
+  private streets = new Map<string, Spot[]>()
+  private fight?: Fight
+  private scan = 0
+  private down = 0
+  private punchTimer = 0
+  private playerArm?: ReturnType<typeof reachArm>
+  private decks = new Map<DrifterLine, Shuffle>()
+  private events: FightEvent[] = []
+  private clock = 0
+  private quietUntil = 0
+  private readonly fist = new T.Vector3()
+  private readonly bend = new T.Vector3()
+
+  constructor(scene: T.Scene, private assets: Assets, private city: City, private collision: Collision) {
+    scene.add(this.root)
+    const cardboard = new T.MeshStandardMaterial({ color: 0x8b704c, roughness: 0.95 })
+    const bag = new T.MeshStandardMaterial({ color: 0x3e4d5f, roughness: 0.85 })
+    for (let i = 0; i < SLOTS; i++) {
+      const name = sleepers[i] ?? crowd[i]
+      const actor = new Actor(assets, name, grime[i % grime.length])
+      actor.root.visible = false
+      this.root.add(actor.root)
+      const bed = new T.Mesh(new T.BoxGeometry(0.85, 0.05, 2), i % 2 ? bag : cardboard)
+      bed.visible = false
+      const tent = assets.object('tent', 2.3)
+      const cart = assets.object('cart', 1.1, true)
+      tent.visible = cart.visible = false
+      this.root.add(bed, tent, cart)
+      this.slots.push({ actor, bed, tent, cart, arm: reachArm(actor.model, 'Right') })
+    }
+  }
+
+  get downed() {
+    return this.down > 0
+  }
+
+  get fighting() {
+    const phase = this.fight?.phase
+    return !!phase && phase !== 'down' && phase !== 'leave' && phase !== 'return'
+  }
+
+  get attacker() {
+    return this.fighting ? this.fight!.slot.actor.position : undefined
+  }
+
+  clear() {
+    if (this.fight) this.settle(this.fight)
+    this.fight = undefined
+    this.down = this.hits = this.punchTimer = 0
+    this.line = undefined
+    this.scan = 0
+  }
+
+  punch(runner: Runner) {
+    const fight = this.fight
+    if (!fight || !this.fighting || this.down > 0) return false
+    const them = fight.slot.actor.position
+    const gap = distance(runner.position, them)
+    if (gap > 3.2) return false
+    if (this.punchTimer > 0) return true
+    this.punchTimer = 0.34
+    runner.yaw = bearing(runner.position, them)
+    if (gap <= PUNCH && fight.phase !== 'stagger') {
+      fight.hp--
+      this.events.push('landed')
+      if (fight.hp <= 0) {
+        fight.phase = 'down'
+        fight.timer = 0
+        fight.slot.actor.borrow(this.assets, 'fall', 0.12, 1, 0)
+        this.say('out', fight.slot.actor)
+        this.events.push('won')
+      } else {
+        fight.phase = 'stagger'
+        fight.timer = 0.55
+        this.say('hurt', fight.slot.actor)
+      }
+    } else this.events.push('whiff')
+    return true
+  }
+
+  update(dt: number, runner: Runner, roaming: boolean, clock: number): FightEvent[] {
+    this.clock = clock
+    if (this.line && clock >= this.line.until) this.line = undefined
+    const events = this.events
+    this.events = []
+    const near = roaming || !!this.fight ? this.nearTenderloin(runner.position) : false
+    if (!roaming && this.fight) this.clear()
+    if ((this.scan -= dt) <= 0) {
+      this.scan = 0.5
+      this.assign(near ? runner.position : undefined)
+    }
+    this.updatePlayer(dt, runner)
+    if (this.fight) this.updateFight(dt, runner, events)
+    else if (roaming && this.down <= 0) this.wake(runner, events)
+    for (const slot of this.slots) if (slot.actor.root.visible) slot.actor.animate(dt)
+    return events
+  }
+
+  private nearTenderloin(p: Point) {
+    return inTenderloin(p) || [[30, 0], [-30, 0], [0, 30], [0, -30]].some(([x, z]) => inTenderloin({ x: p.x + x, z: p.z + z }))
+  }
+
+  private say(kind: DrifterLine, actor: Actor) {
+    const lines = drifterLines[kind]
+    let deck = this.decks.get(kind)
+    if (!deck) this.decks.set(kind, deck = new Shuffle(lines.length))
+    const text = lines[deck.next()]
+    const at = actor.position
+    this.line = { kind: 'drifter', at: { x: at.x, y: at.y, z: at.z }, text, reaction: true, until: this.clock + Math.max(2.4, spoken('drifter', text).duration + 0.3) }
+  }
+
+  private spots(street: Street) {
+    let spots = this.streets.get(street.id)
+    if (spots) return spots
+    spots = []
+    if (street.area.includes('Tenderloin') && street.grade !== 7 && street.sidewalk > 1.6) {
+      let seed = 0
+      for (const ch of street.id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619)
+      const random = randomSource(seed)
+      for (let s = 8 + random() * 20; s < street.length - 8; s += 22 + random() * 34) {
+        const wall = random() < 0.5 ? -1 : 1
+        const side = wall * (street.halfWidth + street.sidewalk - 0.55)
+        const pose = roadPose(street, s, side)
+        if (!inTenderloin(pose)) continue
+        const pick = random()
+        spots.push({
+          id: street.id + ':' + Math.round(s), x: pose.x, z: pose.z, y: 0, yaw: pose.yaw, wall,
+          hostile: random() < 0.34,
+          bedding: pick < 0.22 ? 'tent' : pick < 0.4 ? 'cart' : pick < 0.7 ? 'bag' : 'cardboard',
+          state: 'asleep', cooldown: 0, mumbled: 0,
+        })
+      }
+    }
+    this.streets.set(street.id, spots)
+    return spots
+  }
+
+  private assign(center?: Point) {
+    const keep = this.fight?.slot
+    const candidates: Spot[] = []
+    if (center) {
+      const seen = new Set<string>()
+      for (const block of this.city.nearby(center, RANGE)) {
+        for (const street of block.streets) {
+          if (seen.has(street.id)) continue
+          seen.add(street.id)
+          for (const spot of this.spots(street)) {
+            if (spot.state !== 'gone' && distance(spot, center) < RANGE && spot !== this.fight?.spot) candidates.push(spot)
+          }
+        }
+      }
+      candidates.sort((a, b) => distance(a, center) - distance(b, center))
+    }
+    const wanted = new Set(candidates.slice(0, keep ? SLOTS - 1 : SLOTS))
+    const free: Slot[] = []
+    for (const slot of this.slots) {
+      if (slot === keep) continue
+      if (slot.spot && wanted.has(slot.spot)) wanted.delete(slot.spot)
+      else {
+        this.hide(slot)
+        free.push(slot)
+      }
+    }
+    for (const spot of wanted) {
+      const slot = free.pop()
+      if (!slot) break
+      if (this.collision.blocked(spot, 0.35)) {
+        spot.state = 'gone'
+        continue
+      }
+      this.show(slot, spot)
+    }
+  }
+
+  private hide(slot: Slot) {
+    slot.spot = undefined
+    slot.actor.root.visible = slot.bed.visible = slot.tent.visible = slot.cart.visible = false
+  }
+
+  private show(slot: Slot, spot: Spot) {
+    slot.spot = spot
+    spot.y = this.city.ground(spot)
+    const along = spot.yaw
+    const bed = offset(spot, along, 0, 0)
+    slot.bed.position.set(bed.x, spot.y + 0.03, bed.z)
+    slot.bed.rotation.y = -along
+    slot.bed.visible = spot.bedding !== 'tent'
+    slot.tent.visible = spot.bedding === 'tent'
+    if (slot.tent.visible) {
+      const at = offset(spot, along, 2.1, 0)
+      slot.tent.position.set(at.x, this.city.ground(at), at.z)
+      slot.tent.rotation.y = -along + Math.PI / 2
+    }
+    slot.cart.visible = spot.bedding === 'cart'
+    if (slot.cart.visible) {
+      const at = offset(spot, along, -1.6, 0)
+      slot.cart.position.set(at.x, this.city.ground(at), at.z)
+      slot.cart.rotation.y = -along + 0.4
+    }
+    this.lieDown(slot.actor, spot)
+    slot.actor.root.visible = true
+  }
+
+  private lieDown(actor: Actor, spot: Spot) {
+    actor.place(this.city, { x: spot.x, z: spot.z }, spot.yaw)
+    actor.position.y = spot.y + 0.04
+    actor.borrow(this.assets, 'fall', 0, 0, LIE)
+  }
+
+  private settle(fight: Fight) {
+    const { slot, spot } = fight
+    slot.actor.rightGrip = undefined
+    if (fight.phase === 'down' || fight.phase === 'leave') {
+      if (fight.phase === 'leave') {
+        spot.state = 'gone'
+        this.hide(slot)
+      } else spot.state = 'out'
+    } else {
+      spot.cooldown = this.clock + 25
+      if (slot.spot === spot) this.lieDown(slot.actor, spot)
+    }
+  }
+
+  private wake(runner: Runner, events: FightEvent[]) {
+    let best: Slot | undefined, gap = WAKE
+    for (const slot of this.slots) {
+      const spot = slot.spot
+      if (!spot || spot.state !== 'asleep' || !slot.actor.root.visible) continue
+      const d = distance(spot, runner.position)
+      if (spot.hostile && spot.cooldown <= this.clock && d < gap) {
+        best = slot
+        gap = d
+      } else if (!spot.hostile && d < 2.2 && spot.mumbled <= this.clock && !this.line && this.clock > this.quietUntil) {
+        spot.mumbled = this.clock + 60
+        this.quietUntil = this.clock + 12
+        this.say('mumble', slot.actor)
+      }
+    }
+    if (!best || !inTenderloin(runner.position)) return
+    const spot = best.spot!
+    this.fight = { slot: best, spot, phase: 'rise', timer: 1.7, elapsed: 0, hp: 3, yaw: spot.yaw, hit: false }
+    this.hits = 0
+    best.actor.borrow(this.assets, 'fall', 0.05, -1.35, LIE)
+    this.say('wake', best.actor)
+    events.push('start')
+  }
+
+  private updatePlayer(dt: number, runner: Runner) {
+    if (this.down > 0) {
+      this.down -= dt
+      runner.borrow(this.assets, 'fall', 0.15, this.down > DOWN_TIME - 2.2 ? 1 : 0, runner.action === 'fall' ? runner.current?.time ?? 0 : 0)
+      if (this.down <= 0) {
+        this.hits = 0
+        runner.pose('idle', 0.4)
+      }
+    }
+    if (this.punchTimer > 0) {
+      this.punchTimer -= dt
+      const arm = this.playerArm ??= reachArm(runner.model, 'Right')
+      const extend = Math.sin(clamp(1 - this.punchTimer / 0.34, 0, 1) * Math.PI)
+      const head = runner.position
+      const scale = runner.root.scale.y
+      const yaw = runner.yaw
+      const front = offset(head, yaw, 0.22 + 0.5 * extend * scale, 0.14 * (1 - extend))
+      this.fist.set(front.x, head.y + 1.38 * scale, front.z)
+      const out = offset({ x: 0, z: 0 }, yaw, 0, 1)
+      this.bend.set(out.x, -0.7, out.z).normalize()
+      runner.rightGrip = () => arm(this.fist, this.bend)
+      if (this.punchTimer <= 0) runner.rightGrip = undefined
+    }
+  }
+
+  private updateFight(dt: number, runner: Runner, events: FightEvent[]) {
+    const fight = this.fight!
+    const { slot, spot } = fight
+    const actor = slot.actor
+    const me = runner.position
+    const gap = distance(actor.position, me)
+    fight.timer -= dt
+    fight.elapsed += dt
+    actor.rightGrip = undefined
+    const step = (speed: number, goal: Point, stop = 0) => {
+      const yaw = bearing(actor.position, goal)
+      fight.yaw = turn(fight.yaw, yaw, 10, dt)
+      const move = Math.min(speed * dt, Math.max(0, distance(actor.position, goal) - stop))
+      const next = offset(actor.position, fight.yaw, move)
+      if (move > 0 && !this.collision.blocked(next, 0.3)) actor.place(this.city, next, fight.yaw)
+      else actor.place(this.city, actor.position, fight.yaw)
+      actor.locomotion(move / dt)
+      return distance(actor.position, goal) <= stop + 0.05
+    }
+    const escape = gap > GIVE_UP || !this.nearTenderloin(me) || fight.elapsed > CHASE_LIMIT
+    switch (fight.phase) {
+      case 'rise':
+        actor.place(this.city, actor.position, fight.yaw = turn(fight.yaw, bearing(actor.position, me), 3, dt))
+        if (fight.timer <= 0) fight.phase = 'chase'
+        break
+      case 'chase':
+        if (escape && this.down <= 0) {
+          this.say('escaped', actor)
+          events.push('escaped')
+          fight.phase = 'return'
+          break
+        }
+        if (this.down > 0) {
+          fight.phase = 'leave'
+          fight.timer = 6
+          break
+        }
+        if (step(CHASE, me, REACH * 0.85) || gap < REACH) {
+          fight.phase = 'windup'
+          fight.timer = 0.42
+          fight.hit = false
+          events.push('swing')
+        }
+        break
+      case 'windup':
+      case 'swing': {
+        actor.locomotion(0)
+        fight.yaw = turn(fight.yaw, bearing(actor.position, me), 12, dt)
+        actor.place(this.city, actor.position, fight.yaw)
+        const windup = fight.phase === 'windup'
+        const t = windup ? 1 - fight.timer / 0.42 : 1 - fight.timer / 0.2
+        const reach = windup ? -0.2 * t : -0.2 + 0.85 * Math.sin(t * Math.PI / 2)
+        const scale = actor.root.scale.y
+        const fist = offset(actor.position, fight.yaw, 0.25 + reach * scale, windup ? 0.25 : 0.12)
+        const at = new T.Vector3(fist.x, actor.position.y + 1.42 * scale, fist.z)
+        const side = offset({ x: 0, z: 0 }, fight.yaw, 0, 1)
+        const bend = new T.Vector3(side.x, -0.6, side.z).normalize()
+        actor.rightGrip = () => slot.arm(at, bend)
+        if (fight.timer > 0) break
+        if (windup) {
+          fight.phase = 'swing'
+          fight.timer = 0.2
+        } else {
+          if (gap < REACH + 0.45 && this.down <= 0) {
+            this.hits++
+            events.push('hit')
+            const away = bearing(actor.position, me)
+            const push = offset({ x: 0, z: 0 }, away, 0.7)
+            const to = this.collision.move(me, push.x, push.z, false, me.y)
+            me.x = to.x
+            me.z = to.z
+            if (this.hits >= 3) {
+              this.down = DOWN_TIME
+              events.push('robbed')
+              this.say('robbed', actor)
+              fight.phase = 'leave'
+              fight.timer = 7
+              break
+            }
+          }
+          fight.phase = 'chase'
+          fight.timer = 0
+        }
+        break
+      }
+      case 'stagger': {
+        const away = bearing(me, actor.position)
+        const back = offset(actor.position, away, 1.6 * dt)
+        if (!this.collision.blocked(back, 0.3)) actor.place(this.city, back, fight.yaw)
+        actor.locomotion(0)
+        if (fight.timer <= 0) fight.phase = 'chase'
+        break
+      }
+      case 'down':
+        actor.locomotion(0)
+        if (actor.current && actor.current.time >= LIE) actor.borrow(this.assets, 'fall', 0, 0, LIE)
+        if (fight.timer < -1.5) {
+          this.settle(fight)
+          this.fight = undefined
+        }
+        break
+      case 'leave': {
+        const away = offset(spot, spot.yaw, 40)
+        step(1.4, away)
+        if (fight.timer <= 0) {
+          this.settle(fight)
+          this.fight = undefined
+        }
+        break
+      }
+      case 'return':
+        if (step(1.5, spot, 0)) {
+          this.settle(fight)
+          this.fight = undefined
+        }
+        break
+    }
+  }
+}

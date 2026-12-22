@@ -1407,7 +1407,7 @@ export class Hud {
     const visible = Math.abs(screen.x) < 0.94 && Math.abs(screen.y) < 0.9 &&
       screen.z > (camera.reversedDepth ? 0 : -1) && screen.z < 1
     if (!visible && !reaction) return
-    const heading = reaction ? { pedestrian: 'PEDESTRIAN', driver: 'DRIVER', scooter: 'SCOOTER RIDER', cyclist: 'CYCLIST' }[kind] : 'OVERHEARD'
+    const heading = reaction ? { pedestrian: 'PEDESTRIAN', driver: 'DRIVER', scooter: 'SCOOTER RIDER', cyclist: 'CYCLIST', drifter: 'LOCAL' }[kind] : 'OVERHEARD'
     const accent = reaction ? yellow : mint
     const anchorX = (0.5 + screen.x * 0.5) * this.width
     if (this.controls.touch && this.controls.compactTouchLayout) {

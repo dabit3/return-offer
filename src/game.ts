@@ -61,7 +61,8 @@ import { satireDialogue, satireEncounter, satireSites } from './tech-satire'
 import { surfFounderEncounter, surfFounderLines, surfFounderStop } from './surf-founder'
 import { trackerPanel } from './tracker'
 import { SutroOverlook, sutroBridgeOverlook, sutroOverlook } from './sutro-detox'
-import { overhearDistance, reactionDistance, StreetBanter } from './street-banter'
+import { overhearDistance, reactionDistance, StreetBanter, type StreetLine } from './street-banter'
+import { StreetFights } from './tenderloin'
 import { StreetRiders } from './street-riders'
 import { StuntProgress, type JumpTelemetry } from './stunt-jumps'
 import { Traffic } from './traffic'
@@ -100,6 +101,8 @@ export class Game {
   private traffic: Traffic
   private railway: Railway
   private pedestrians: Pedestrians
+  private streetFights: StreetFights
+  private fightLine?: StreetLine
   private streetRiders: StreetRiders
   private streetBanter = new StreetBanter()
   private passenger?: { speaker: string, text: string }
@@ -194,6 +197,7 @@ export class Game {
     this.railway = new Railway(assets, city, this.collision, sound, this.runner, view.lamps)
     scene.add(this.railway.root)
     this.pedestrians = new Pedestrians(scene, assets, city, directions, this.collision, this.traffic)
+    this.streetFights = new StreetFights(scene, assets, city, this.collision)
     this.streetRiders = new StreetRiders(scene, assets, city, this.collision)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
     this.drivingEffects = new DrivingEffects(scene)
@@ -642,6 +646,7 @@ export class Game {
     this.traffic.clear()
     this.railway.reset(place.platform)
     this.pedestrians.clear()
+    this.streetFights.clear()
     this.streetRiders.clear()
     this.streetBanter.clear(this.time)
     this.peakCarPitch = undefined
@@ -1032,12 +1037,13 @@ export class Game {
       if (driftRunning && drift.seconds !== undefined) tickDrift()
     } else {
       if (driftRunning) tickDrift()
-      const job = this.nearJob()
+      const punched = !this.railway.aboard && controls.pressed('KeyE') && this.streetFights.punch(runner)
+      const job = punched ? undefined : this.nearJob()
       if (job && controls.pressed('KeyE', 'Enter')) {
         this.started = true
         return void this.travel(job)
       }
-      const interact = controls.pressed('KeyE')
+      const interact = !punched && controls.pressed('KeyE')
       const lombard = interact && !this.railway.aboard ? this.world.lombardTrial.interact(runner.position) : undefined
       const deck = !lombard && interact && !this.railway.aboard ? this.deckDrop.interact(runner.position) : undefined
       if (lombard === 'start') {
@@ -1094,7 +1100,8 @@ export class Game {
         }
       }
       runner.look(dt, controls)
-      if (!this.railway.aboard) {
+      if (this.streetFights.downed) runner.freeze(runner.yaw, dt)
+      else if (!this.railway.aboard) {
         runner.move(dt, controls, undefined, this.founderMode.sprintMultiplier)
         const step = this.world.lombardTrial.advance(runner.position)
         if (step?.kind === 'checkpoint') {
@@ -1149,6 +1156,28 @@ export class Game {
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
     if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
+  }
+
+  private brawl(dt: number) {
+    const { runner, controls, sound, streetFights } = this
+    const roaming = !this.inOpening && !this.active && !this.driving.active && !this.railway.aboard && !this.viewer
+    for (const event of streetFights.update(dt, runner, roaming, this.time)) {
+      if (event === 'start') this.notify(`${controls.actionLabel}  Fight back   ·   Sprint to get away`, 4)
+      else if (event === 'swing') sound.play('whoosh', 0.22, 1.7)
+      else if (event === 'whiff') sound.play('whoosh', 0.26, 1.9)
+      else if (event === 'landed') {
+        sound.play('bump', 0.72, 1.35)
+        controls.rumble(0.35, 0.12)
+      } else if (event === 'hit') {
+        sound.play('bump', 0.85, 0.85)
+        controls.rumble(0.8, 0.25)
+      } else if (event === 'won') sound.play('foley', 0.6, 0.8)
+      else if (event === 'robbed') this.notify('You got jumped. Your AirPods are gone.', 4)
+      else if (event === 'escaped') this.notify('You got away.', 2.4)
+    }
+    const line = streetFights.line
+    if (line && line !== this.fightLine) sound.comment('drifter', line.text, 0.85)
+    this.fightLine = line
   }
 
   private updateStreetBanter(quiet: boolean) {
@@ -1313,6 +1342,7 @@ export class Game {
     biotechLongevity.update(this.sound.line)
     courtside.update(this.sound.line)
     this.populate(dt)
+    this.brawl(dt)
     this.virality.update(dt, this.heatSuppressed)
     this.checkHeatAntics(dt)
     this.pressDrone.update(dt, this.virality.stars, this.heatSuppressed, runner.position,
@@ -1330,7 +1360,7 @@ export class Game {
     const cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
     const previousBubble = this.streetBanter.line
     this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking || this.passenger ||
-      this.railway.aboard || this.career.state.assignment))
+      this.railway.aboard || this.career.state.assignment || this.streetFights.line))
     const bubble = this.streetBanter.line
     if (bubble && bubble !== previousBubble && !this.radio.enabled && !this.sound.commenting) {
       this.sound.comment(bubble.kind, bubble.text, bubble.reaction ? .67 : .48)
@@ -1564,7 +1594,7 @@ export class Game {
       remaining: route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line ?? this.passengerLine,
-      streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
+      streetLine: this.streetFights.line ?? this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
       title: this.career.rank, street: road?.street.name || '', district: this.district,
       missionLabel, actComplete, scorecard: this.scorecard,
       mood: this.view.weather.mood,
