@@ -1158,9 +1158,16 @@ export class Game {
     if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
   }
 
+  private get hustling() {
+    const { ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial } = this.world
+    const timedHustles = [ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial, this.slalom, this.deckDrop, this.coffee]
+    return this.slalom.running || timedHustles.some(h => 'seconds' in h && h.seconds !== undefined)
+  }
+
   private brawl(dt: number) {
     const { runner, controls, sound, streetFights } = this
-    const roaming = !this.inOpening && !this.active && !this.driving.active && !this.railway.aboard && !this.viewer
+    const roaming = !this.inOpening && !this.active && !this.driving.active && !this.railway.aboard && !this.viewer &&
+      !this.hustling
     for (const event of streetFights.update(dt, runner, roaming, this.time)) {
       if (event === 'start') this.notify(`${controls.actionLabel}  Fight back   ·   Sprint to get away`, 4)
       else if (event === 'swing') sound.play('whoosh', 0.22, 1.7)
