@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Assets } from './assets'
 import type { Building, City } from './city'
 import type { Collision } from './collision'
@@ -6,7 +7,7 @@ import { lombardHomes } from './lombard-block'
 import { grantCorner, grantGallery, pagoda } from './grant-avenue'
 import { doolanLarson, haightHouse, haightWindows } from './haight-ashbury'
 import { roomProjection, paneReflection, type WindowReflection } from './reflection'
-import { clamp, distance, randomSource } from './math'
+import { clamp, distance, randomSource, type Point } from './math'
 import { Scenery } from './scenery'
 import { podium, pyramid } from './tower-bases'
 import { apartmentGlass, openings, sashMap } from './apartments'
@@ -16,6 +17,8 @@ import { Hardware } from './hardware'
 import { roofLayer } from './skylight'
 import { ShopSigns, shopStreet } from './shop-signs'
 import { theatreLot } from './castro-block'
+import { claddingCell, duplicateOutline, namedTower, planRing } from './named-towers'
+import type { Crown, NamedTower } from './named-towers'
 
 // Each shop has a single room spanning both windows and the recessed door.
 // Indices are one-based, in reading order in the 4x3 interior atlas.
@@ -68,13 +71,6 @@ const interiorLighting = `
     return mix(lamp*lit*shade,vec3(.125,.096,.074),smoothstep(175.,510.,range))*dusk;
   }
 `
-
-function officeTile(b: Building, variety: number) {
-  if (distance(b, { x: 4075, z: -3565 }) < 4) return officesStart + 1 // 555 California
-  if (distance(b, { x: 4366, z: -3619 }) < 4) return officesStart + 3
-  if (distance(b, { x: 4817, z: -3305 }) < 4) return officesStart
-  return officesStart + Math.floor(variety * modules.length)
-}
 
 // A footprint's bounding-box centre can sit in an open courtyard. Fit the
 // mechanical plant inside the largest inscribed circle of the roof triangles.
@@ -375,6 +371,22 @@ function grade(city: City, a: T.Vector2, b: T.Vector2) {
   }
   return { low, high }
 }
+
+const disc = new T.CylinderGeometry(1, 1, 1, 24).rotateX(Math.PI / 2)
+// One quarter of Saint Mary's roof, a pair of hyperbolic paraboloids rising
+// from a unit square to a narrow cross. Instances scale it to the cathedral.
+const slot = .048
+const quarterShell = mergeGeometries([-1, 1].map(side => {
+  const surface = new T.PlaneGeometry(1, 1, 8, 14)
+  const { position, uv } = surface.attributes
+  for (let i = 0; i < position.count; i++) {
+    const t = uv.getY(i), s = side > 0 ? uv.getX(i) : 1 - uv.getX(i)
+    const corner = 1 + (slot - 1) * t
+    position.setXYZ(i, side * (slot + (corner - slot) * s), t, 1 + (corner - 1) * s)
+  }
+  return surface.deleteAttribute('uv').deleteAttribute('normal')
+}))
+quarterShell.computeVertexNormals()
 
 class Shells {
   private positions: number[] = []
@@ -784,6 +796,234 @@ class Shells {
     }
   }
 
+  // A facade panel between two perimeter edges, vertical or raked.
+  private panel(a: T.Vector3, b: T.Vector3, c: T.Vector3, d: T.Vector3, tile: number, u0: number, u1: number, v0: number) {
+    const i = this.positions.length / 3
+    this.vertex(a.x, a.y, a.z, u0, v0, .86)
+    this.vertex(b.x, b.y, b.z, u1, v0, .86)
+    this.vertex(c.x, c.y, c.z, u1, 1, 1)
+    this.vertex(d.x, d.y, d.z, u0, 1, 1)
+    const width = a.distanceTo(b) / Math.max(.001, u1 - u0)
+    const height = a.distanceTo(d) / Math.max(.001, 1 - v0)
+    for (let corner = 0; corner < 4; corner++) this.cells.push(tile, width, height, 0)
+    this.indices.push(i, i + 1, i + 2, i, i + 2, i + 3)
+  }
+
+  private cap(ring: T.Vector3[], tile = 41, shade = .9, under = false) {
+    const start = this.positions.length / 3
+    for (const p of ring) {
+      this.vertex(p.x, p.y, p.z, p.x / 9, p.z / 9, shade)
+      this.cells.push(tile, 0, 0, 0)
+    }
+    for (const [a, c, d] of T.ShapeUtils.triangulateShape(ring.map(p => new T.Vector2(p.x, p.z)), [])) {
+      this.indices.push(start + a, start + (under ? c : d), start + (under ? d : c))
+    }
+  }
+
+  // Setbacks and crowns above the surveyed footprint's first roof.
+  private crown(named: NamedTower, points: T.Vector2[], ground: number, height: number) {
+    const footprint = points.map(p => ({ x: p.x, z: p.y }))
+    let x = 0, z = 0, area = 0
+    for (const [i, a] of footprint.entries()) {
+      const b = footprint[(i + 1) % footprint.length]
+      const cross = (a.x - footprint[0].x) * (b.z - footprint[0].z) - (b.x - footprint[0].x) * (a.z - footprint[0].z)
+      x += cross * (a.x + b.x + footprint[0].x) / 3
+      z += cross * (a.z + b.z + footprint[0].z) / 3
+      area += cross
+    }
+    const center = { x: x / area, z: z / area }
+    let summit = -Infinity
+    for (const [index, tier] of named.tiers.entries()) {
+      const { from, to, scale = 1, tip = 1, twist = 0, slant = 0 } = tier
+      const bottom = ground + height * from, top = ground + height * to
+      const [tile, width, rise] = claddingCell(tier.skin ?? named.skin)
+      const lower = planRing(tier, footprint, center, scale)
+      const span = Math.max(...lower.map(p => distance(p, center)))
+      const upper = planRing(tier, footprint, center, scale * tip, twist)
+        .map(p => new T.Vector3(p.x, top + slant * (.5 + (p.x - center.x) / (2 * span)), p.z))
+      const feet = lower.map(p => new T.Vector3(p.x, bottom, p.z))
+      if (index) this.cap(feet, 41, .6, true)
+      const hue = this.hue.clone()
+      if (tier.paint !== undefined) this.hue.set(tier.paint)
+      summit = Math.max(summit, top)
+      let u = 0
+      for (const [i, a] of feet.entries()) {
+        const j = (i + 1) % feet.length
+        const b = feet[j], c = upper[j], d = upper[i]
+        const length = a.distanceTo(b)
+        if (length < .05) continue
+        // The first tier's walls already reach the pavement.
+        if (index) this.panel(a, b, c, d, tile, u, u + length / width, 1 - (top - bottom) / rise)
+        u += length / width
+        const yaw = -Math.atan2(b.z - a.z, b.x - a.x)
+        if (!slant && tip === 1 && !twist && !tier.teeth) {
+          const color = new T.Color(named.paint).multiplyScalar(.9)
+          this.detail.box([(a.x + b.x) / 2, top, (a.z + b.z) / 2], [length + .3, .9, .5], color, yaw)
+        }
+        const { fins, band, braces } = named
+        if (band && to === named.tiers[named.tiers.length - 1].to) {
+          this.detail.box([(a.x + b.x) / 2, top - band.height / 2 + .5, (a.z + b.z) / 2],
+            [length + .7, band.height, (fins?.depth ?? .3) * 2 + .2], band.color, yaw)
+        }
+        if (fins && length > fins.spacing) {
+          const count = Math.round(length / fins.spacing)
+          for (let n = 0; n <= count; n++) {
+            const p = a.clone().lerp(b, n / count)
+            const foot = index ? bottom : bottom + Math.min(9, height * .06)
+            this.detail.box([p.x, (foot + top) / 2, p.z], [.42, top - foot, fins.depth * 2], fins.color, yaw)
+          }
+        }
+        if (braces && length > 8 && (index || named.tiers.length === 1)) {
+          const point = (s: number, t: number) => {
+            const p = a.clone().lerp(b, s).lerp(d.clone().lerp(c, s), t)
+            return [p.x + Math.sin(yaw) * .3, p.y, p.z + Math.cos(yaw) * .3] as [number, number, number]
+          }
+          const columns = Math.max(1, Math.round(length / braces.bay))
+          for (let row = 0; row < braces.rows; row++) {
+            const y0 = row / braces.rows, y1 = (row + 1) / braces.rows
+            for (let column = 0; column < columns; column++) {
+              const left = column / columns, right = (column + 1) / columns
+              const rising = (row + i) % 2 === 0
+              if (!braces.zigzag || rising) this.detail.beam(point(left, y0), point(right, y1), braces.width, braces.color)
+              if (!braces.zigzag || !rising) this.detail.beam(point(right, y0), point(left, y1), braces.width, braces.color)
+            }
+          }
+          this.detail.beam(point(0, 0), point(0, 1), braces.width, braces.color)
+        }
+      }
+      this.hue.copy(hue)
+      if (index) this.cap(upper)
+      else if (slant) this.cap(upper)
+    }
+    const at = (offset: [number, number] = [0, 0]) => ({ x: center.x + offset[0], z: center.z + offset[1] })
+    const trim = new T.Color(named.paint).multiplyScalar(.97)
+    if (!named.crowns.length && !named.tiers[named.tiers.length - 1].slant) {
+      const top = named.tiers[named.tiers.length - 1]
+      const side = Math.sqrt(Math.abs(area) / 2)
+      const reach = top.size ? Math.min(side * .4, Math.min(...top.size) * .7) : side * (top.scale ?? 1) * (top.tip ?? 1) * .48
+      const { x, z } = at(top.at)
+      const yaw = -Math.atan2(points[1].y - points[0].y, points[1].x - points[0].x)
+      this.detail.box([x, ground + height * top.to + 1.6, z], [reach, 3.2, reach * .7], 0x8d908f, yaw)
+    }
+    for (const crown of named.crowns) {
+      if (crown.kind === 'mast') {
+        const { x, z } = at(crown.at)
+        const width = crown.width ?? .5
+        this.detail.box([x, summit + crown.height * .2, z], [width * 2.4, crown.height * .4, width * 2.4], trim)
+        this.detail.cylinder([x, summit + crown.height / 2, z], width / 2, crown.height, 0xd4d7d6)
+      } else if (crown.kind === 'dome') {
+        const x = (points.reduce((n, p) => Math.max(n, p.x), -Infinity) + points.reduce((n, p) => Math.min(n, p.x), Infinity)) / 2 + crown.at[0]
+        const z = (points.reduce((n, p) => Math.max(n, p.y), -Infinity) + points.reduce((n, p) => Math.min(n, p.y), Infinity)) / 2 + crown.at[1]
+        this.detail.cylinder([x, summit + 1.2, z], crown.radius, 2.4, trim)
+        this.detail.cylinder([x, summit + 2.5, z], crown.radius * 1.12, .35, crown.color)
+        this.detail.sphere([x, summit + 2.6, z], [crown.radius, crown.height * .42, crown.radius], crown.color)
+        const peak = summit + 2.4 + crown.height * .42
+        this.detail.cylinder([x, peak + .7, z], .5, 1.8, trim)
+        this.detail.cylinder([x, peak + 3.4, z], .09, 4, 0xc6a95b)
+      } else if (crown.kind === 'fan') {
+        this.fan(at(crown.at), summit, crown.radius, crown.depth, crown.yaw * Math.PI / 180)
+      } else if (crown.kind === 'spires') this.church(crown, center, ground, summit)
+      else this.cathedral(crown, center, summit)
+    }
+  }
+
+  // Twin belfries either side of a gabled nave.
+  private church(crown: Extract<Crown, { kind: 'spires' }>, center: Point, ground: number, summit: number) {
+    const yaw = crown.yaw * Math.PI / 180
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    const middle = { x: center.x + crown.at[0], z: center.z + crown.at[1] }
+    const gold = 0xd0b265, white = 0xf3efe6, shadow = 0x3a3d40
+    const nave = 30, apex = summit + 13
+    const roof = (x: number, z: number, y: number) =>
+      new T.Vector3(middle.x + c * x + s * z, y, middle.z - s * x + c * z)
+    const half = crown.gap / 2, eave = half - 4.3
+    this.loft([roof(eave, 3, summit), roof(eave, 3 - nave, summit), roof(-eave, 3 - nave, summit), roof(-eave, 3, summit)],
+      [roof(0, 3, apex), roof(0, 3 - nave, apex), roof(0, 3 - nave, apex), roof(0, 3, apex)], 64)
+    for (const side of [-1, 1]) {
+      this.detail.beam(roof(side * eave, 3, summit).toArray(), roof(0, 3, apex).toArray(), .9, white)
+    }
+    const rose = roof(0, 3.1, summit + 3).toArray()
+    this.detail.solid(disc, rose, [2.9, 2.9, .5], white, yaw)
+    this.detail.solid(disc, rose, [2.3, 2.3, .7], shadow, yaw)
+    this.detail.box(roof(0, 3, apex + 1.4).toArray(), [.22, 2.8, .22], gold)
+    this.detail.box(roof(0, 3, apex + 1.9).toArray(), [1.4, .22, .22], gold, yaw)
+    for (const side of [-1, 1]) {
+      const { x, z } = roof(side * half, 0, 0)
+      const plan = (size: number, y: number, sides?: number) =>
+        planRing({ size: [size, size], yaw: crown.yaw, sides }, [], { x, z }).map(p => new T.Vector3(p.x, y, p.z))
+      const at = (share: number) => summit + crown.height * share
+      // The shaft starts below grade because the lot falls away to the west.
+      this.loft(plan(8, ground - 9), plan(8, at(.27)), 64)
+      this.detail.box([x, at(.27), z], [8.7, .8, 8.7], white, yaw)
+      this.loft(plan(6.4, at(.27)), plan(6, at(.52)), 64)
+      this.detail.box([x, at(.52), z], [6.9, .7, 6.9], white, yaw)
+      for (const [across, out] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const p = roof(side * half + across * 3.05, out * 3.05, at(.38)).toArray()
+        this.detail.box(p, [across ? .4 : 2.3, 6.4, across ? 2.3 : .4], shadow, yaw)
+        this.detail.box([p[0], p[1] + 3.5, p[2]], [across ? .7 : 3, .6, across ? 3 : .7], white, yaw)
+      }
+      for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const p = roof(side * half + dx * 3.4, dz * 3.4, 0)
+        const pinnacle = (size: number, y: number) =>
+          planRing({ size: [size, size], yaw: crown.yaw }, [], p).map(q => new T.Vector3(q.x, y, q.z))
+        this.loft(pinnacle(1.3, at(.27)), pinnacle(1.1, at(.44)), 64)
+        this.loft(pinnacle(1.4, at(.44)), pinnacle(.1, at(.56)), 64)
+      }
+      this.loft(plan(4.6, at(.52), 8), plan(4.2, at(.7), 8), 64)
+      this.detail.cylinder([x, at(.7), z], 2.6, .6, white)
+      this.loft(plan(3.6, at(.7), 8), plan(.3, at(1), 8), 64)
+      this.detail.box([x, at(1) + .9, z], [.18, 2.2, .18], gold)
+      this.detail.box([x, at(1) + 1.3, z], [1.2, .18, .18], gold, yaw)
+    }
+  }
+
+  // Eight smooth hyperbolic paraboloids carry a square plan up to a cross.
+  private cathedral(crown: Extract<Crown, { kind: 'saddle' }>, center: Point, summit: number) {
+    const yaw = crown.yaw * Math.PI / 180
+    const { half, height } = crown
+    const shell = 0xf1efe9, glass = 0x23282d, gap = slot * half
+    for (let quarter = 0; quarter < 4; quarter++) {
+      this.detail.solid(quarterShell, [center.x, summit, center.z], [half, height, half], shell, yaw + quarter * Math.PI / 2)
+      const angle = yaw + quarter * Math.PI / 2
+      const out = (r: number) => [center.x + Math.sin(angle) * r, center.z + Math.cos(angle) * r]
+      const [x, z] = out(half - .4)
+      this.detail.box([x, summit + height / 2, z], [gap * 2, height, .5], glass, angle)
+      const [rx, rz] = out(half / 2)
+      this.detail.box([rx, summit + height, rz], [gap * 2, .5, half], glass, angle)
+    }
+    const peak = summit + height
+    this.detail.cylinder([center.x, peak + 8, center.z], .22, 16.8, 0xd6cba8)
+    this.detail.box([center.x, peak + 12.6, center.z], [4.6, .4, .4], 0xd6cba8, yaw)
+  }
+
+  private loft(lower: T.Vector3[], upper: T.Vector3[], tile: number) {
+    for (const [i, a] of lower.entries()) {
+      const j = (i + 1) % lower.length
+      this.panel(a, lower[j], upper[j], upper[i], tile, 0, a.distanceTo(lower[j]) / 6, 1 - a.distanceTo(upper[i]) / 6)
+    }
+  }
+
+  // The Marriott's mirrored half-round window, glazed on both ends.
+  private fan(p: { x: number, z: number }, base: number, radius: number, depth: number, yaw: number) {
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    const at = (u: number, y: number, v: number) => new T.Vector3(p.x + c * u + s * v, base + y, p.z - s * u + c * v)
+    const segments = 18
+    for (let i = 0; i < segments; i++) {
+      const a = i * Math.PI / segments, b = (i + 1) * Math.PI / segments
+      const edge = (angle: number, v: number) => at(Math.cos(angle) * radius, Math.sin(angle) * radius, v)
+      const half = depth / 2
+      this.panel(edge(a, half), edge(a, -half), edge(b, -half), edge(b, half), 41, 0, 3, .6)
+      for (const side of [1, -1]) {
+        const start = side > 0 ? a : b, end = side > 0 ? b : a
+        const hub = at(0, 0, side * half)
+        this.panel(hub, edge(start, side * half), edge(end, side * half), hub, 77, 0, .14, .9)
+        if (i % 3 === 0) {
+          this.detail.beam(hub.toArray(), edge(a, side * half).toArray(), .35, 0xc9c4bb)
+        }
+      }
+    }
+  }
+
   add(city: City, b: Building, collision?: Collision) {
     const close = !!collision
     const { polygon, x, z, code } = b
@@ -801,20 +1041,23 @@ class Shells {
       ceiling = Math.max(ceiling, y)
       points.push(new T.Vector2(ax, az))
     }
-    const top = Math.max(ceiling + Math.min(4.9, height * 0.76), (base + ceiling) * 0.5 + height)
+    const roof = Math.max(ceiling + Math.min(4.9, height * 0.76), (base + ceiling) * 0.5 + height)
+    const named = namedTower(b)
+    const top = named ? roof - height * (1 - named.tiers[0].to) : roof
     const presidio = x < -270 && z < -3500 && x > -3340
     const transmitter = distance(b, { x: -211.875, z: 536.375 }) < 1
     const pier = z < -5325 && z > -5970 && x > 2320 && x < 3820 && height < 21
     const residential = !presidio && !pier && !doolan && height > 5 && (height < 14.5 && b.radius < 14 || lombardHomes(x, z))
-    const market = !presidio && height > 6 && (x > 900 || doolan || rng() < 0.26) && !residential
+    const market = !presidio && height > 6 && (x > 900 || doolan || rng() < 0.26) && !residential && named?.skin !== 'stone'
     const soma = x > 3320 && z > -3100 && z < -1090
     const palette = pier ? waterfront : presidio ? military : height >= 24 ? downtown
       : x < -1200 ? westSide : soma ? southOfMarket : walls
-    const tint = doolan ? 1.26 : 0.79 + rng() * 0.36
+    const tint = named ? 1 : doolan ? 1.26 : 0.79 + rng() * 0.36
     const corner = grantCorner(b)
-    const tile = doolan ? 2 : corner ? (corner === 'Sing Chong' ? 86 : 5) : height >= 56 ? officeTile(b, rng())
+    const cell = named && claddingCell(named.skin)
+    const tile = cell ? cell[0] : doolan ? 2 : corner ? (corner === 'Sing Chong' ? 86 : 5) : height >= 56 ? officesStart + Math.floor(rng() * modules.length)
       : palette[Math.floor(rng() * palette.length)]
-    const curtain = modules[tile - officesStart]
+    const curtain = cell ? [cell[1], cell[2]] : modules[tile - officesStart]
     const choice = Math.floor(rng() * houses.length)
     const house = residential ? this.elevation(houses, choice, new T.Vector2(x, z)) : houses[choice]
     const roofTint = 0.62 + rng() * 0.6
@@ -824,6 +1067,9 @@ class Shells {
     const paint = [0xece2d5, 0xfcf7ee, 0xfbfafa, 0xdce6eb, 0xe7e4d6, 0xd5e1d8, 0xf2ddd3, 0xf1e8cf]
     this.hue.set(paint[Math.floor(finish() * paint.length)])
       .lerp(new T.Color(0xffffff), curtain ? .56 : .13)
+    if (named) this.hue.set(named.paint)
+    // Bleach the tan sandstone courses to pale stone before painting them.
+    if (named?.skin === 'stone') this.hue.multiply(new T.Color(1.05, 1.34, 2.3))
     this.hue.multiplyScalar(1.13)
     const stores = doolan ? [33, 37, 32] : storefronts(x, z, pier, height)
     const shop = Math.floor(rng() * stores.length)
@@ -989,7 +1235,8 @@ class Shells {
         }
       }
     }
-    if (curtain && b.radius > 12) {
+    if (named) this.crown(named, points, roof - height, height)
+    else if (curtain && b.radius > 12) {
       const { x, z, radius } = roofSpace(points, triangles)
       if (radius < 1.5) return
       const yaw = -Math.atan2(points[1].y - points[0].y, points[1].x - points[0].x)
@@ -1050,7 +1297,7 @@ export function buildings(city: City, material: ReturnType<typeof facadeMaterial
       builder.lobby(city, building, building.lobby, !!collision)
       continue
     }
-    if (distance(building, { x: -2402, z: -5644 }) < 61) continue
+    if (distance(building, { x: -2402, z: -5644 }) < 61 || duplicateOutline(building)) continue
     builder.add(city, building, collision)
   }
   return builder.build(material, !!collision)
