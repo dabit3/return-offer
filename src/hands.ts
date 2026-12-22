@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Assets } from './assets'
 import { damp } from './math'
+import { fadeNear } from './near-fade'
 
 // The hand mesh uses the CC0 MakeHuman HM08 topology. The grip shapes share a
 // wrist ring so the fingers can change pose without moving the sleeve seam.
@@ -15,7 +16,7 @@ export class Hand {
   private shapes: Record<string, number>
   private left: boolean
 
-  constructor(assets: Assets, model: T.Object3D, side: 'Left' | 'Right') {
+  constructor(assets: Assets, model: T.Object3D, side: 'Left' | 'Right', root: T.Matrix4, player: boolean) {
     this.left = side === 'Left'
     const wrist = model.getObjectByName(side + 'Hand')!
     const { size, origin, tint } = wrist.userData.palm
@@ -24,6 +25,7 @@ export class Hand {
     mesh.scale.set(this.left ? size : -size, size, size)
     const material = (mesh.material as T.MeshStandardMaterial).clone()
     material.color.fromArray(tint)
+    material.onBeforeCompile = shader => fadeNear(shader, player, root)
     mesh.material = material
     wrist.add(mesh)
     this.weights = mesh.morphTargetInfluences!

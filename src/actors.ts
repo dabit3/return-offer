@@ -9,6 +9,7 @@ import type { Obstacle } from './collision'
 import { Face } from './face'
 import { Footing } from './footing'
 import { Hand } from './hands'
+import { fadeNear } from './near-fade'
 import type { Sound } from './sound'
 import { liftPhone, seatedHands, usePhone } from './reach'
 import { contactTexture, label } from './scenery'
@@ -114,6 +115,7 @@ export class Actor {
   terrain?: City
   private handset: T.Group
   private phone?: T.Group
+  private phoneScreen?: T.Material
   private call?: () => void
   private type?: (time: number) => void
   private gesture?: ReturnType<typeof seatedHands>
@@ -149,8 +151,8 @@ export class Actor {
     if (role) this.dialogue = assets.speech
     // Gloved characters have their hands skinned directly to the jacket.
     if (this.model.getObjectByName('LeftHand')!.userData.palm) {
-      this.left = new Hand(assets, this.model, 'Left')
-      this.right = new Hand(assets, this.model, 'Right')
+      this.left = new Hand(assets, this.model, 'Left', this.root.matrixWorld, name === 'miles')
+      this.right = new Hand(assets, this.model, 'Right', this.root.matrixWorld, name === 'miles')
     }
     this.skull = this.model.getObjectByName('Head')!
     this.neck = this.model.getObjectByName('neck')!
@@ -181,8 +183,19 @@ export class Actor {
     this.root.rotation.y = -yaw
   }
 
+  private ownPhone() {
+    const phone = this.handset.clone()
+    phone.traverse(part => {
+      if (!(part instanceof T.Mesh)) return
+      const material = part.material = (part.material as T.Material).clone()
+      material.onBeforeCompile = shader => fadeNear(shader, this.name === 'miles', this.root.matrixWorld)
+      if (part.name === 'screen') this.phoneScreen = material
+    })
+    return phone
+  }
+
   private holdPhone(texting: boolean) {
-    this.phone ??= this.handset.clone()
+    this.phone ??= this.ownPhone()
     const left = texting || this.name === 'miles'
     const hand = this.model.getObjectByName(left ? 'LeftHand' : 'RightHand')!
     const { size, origin } = hand.userData.palm
@@ -191,7 +204,7 @@ export class Actor {
     this.phone.scale.setScalar(size)
     const screen = this.phone.getObjectByName('screen') as T.Mesh
     screen.visible = texting
-    screen.material = (this.handset.getObjectByName('screen') as T.Mesh).material
+    screen.material = this.phoneScreen!
     // Hand joints use centimetres with +Y along the fingers. The screen
     // spans the palm while typing, and lies along the fingers during calls.
     if (texting) {
