@@ -110,6 +110,9 @@ export class ReturnOffer extends Assignment {
   private internAt = 0
   private hits = 0
   private missed = 0
+  private hailed = false
+  private started = false
+  private late = false
   private afterRing = 0
   private acquired = false
   private terms?: DealTerms
@@ -157,6 +160,7 @@ export class ReturnOffer extends Assignment {
     }
     this.enter('chase')
     this.hits = this.missed = 0
+    this.hailed = this.started = false
     this.at = startAt + 12
     this.internAt = startAt + 5
     this.device.visible = this.scanner.visible = false
@@ -189,21 +193,23 @@ export class ReturnOffer extends Assignment {
   }
 
   private get cutoff() { return roadPose(this.route.road, this.at + 6, 4.05) }
+  private get besideCab() { return distance(this.crew.runner.position, this.taxi) < 6.5 }
   private get canFlag() {
     const p = this.crew.runner.position
-    return distance(p, this.taxi) < 6.5 && this.route.road.closest(p).s > this.at + .5
+    // Sprinting on past the cab still leaves a few seconds to flag it.
+    return distance(p, this.taxi) < 10 && this.route.road.closest(p).s > this.at + .5
   }
 
-  private get sprintHint() {
+  private get chaseHint() {
     const { controls } = this.crew
-    if (controls.touch) return 'Push the stick all the way to sprint'
-    return controls.gamepad ? 'Hold RB to sprint' : 'Hold Shift to sprint'
+    if (controls.touch) return 'Push the stick all the way to sprint, tap ACT as you pass'
+    return controls.gamepad ? 'Hold RB to sprint, press A as you pass' : 'Hold W + Shift to sprint, press E as you pass'
   }
 
   private get trunk() { return offset(this.taxi, this.taxi.yaw, -this.taxi.halfLength) }
 
   private timing(time: number) {
-    return { cursor: .5 - .48 * Math.cos(time * 2.55), center: [.36, .66, .47][this.hits], tolerance: .16 }
+    return { cursor: .5 - .48 * Math.cos(time * 2.2), center: [.36, .66, .47][this.hits], tolerance: .16 }
   }
 
   private onBeat(time: number) {
@@ -212,7 +218,7 @@ export class ReturnOffer extends Assignment {
   }
 
   protected override get interactive() {
-    return this.phase === 'chase' || this.phase === 'dance' || this.phase === 'return' ||
+    return (this.phase === 'chase' && this.started) || this.phase === 'dance' || this.phase === 'return' ||
       this.phase === 'bell' || (this.phase === 'trunk' && this.clock >= 1.1)
   }
 
@@ -221,15 +227,16 @@ export class ReturnOffer extends Assignment {
     const reach = this.crew.runner.position
     switch (this.phase) {
       case 'chase': return {
-        title, goal: 'Sprint past the cab to flag it down.', destination: this.cutoff, direct: true,
-        seconds: (escape - this.at) / speed, detail: this.sprintHint,
-        prompt: this.canFlag ? 'Flag down robotaxi' : distance(reach, this.taxi) < 6.5 ? 'Hold to flag as you pass' : undefined,
+        title, goal: this.hailed ? 'Keep going! Get ahead of the cab.'
+          : 'Sprint past the cab on its right.' + (this.started ? '' : ' It leaves when you move.'), destination: this.cutoff, direct: true,
+        seconds: (escape - this.at) / speed, detail: this.chaseHint,
+        prompt: this.canFlag ? 'Flag down robotaxi' : this.besideCab && !this.hailed ? 'Flag it as you pass' : undefined,
       }
       case 'stop': return { title, goal: 'Robotaxi stopped.', dialogue: true }
       case 'dance': return {
         title, goal: 'Dance for Asha. Tap on green.', detail: 'Human check  ·  ' + this.hits + ' / 3 moves',
         timing: this.timing(this.clock), progress: this.hits / 3, actionOnly: true,
-        feedback: this.missed > 0 ? 'Off beat! Try the next pass.' : undefined,
+        feedback: this.missed > 0 ? (this.late ? 'Too late!' : 'Too early!') + ' Tap inside the green.' : undefined,
         prompt: this.onBeat(this.clock) ? 'Dance now' : 'Wait for green',
       }
       case 'trunk': return {
@@ -260,11 +267,20 @@ export class ReturnOffer extends Assignment {
     const promptBeforeMove = use && this.task.prompt
     switch (this.phase) {
       case 'chase': {
+        // Time to read: the cab and the clock wait for the first step.
+        this.started ||= !!(controls.forward || controls.side)
+        if (!this.started) {
+          this.walk(dt, this.cutoff)
+          intern.pose('wave')
+          break
+        }
         const inReach = this.canFlag
         this.drive(dt)
         this.runIntern(dt)
         this.walk(dt, this.cutoff)
-        if ((inReach || this.canFlag) && (use || controls.down('KeyE'))) {
+        // A tap beside the cab counts once Miles gets in front of it.
+        this.hailed = this.besideCab && (this.hailed || use)
+        if ((inReach || this.canFlag) && (use || this.hailed || controls.down('KeyE'))) {
           taxi.speed = 0
           taxi.brake(true)
           intern.pose('idle')
@@ -273,7 +289,7 @@ export class ReturnOffer extends Assignment {
           this.enter('stop')
         } else if (this.at >= escape) {
           intern.pose('idle')
-          this.fail('The cab got away. ' + this.sprintHint + ', then flag it down.')
+          this.fail('The cab got away. ' + this.chaseHint + ' on its right.')
         }
         break
       }
@@ -293,7 +309,10 @@ export class ReturnOffer extends Assignment {
         this.scanner.position.y += .12 + 1.54 * this.timing(time).cursor
         this.missed = this.onBeat(time) ? 0 : Math.max(0, this.missed - dt)
         if (use && !this.missed) {
-          if (!this.onBeat(time - dt) && !this.onBeat(time)) {
+          // Allow for the delay between seeing green and the tap arriving.
+          if (![0, dt, .05, .1].some(ago => this.onBeat(time - ago))) {
+            const { cursor, center } = this.timing(time)
+            this.late = (cursor - center) * Math.sin(time * 2.2) > 0
             this.mistake()
             this.missed = .42
             sound.play('bump', .32)
@@ -463,7 +482,8 @@ export class ReturnOffer extends Assignment {
     const p = runner.position
     switch (this.phase) {
       case 'stop': return frameShot(cam, offset(taxi, yaw, 6, 5), y + 2.2, taxi, y + 1, 41)
-      case 'dance': return frameShot(cam, offset(p, yaw, -1.8, 4.2), p.y + 1.4, offset(p, yaw, .96), p.y + .84, 39)
+      // From the closed road, so nobody on the promenade walks in front.
+      case 'dance': return frameShot(cam, offset(p, yaw, -1.8, -4.2), p.y + 1.4, offset(p, yaw, .96 * clamp((cam.aspect - .5) / .8, 0, 1)), p.y + .84, 39)
       case 'trunk':
         if (this.clock < 1.1) return frameShot(cam, offset(taxi, yaw, -4.52, -1.22), y + 1.32, this.trunk, y + 1.18, 43)
         return false

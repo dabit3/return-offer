@@ -12,7 +12,7 @@ type Guest = 'Dev' | 'Kim' | 'Toni' | 'Mei'
 
 // Metres past the bell and to its right. The gap in the middle is the way in.
 const places: Record<Guest, [ahead: number, side: number]> = {
-  Dev: [1.5, -2.65], Kim: [2.2, -1.55], Toni: [1.3, 1.55], Mei: [.4, -3.35],
+  Dev: [.9, -1.2], Kim: [1.5, -2.65], Toni: [1.3, 1.55], Mei: [.4, -3.35],
 }
 // Empty chairs line up left of the bell, outermost first, where the closing
 // shot and the finish panel both leave them readable.

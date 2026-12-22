@@ -48,7 +48,7 @@ vi.mock('../src/actors', () => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-function start(outcome: Progress['outcome'], terms?: Progress['terms'], device = 'keyboard') {
+function start(outcome: Progress['outcome'], terms?: Progress['terms'], device = 'keyboard', moving = true) {
   const canvas = Object.assign(new EventTarget(), { setPointerCapture() {} })
   const button = { pressed: false }
   vi.stubGlobal('window', canvas)
@@ -77,6 +77,12 @@ function start(outcome: Progress['outcome'], terms?: Progress['terms'], device =
     mission.step(dt, 0)
     controls.endFrame()
   }
+  function step() {
+    controls.held.add('KeyW')
+    frame(.001)
+    controls.held.delete('KeyW')
+  }
+  if (moving) step()
   function act() {
     controls.actionOnly = !!mission.objective?.actionOnly
     const { x, y } = controls.touchLayout().get('KeyE')!
@@ -97,11 +103,11 @@ function start(outcome: Progress['outcome'], terms?: Progress['terms'], device =
     runner.travel(mission.objective!.destination!)
     frame()
   }
-  return { mission, act, approach, frame, sound, runner, objects, progress, controls }
+  return { mission, act, step, approach, frame, sound, runner, objects, progress, controls }
 }
 
 it('requires an overtake, fails a missed interception and cleans up on retry', () => {
-  const { mission, act, frame, objects, progress, approach } = start('independent')
+  const { mission, act, step, frame, objects, progress, approach } = start('independent')
   const first = mission.objective!.destination!
   act()
   frame(2)
@@ -115,9 +121,45 @@ it('requires an overtake, fails a missed interception and cleans up on retry', (
   mission.leave()
   expect(objects.size).toBe(0)
   mission.start(progress)
+  step()
   expect(mission.objective?.destination).toEqual(first)
   approach()
   expect(mission.objective?.prompt).toBe('Flag down robotaxi')
+})
+
+it('counts a single tap beside the cab once Miles is ahead of it', () => {
+  const { mission, act, frame, runner } = start('independent')
+  const target = mission.objective!.destination!
+  runner.travel({ ...target, z: target.z + 8 })
+  frame()
+  act()
+  expect(mission.objective?.goal).toBe('Keep going! Get ahead of the cab.')
+  runner.travel(target)
+  frame()
+  expect(mission.objective?.goal).toBe('Robotaxi stopped.')
+})
+
+it('holds the cab and the clock until Miles moves', () => {
+  const { mission, step, frame } = start('independent', 'team', 'keyboard', false)
+  const { destination, seconds } = mission.objective!
+  frame(30)
+  expect(mission.status).toBe('running')
+  expect(mission.attempt.activeMs).toBe(0)
+  expect(mission.objective).toMatchObject({ destination, seconds, goal: 'Sprint past the cab on its right. It leaves when you move.' })
+  step()
+  frame(1)
+  expect(mission.objective!.seconds).toBeCloseTo(seconds! - 1, 1)
+  expect(mission.objective!.goal).toBe('Sprint past the cab on its right.')
+})
+
+it('forgets the tap once the cab pulls away and says how to flag it on failure', () => {
+  const { mission, act, frame, runner } = start('independent')
+  const target = mission.objective!.destination!
+  runner.travel({ ...target, z: target.z + 8 })
+  frame()
+  act()
+  frame(14)
+  expect(mission.objective?.goal).toBe('The cab got away. Hold W + Shift to sprint, press E as you pass on its right.')
 })
 
 it('lets the player hold action while passing but requires separate taps to dance', () => {
@@ -126,7 +168,7 @@ it('lets the player hold action while passing but requires separate taps to danc
   runner.travel({ ...target, z: target.z + 8 })
   controls.held.add('KeyE')
   frame()
-  expect(mission.objective?.prompt).toBe('Hold to flag as you pass')
+  expect(mission.objective?.prompt).toBe('Flag it as you pass')
   runner.travel(target)
   frame()
   expect(mission.objective?.goal).toBe('Robotaxi stopped.')
@@ -188,7 +230,7 @@ it.each([
   expect(mission.objective?.choices).toBeUndefined()
   frame(.26)
   act()
-  expect(mission.objective?.feedback).toContain('Off beat')
+  expect(mission.objective?.feedback).toBe('Too early! Tap inside the green.')
   expect(mission.attempt.errors).toBe(1)
   expect(mission.objective?.progress).toBe(0)
   for (let beat = 0; beat < 3; beat++) {
@@ -292,17 +334,17 @@ it.each([
 
 it('names the sprint control for each device', () => {
   const { mission, controls } = start('independent', 'team')
-  expect(mission.objective?.detail).toBe('Hold Shift to sprint')
+  expect(mission.objective?.detail).toBe('Hold W + Shift to sprint, press E as you pass')
   vi.spyOn(controls, 'gamepad', 'get').mockReturnValue(true)
-  expect(mission.objective?.detail).toBe('Hold RB to sprint')
+  expect(mission.objective?.detail).toBe('Hold RB to sprint, press A as you pass')
   vi.spyOn(controls, 'touch', 'get').mockReturnValue(true)
-  expect(mission.objective?.detail).toBe('Push the stick all the way to sprint')
+  expect(mission.objective?.detail).toBe('Push the stick all the way to sprint, tap ACT as you pass')
 })
 
 it('replays the chase with the recorded controls the score server uses', () => {
   const { mission, frame } = start('independent', 'team')
   Object.assign(mission, { crew: { ...(mission as unknown as { crew: Crew }).crew, controls: new Playback() } })
-  expect(mission.objective?.goal).toBe('Sprint past the cab to flag it down.')
+  expect(mission.objective?.goal).toBe('Sprint past the cab on its right.')
   frame(20)
   expect(mission.status).toBe('failed')
 })
