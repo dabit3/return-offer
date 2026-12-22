@@ -140,7 +140,7 @@ float reach = max(abs(p.x),abs(p.y));
 // Candlestick fade out instead of ending at a straight line.
 vec3 edgeTone = texture2D(peninsula,clamp(vec2(p.x,-p.y)/12288.+0.5,.002,.998),7.).rgb;
 vec3 beyond = mix(edgeTone,hills,smoothstep(6144.,8192.,reach));
-land = mix(land,mix(survey,beyond,smoothstep(5700.,6144.,reach)),smoothstep(560.,1130.,dist));
+land = mix(land,mix(survey,beyond,smoothstep(5850.,6144.,reach)),smoothstep(560.,1130.,dist));
 diffuseColor.rgb = land;
 `
 

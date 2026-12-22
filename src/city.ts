@@ -310,6 +310,20 @@ async function binaryAsset(name: string, load: typeof fetchAsset) {
   return new Response(stream).arrayBuffer()
 }
 
+// The city elevation drops below sea level in a strip along the county line, so the bay
+// showed through it as a dark line. Bridge the strip between the rows on either side.
+function fillCountyLine(heights: Int16Array) {
+  const top = 3482, bottom = 3491
+  for (let col = 0; col < STRIDE; col++) {
+    const a = heights[top * STRIDE + col], b = heights[bottom * STRIDE + col]
+    for (let row = top + 1; row < bottom; row++) {
+      const i = row * STRIDE + col
+      heights[i] = Math.max(heights[i], Math.round(a + (b - a) * (row - top) / (bottom - top)))
+    }
+  }
+  return heights
+}
+
 function decodeDEM(raw: ArrayBuffer, stride: number) {
   const values = new Int16Array(raw)
   if (values.length !== stride * stride) throw new Error('Incomplete elevation data')
@@ -344,7 +358,7 @@ export class City {
       binary('streetscape'), binary('transit'), binary('lakes'),
       binary('sites'),
     ])
-    const city = new City(decodeDEM(raw, STRIDE), decodeDEM(bay, 1025))
+    const city = new City(fillCountyLine(decodeDEM(raw, STRIDE)), decodeDEM(bay, 1025))
     city.tiles = new Set(tiles)
     city.readRoads(JSON.parse(new TextDecoder().decode(roads)))
     city.readStreetscape(JSON.parse(new TextDecoder().decode(streetscape)))
