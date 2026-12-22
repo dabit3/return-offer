@@ -163,9 +163,9 @@ export class SeriesARoom extends FounderStation {
     const { touch } = this.crew.controls
     const { sign, fill } = this.round
     const aim = touch ? 'Drag or use the stick.' : 'A/D, arrows or stick to aim.'
-    const goal = this.raise > 0 ? 'The ask goes up. The clock starts over.'
-      : this.tables.some(table => table.phone) ? 'Signing stopped. Aim at whoever’s on the phone.'
-        : sign ? 'Both paddles up for ' + Math.ceil(sign - this.signed) + ' seconds to sign.'
+    const goal = this.raise > 0 ? 'The ask goes up. You get a fresh clock.'
+      : this.tables.some(table => table.phone) ? 'A call paused the signing. Aim at whoever’s on the phone.'
+        : sign ? 'Keep both paddles up. ' + Math.ceil(sign - this.signed) + 's left to sign.'
           : this.round.drift ? 'The frames move. Follow them.' : aim + ' Stop on a table.'
     const filled = this.tables.reduce((sum, table) => sum + (table.raised ? 1 : table.interest), 0) / 2
     const part = this.raise > 0 ? 1 : sign ? (filled * fill * 2 + this.signed) / (fill * 2 + sign) : filled
