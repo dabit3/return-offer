@@ -12,8 +12,8 @@ export interface Upgrade {
 }
 
 export const upgrades: readonly Upgrade[] = [
-  { id: 'paint-fog', name: 'Karl the Fog', detail: 'Coupe paint · Low visibility, high valuation', price: 300, paint: 0xaebdc4 },
-  { id: 'paint-ocean', name: 'Blue Ocean Strategy', detail: 'Coupe paint · Zero competitors, zero customers', price: 600, paint: 0x1f6fb5 },
+  { id: 'paint-fog', name: 'Karl the Fog', detail: 'Coupe paint · You won’t see it coming, or at all', price: 300, paint: 0xaebdc4 },
+  { id: 'paint-ocean', name: 'Blue Ocean Strategy', detail: 'Coupe paint · Nobody else wants this market', price: 600, paint: 0x1f6fb5 },
   { id: 'water', name: 'Cold water & aux cord', detail: 'Rider tips +25%', price: 900 },
   { id: 'paint-matcha', name: 'Ceremonial Matcha', detail: 'Coupe paint · Notes of grass and dilution', price: 1200, paint: 0x6f9f45 },
   { id: 'black', name: 'Black car permit', detail: 'Longer rides · Base fares +50%', price: 2500 },
