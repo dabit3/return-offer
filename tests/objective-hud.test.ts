@@ -599,7 +599,7 @@ it.each([[240, 135], [240, 350], [320, 176], [320, 180], [390, 844], [480, 176],
   'keeps the shot, tape trade and TAPE button readable at %i×%i', (width, height) => {
     const task: Objective = {
       title: 'The Keynote', goal: 'Shot 2/4  Stick: run and block the copy. Keep it out of the square.',
-      detail: 'Backup tape (TAPE): skips this shot and a miss, but airs yesterday’s date. Misses 1/3.',
+      detail: 'One backup tape (TAPE): skips this shot and a miss, but scores it as the full 18s and airs yesterday’s date. Misses 1/3.',
       feedback: 'Two robots on air · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
     }
     const { hud, text, box, scale } = setup(task, width, height)
@@ -653,7 +653,7 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
-    { title: 'The Keynote', goal: 'Shot 2/4  Stick: run and block the copy. Keep it out of the square.', detail: 'Backup tape (TAPE): skips this shot and a miss, but airs yesterday’s date. Misses 1/3.',
+    { title: 'The Keynote', goal: 'Shot 2/4  Stick: run and block the copy. Keep it out of the square.', detail: 'One backup tape (TAPE): skips this shot and a miss, but scores it as the full 18s and airs yesterday’s date. Misses 1/3.',
       monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Two robots on air · 2 misses left',
       cue: { text: 'BLOCK RIGHT' } },
     { title: 'The Keynote', goal: 'Backup rolling. One miss erased.', detail: '40,000 people saw that.',

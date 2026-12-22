@@ -6,6 +6,7 @@ import type { Progress } from '../src/career'
 import { offset, type Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import { TermSheetWar } from '../src/term-sheet-war'
+import { shots } from '../src/keynote-shot'
 import { TheKeynote } from '../src/the-keynote'
 import { keynotePilot } from './keynote-pilot'
 
@@ -357,10 +358,10 @@ it('retries only the blown shot, drops the feed at three misses, and resets on r
 it('explains the tape as a trade and covers just the latest miss', () => {
   const { mission, open, tape, input, loseShot, controls } = keynote()
   open()
-  expect(mission.objective?.detail).toBe('Backup tape (Space): skips this shot, but airs yesterday’s date.')
+  expect(mission.objective?.detail).toBe('One backup tape (Space): skips this shot, but scores it as the full 9s and airs yesterday’s date.')
   loseShot()
   loseShot()
-  expect(mission.objective?.detail).toBe('Backup tape (Space): skips this shot and a miss, but airs yesterday’s date.')
+  expect(mission.objective?.detail).toBe('One backup tape (Space): skips this shot and a miss, but scores it as the full 9s and airs yesterday’s date.')
   vi.useFakeTimers()
   try {
     vi.setSystemTime(new Date(2027, 0, 1, 0, 15))
@@ -404,6 +405,25 @@ it('can recover live, save the tape for dropoff and replay with a fresh tape', (
   start({ completed: [mission.job.id], discovered: [] })
   open()
   expect(mission.objective?.tape).toBe('ready')
+})
+
+it.each([1, 2, 3, 4])('scores a taped shot %i below filming it cleanly', count => {
+  const shot = count - 1
+  const attempt = (taped: boolean) => {
+    const { mission, open, tape, track } = keynote()
+    open()
+    for (let i = 1; i < count; i++) track(i)
+    const before = mission.attempt.activeMs
+    if (taped) {
+      tape()
+      mission.step(3.2, 0)
+    } else track(count)
+    expect(mission.attempt.errors).toBe(0)
+    return mission.attempt.activeMs - before
+  }
+  const filmed = attempt(false), taped = attempt(true)
+  expect(taped).toBeGreaterThanOrEqual(shots[shot].limit * 1000)
+  expect(filmed).toBeLessThan(taped)
 })
 
 function dealStation() {

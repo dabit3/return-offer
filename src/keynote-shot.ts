@@ -96,7 +96,15 @@ export class KeynoteShot {
     return { along, x: across / width, half: robotHalf / width }
   }
 
-  private get trespass() {
+  // The copy ducks behind the screen to try the other side.
+  get sneaking() { return this.detour.length > 0 }
+
+  // Warns the director before the copy crosses into the cut.
+  get incoming() {
+    return this.kind === 'cut' && !this.trespass && follow(routes.cut.copy, this.seconds + .35) < this.copy.side - .1
+  }
+
+  get trespass() {
     return Math.abs(this.copy.side) < square.halfWidth + robotHalf &&
       Math.abs(this.copy.forward - square.forward) < square.halfDepth + robotHalf
   }
@@ -112,10 +120,10 @@ export class KeynoteShot {
 
   get guide() {
     if (this.kind === 'cut') {
-      if (this.trespass) return this.onAir ? 'LET GO' : 'WAIT FOR THE COPY'
+      if (this.trespass) return this.onAir ? 'LET GO' : 'STAY OFF AIR  ·  COPY IN SHOT'
       return this.onAir ? '' : 'HOLD'
     }
-    if (this.kind === 'block') return 'BLOCK ' + (this.from > 0 ? 'RIGHT' : 'LEFT')
+    if (this.kind === 'block') return (this.sneaking ? 'CUT IT OFF ' : 'BLOCK ') + (this.from > 0 ? 'RIGHT' : 'LEFT')
     const gold = this.project(this.gold), copy = this.project(this.copy)
     if (this.kind === 'walk') {
       if (this.issue === 'Gold cut off') return 'STEP BACK'
@@ -131,7 +139,7 @@ export class KeynoteShot {
 
   step(dt: number, { turn, look, cue, hold, miles }: Direction) {
     const { kind } = this
-    if (kind === 'pan') this.yaw = clamp(this.yaw + turn * dt * 1.1 + look * .8, -.75, .75)
+    if (kind === 'pan') this.yaw = clamp(this.yaw + turn * dt * .9 + look * .8, -.75, .75)
     if (kind === 'walk') {
       this.lens = { ...miles }
       this.yaw = Math.atan2(this.gold.side - miles.side, this.gold.forward - miles.forward)

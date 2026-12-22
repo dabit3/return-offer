@@ -89,13 +89,31 @@ export function keynoteStage(station: T.Group, panel: T.Mesh, assets: Assets, ci
   const camera = cameraRig()
   station.add(camera.rig)
 
-  const reach = 14, spread = lensTan.walk * reach
-  const wedge = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([
-    0, 0, 0, spread, 0, -reach, -spread, 0, -reach], 3))
+  // Subdivided so it can lie on the sloping plaza and the deck instead of cutting through them.
+  const reach = 10, rows = 10
+  const wedge = new T.PlaneGeometry(2, 1, rows, rows)
+  const wedgeUv = wedge.getAttribute('uv'), wedgeAt = wedge.getAttribute('position')
+  function drape(shot: KeynoteShot) {
+    const sin = Math.sin(shot.yaw), cos = Math.cos(shot.yaw)
+    for (let i = 0; i < wedgeAt.count; i++) {
+      const along = wedgeUv.getY(i) * reach, across = (wedgeUv.getX(i) * 2 - 1) * along * lensTan.walk
+      const spot = { forward: shot.eye.forward + along * cos - across * sin, side: shot.eye.side + along * sin + across * cos }
+      wedgeAt.setXYZ(i, spot.side, height(spot) + .14, -spot.forward)
+    }
+    wedgeAt.needsUpdate = true
+  }
   const cone = new T.Mesh(wedge, new T.MeshBasicMaterial({
     transparent: true, opacity: .34, depthWrite: false, toneMapped: false, side: T.DoubleSide,
   }))
+  cone.frustumCulled = false
   station.add(cone)
+
+  // Shows where the copy is while the screen hides it.
+  const marker = new T.Mesh(new T.ConeGeometry(.42, .7, 4),
+    new T.MeshBasicMaterial({ color: lavender, toneMapped: false, depthTest: false, transparent: true }))
+  marker.rotation.x = Math.PI
+  marker.renderOrder = 10
+  station.add(marker)
 
   const pair = { gold: robot(assets, true), copy: robot(assets, false) }
   const last = { gold: { forward: 0, side: 0 }, copy: { forward: 0, side: 0 } }
@@ -124,13 +142,16 @@ export function keynoteStage(station: T.Group, panel: T.Mesh, assets: Assets, ci
     pair.copy.signal(shot.dodging ? 'escape' : 'keynoteCopy')
     const marked = shot.kind === 'block' || shot.kind === 'cut'
     frame.visible = marked
-    paint.color.set(shot.issue === 'Two robots' ? red : shot.live ? mint : gold)
+    paint.color.set(shot.trespass ? red : shot.live && !shot.incoming ? mint : gold)
+    marker.visible = shot.sneaking
+    if (marker.visible) {
+      place(marker, shot.copy)
+      marker.position.y += 2 + Math.sin(time * 9) * .12
+    }
     cone.visible = shot.kind === 'walk'
     if (cone.visible) {
-      place(cone, shot.eye)
-      cone.position.y += .08
-      cone.rotation.y = -shot.yaw
-      ;(cone.material as T.MeshBasicMaterial).color.set(!shot.issue ? mint : shot.issue === 'Two robots' ? red : gold)
+      drape(shot)
+      ;(cone.material as T.MeshBasicMaterial).color.set(!shot.issue ? mint : shot.live && shot.issue === 'Two robots' ? red : gold)
     }
     camera.rig.visible = !lens && shot.kind !== 'walk'
     camera.head.rotation.y = -shot.yaw

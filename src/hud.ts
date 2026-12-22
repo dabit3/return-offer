@@ -1586,7 +1586,7 @@ export class Hud {
     this.text(guide, this.width / 2, bottom, '600 15px ' + sans, white, 'center', width - 16)
   }
 
-  private viewfinder(mode: Objective['viewfinder']) {
+  private viewfinder(mode: Objective['viewfinder'], broadcast = false) {
     const c = this.c
     const live = typeof mode === 'string'
     const { w, h } = viewfinderSize(this.width, this.height)
@@ -1598,7 +1598,17 @@ export class Hud {
     c.strokeStyle = color
     c.shadowColor = '#0009'
     c.shadowBlur = 4
-    c.lineWidth = 3
+    if (broadcast) {
+      // Everything outside the crop is off air.
+      c.fillStyle = 'rgba(4,10,20,.62)'
+      c.beginPath()
+      c.rect(-this.width / 2, -this.height / 2, this.width, this.height)
+      c.rect(-edge, -top, edge * 2, top * 2)
+      c.fill('evenodd')
+      c.lineWidth = 2
+      c.strokeRect(-edge, -top, edge * 2, top * 2)
+    }
+    c.lineWidth = broadcast ? 6 : 3
     for (const x of [-1, 1]) {
       for (const y of [-1, 1]) {
         c.beginPath()
@@ -2134,9 +2144,9 @@ export class Hud {
         this.mission(data, { ...data.objective, feedback: undefined })
       }
     } else if (!data.objective?.dialogue && !data.objective?.flight && !sheet && !(compactPanel && task?.wires)) {
+      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder, data.objective.monitor)
       if (data.objective) this.mission(data, data.objective)
-      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
-      else if (!data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor &&
+      if (!data.objective?.viewfinder && !data.objective?.switchboard && !data.objective?.runway && !data.objective?.monitor &&
         !data.objective?.fixedView && !data.objective?.timing && !data.objective?.wires && !this.portraitPager(task)) this.radar(data)
     }
     this.canvas.parentElement!.style.setProperty('--mission-bottom', this.missionBottom * this.scale + 'px')

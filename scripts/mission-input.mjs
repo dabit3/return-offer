@@ -249,7 +249,7 @@ export function installMissionInput() {
         // Shots: turn the tripod, body-block the copy, circle gold, then hold the live cut.
         const goal = labels.find(label => /^Shot \d\/4/.test(label)) ?? ''
         const shot = Number(goal[5]) || 0
-        const cue = labels.find(label => /^(LIVE|TURN|GOLD CUT|TWO ROBOTS|BLOCK|CIRCLE|KEEP|HOLD|LET GO|WAIT|STEP)/.test(label)) ?? ''
+        const cue = labels.find(label => /^(LIVE|TURN|GOLD CUT|TWO ROBOTS|BLOCK|CIRCLE|KEEP|HOLD|LET GO|STAY|STEP)/.test(label)) ?? ''
         const cover = cut.includes('cover') && shot === 1
         const save = cut.includes('save') && shot === 4
         const missed = labels.some(label => label.includes('misses left'))
@@ -285,7 +285,7 @@ export function installMissionInput() {
             verified = time
           }
           if (cue.startsWith('LIVE') || cue.startsWith('HOLD')) keys.add('KeyE')
-          if (cue.startsWith('WAIT')) verified = 0
+          if (cue.startsWith('STAY')) verified = 0
         }
         if ((cover && missed) || save) {
           keys.clear()

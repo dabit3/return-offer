@@ -111,9 +111,11 @@ export class TheKeynote extends FounderStation {
         this.world({ forward: 10, side: -.1 }), ground + 1.55, wide(.52, 62))
     }
     if (this.tape === 'playing') {
-      const forward = screenAt.forward - Math.max(5.6, 6.4 / camera.aspect)
-      return frameShot(camera, this.world({ forward, side: 0 }), ground + 1.9,
-        this.world({ forward: screenAt.forward, side: 0 }), ground + 2.35, 40)
+      // Wide screens leave room for the mission card beside the tape.
+      const wide = camera.aspect > 1.5, side = wide ? -1.2 : 0
+      const forward = screenAt.forward - (wide ? 7.2 : Math.max(5.6, 6.4 / camera.aspect))
+      return frameShot(camera, this.world({ forward, side }), ground + 1.9,
+        this.world({ forward: screenAt.forward, side }), ground + 2.35, 40)
     }
     const { shot } = this
     if (shot.kind === 'block' || shot.kind === 'walk') {
@@ -160,6 +162,7 @@ export class TheKeynote extends FounderStation {
     const { kind, issue, live, guide } = shot
     const clock = 'LIVE  ' + shot.air.toFixed(1) + ' / ' + shot.target + 's'
     if (kind === 'block' && live && !issue) return clock + '  ·  ' + guide
+    if (kind === 'cut' && !issue && shot.incoming) return clock + '  ·  HERE COMES THE COPY'
     if (kind === 'cut' && !issue || live && !issue) return clock
     if (guide === 'HOLD') return 'HOLD ' + this.crew.controls.actionLabel + ' TO GO LIVE'
     if (kind === 'block' && issue) return 'TWO ROBOTS  ·  CHASE IT OUT'
@@ -179,7 +182,8 @@ export class TheKeynote extends FounderStation {
     const lens = shot.kind === 'pan'
     const key = controls.touch ? 'TAPE' : controls.label('Space')
     const spare = tape === 'ready'
-      ? 'Backup tape (' + key + '): skips this shot' + (this.missedHere ? ' and a miss' : '') + ', but airs yesterday’s date.'
+      ? 'One backup tape (' + key + '): skips this shot' + (this.missedHere ? ' and a miss' : '') +
+        ', but scores it as the full ' + shot.limit + 's and airs yesterday’s date.'
       : 'Backup tape used.'
     return {
       ...base, goal: 'Shot ' + (shot.index + 1) + '/' + shots.length + '  ' + this.instruction,
@@ -190,7 +194,7 @@ export class TheKeynote extends FounderStation {
       seconds: shot.live ? shot.limit - shot.seconds : undefined,
       cue: {
         text: this.caption, stickHint: shot.kind !== 'cut' && !shot.live,
-        warning: shot.live && shot.issue !== 'Off air' && !!shot.issue,
+        warning: shot.live && (shot.kind === 'cut' ? shot.trespass : !!shot.issue),
       },
       progress: (shot.index + Math.min(1, shot.air / shot.target)) / shots.length,
     }
@@ -207,6 +211,8 @@ export class TheKeynote extends FounderStation {
     }
     if (this.tape === 'ready' && controls.pressed('Space')) {
       if (this.missedHere) this.misses--
+      // The tape runs out the shot's clock, so filming it cleanly always scores better.
+      this.attempt.activeMs += (this.shot.limit - this.shot.seconds) * 1000
       this.tape = 'playing'
       this.clock = 0
       const date = new Date()

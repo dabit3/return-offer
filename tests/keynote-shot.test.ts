@@ -91,3 +91,24 @@ it('shows both job tags and yesterday’s date throughout the tape', () => {
     expect(labels).toContain('ONE ORDER. ONE ROBOT.')
   }
 })
+
+it('warns before the copy barges into the cut, never while it leaves', () => {
+  const shot = new KeynoteShot(3)
+  shot.step(1 / 30, { ...still, cue: true, hold: true })
+  let warned = 0
+  while (!shot.trespass) {
+    if (shot.incoming) warned += 1 / 30
+    shot.step(1 / 30, { ...still, hold: true })
+  }
+  expect(warned).toBeGreaterThan(.4)
+  while (shot.trespass) shot.step(1 / 30, still)
+  expect(shot.incoming).toBe(false)
+})
+
+it('marks the copy while it crosses behind the screen', () => {
+  const shot = new KeynoteShot(1), miles = { forward: square.forward, side: 2.9 }
+  while (!shot.live || !shot.sneaking) shot.step(1 / 30, { ...still, miles })
+  expect(shot.guide).toBe('CUT IT OFF LEFT')
+  while (shot.sneaking) shot.step(1 / 30, { ...still, miles })
+  expect(shot.guide).toBe('BLOCK LEFT')
+})
