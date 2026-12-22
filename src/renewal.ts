@@ -1,7 +1,7 @@
 import type { PerspectiveCamera } from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
-import { clamp, distance, offset, type Point } from './math'
+import { clamp, offset, type Point } from './math'
 import { floorRing, phoneKiosk } from './phone-kiosk'
 import { spoken } from './voice'
 
@@ -77,9 +77,10 @@ const job = { x: 5402.78, z: -1985.24 }
 const desk = offset(job, yaw, 0, -1.3)
 // The desk and phones share one straight lane, 1.5 m in front of them.
 const lane = -1.5
-const reach = 1.05
+// Half the gap between the closest phones, so only side to side aim matters.
+const reach = 1.2
 const kiosks = ([['dispatch', -5], ['billing', -2.5], ['shift', 5]] as const).map(([id, right]) => ({
-  id, point: offset(desk, yaw, 0, right), pad: offset(desk, yaw, lane, right),
+  id, right, point: offset(desk, yaw, 0, right), pad: offset(desk, yaw, lane, right),
 }))
 const view = {
   fixedYaw: yaw,
@@ -210,8 +211,9 @@ export class Renewal extends FounderStation {
 
   private get at() {
     const { position } = this.crew.runner
-    if (distance(position, this.approach) <= reach) return 'desk'
-    return kiosks.find(({ pad }) => distance(position, pad) <= reach)?.id
+    const { right } = local(position)
+    if (Math.abs(right) <= reach) return 'desk'
+    return kiosks.find(kiosk => Math.abs(right - kiosk.right) <= reach)?.id
   }
 
   private get tags() {
@@ -248,14 +250,16 @@ export class Renewal extends FounderStation {
       }
     }
     if (board.phase === 'offer') {
-      const { id, label, work } = board.pending!
+      const { id, label, work, seconds } = board.pending!
+      const late = seconds < work
       const choosing = at === 'desk' || at === id
       return {
         ...base, goal: 'You’ve earned 30 days. Bank it, or risk it for 90?',
         detail: (board.paused ? 'The clock is paused until you move. ' : 'The 30 days are safe until you answer. ') +
           label + ' needs ' + work + 's on the line.',
         prompt: at === 'desk' ? 'Bank 30 days' : choosing ? 'Risk it for 90 days' : undefined,
-        cue: choosing ? undefined : { text: 'TONI: BANK 30  /  ' + label + ': RISK 90', footer },
+        cue: late ? { text: 'TOO LATE FOR ' + label + ' · BANK 30', footer, warning: true } :
+          choosing ? undefined : { text: 'TONI: BANK 30  /  ' + label + ': RISK 90', footer },
       }
     }
     const risk = board.phase === 'risk'

@@ -129,7 +129,7 @@ function setup(device: Device = 'letters', width = 390, height = 844, fps = 30) 
     expect(mission.objective?.phones).toHaveLength(3)
   }
   start()
-  return { mission, sound, start, tick, act, steer, go, wait, board, at, controls, runner }
+  return { mission, sound, start, key, tick, act, steer, go, wait, board, at, controls, runner }
 }
 
 for (const device of ['letters', 'arrows', 'gamepad', 'touch'] as const) {
@@ -187,6 +187,37 @@ it('moves A and Left, and D and Right, by the same distance', () => {
   }
   for (const side of [-1, 1]) expect(path('arrows', side)).toEqual(path('letters', side))
   expect(path('letters', -1)).not.toEqual(path('letters', 1))
+})
+
+it('starts when Miles walks up to a phone without using the desk', () => {
+  const { mission, sound, go, tick, runner } = setup()
+  go('billing')
+  const { x, z } = runner.position
+  mission.leave()
+  mission.start({ completed: [], discovered: [], failed: [] })
+  tick()
+  expect(mission.objective?.phones).toBeUndefined()
+  runner.travel({ x, z }, 0)
+  tick()
+  expect(mission.objective?.phones).toBeUndefined()
+  sound.clear()
+  tick()
+  expect(mission.objective?.phones).toHaveLength(3)
+})
+
+it('answers a phone from anywhere in front of it, and warns when the other crew cannot be saved', () => {
+  const { mission, go, wait, board, key, tick, at } = setup()
+  go('dispatch')
+  wait(() => board().phase === 'offer')
+  expect(mission.objective?.cue?.text).toBe('TONI: BANK 30  /  SHIFT: RISK 90')
+  go('desk')
+  wait(() => board().calls[2].seconds < 3.6)
+  expect(mission.objective?.cue).toMatchObject({ text: 'TOO LATE FOR SHIFT · BANK 30', warning: true })
+  expect(mission.objective?.prompt).toBe('Bank 30 days')
+  key('keydown', 'KeyS')
+  for (let i = 0; i < 12; i++) tick()
+  key('keyup', 'KeyS')
+  expect(at()).toBe('desk')
 })
 
 it('cannot be won without leaving the desk', () => {
