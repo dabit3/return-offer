@@ -67,8 +67,8 @@ export class AcquiHireRumor extends Assignment {
 
   constructor(crew: Crew) {
     super(crew, acquiHireJob(crew.city), 'kim', [
-      spoken('Kim', 'Did you sell to Parallax? They sent a shuttle for each of us! If it’s a rumor, catch us before we board. We can stall the other drivers.'),
-      spoken('Kim', 'All three turned down Parallax and sent their recruiter straight to voicemail. Get to Civic Center — the flagship keynote goes live in ten minutes.'),
+      spoken('Kim', 'Did you sell us to Parallax? There’s a shuttle for each of us, and mine has kombucha. If it’s a rumor, catch us before we board. We’ll stall the other drivers.'),
+      spoken('Kim', 'All three of us said no. Their recruiter cried. He gets paid in shares, too. Get to Civic Center. We’re live in ten minutes.'),
     ], 'chase', ['ding', 'door'])
     this.closedStreet = twentiethStreet
     const road = crew.city.streets.get(twentiethStreet)!

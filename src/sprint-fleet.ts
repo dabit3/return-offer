@@ -11,6 +11,9 @@ const center = { x: -1822, z: -5565 }
 const yaw = -1.19
 const colors = { dispatch: 0xf87938, shift: 0x169db3, buyer: 0xfac74d }
 
+export const aimHeight = .4
+const droneHeight = 2.6
+
 export function flightPoint(p: Point) { return offset(center, yaw, -p.z, p.x) }
 
 function boat(trial: Trial) {
@@ -54,6 +57,7 @@ function landingPad() {
 export class SprintFleet {
   readonly root = new T.Group()
   private drone: T.Group
+  private droneCenter: number
   private courier = boat('dispatch')
   private twin = this.courier.clone()
   private shift = boat('shift')
@@ -61,14 +65,13 @@ export class SprintFleet {
   private pad = landingPad()
   private dispatchWake = wake(3, 4, 1.9)
   private shiftWake = wake(3, 5, 1.9)
-  private beam = new T.Mesh(new T.CylinderGeometry(.16, .84, 2.7, 24, 1, true),
-    new T.MeshBasicMaterial({ color: 0x8affdf, opacity: .27, transparent: true, depthWrite: false }))
 
   constructor(assets: Assets) {
     this.drone = assets.object('drone', 2.6)
+    this.droneCenter = new T.Box3().setFromObject(this.drone).getCenter(new T.Vector3()).y
     this.root.position.set(center.x, 0, center.z)
     this.root.rotation.y = -yaw
-    this.root.add(this.drone, this.beam, this.courier, this.twin, this.shift, this.yacht, this.pad)
+    this.root.add(this.drone, this.courier, this.twin, this.shift, this.yacht, this.pad)
     this.shift.add(this.shiftWake)
     this.twin.add(this.dispatchWake)
     this.yacht.rotation.y = -1.06
@@ -76,7 +79,7 @@ export class SprintFleet {
   }
 
   update(run: SprintFlight, time: number) {
-    const { drone, velocity, shift } = run
+    const { velocity, shift } = run
     const float = (object: T.Object3D, p: Point) => {
       object.position.set(p.x, .06 + .07 * Math.sin(2 * time + p.z), p.z)
       object.rotation.z = .038 * Math.sin(time * 1.63 + p.x)
@@ -89,10 +92,7 @@ export class SprintFleet {
     float(this.shift, shift)
     float(this.yacht, buyer)
     float(this.pad, launch)
-    this.drone.position.set(drone.x, 2.95 + .08 * Math.sin(4 * time), drone.z)
     this.drone.rotation.set(velocity.z * .029, Math.PI, -velocity.x * .029)
-    this.beam.position.set(drone.x, 1.7, drone.z)
-    this.beam.material.color.set(run.target || run.near(launch) ? 0x8affdf : 0xffce46)
   }
 
   camera(cam: T.PerspectiveCamera, run: SprintFlight, controls: Controls) {
@@ -103,7 +103,16 @@ export class SprintFleet {
       distance = Math.max(distance, 1.35 * innerHeight / span)
     }
     const x = run.drone.x * .19, z = Math.max(0, run.drone.z) * .46
-    return frameShot(cam, flightPoint({ x, z: z + 20 * distance }), 10.5 * distance,
+    frameShot(cam, flightPoint({ x, z: z + 20 * distance }), 10.5 * distance,
       flightPoint({ x, z }), 4.1, 57)
+    // Hover on the sight line to the aim point, so the drone covers the spot it will hit.
+    const aim = flightPoint(run.drone)
+    const { position } = this.drone
+    position.set(aim.x, aimHeight, aim.z)
+    position.lerp(cam.position, (droneHeight - aimHeight) / (cam.position.y - aimHeight))
+    this.root.updateWorldMatrix(true, false)
+    this.root.worldToLocal(position)
+    position.y -= this.droneCenter
+    return true
   }
 }

@@ -3,6 +3,7 @@ export const offers = [
   { cash: 1_500_000, equity: 10 },
   { cash: 4_000_000, equity: 20 },
 ]
+export const seriesA = { cash: 8_000_000, equity: 20 }
 
 export const dollars = (amount: number) => '$' + amount.toLocaleString('en-US')
 export const funds = ['Dry Powder', 'Warm Intro Partners', 'Founder Mode', 'Exit Liquidity']

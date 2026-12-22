@@ -10,6 +10,7 @@ import { angleDelta, approach, bearing, clamp, distance, mix, offset, randomSour
 import { Motorist } from './motorist'
 import type { Point } from './math'
 import type { Sound } from './sound'
+import { TrafficEars } from './soundscape'
 import { orbitCycleway, roadPose } from './streets'
 import { Railcar } from './railcar'
 import { lane, lidarDistance, pathGap, robotaxiYieldSpeed, updateLidarYield, type LidarYield } from './vehicle-motion'
@@ -127,6 +128,7 @@ export class Traffic {
   private city: City
   private collision: Collision
   private sound: Sound
+  private ears = new TrafficEars<Vehicle>()
   private directions: Directions
   private seed = randomSource(406)
   private last: Point = { x: Infinity, z: Infinity }
@@ -469,7 +471,7 @@ export class Traffic {
     d.nextHorn = time + (d.scan ? 5.8 : 7.2)
     const pan = Math.sin(bearing(player, car) - yaw) * 0.84
     const volume = (1 - span / 38) * 0.47
-    this.sound.play('horn', volume, d.scan ? 1.62 : 0.91, false, pan)
+    this.sound.play('horn', volume, d.scan ? 1.24 : 0.91, false, pan)
   }
 
   nearbyDriver(weight: (car: Vehicle) => number) {
@@ -587,8 +589,7 @@ export class Traffic {
       if (span > 176) this.hide(car)
       else car.detail(span < 44)
     }
-    let audible: Vehicle | undefined
-    let nearest = 37
+    const audible: Vehicle[] = []
     for (const d of this.moving) {
       const car = d.car
       if (!car.root.visible) continue
@@ -601,10 +602,7 @@ export class Traffic {
       if (dt > 0) this.drive(d, player, dt, time, opening)
       if (d.scan && span < 48) car.scan(dt, d.scan.yielding)
       if (!opening) this.trafficHorn(d, player, yaw, time, active, honked)
-      if (span < nearest && car.speed > 0.6) {
-        nearest = span
-        audible = car
-      }
+      audible.push(car)
       d.motorist?.update(span < 34 ? car : undefined, dt)
       if (!d.passed && span < 8 && car.speed > 4 && this.pass < 0) {
         this.pass = 1.7
@@ -613,10 +611,11 @@ export class Traffic {
         this.sound.play('passby', 0.23, 0.78 + car.speed * 0.024, false, pan * 0.78)
       }
     }
-    const distanceGain = (1 - nearest / 37) ** 1.6 * (indoors ? 0.22 : 1)
-    const pan = audible ? Math.sin(bearing(player, audible) - yaw) * 0.8 : 0
-    const speed = audible?.speed ?? 0
-    this.sound.loop('trafficEngine', distanceGain * (audible?.kind === 'car' ? 0.045 : 0.13), 0.65 + speed * 0.052, pan)
-    this.sound.loop('tire', distanceGain * Math.min(0.24, speed * 0.018), 0.68 + speed * 0.045, pan)
+    for (const [i, { car, gain, pan, doppler }] of this.ears.update(audible, player, yaw, dt).entries()) {
+      const volume = gain * (indoors ? .22 : 1)
+      const speed = car?.speed ?? 0
+      this.sound.loop('trafficEngine' + i, volume * (car?.kind === 'car' ? .04 : .11), (.65 + speed * .052) * doppler, pan)
+      this.sound.loop('trafficTire' + i, volume * Math.min(.2, speed * .016), (.68 + speed * .045) * doppler, pan)
+    }
   }
 }

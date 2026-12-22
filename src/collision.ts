@@ -16,6 +16,8 @@ export type Wall = Obstacle & ({ height: number } | { bottom?: number, top: numb
 
 interface Interior extends Obstacle {
   ceiling: number
+  // Patios and covered steps limit the camera like a room does, but stand in the open air.
+  outdoors?: boolean
   walls: Wall[]
 }
 
@@ -145,6 +147,10 @@ export class Collision {
       }
     }
     return false
+  }
+
+  indoors(p: Point) {
+    return this.interiors.some(room => room.ceiling < Infinity && !room.outdoors && touches(p, room, 0))
   }
 
   cameraBlocked(p: Point, height: number, ignore?: Obstacle) {
