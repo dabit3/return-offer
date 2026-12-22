@@ -227,28 +227,31 @@ export function installMissionInput() {
           taken = 0
         }
       } else if (site === 'boardbudget') {
-        const split = cut.includes('split')
-        const route = [
-          ['Place 2 staffing tokens', 'Fund Support', 'W'],
-          ['Place 1 more token', split ? 'Fund Growth' : 'Stack on Support', split ? 'D' : ''],
-          ['Wave 1/2 · Get the spare headset', 'Take headset', split ? 'SA' : 'S'],
-          ['Wave 1/2 · Deliver the headset', 'Already staffed', 'W'],
-          ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes', 'A'],
-          ['Wave 2/2 · Get the spare headset', 'Take headset', 'SD'],
-          ['Wave 2/2 · Deliver the headset', 'Help Mission Ink', 'WD'],
-        ]
-        const step = route[action - 1]
-        if (step && instruction(step[0])) {
-          if (instruction(step[1]) && !verified) verified = time
-          for (const key of step[2]) {
-            if (!verified || time - verified < .16) down('Key' + key)
-            else up('Key' + key)
-          }
-          if (verified && time - verified >= .55) {
-            press('KeyE')
-            verified = 0
-            action++
-          }
+        // Follow the on-screen directions, as a new player would. Only the hires are scripted.
+        const hires = cut.includes('split') ? ['Sales', 'Support'] : ['Support', 'Refunds']
+        const hiring = instruction('Hire for the longest line') || instruction('Hire for one more window')
+        const way = labels.find(text => /^(UP|DOWN|LEFT|RIGHT)\b.* TO [A-Z]+$/.test(text))
+        const useful = labels.some(text => (cut.includes('split') ? /^Serve (Sales|Support|Refunds)$/ :
+          /^(Serve|Spend reserve on) (Sales|Support|Refunds)$/).test(text))
+        const mistaken = action === 2 && !taken && instruction('Already staffed')
+        const target = hires[action - 1]
+        const teams = ['Sales', 'Support', 'Refunds']
+        const near = teams.findIndex(team => instruction('Serve ' + team) || instruction('Hire for ' + team))
+        if (near >= 0) approached = near
+        const act = mistaken || (hiring ? instruction('Hire for ' + target) : useful)
+        const walk = { KeyW: 'UP', KeyS: 'DOWN', KeyA: 'LEFT', KeyD: 'RIGHT' }
+        const start = !hiring && !way && labels.includes('WASD / ARROWS TO A GOLD RING')
+        for (const [key, direction] of Object.entries(walk)) {
+          const go = !act && (hiring ? key === (teams.indexOf(target) < approached ? 'KeyA' : 'KeyD') :
+            way ? way.split(' TO ')[0].includes(direction) : start && key === 'KeyW')
+          if (go) down(key)
+          else up(key)
+        }
+        if (act && time - verified >= .3) {
+          press('KeyE')
+          verified = time
+          if (hiring) action++
+          if (mistaken) taken = 1
         }
       } else if (site === 'termsheetwar' && action >= 3) {
         if (labels.includes('WIRE 1 / 2') || labels.includes('WIRE 2 / 2')) {

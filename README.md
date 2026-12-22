@@ -10,7 +10,7 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | --- | --- |
 | 10 · Headcount of One | Herd three meeting bots into a conference room at Ferry Plaza so Kim can finish a rollback. |
 | 11 · Controlled Launch | Load three server carts in South Park: pull back to the parked cart, steer to the slow one, then hit the outline ahead of the fast one. Use A/D to aim, S to pull back for range and W to ease off (or arrows, stick or drag). Launch with E, gamepad A or ACT. A miss outlines where the current cart will be. Three misses retry the current cart. |
-| 12 · The Board Has Notes | Carry two staffing tokens to the Palace windows. Stack them for both waves or split them for the first. Run a headset from the desk to one unstaffed customer per wave. |
+| 12 · The Board Has Notes | Run three service windows at the Palace. Serve the first rush by hand, hire for the longest lines, and save the last credit for the tour bus. The ending counts who got served. |
 | 13 · Everything Is Fine | Stop the Warming Hut ticket printer or pull the rollback switch between bursts. |
 
 **Act III: Find the customer (14–17)** picks up the morning after the outage:
@@ -187,9 +187,9 @@ npm run record -- castroslalom 30 1280 30 3000
 npm run record -- actii 30 1280 95 3000
 npm run record -- mission-firsthire 30 1280 30 3000
 npm run record -- mission-publicbeta 30 1280 32 3000
-npm run record -- mission-boardbudget 30 1280 38 3000
-# Same dispatches, but split the credits between Support and Growth.
-npm run record -- split-boardbudget 30 1280 38 3000
+npm run record -- mission-boardbudget 30 1280 52 3000
+# Hire for the short line first, keep the last credit and lose customers.
+npm run record -- split-boardbudget 30 1280 52 3000
 npm run record -- mission-incidentreview 30 1280 23 3000
 npm run record -- safe-incidentreview 30 1280 26 3000
 npm run record -- jam-incidentreview 30 1280 28 3000

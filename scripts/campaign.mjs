@@ -190,8 +190,8 @@ try {
      prompt:'Pull back to reach cart 01.', goal:'Pull back',
      detail:'0 / 3 landed', feedback:'Short. Pull farther back.'
    } : site==='boardbudget' ? {
-     prompt:'Already staffed', goal:'Wave 1/2 · Deliver the headset',
-     detail:'1 in reserve', feedback:'Staffed. Follow the gold rings.'
+     prompt:'Already staffed', goal:'Rush 2/3 · Serve every line',
+     detail:'customers waiting', feedback:'Staffed. Follow the gold rings.'
    } : undefined
    let guidanceShots=0
    let bidding, wire
@@ -262,7 +262,7 @@ try {
           if(!wire || wire.receipt!==saved.receipt || wire.raised!==saved.raised || wire.best!==saved.best)
             throw Error('Pitch changed between wire and completion')
         }
-        if(site==='boardbudget'&&!window.hasHudLabel(labels,'1 credit saved · Waiting: Fog Cabs & Surf Club'))
+        if(site==='boardbudget'&&!window.hasHudLabel(labels,'No notes · 41/41 served'))
           throw Error('Wrong budget outcome: '+labels.join(' '))
         if(site==='incidentreview'){
           if(cut==='jam'&&!taken)throw Error('Missed the live rollback jam')
@@ -363,7 +363,7 @@ async function playCampaign() {
   await sampleMemory('initial')
   const evidence = {
     publicbeta: ['Invites away to cart 03.', 'INVITES IN FLIGHT'],
-    boardbudget: ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes'],
+    boardbudget: ['Rush 1/3 · Serve every line', 'Serve Support'],
     morningafter: ['Is this a cause? If not, back away.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
     renewal: ['BANK 30 DAYS', 'RISK 90 DAYS'],
