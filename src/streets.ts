@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { City, Fixture, Street, StreetSection } from './city'
-import { roadPose } from './city'
+import { minMarkedSpan, roadPose, stopBar } from './city'
 import type { Assets } from './assets'
 import { distance, offset, randomSource } from './math'
 import { contactTexture, ModelBatch, Scenery, type XYZ } from './scenery'
@@ -315,8 +315,8 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
     const marine = road.name === 'Marine Dr'
     const buffer = road.buffer
     const [startControl, endControl] = road.controls
-    const first = startControl ? startControl.setback + 3.65 : buffer
-    const last = road.length - (endControl ? endControl.setback + 3.65 : buffer)
+    const first = startControl ? startControl.setback + stopBar : buffer
+    const last = road.length - (endControl ? endControl.setback + stopBar : buffer)
     const begin = Math.max(first, section.start)
     const end = Math.min(last, section.end)
     if (begin >= end) continue
@@ -366,7 +366,7 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
         lines.line(road, begin, end, sign * (width - 1.53), 1.62, green)
       }
     }
-    if (marine || road.grade === 1 || end - begin < 15) continue
+    if (marine || road.grade === 1 || end - begin < minMarkedSpan) continue
     for (const [i, control] of road.controls.entries()) {
       if (!control && (!major || road.length < 42)) continue
       const setback = control?.setback ?? buffer
@@ -378,7 +378,7 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
         if (stripe >= 0.24) lines.line(road, at - 1.38, at + 1.38, side, stripe, white)
       }
       if (control) {
-        const bar = i ? road.length - setback - 3.65 : setback + 3.65
+        const bar = i ? road.length - setback - stopBar : setback + stopBar
         const span = road.oneWay ? 2 * width : width
         lines.line(road, bar - 0.16, bar + 0.16, road.oneWay ? 0 : (i ? 1 : -1) * width / 2, span - 0.32, white)
       }
@@ -391,9 +391,14 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
     const rng = randomSource(Number(road.id))
     const park = road.area === 'Presidio' || road.area === 'Golden Gate Park'
     for (let s = first + 7; s < end; s += 31 + rng() * 10) {
-      const sign = rng() > 0.5 ? 1 : -1
+      let sign = rng() > 0.5 ? 1 : -1
       if (s < begin) continue
-      const p = roadPose(road, s, sign * (width + 0.69))
+      let p = roadPose(road, s, sign * (width + 0.69))
+      if (!city.clearOfRoads(p)) {
+        sign = -sign
+        p = roadPose(road, s, sign * (width + 0.69))
+        if (!city.clearPoleSite(p)) continue
+      }
       const y = city.ground(p)
       if (y < 1.1 || city.nearby(p, 1.6).some(block => block.trees.some(tree => distance(tree, p) < 1.6))) continue
       const h = park ? 5.1 : 8.2

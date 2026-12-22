@@ -97,6 +97,8 @@ export function walkPriority(phase: number, clock: number) {
 }
 
 export const stripeCenter = 1.72
+export const stopBar = 3.65
+export const minMarkedSpan = 15
 
 export interface Corner extends Point {
   yaw: number
@@ -134,6 +136,7 @@ export interface Block {
   streets: Street[]
   sections: StreetSection[]
   fixtures: Fixture[]
+  crosswalks: Corner[]
   corners: Corner[]
   poles: Point[]
   tracks: Street[]
@@ -361,11 +364,11 @@ export class City {
     const city = new City(fillCountyLine(decodeDEM(raw, STRIDE)), decodeDEM(bay, 1025))
     city.tiles = new Set(tiles)
     city.readRoads(JSON.parse(new TextDecoder().decode(roads)))
-    city.readStreetscape(JSON.parse(new TextDecoder().decode(streetscape)))
-    city.indexCurbs()
     city.readBuildings(buildings)
     city.readTrees(trees)
     castroTrees(city)
+    city.readStreetscape(JSON.parse(new TextDecoder().decode(streetscape)))
+    city.indexCurbs()
     city.readTransit(JSON.parse(new TextDecoder().decode(transit)))
     city.readLakes(JSON.parse(new TextDecoder().decode(lakes)))
     city.sites = JSON.parse(new TextDecoder().decode(sites))
@@ -466,7 +469,7 @@ export class City {
       const cz = (Math.floor(z / BLOCK) + 0.5) * BLOCK
       block = {
         id, x: cx, z: cz, buildings: [], trees: [], streets: [], sections: [],
-        fixtures: [], corners: [], poles: [], tracks: [], lakes: [],
+        fixtures: [], crosswalks: [], corners: [], poles: [], tracks: [], lakes: [],
       }
       this.blocks.set(id, block)
     }
@@ -518,6 +521,26 @@ export class City {
     return block?.tracks.some(track => track.closest(p).distance < radius) ?? false
   }
 
+  clearOfRoads(p: Point) {
+    // The nearest centerline can be a narrow street beside a wider one.
+    // Include half the sampling interval plus the widest road and pole base.
+    for (const block of this.nearby(p, BLOCK / 6 + 14)) {
+      for (const road of block.streets) {
+        if (road.grade === 7 || road.name.endsWith(' Tunl')) continue
+        if (road.closest(p).distance < road.halfWidth + .35) return false
+      }
+    }
+    return true
+  }
+
+  clearPoleSite(p: Point) {
+    return this.clearOfRoads(p) && !this.nearby(p, 2.6).some(block =>
+      block.fixtures.some(item => distance(item, p) < item.halfLength + .37) ||
+      block.trees.some(tree => distance(tree, p) < 1) ||
+      block.corners.some(corner => distance(corner, p) < 1) ||
+      block.poles.some(pole => distance(pole, p) < 1))
+  }
+
   private readRoads(rows: StreetRow[]) {
     for (const row of rows) {
       const road = new Street(row)
@@ -553,20 +576,44 @@ export class City {
       const road = this.streets.get(String(id))
       if (!road) continue
       road.controls = [start, end]
-      for (const [i, control] of road.controls.entries()) {
-        if (!control) continue
-        if (road.name === '18th St' && atEighteenth(road.id, i)) control.setback = 7.2
-        const s = i ? road.length - control.setback : control.setback
-        const p = roadPose(road, s, (i ? 1 : -1) * (road.halfWidth + 0.62))
-        if (!i) p.yaw += Math.PI
-        this.ensureBlock(p.x, p.z).corners.push({ ...p, control, width: road.halfWidth })
-      }
       for (const [model, s, side] of items) {
         const curb = castroPromenade(road.id) ? Math.sign(side) * (road.halfWidth + .54) : side
         const p = roadPose(road, s, curb)
         this.addFixture(model, p, p.yaw + (side > 0 ? Math.PI : 0))
       }
     }
+    for (const road of this.streets.values()) {
+      for (const [i, control] of road.controls.entries()) {
+        if (!control) continue
+        if (road.name === '18th St' && atEighteenth(road.id, i)) control.setback = 7.2
+        this.placeCorner(road, i, control)
+      }
+    }
+  }
+
+  private placeCorner(road: Street, end: number, control: Intersection) {
+    const at = (setback: number) => roadPose(road, end ? road.length - setback : setback,
+      (end ? 1 : -1) * (road.halfWidth + .62))
+    let p = at(control.setback)
+    let clear = this.clearOfRoads(p)
+    // Slide the stop line and stripes with the pole, but don't push them
+    // into the opposite crossing or erase the markings on short blocks.
+    const other = road.controls[1 - end]
+    const opposite = other ? other.setback + stopBar : road.buffer
+    const limit = Math.min(28, road.length - opposite - stopBar - minMarkedSpan)
+    for (let setback = control.setback + .5; !clear && setback <= limit; setback += .5) {
+      const candidate = at(setback)
+      if (!this.clearPoleSite(candidate)) continue
+      p = candidate
+      control.setback = setback
+      clear = true
+    }
+    if (!end) p.yaw += Math.PI
+    const corner = { ...p, control, width: road.halfWidth }
+    const block = this.ensureBlock(p.x, p.z)
+    // Even a short block without room for hardware needs pedestrian priority.
+    block.crosswalks.push(corner)
+    if (clear) block.corners.push(corner)
   }
 
   private readTransit(data: TransitData) {
@@ -582,12 +629,16 @@ export class City {
       street.trolley = true
       const count = Math.ceil(street.length / 34)
       for (let i = 0; i < count; i++) {
-        const s = (i + 0.5) * street.length / count
-        const ends = [-1, 1].map(side => roadPose(street, s, side * (street.halfWidth + 0.49)))
-        if (ends.some(p => this.nearby(p, 2.5).some(block => block.fixtures.some(
-          item => distance(item, p) < item.halfLength + 0.37)))) continue
-        street.supports.push(s)
-        for (const p of ends) this.addPole(p)
+        const center = (i + .5) * street.length / count
+        for (const shift of [0, 3, -3, 6, -6]) {
+          if (Math.abs(shift) >= street.length / count / 2) continue
+          const s = center + shift
+          const ends = [-1, 1].map(side => roadPose(street, s, side * (street.halfWidth + .49)))
+          if (!ends.every(p => this.clearPoleSite(p))) continue
+          street.supports.push(s)
+          for (const p of ends) this.addPole(p)
+          break
+        }
       }
     }
     for (const [i, { coordinates, ...service }] of data.routes.entries()) {
@@ -610,6 +661,7 @@ export class City {
     if (median) {
       for (let s = 14; s < median.length - 12; s += 28) {
         const p = roadPose(median, s, -1.9)
+        if (!this.clearOfRoads(p)) continue
         const crossing = this.closestStreet(p, street => street.name !== 'The Embarcadero', 11)
         if (crossing && crossing.distance < crossing.street.halfWidth + 1.5) continue
         median.supports.push(s)
