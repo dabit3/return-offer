@@ -16,7 +16,7 @@ const title = 'The Lead Investor'
 const keyboardHint = 'A/D or ←/→   Switch choice'
 const limit = 60
 
-type Phase = 'approach' | 'intro' | 'demo' | 'marketplace' | 'invitation' | 'waiting' |
+type Phase = 'approach' | 'intro' | 'warmup' | 'demo' | 'marketplace' | 'invitation' | 'waiting' |
   'bids' | 'quote' | 'terms' | 'seat' | 'wire' | 'hire'
 
 export class Pitch extends Assignment {
@@ -89,6 +89,11 @@ export class Pitch extends Assignment {
         task.direct = true
         task.lift = 1.19
         if (this.near) task.prompt = 'Start one-minute pitch'
+        break
+      case 'warmup':
+        task.goal = 'Warm-up: seat both bots'
+        task.meeting = this.demo
+        task.actionOnly = true
         break
       case 'demo':
       case 'marketplace':
@@ -165,20 +170,21 @@ export class Pitch extends Assignment {
       speaking === 'Mei' ? host : attention), 6, dt)
     this.casey.pose(speaking === 'Casey' ? 'talk' : this.phase === 'wire' ? 'cheer' : 'idle')
     this.casey.animate(dt, sound, speaking === 'Mei' ? host : attention)
-    this.agent.update(this.elapsed, agent, this.phase === 'intro' || this.phase === 'demo')
+    this.agent.update(this.elapsed, agent, this.phase === 'intro' || this.phase === 'warmup' || this.phase === 'demo')
     if (this.phase === 'approach') {
       this.walk(dt, stage)
       return
     }
     const point = this.phase === 'hire' ? partner : agent || investor ? attention : host
-    const pose = speaking === 'Miles' ? 'debate' : this.phase === 'demo' ? 'text' : 'nod'
+    const pose = speaking === 'Miles' ? 'debate' : this.phase === 'warmup' || this.phase === 'demo' ? 'text' : 'nod'
     this.face(dt, point, pose)
   }
 
   protected play(dt: number) {
     const { sound } = this.crew
     const phase = this.phase
-    if (phase === 'demo' && this.demo.game.seated < 2) {
+    // Studying the board is free of the deadline, though it still counts toward the score.
+    if (phase === 'demo' && this.demo.game.moves && this.demo.game.seated < 2) {
       this.remaining -= dt
       if (this.remaining <= 0) return this.fail('Time’s up. Park one bot against a wall to seat both.', 28)
     }
@@ -188,7 +194,23 @@ export class Pitch extends Assignment {
       this.change('intro')
       this.say(1, 3)
     } else if (phase === 'intro' && (this.skipIntro() || !sound.speaking)) {
-      this.change('demo')
+      this.saveStage('Retry seating', () => {
+        this.raise = new Fundraiser(this.company)
+        this.remaining = limit
+        this.demo = new MeetingDemo({ patience: 6 })
+        this.change('demo')
+      })
+      // Only the board can fail this mission, so a retry has already done the warm-up.
+      this.demo = new MeetingDemo(this.failedBefore ? { patience: 6 } : { warmup: true })
+      this.change(this.failedBefore ? 'demo' : 'warmup')
+    } else if (phase === 'warmup') {
+      const result = this.demo.update(dt, this.crew.controls)
+      if (result) sound.play(result === 'blocked' ? 'decline' : 'click', .5)
+      if (this.demo.game.seated === 2 && this.demo.idle > 1.6) {
+        this.demo = this.demo.graduate()
+        this.change('demo')
+        sound.play('ding')
+      }
     } else if (phase === 'demo' || phase === 'marketplace') {
       const result = this.demo.update(dt, this.crew.controls)
       if (result === 'blocked') {
@@ -268,7 +290,7 @@ export class Pitch extends Assignment {
       const eye = offset(lion, 0, -5.83 + push * 0.64, -1.26 + 0.6 * push)
       return frameShot(cam, eye, 1.65, lion, lion.y + 0.84, 18 * format)
     }
-    if (phase === 'demo' || phase === 'marketplace') {
+    if (phase === 'warmup' || phase === 'demo' || phase === 'marketplace') {
       const height = this.crew.city.ground(screen) + 2.08
       return frameShot(cam, offset(screen, .5, -4.8), height, screen, height, 37 * format)
     }

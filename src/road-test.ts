@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { type Actor, Vehicle } from './actors'
-import { Assignment, frameShot } from './assignment'
+import { Assignment, frameShot, stageClock } from './assignment'
 import type { Crew, Objective } from './assignment'
 import type { Street } from './city'
 import { driver, offer } from './dialogue'
@@ -181,6 +181,24 @@ export class RoadTest extends Assignment {
     this.phase = phase
   }
 
+  private startLeg() {
+    const { driving, city } = this.crew
+    const { x, z, yaw } = this.taxi
+    const start = this.stop ? stops[0] : 48
+    const share = (stops[1] - start) / (stops[1] - 48)
+    const remaining = stageClock(this.remaining, deadline, share)
+    this.change('drive')
+    this.saveStage(this.stop ? 'Retry second stop' : 'Retry first stop', () => {
+      this.remaining = remaining
+      this.warning = false
+      this.at = start
+      this.taxi.speed = 0
+      this.taxi.place(city, { x, z }, yaw)
+      driving.enter(this.taxi)
+      this.change('drive')
+    })
+  }
+
   private drive(dt: number) {
     const { driving, controls, sound } = this.crew
     driving.update(dt, controls)
@@ -189,6 +207,7 @@ export class RoadTest extends Assignment {
     this.remaining -= dt
     const delta = stops[this.stop] - course.s
     if (this.remaining <= 0 || delta < -11 || course.distance > 8.4 || this.at < 27) {
+      driving.disembark(this.taxi)
       driving.clear()
       this.fail(this.remaining <= 0 ? 'The investor called another car.' :
         delta < -11 ? 'You missed the stop. Brake at the signal.' : 'Stay on the test route.', 10)
@@ -228,7 +247,7 @@ export class RoadTest extends Assignment {
         driving.enter(this.taxi)
         this.blake.root.visible = false
         this.contact.root.visible = false
-        this.change('drive')
+        this.startLeg()
         this.say(4)
       }
     } else if (this.phase === 'drive') {
@@ -238,7 +257,7 @@ export class RoadTest extends Assignment {
       if (this.clock > 3.8) {
         this.stop++
         this.warning = false
-        this.change('drive')
+        this.startLeg()
         sound.play('ding')
       }
     } else if (this.phase === 'park') {
