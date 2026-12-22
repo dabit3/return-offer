@@ -187,8 +187,11 @@ it('warns on the phone before ending a ride, a pickup or a timed run', async () 
   expect(rides.toggle).toHaveBeenCalledOnce()
 })
 
-it.each([[false, 'Finding a rider nearby…'], [true, 'The Castro']])(
-  'goes back to rides when Rides cancels a Deck Drop on duty (passenger aboard %s)', async (aboard, goal) => {
+it.each([
+  [false, false, 'Finding a rider nearby…'], [true, false, 'The Castro'],
+  [false, true, 'Finding a rider nearby…'], [true, true, 'The Castro'],
+])(
+  'goes back to rides when Rides ends a Deck Drop on duty (passenger aboard %s, timed out first %s)', async (aboard, expired, goal) => {
     const { Game } = await import('../src/game')
     const deckDrop = new DeckDrop(), idle = { cancel() {}, objective: () => undefined }
     const rides = new Rides(new Group() as never, {} as never, {} as never, {} as never, { blocked: () => false }, [])
@@ -210,11 +213,14 @@ it.each([[false, 'Finding a rider nearby…'], [true, 'The Castro']])(
     game.phoneAction('rides')
     expect(phone.notify.mock.lastCall![0]).toContain('Timed run in progress')
     expect([deckDrop.seconds !== undefined, rides.onDuty]).toEqual([true, true])
+    if (expired) deckDrop.cancel()
     game.phoneAction('rides')
     expect(deckDrop.seconds).toBeUndefined()
     expect([rides.onDuty, rides.riding]).toEqual([true, aboard])
     expect(phone.close).toHaveBeenCalledOnce()
     expect(game.objective.goal).toContain(goal)
+    game.phoneAction('rides')
+    expect([rides.onDuty, rides.riding]).toEqual([aboard, aboard])
   })
 
 it('warns before leaving the car with a rider waiting, and again once they board', async () => {

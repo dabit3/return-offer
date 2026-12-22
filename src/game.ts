@@ -384,14 +384,20 @@ export class Game {
     this.sound.start()
     if (action === 'rides') {
       const { riding, engaged, booking } = this.rides
-      const resuming = engaged && this.hustling
-      const loss = resuming ? 'Timed run in progress. Tap Rides again to end it and go back to rides.'
+      const ending = 'Timed run in progress. Tap Rides again to end it and go back to rides.'
+      // The run can time out between the warning and the second tap.
+      const expired = engaged && !this.hustling && this.dropping?.key === ending && this.time <= this.dropping.until
+      const resuming = expired || engaged && this.hustling
+      const loss = expired ? undefined : resuming ? ending
         : riding ? 'Passenger aboard. Tap Rides again to cancel with no fare.'
         : engaged && booking ? 'A rider is waiting. Tap Rides again to cancel the pickup.'
         : !engaged && this.hustling ? 'Timed run in progress. Tap Rides again to end it.' : undefined
       if (loss && !this.repeated(loss)) return this.phone.notify(loss)
       const onDuty = resuming || this.rides.toggle()
-      if (onDuty) this.cancelHustles()
+      if (onDuty) {
+        this.dropping = undefined
+        this.cancelHustles()
+      }
       if (onDuty || riding) {
         this.updatePhone()
         this.phone.close()
