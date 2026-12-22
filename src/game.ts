@@ -45,6 +45,7 @@ import { FounderMode } from './matcha-carts'
 import { follow, nearFade } from './near-fade'
 import { splashKayak } from './mccovey-cove'
 import { Opening } from './opening'
+import { Flyover, flyoverSeen } from './flyover'
 import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
 import { playaArtCar } from './playa-art-car'
@@ -94,6 +95,7 @@ export class Game {
   private marina: Marina
   private runner: Runner
   private opening: Opening
+  private flyover: Flyover
   private collision: Collision
   private course: Collision
   private storyCrew: Crew
@@ -182,6 +184,7 @@ export class Game {
     scene.add(this.marina.root)
     this.runner = new Runner(assets, city, this.collision, sound, this.world.terrain.tracks)
     this.opening = new Opening(scene, city, assets, this.runner, sound, this.collision)
+    this.flyover = new Flyover(city)
     scene.add(this.runner.root)
     this.firstJob = {
       id: 'localhost', name: 'Localhost', type: 'story', area: 'Presidio',
@@ -279,6 +282,10 @@ export class Game {
     }
     await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career, onWait)])
     if (this.inOpening && this.career.done(this.firstJob)) this.roam()
+    if (this.inOpening && !localStorage.getItem(flyoverSeen)) {
+      this.flyover.begin()
+      this.notify(this.controls.touch ? 'Tap to skip' : 'Press any key to skip', this.flyover.duration)
+    }
     if (!this.inOpening) {
       this.target = this.career.available.find(job => job.id === this.career.state.assignment) ?? this.career.next
     }
@@ -1203,6 +1210,13 @@ export class Game {
     }
     this.time += dt
     this.tipTime -= dt
+    if (this.flyover.active) {
+      // The first key, tap or step skips the shot and still counts as that input.
+      if (!this.inOpening || opening.stage !== 'ready' || controls.anyInput) {
+        this.flyover.end()
+        this.tipTime = 0
+      } else this.flyover.update(dt)
+    }
     if (controls.pressed('KeyV')) this.view.weather.cycle()
     else if (controls.pressed('KeyL')) this.view.setDusk(!this.view.duskEnabled)
     this.view.updateDusk(dt)
@@ -1327,7 +1341,11 @@ export class Game {
     const car = driving.active ?? this.active?.ride
     driving.rider.update(car, dt, !!this.active?.ride && !driving.active)
     if (!car && !this.railway.aboard) runner.animate(dt)
-    const cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
+    let cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
+    if (this.flyover.active) {
+      runner.camera(this.view.camera, dt, false)
+      cutaway = this.flyover.camera(this.view.camera, runner.position)
+    }
     const previousBubble = this.streetBanter.line
     this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking || this.passenger ||
       this.railway.aboard || this.career.state.assignment))
@@ -1564,7 +1582,7 @@ export class Game {
       remaining: route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line ?? this.passengerLine,
-      streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
+      streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready' && !this.flyover.active, flyover: this.flyover.active,
       title: this.career.rank, street: road?.street.name || '', district: this.district,
       missionLabel, actComplete, scorecard: this.scorecard,
       mood: this.view.weather.mood,
@@ -1624,7 +1642,7 @@ export class Game {
         this.finish.frame(this.controls, dt)
         this.controls.endFrame()
         if (!this.atlas.visible) this.simulate(dt)
-      } else if (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
+      } else if (!this.flyover.active && (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ'))) {
         const shortcut = this.fundraise.hidden ? 'tracker' : 'career'
         this.pause(this.controls.pressed('KeyJ') ? shortcut : 'map')
       } else this.simulate(dt)

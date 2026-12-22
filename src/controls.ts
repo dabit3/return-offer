@@ -86,6 +86,7 @@ export class Controls {
   gamepadMenu = false
   gamepadAtlasInput?: AtlasInput
   gamepadAction = false
+  private tapped = false
   private padAtlasHeld = new Set<number>()
   private padActionNeedsRelease = false
   private drag = false
@@ -127,6 +128,7 @@ export class Controls {
       const touchButtonsVisible = this.touch
       this.setDevice(e.pointerType === 'mouse' ? 'keyboard' : 'touch')
       this.onAction?.()
+      this.tapped = true
       canvas.setPointerCapture(e.pointerId)
       const { clientX: x, clientY: y, pointerId: id } = e
       const panel = this.panel
@@ -414,6 +416,10 @@ export class Controls {
     return codes.some(code => this.presses.has(code))
   }
 
+  get anyInput() {
+    return this.presses.size > 0 || this.tapped || !!this.forward || !!this.side
+  }
+
   private get thumb() {
     if (!this.stick) return
     const { dx, dy } = this.stick
@@ -457,6 +463,7 @@ export class Controls {
     if (this.swipe?.ended || !this.dragArea) this.swipe = undefined
     this.choice = undefined
     this.presses.clear()
+    this.tapped = false
     this.lookX = 0
     this.lookY = 0
     this.zoom = 0

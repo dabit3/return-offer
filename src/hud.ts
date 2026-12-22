@@ -38,6 +38,7 @@ export interface Display {
   streetLine?: StreetLine
   route: Point[]
   ready: boolean
+  flyover?: boolean
   turn?: Turn
   remaining: number
   drive?: { speed: number, gear: number, name: string, yaw: number, cockpit: boolean }
@@ -1806,6 +1807,11 @@ export class Hud {
     const result = !!(data.failure || data.completion)
     const { edge, short, unit } = this.layout
     const touch = this.controls.touch
+    // Keep the opening flyover clear of everything but the skip hint.
+    if (data.flyover) {
+      if (data.tip) this.tip(this.tipLayout(data.tip))
+      return
+    }
     const task = data.objective
     this.controls.compactFlight = !!task?.flight && this.controls.compactTouchLayout
     if (this.controls.compactFlight !== (button.dataset.flight === 'true')) button.dataset.flight = String(this.controls.compactFlight)
