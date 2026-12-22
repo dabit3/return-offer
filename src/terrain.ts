@@ -135,8 +135,11 @@ land *= mix(0.24,1.,data.b);
 vec3 survey = texture2D(peninsula,vec2(p.x,-p.y)/12288.+0.5).rgb;
 vec3 hills = mix(vec3(.041,.061,.032),vec3(.18,.145,.088),wash.g);
 hills *= .63+.6*texture2D(coarse,p/1370.).g;
-float border = smoothstep(5980.,6144.,max(abs(p.x),abs(p.y)));
-land = mix(land,mix(survey,hills,border),smoothstep(560.,1130.,dist));
+float reach = max(abs(p.x),abs(p.y));
+float border = smoothstep(5600.,6144.,reach);
+// Past the survey, the ground map still covers the city square out to Candlestick.
+float mapped = 1.-smoothstep(7900.,8192.,reach);
+land = mix(land,mix(survey,hills,border),smoothstep(560.,1130.,dist)*(1.-border*mapped));
 diffuseColor.rgb = land;
 `
 
