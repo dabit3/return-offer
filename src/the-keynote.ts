@@ -34,7 +34,22 @@ export class TheKeynote extends FounderStation {
     this.tape = 'ready'
   }
 
-  protected open() { this.showFeed() }
+  protected open() {
+    this.showFeed()
+    this.saveShot()
+  }
+
+  // A fresh set of misses on the shot that failed. A spent tape stays spent.
+  private saveShot() {
+    const { index } = this.shot
+    this.saveStage('Retry shot ' + (index + 1), () => {
+      this.shot = new KeynoteShot(index)
+      this.misses = 0
+      this.missedHere = false
+      this.hint = ''
+      this.showFeed()
+    })
+  }
 
   override camera(camera: PerspectiveCamera) {
     if (this.status !== 'running' || this.phase !== 'work') return false
@@ -140,6 +155,7 @@ export class TheKeynote extends FounderStation {
     if (next === shots.length) return this.succeed('STANDING OVATION',
       'Forty thousand viewers. Two offers. Redwood and Harbor want in together. Apex wants the whole company.')
     this.shot = new KeynoteShot(next)
+    this.saveShot()
     this.crew.sound.play('click')
     this.showFeed()
   }
