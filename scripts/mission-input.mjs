@@ -209,7 +209,7 @@ export function installMissionInput() {
           action = 1
           taken = 0
         } else if (instruction('Run to a crew’s phone and stay in its ring.')) {
-          // Walking up after a skipped intro starts the phones without the workstation.
+          // Walking up starts the phones without the workstation.
           up('KeyW')
           action = 1
           taken = 0

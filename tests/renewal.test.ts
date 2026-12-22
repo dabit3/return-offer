@@ -390,6 +390,23 @@ it('returns to the offer with the first crew saved each time the second crew han
   expect(mission.venture.renewal).toEqual({ days: 90, first: 'dispatch' })
 })
 
+it('lets a returning player skip the briefing after reaching the phones', () => {
+  const { mission, sound, tick, act, board, at } = setup()
+  mission.leave()
+  mission.start({ completed: [], discovered: [], failed: ['renewal'] })
+  mission['crew'].runner.travel(mission.objective!.destination!, mission.spawn.yaw)
+  tick()
+  expect(mission.objective?.prompt).toBe('Skip intro')
+  const { activeMs } = mission.attempt
+  tick(3)
+  expect(mission.attempt.activeMs).toBe(activeMs)
+  act()
+  expect(sound.speaking).toBe(false)
+  expect(mission.objective?.phones).toHaveLength(3)
+  expect(board().phase).toBe('ready')
+  expect(at()).toBe('desk')
+})
+
 it('restarts at the phones with reading time when both crews hang up', () => {
   const { mission, go, tick, wait, board, at } = setup()
   go('billing')
@@ -409,6 +426,37 @@ it('restarts at the phones with reading time when both crews hang up', () => {
   expect(mission.objective?.detail).toContain('The clock starts when you move.')
   go('dispatch')
   wait(() => board().phase === 'offer')
+})
+
+it.each(['letters', 'arrows', 'gamepad', 'touch'] as const)('does not score the rest of the briefing at the phones with %s', device => {
+  const run = (briefing: number, place: Place, held = false) => {
+    const { mission, sound, runner, steer, tick, go, wait, board, at } = setup(device)
+    go(place)
+    const { x, z } = runner.position
+    mission.leave()
+    mission.start({ completed: [], discovered: [], failed: [] })
+    tick()
+    runner.travel({ x, z }, 0)
+    steer(-1)
+    for (let i = 0; i < briefing * 30; i++) tick()
+    expect(at()).toBe('desk')
+    expect(mission.objective?.phones).toBeUndefined()
+    if (!held) steer(0)
+    sound.clear()
+    tick()
+    expect(board()).toMatchObject({ phase: 'ready' })
+    expect(mission.objective?.detail).toContain(held ? 'The clock starts in 3.' : 'The clock starts when you move.')
+    const waited = mission.attempt.activeMs
+    go('dispatch')
+    wait(() => board().phase === 'offer')
+    return { waited, total: mission.attempt.activeMs, errors: mission.attempt.errors }
+  }
+  for (const held of [false, true]) {
+    const short = run(1, 'desk', held)
+    expect(short.waited).toBeLessThan(150)
+    expect(run(8, 'desk', held)).toEqual(short)
+    expect(run(8, 'dispatch', held)).toEqual(short)
+  }
 })
 
 // Play the recorded inputs through the real verifier and the real city.
@@ -465,5 +513,40 @@ it.each([[30, false], [90, false], [90, true]] as const)('verifies a saved %i-da
     }
     expect(result.progress.renewal).toEqual({ days, first: 'dispatch' })
     expect(result.progress.runs?.renewal).toMatchObject({ errors: Number(retried) })
+  } finally { replay.close() }
+}, 30_000)
+
+it('verifies the same score for a longer briefing, however Miles spends it', async () => {
+  const replay = new Replay()
+  const progress: Progress = { completed: Array.from({ length: 15 }, (_, i) => 'mission' + i), discovered: [] }
+  const run = async (id: string, extra: number, side: number) => {
+    const frames: number[][] = []
+    const hold = (seconds: number, side = 0, forward = 0, use = false, cue = 0) => {
+      for (let i = 0; i < Math.round(seconds * 60); i++) {
+        frames.push([forward, side, 0, 0, 0, Number(use && !i), 0, -1, 0, i ? 0 : cue, 0])
+      }
+    }
+    const voice = (text: string) => shortestCue(spoken('Toni', text)) + .1
+    hold(.88, 0, 1)
+    hold(voice('Three phones, one of you. Stay on the line with either crew to earn a month. Billing buys you time.') + extra, side)
+    hold(.1, 0, 0, false, 1)
+    hold(1.3, -1)
+    hold(4)
+    hold(1.45, 1)
+    hold(.3)
+    hold(.1, 0, 0, true)
+    hold(voice('They signed. Now a much bigger check is on the table, if we build exactly what one buyer wants.'))
+    hold(1 / 60, 0, 0, false, 1)
+    const result = await replay.play({ id, progress, phase: 'ready', batch: { sequence: 0, action: 'begin', frames } })
+    if (result === 'restart') throw Error('Unexpected restart')
+    expect(result.progress.renewal).toEqual({ days: 30, first: 'dispatch' })
+    return result.progress.runs?.renewal
+  }
+  try {
+    const short = await run('short', 0, 0)
+    expect(short).toMatchObject({ errors: 0 })
+    expect(await run('long', 5, 0)).toEqual(short)
+    expect(await run('long-left', 5, -1)).toEqual(short)
+    expect(await run('long-right', 5, 1)).toEqual(short)
   } finally { replay.close() }
 }, 30_000)

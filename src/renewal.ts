@@ -326,16 +326,21 @@ export class Renewal extends FounderStation {
 
   // Walking up to the phones is enough to pick them up. No need to find the workstation first.
   protected override play(dt: number) {
-    const { controls, sound } = this.crew
-    if (this.phase === 'walk' && !sound.speaking) {
-      const { forward, right } = local(this.crew.runner.position)
+    const { controls, runner, sound } = this.crew
+    if (this.phase === 'walk') {
+      const { forward, right } = local(runner.position)
       if (forward > lane - 1.2 && Math.abs(right) < 6.2) {
-        this.phase = 'work'
+        this.phase = 'brief'
+        // Hear Toni out at the desk, off the clock, so nobody gets a head start on a phone.
+        if (sound.speaking) runner.travel(this.approach, yaw)
         sound.play('click')
         this.clock = 0
-        if (Math.hypot(controls.forward, controls.side) > .05) this.board.countdown = 3
         this.open()
       }
+    }
+    if (this.phase === 'brief' && !sound.speaking) {
+      this.phase = 'work'
+      if (Math.hypot(controls.forward, controls.side) > .05) this.board.countdown = 3
     }
     if (this.phase === 'work') this.interact(dt)
     else super.play(dt)
