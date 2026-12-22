@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { backup, copies, CopyCourse, dayWidth, halfDepth, sweepHalf, sweeps } from '../src/copy-course'
+import { backup, copies, CopyCourse, dayWidth, halfDepth, pace, sweepHalf, sweeps } from '../src/copy-course'
 
 it('leaves every sweep a gap at one edge, but never a free straight run', () => {
   const course = new CopyCourse()
@@ -29,4 +29,23 @@ it('turns to the rewind only after all three endings are checked', () => {
   course.verify(9)
   expect(course.day).toBe(30)
   expect(copies.every(copy => course.expiry(copy) <= 30)).toBe(true)
+})
+
+it('only calls a gap open when Miles can cross it at his own speed', () => {
+  for (const speed of [pace, pace / 2, pace / 4]) {
+    let clear = 0
+    for (let delay = 0; delay < 200; delay++) {
+      const course = new CopyCourse()
+      let at = 7 * dayWidth - 1.5
+      course.settle(at, -1.9)
+      for (let i = 0; i < delay; i++) course.begin(1 / 60)
+      if (course.hazard(speed) !== 'clear') continue
+      clear++
+      while (at < 7 * dayWidth + 0.5) {
+        course.begin(1 / 60)
+        expect(course.settle(at += speed / 60, -1.9)).not.toBe('hit')
+      }
+    }
+    expect(clear).toBeGreaterThan(0)
+  }
 })

@@ -70,7 +70,7 @@ export class ShowYourWork extends FounderStation {
       goal: 'Prove access without sharing personal details.', actionOnly: true, feedback: this.hint,
       progress: 0, receipt: { review: review!, lens: this.lens }, prompt: 'Project proof',
     }
-    const { stage, target, origin, hazard, direction, checked } = course
+    const { stage, target, origin, direction, checked } = course
     const day = 'Day ' + Math.floor(course.day)
     const base = { actionOnly: true, fixedView: true, feedback: this.hint }
     if (stage === 'verify') return {
@@ -78,6 +78,8 @@ export class ShowYourWork extends FounderStation {
       progress: mix(0.8, 1, (course.day - backup.start) / (deadline - backup.start)),
     }
     const { controls } = this.crew
+    const { forward, side } = controls
+    const hazard = course.hazard(side ? pace * Math.abs(side) / Math.max(1, Math.hypot(forward, side)) : pace)
     const tracing = stage === 'trace'
     const prompt = origin && !tracing ? 'Stamp expiry' : undefined
     const input = controls.gamepad ? 'STICK' : controls.touch ? 'WALK' : 'WASD / ARROWS'

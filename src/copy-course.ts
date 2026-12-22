@@ -16,6 +16,7 @@ const travel = halfDepth - sweepHalf
 const thickness = 0.42, body = 0.25
 export const pace = 4.8
 const knockback = 1.15
+const warning = 1.7
 
 // The day-20 sweep guards only the way back to the backup's first day.
 export const sweeps = [
@@ -60,18 +61,19 @@ export class CopyCourse {
     return Math.abs(y - this.sweepAt(sweep, ahead)) < sweepHalf + body
   }
 
-  // Only the next sweep on the way to the target counts.
-  get hazard() {
+  // Only the nearest sweep on the way to the target counts. Speed is Miles's own, along the days.
+  hazard(speed = pace) {
     const { target } = this
     const heading = Math.sign(x(target.day) - this.position.x)
-    const sweep = this.activeSweeps.find(item => {
-      const gap = (x(item.day) - this.position.x) * heading
-      return gap > 0 && gap < 1.7 && (x(target.day) - x(item.day)) * heading > 0
-    })
+    const ahead = (sweep: typeof sweeps[number]) => (x(sweep.day) - this.position.x) * heading
+    const [sweep] = this.activeSweeps
+      .filter(item => ahead(item) > 0 && ahead(item) < warning && (x(target.day) - x(item.day)) * heading > 0)
+      .sort((a, b) => ahead(a) - ahead(b))
     if (!sweep) return
     if (Math.abs(this.position.y) < 1.2) return 'around'
-    const crossing = (Math.abs(x(sweep.day) - this.position.x) + thickness) / pace + 0.12
-    for (let t = 0; t <= crossing; t += 0.04) if (this.blocks(sweep, this.position.y, t)) return 'wait'
+    const enter = Math.max(0, (ahead(sweep) - thickness) / speed - 0.05)
+    const leave = (ahead(sweep) + thickness) / speed + 0.2
+    for (let t = enter; t <= leave; t += 0.04) if (this.blocks(sweep, this.position.y, t)) return 'wait'
     return 'clear'
   }
 
