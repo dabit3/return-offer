@@ -38,7 +38,7 @@ export default async function run({ game, view, city, runner, controls, roadPose
     await go(p, bearing(p, spot), mode)
     seen.length = 0
     controls.padForward = 0.5
-    await step(90, i => { if (fights.fight) controls.padForward = 0 })
+    await step(90, () => { if (fights.fight) controls.padForward = 0 })
     controls.padForward = 0
     await shot(mode + '-wake')
     if (mode === 'fight') {
