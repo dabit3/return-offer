@@ -122,35 +122,24 @@ function touchHud(width: number, height: number) {
 }
 
 it.each([[240, 135], [320, 176], [384, 140], [480, 176], [568, 215], [640, 320], [235, 235], [390, 844], [1280, 720]])(
-  'keeps the finale score and its touch action in view at %i×%i', (width, height) => {
+  'keeps an act’s score and its touch action in view at %i×%i', (width, height) => {
     const { hud, controls, canvas, fillText } = touchHud(width, height)
     Object.assign(hud, { soundButton: { dataset: { state: 'on' } }, radar: vi.fn() })
     Object.assign(hud.c, { clearRect: vi.fn() })
     controls.dialogue = true
     hud.draw({
-      completion: 'Return offer delivered', sound: 'on', actComplete: 'Act V complete',
-      campaignComplete: '25/25 campaign complete',
-      scorecard: { better: [{ label: 'No errors, 10s faster each', gain: '+412,000 pts   /   +$103,000' }], heading: 'Final score   1,416,195 pts   /   $944,349 earned',
-        detail: '8m 47.00s active   ·   18 errors   ·   Includes $354,049 bonus' },
+      completion: 'Series A term sheet signed', sound: 'on', actComplete: 'Act IV complete',
+      scorecard: { better: [{ label: 'No errors, 10s faster', gain: '+412,000 pts   /   +$103,000' }],
+        heading: '+61,195 pts   /   +$44,349 bonus',
+        detail: '47.00s active   ·   18 errors   ·   1,416,195 pts total' },
     } as Display)
     const style = Object.fromEntries(canvas.parentElement.style.setProperty.mock.calls)
     const top = parseFloat(style['--mission-actions-top'])
     expect(top + (hud['layout'].thumb || 44)).toBeLessThanOrEqual(height)
-    const side = style['--mission-actions-left']?.includes('calc')
-    const last = fillText.mock.calls.find(([text]) => text === '25/25 CAMPAIGN COMPLETE')!
-    const [left, y, w, h] = vi.mocked(hud['box']).mock.calls[0]
-    expect((y + h) * hud['scale']).toBeLessThanOrEqual(height)
+    const [, y, , h] = vi.mocked(hud['box']).mock.calls[0]
+    expect((y + h) * hud['scale']).toBeLessThan(top)
     expect(fillText.mock.calls.map(([text]) => text).join(' ').replace(/ +/g, ' '))
-      .toContain('1,416,195 PTS / $944,349 EARNED 8m 47.00s active · 18 errors · Includes $354,049 bonus')
-    if (side) {
-      expect(top).toBeGreaterThan(62)
-      expect(hud['soundButton'].dataset.stacked).not.toBe('true')
-      expect((left + w) * hud['scale']).toBeLessThan(width - 130)
-      expect((last[1] + hud.c.measureText(last[0]).width / 2) * hud['scale']).toBeLessThan(width - 130)
-    } else {
-      expect((y + h) * hud['scale']).toBeLessThan(top)
-      expect(last[2] * hud['scale'] + 6).toBeLessThan(top)
-    }
+      .toContain('+61,195 PTS / +$44,349 BONUS 47.00s active · 18 errors · 1,416,195 pts total')
   },
 )
 

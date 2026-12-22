@@ -521,7 +521,7 @@ it('lists the landmark founders in the live Tracker with independent discovery a
     runner: { position: govTech.place }, sound: { pause: vi.fn() }, driving: {}, view: { weather: {} },
     neighborhoodBanner: { suppress: vi.fn() }, hud: { clearNeighborhoodBanner: vi.fn(), clearStunt: vi.fn(), soundButton: {} },
     stuntProgress: { best: () => undefined, total: 0 },
-    shortcut: {}, fundraise: {}, radioPanel: {},
+    shortcut: {}, fundraise: {}, radioPanel: {}, finish: { cover: vi.fn() },
     world: {
       lombardTrial: {}, zeroDisengagement: {}, twinPeaksDrift: {}, stuntCrests: stuntCrests(city),
       ferryDash: { best: 20.12, rankLabel: '#2/4' },
