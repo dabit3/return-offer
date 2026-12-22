@@ -51,14 +51,33 @@ function landed(value: unknown) {
   return typeof id === 'string' && Number.isFinite(x) && Number.isFinite(z) ? { id, x: x!, z: z! } : undefined
 }
 
+const empty = (): Saved => ({ cash: 0, rides: 0, owned: [], found: [], jobs: [] })
+
+function parse(raw: string | null): Saved {
+  try {
+    const saved = JSON.parse(raw ?? 'null')
+    if (!saved || typeof saved !== 'object') return empty()
+    const owned = texts(saved.owned)
+    return {
+      cash: amount(saved.cash), rides: amount(saved.rides), owned, found: texts(saved.found), jobs: texts(saved.jobs),
+      paint: owned.includes(saved.paint) ? saved.paint : undefined, landing: landed(saved.landing),
+    }
+  } catch {
+    return empty()
+  }
+}
+
 export class Wallet {
-  private state: Saved = { cash: 0, rides: 0, owned: [], found: [], jobs: [] }
-  private unsaved = false
-  private version: string | null | undefined
+  private state = empty()
+  // The save this balance is built on, and the history it belongs to.
+  // Undefined until storage has been read.
+  private base?: string | null
+  private version?: string | null
+  // Edits made since then that storage hasn't accepted.
+  private pending: ((state: Saved) => void)[] = []
 
   constructor(private storage?: Pick<Storage, 'getItem' | 'setItem'>) {
-    this.version = this.history
-    this.load()
+    this.sync()
   }
 
   get cash() { return this.state.cash }
@@ -68,42 +87,43 @@ export class Wallet {
   owns(id: string) { return this.state.owned.includes(id) }
   equipped(id: string) { return this.state.paint === id }
 
-  private get history() {
+  // Brings in what other tabs saved and redoes this tab's unsaved edits on top.
+  private sync(): 'ready' | 'unreadable' | 'erased' {
+    if (!this.storage) return 'unreadable'
+    let raw: string | null, version: string | null
     try {
-      return this.storage && currentVersion(this.storage)
+      // Erasing changes the version before it removes the wallet, so read the version last.
+      raw = this.storage.getItem(walletKey)
+      version = currentVersion(this.storage)
     } catch {
-      return this.version
+      return 'unreadable'
     }
+    if (this.version !== undefined && version !== this.version) return 'erased'
+    this.version = version
+    if (raw !== this.base) {
+      this.base = raw
+      this.state = parse(raw)
+      for (const edit of this.pending) edit(this.state)
+    }
+    return 'ready'
   }
 
-  private load() {
-    try {
-      const saved = JSON.parse(this.storage?.getItem(walletKey) ?? 'null')
-      if (!saved || typeof saved !== 'object') return
-      const owned = texts(saved.owned)
-      this.state = {
-        cash: amount(saved.cash), rides: amount(saved.rides), owned, found: texts(saved.found), jobs: texts(saved.jobs),
-        paint: owned.includes(saved.paint) ? saved.paint : undefined, landing: landed(saved.landing),
-      }
-    } catch {
-      // Keep the balance from this session.
-    }
-  }
-
-  // Read first so a second tab's earnings and purchases aren't overwritten,
-  // unless the last write failed and only memory has the latest balance.
   private change(edit: (state: Saved) => void) {
+    const status = this.sync()
     // Another tab erased this browser's history. This tab is about to reload,
     // and writing now would bring the old wallet back.
-    if (this.history !== this.version) return
-    if (!this.unsaved) this.load()
+    if (status === 'erased') return
     edit(this.state)
+    if (!this.storage) return
+    this.pending.push(edit)
+    if (status === 'unreadable') return
     try {
-      this.storage?.setItem(walletKey, JSON.stringify(this.state))
-      this.unsaved = false
+      const raw = JSON.stringify(this.state)
+      this.storage.setItem(walletKey, raw)
+      this.base = raw
+      this.pending = []
     } catch {
-      this.unsaved = true
-      // The in-memory balance still works for this session.
+      // The edit stays pending, and the balance still works for this session.
     }
   }
 

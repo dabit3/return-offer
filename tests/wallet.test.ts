@@ -135,3 +135,83 @@ it('keeps a wallet saved before side jobs paid', () => {
   const wallet = new Wallet(storage(JSON.stringify({ cash: 75, rides: 2, owned: [], found: ['pier'] })))
   expect([wallet.cash, wallet.rides, wallet.owed('dinner')]).toEqual([75, 2, sideJobFee])
 })
+
+function flaky(value: object) {
+  const saved = storage(JSON.stringify(value))
+  const fault = { write: false, read: '' }
+  return {
+    fault, items: saved.items,
+    getItem(key: string) {
+      if (fault.read === key) throw new Error('unreadable')
+      return saved.getItem(key)
+    },
+    setItem(key: string, text: string) {
+      if (fault.write) throw new Error('quota')
+      saved.setItem(key, text)
+    },
+  }
+}
+const walletKey = 'return-offer.wallet.v1', historyVersion = 'return-offer.history-version.v1'
+
+it('adds unsaved earnings to a purchase another tab made after a failed write', () => {
+  const saved = flaky({ cash: perk.price })
+  const a = new Wallet(saved), b = new Wallet(saved)
+  saved.fault.write = true
+  a.completeRide(50)
+  saved.fault.write = false
+  expect(b.choose(perk.id)).toBe('bought')
+  a.earn(10)
+  const next = new Wallet(saved)
+  expect([next.owns(perk.id), next.cash, next.rides]).toEqual([true, 60, 1])
+})
+
+it('pays a side job once when another tab finishes it after a failed write', () => {
+  const saved = flaky({ cash: 0 })
+  const a = new Wallet(saved), b = new Wallet(saved)
+  saved.fault.write = true
+  expect(a.completeJob('dinner')).toBe(sideJobFee)
+  expect(a.completeJob('dinner')).toBe(0)
+  saved.fault.write = false
+  b.completeJob('dinner')
+  a.earn(10)
+  expect(new Wallet(saved).cash).toBe(sideJobFee + 10)
+})
+
+it('saves everything from failed writes once storage accepts them again', () => {
+  const saved = flaky({ cash: perk.price, rides: 1 })
+  const wallet = new Wallet(saved)
+  saved.fault.write = true
+  wallet.completeRide(50)
+  expect(wallet.choose(perk.id)).toBe('bought')
+  wallet.completeJob('dinner')
+  saved.fault.write = false
+  wallet.earn(10)
+  const next = new Wallet(saved)
+  expect([next.cash, next.rides, next.owns(perk.id), next.owed('dinner')]).toEqual([60 + sideJobFee, 2, true, 0])
+})
+
+it.each([walletKey, historyVersion])('keeps the stored wallet when %s cannot be read at first', key => {
+  const saved = flaky({ cash: 900, rides: 1, found: ['pier'] })
+  saved.fault.read = key
+  const wallet = new Wallet(saved)
+  wallet.earn(10)
+  expect(wallet.cash).toBe(10)
+  expect(JSON.parse(saved.items.get(walletKey)!).cash).toBe(900)
+  saved.fault.read = ''
+  wallet.completeRide(25)
+  const next = new Wallet(saved)
+  expect([next.cash, next.rides]).toEqual([935, 2])
+})
+
+it('never restores an erased wallet when the history version cannot be read', () => {
+  const saved = flaky({ cash: 900 })
+  const wallet = new Wallet(saved)
+  saved.items.set(historyVersion, '1797896000000')
+  saved.items.delete(walletKey)
+  saved.fault.read = historyVersion
+  wallet.earn(10)
+  expect(saved.items.has(walletKey)).toBe(false)
+  saved.fault.read = ''
+  wallet.earn(10)
+  expect(saved.items.has(walletKey)).toBe(false)
+})
