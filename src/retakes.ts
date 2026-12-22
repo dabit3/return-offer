@@ -187,7 +187,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1mzmxa8': ['Customers are back. I told them we take this very seriously. Everybody look serious.', 'We’re up. Put “human error” in the report. It was the model, but the model reads the reports.'],
 
   // morningafter
-  'vo-1h155z9': ['Someone got yesterday’s burrito. Then he got it again. He complained and nobody replied, so on paper he’s happy. Three problems. Get me a photo of what caused each one.', 'We told investors we do same-day delivery. A customer got yesterday’s lunch. Twice. And nobody’s replied to him. Get me three photos, one for each thing that went wrong.'],
+  'vo-a6g8h0': ['Someone got yesterday’s burrito. Then he got it again. He complained and nobody replied, so on paper he’s happy. Three problems. Get me a photo of what caused each one.', 'We told investors we do same-day delivery. A customer got yesterday’s lunch. Twice. And nobody’s replied to him. Get me three photos, one for each thing that went wrong.'],
   'vo-qaijq4': ['Good news. We found out whose fault it is. Nobody’s. So it’s yours. Go see Carmen in South Park.', 'Two robots did the same job, and no human noticed. The board’s going to love that. You’re running the next one, Miles. Meet Carmen in South Park.'],
 
   // paidpilot
