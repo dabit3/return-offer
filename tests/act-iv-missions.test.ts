@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { Collision, touches } from '../src/collision'
 import { Controls } from '../src/controls'
+import { copies, type CopyCourse, dayWidth } from '../src/copy-course'
 import { distance, offset } from '../src/math'
 import { circuits, gate, rail } from '../src/pager-deck'
 import { Runner } from '../src/runner'
@@ -524,6 +525,13 @@ it('only accepts the expiry on the first day of the surviving copy', () => {
   expect(mission.attempt.errors).toBe(0)
   run(60, false)
   expect(mission.objective?.prompt).toBe('Stamp expiry')
+  const course = (mission as unknown as { course: CopyCourse }).course
+  const { x, y } = course.position
+  course.position.x = copies[1].start * dayWidth
+  course.position.y = copies[1].lane
+  expect(course.origin).toBe(copies[1])
+  expect(mission.objective?.prompt).toBeUndefined()
+  Object.assign(course.position, { x, y })
   for (let i = 0; i < 60; i++) step(0, -1)
   const { errors } = mission.attempt
   expect(mission.objective?.prompt).toBeUndefined()

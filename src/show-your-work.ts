@@ -81,7 +81,7 @@ export class ShowYourWork extends FounderStation {
     const { forward, side } = controls
     const hazard = course.hazard(side ? pace * Math.abs(side) / Math.max(1, Math.hypot(forward, side)) : pace)
     const tracing = stage === 'trace'
-    const prompt = origin && !tracing ? 'Stamp expiry' : undefined
+    const prompt = origin === backup && !tracing ? 'Stamp expiry' : undefined
     const input = controls.gamepad ? 'STICK' : controls.touch ? 'WALK' : 'WASD / ARROWS'
     const fresh = tracing && !checked.size && course.day < 2
     const place = tracing ? target.copy.name.replace(/[“”]/g, '') + ' end' : 'start of the red copy'
