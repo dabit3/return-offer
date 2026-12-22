@@ -28,6 +28,7 @@ const front = -.6
 const reach = 1.9
 const desk = 1.6
 const meet = 1.2
+const apart = .9
 const extensions: { terms: DealTerms, side: number }[] = [{ terms: 'founder', side: -2.3 }, { terms: 'team', side: 2.3 }]
 const lane = 3.6
 // Lawyers walk the full depth of the lawn and turn around, so there is always a gap behind them.
@@ -60,6 +61,8 @@ export class TermSheetWar extends Assignment {
   private missed: 'bids' | 'close' = 'bids'
   private terms?: DealTerms
   private next?: number
+  private reading = 0
+  private narrow = false
   private stun = 0
   private feedback = ''
   private stands
@@ -216,11 +219,15 @@ export class TermSheetWar extends Assignment {
       const step = Math.min(lawyer.run, charge.pace * dt)
       lawyer.run -= step
       const side = lawyer.side + aim.side * step, depth = lawyer.depth + aim.depth * step
-      lawyer.side = clamp(side, -seat, seat)
-      lawyer.depth = clamp(depth, near, far)
-      if (side !== lawyer.side || depth !== lawyer.depth) lawyer.run = 0
-      const spot = lawn(lawyer.side, lawyer.depth)
-      if (this.bidders.some(bidder => distance(spot, this.at(bidder)) < .8)) lawyer.run = 0
+      const spot = lawn(clamp(side, -seat, seat), clamp(depth, near, far))
+      const met = this.phase === 'close' && this.lawyers.some(other => other !== lawyer && distance(spot, lawn(other.side, other.depth)) < apart)
+      if (met) lawyer.run = 0
+      else {
+        lawyer.side = clamp(side, -seat, seat)
+        lawyer.depth = clamp(depth, near, far)
+        if (side !== lawyer.side || depth !== lawyer.depth) lawyer.run = 0
+        if (this.bidders.some(bidder => distance(spot, this.at(bidder)) < .8)) lawyer.run = 0
+      }
       if (lawyer.run <= 0) lawyer.rest = this.phase === 'close' ? closing : charge.rest
     } else if (lawyer.windup > 0) {
       lawyer.windup -= dt
@@ -332,8 +339,8 @@ export class TermSheetWar extends Assignment {
     if (this.phase === 'papers') {
       const ready = distance(this.crew.runner.position, this.contact.position) < desk
       return {
-        ...base, goal: 'Both payouts are final. Get the papers from Mei.',
-        detail: 'Read both boards first. You can only sign one.', destination: this.contact.position, direct: true, staged: true, lift: 2.1,
+        ...base, goal: 'Compare both deals, then meet Mei.',
+        detail: this.narrow ? this.bidders.map(bidder => bidder.name + ': ' + this.split(bidder)).join('. ') + '.' : 'Payouts are final. You can only sign one.', destination: this.contact.position, direct: true, staged: true, lift: 2.1,
         prompt: ready ? 'Take final papers' : undefined, cue: ready ? undefined : cue('MEET MEI'),
       }
     }
@@ -371,11 +378,12 @@ export class TermSheetWar extends Assignment {
     this.hand.carry(this.crew.runner, [this.papers[this.terms!]])
   }
 
-  // Mei runs out to meet Miles with the papers.
+  // Mei runs out to meet Miles with the papers, then gets clear of the lawyers.
   private bring(dt: number) {
     const from = local(this.contact.position)
     const miles = local(this.crew.runner.position)
-    const p = lawn(approach(from.side, clamp(miles.side, -meet, meet), 4 * dt), approach(from.depth, Math.min(miles.depth, table), 4 * dt))
+    const depth = this.phase === 'close' ? far + 1 : Math.min(miles.depth, table)
+    const p = lawn(approach(from.side, clamp(miles.side, -meet, meet), 4 * dt), approach(from.depth, depth, 4 * dt))
     const moving = distance(p, this.contact.position) > .001
     this.contact.place(this.crew.city, p, bearing(p, this.crew.runner.position))
     if (moving) this.contact.locomotion(4)
@@ -469,7 +477,8 @@ export class TermSheetWar extends Assignment {
       return
     }
     runner.move(dt, controls, this.view)
-    if (this.phase === 'papers') this.bring(dt)
+    if (this.phase === 'papers' || this.phase === 'close') this.bring(dt)
+    this.reading = approach(this.reading, this.phase === 'papers' ? 1 : 0, dt * 2)
     for (const lawyer of this.lawyers) {
       const gap = distance(runner.position, lawn(lawyer.side, lawyer.depth))
       if (lawyer.idle && Math.abs(local(runner.position).side - lawyer.side) > 2.4) lawyer.idle = false
@@ -527,13 +536,21 @@ export class TermSheetWar extends Assignment {
       return frameShot(cam, lawn(middle, -5.4), ground + 1.9, lawn(middle, 1.2), ground + 1.25, cam.aspect < 1 ? 60 : 40)
     }
     // Keep the lawn and the rotunda in view. Narrow screens follow Miles more closely, from in front of the trees.
-    const [back, height, target, fov, clear] = cam.aspect < 1 ? [5.8, 4.4, .4, 74, 8] : [8.4, 5, 1.4, 54, 4]
+    this.narrow = cam.aspect < 1
+    const [back, height, low, lens, clear] = this.narrow ? [5.8, 4.4, .4, 74, 8] : [8.4, 5, 1.4, 54, 4]
+    // Fit both boards while Miles reads them. A narrow screen only has room for the nearer one.
+    const { reading } = this
+    const both = this.narrow ? lens : Math.max(lens, 2 * Math.atan(.9 / cam.aspect) * 180 / Math.PI)
+    const fov = lens + (both - lens) * reading
+    const target = low + (cam.aspect > 2 ? .6 * reading : 0)
     const spread = Math.tan(fov * Math.PI / 360) * cam.aspect
     const miles = local(this.crew.runner.position)
-    const room = (miles.depth + back) * spread * .8
+    const room = (miles.depth + back) * spread * (.8 + .15 * reading)
     const follow = miles.side * clamp(1.25 - (back + 1) * spread / 7, .3, .8)
     // Stop short of a tree on the left and a street sign on the right, unless Miles would leave the frame.
-    const side = clamp(clamp(follow, -clear, clear), miles.side - room, miles.side + room)
+    const board = this.narrow ? Math.sign(miles.side) * 6.4 * clamp((Math.abs(miles.side) - 1) / 3.5, 0, 1) : 0
+    const view = clamp(follow, -clear, clear)
+    const side = clamp(view + (board - view) * reading, miles.side - room, miles.side + room)
     return frameShot(cam, lawn(side, -back), ground + height, lawn(side, 2), ground + target, fov)
   }
 }

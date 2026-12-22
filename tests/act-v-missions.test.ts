@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
 import type { Progress } from '../src/career'
-import type { Point } from '../src/math'
+import { offset, type Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import { TermSheetWar } from '../src/term-sheet-war'
 import { TheKeynote } from '../src/the-keynote'
@@ -476,7 +476,7 @@ it.each([
   const { mission, pick, bid, papers, dodge, finish, obstacles } = negotiation(4.32)
   pick(terms)
   bid()
-  expect(mission.objective?.goal).toBe('Both payouts are final. Get the papers from Mei.')
+  expect(mission.objective?.goal).toBe('Compare both deals, then meet Mei.')
   expect(mission.venture).toEqual({})
   papers()
   expect(mission.objective?.seconds).toBeGreaterThan(0)
@@ -535,6 +535,46 @@ it.each([['isaac', -1], ['kyle', 1]] as const)('makes %s run from Miles until he
   expect(Math.max(...seen)).toBeGreaterThan(from + 1)
   expect(mission.attempt.errors).toBe(0)
   expect(mission.objective?.dialogue).toBe(true)
+})
+
+it.each([4 / 3, 16 / 9, 844 / 390, 9 / 16])('fits the boards in frame while Miles compares the deals at aspect %f', aspect => {
+  for (const first of [-1, 1]) {
+    const { mission, runner, pick, leg, dodge } = negotiation(7.92)
+    pick('team')
+    leg(first)
+    leg(-first)
+    dodge(first)
+    expect(mission.objective?.goal).toBe('Compare both deals, then meet Mei.')
+    for (let t = 0; t < 1; t += .1) mission.step(.1, 0)
+    const camera = new PerspectiveCamera(50, aspect)
+    mission.camera(camera)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    const miles = lawn(runner.position).side
+    const middle = offset({ x: 256.2, z: -4807.5 }, -1.44, -2.3)
+    for (const sign of aspect < 1 ? [Math.sign(miles)] : [-1, 1]) for (const edge of [-1.83, 1.83]) for (const y of [1.28, 3.63]) {
+      const p = offset(middle, -1.44, 2.9, sign * 7.4 + edge)
+      const view = new Vector3(p.x, y, p.z).project(camera)
+      expect(Math.abs(view.x)).toBeLessThan(1)
+      expect(Math.abs(view.y)).toBeLessThan(1)
+    }
+    const { x, z } = runner.position
+    expect(Math.abs(new Vector3(x, 1, z).project(camera).x)).toBeLessThan(1)
+  }
+})
+
+it.each([0, .5, -1.1])('keeps the lawyers apart after they both charge at %f', side => {
+  const { mission, runner, pick, bid, papers, go } = negotiation(7.92)
+  const { lawyers } = mission as unknown as { lawyers: { windup: number, run: number, actor: { position: Point } }[] }
+  pick('team')
+  bid()
+  papers()
+  go(Math.sign(side - lawn(runner.position).side), 0, () => Math.abs(lawn(runner.position).side - side) < .15)
+  for (let t = 0; t < 1; t += 1 / 60) mission.step(1 / 60, 0)
+  go(0, -1, () => lawn(runner.position).depth < -3)
+  go(0, 0, () => lawyers.every(lawyer => lawyer.windup <= 0 && lawyer.run <= 0))
+  const [a, b] = lawyers.map(lawyer => lawyer.actor.position)
+  expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(.9)
 })
 
 it('says what to do after a lawyer has stopped Miles on the way back', () => {
