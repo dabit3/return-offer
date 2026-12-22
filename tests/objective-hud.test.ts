@@ -358,6 +358,29 @@ it.each([[320, 180, 66], [320, 180, 143], [480, 176, 165]])(
   },
 )
 
+it.each([[844, 390], [667, 375], [667, 262]])('keeps the sprint cue clear of a stick held anywhere at %i×%i', (width, height) => {
+  const task = { title: 'Acqui-Hire Rumor', goal: 'Run', cue: { text: 'PUSH STICK FULLY TO SPRINT' } }
+  const { hud, controls, box, scale } = setup(task, width, height)
+  const cue = () => {
+    box.mockClear()
+    hud['challenge'](task, hud['promptY'](hud['height']))
+    return box.mock.calls[0].slice(0, 4).map(v => v as number * scale)
+  }
+  const [, , natural] = cue()
+  for (let x = 40; x < width * .45; x += 20) {
+    for (const y of [height - 20, height - 60, height - 130]) {
+      controls.stick = { id: 1, x, y, dx: 0, dy: -.6 }
+      const [left, top, w, h] = cue()
+      expect(left >= x + 57 || left + w <= x - 57 || top >= y + 57 || top + h <= y - 57, x + ',' + y).toBe(true)
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(w).toBeGreaterThan(natural * .6)
+      for (const button of controls.touchLayout().values()) {
+        expect(left + w <= button.x - button.radius || top >= button.y + button.radius || top + h <= button.y - button.radius).toBe(true)
+      }
+    }
+  }
+})
+
 it.each([[98, 705], [146, 664]])('keeps the pager action clear of a high portrait grip at %i,%i', (x, y) => {
   const { hud, controls, box, scale } = setup(patchLead, 390, 844)
   controls.stick = { id: 1, x, y, dx: 1, dy: 0 }
