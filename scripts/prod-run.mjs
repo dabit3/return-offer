@@ -102,6 +102,7 @@ try {
     )
     if (await page.locator('#menu').isHidden()) throw Error('map did not open')
     const dest = page.locator('#stops button[data-id="' + id + '"]')
+    await dest.evaluate(button => { button.closest('details').open = true })
     await act(dest)
     if (!i) await frame('map')
     await act(page.locator('[data-action="travel"]'))

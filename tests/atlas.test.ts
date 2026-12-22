@@ -234,7 +234,7 @@ it('keeps the selected pin on the map when rotation leaves a short strip above t
 it('distinguishes the direct distance from the drawn route including the walk to the road', () => {
   const trip = { textContent: '' }
   const row = { textContent: '' }
-  const stops = { replaceChildren: vi.fn(), appendChild: vi.fn(), querySelectorAll: () => [] }
+  const stops = { replaceChildren: vi.fn(), append: vi.fn(), querySelectorAll: () => [] }
   vi.stubGlobal('document', {
     querySelector: (selector: string) => selector === '#trip-distance' ? trip : selector === '#stops' ? stops : {},
     createElement: (tag: string) => tag === 'small' ? row : {
@@ -245,7 +245,8 @@ it('distinguishes the direct distance from the drawn route including the walk to
   const street = new Street(['1', 'Waterfront', '', 3, 50, 15, 0, 40, 0, 240, 0])
   const find = vi.fn().mockReturnValueOnce([{ street, from: 0, to: 50 }]).mockReturnValue([])
   const atlas: Atlas = Object.assign(Object.create(Atlas.prototype), {
-    options: { player: { x: 0, z: 0 } }, roads: { find }, boarding: {}, paint: vi.fn(), list: [place],
+    options: { player: { x: 0, z: 0 }, kinds: { done: new Set(), runs: new Set(), encounters: new Set() } },
+    roads: { find }, boarding: {}, search: { value: '' }, paint: vi.fn(), list: [place],
   })
   atlas['buildList']()
   atlas['select'](place, false)
