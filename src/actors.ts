@@ -278,7 +278,7 @@ export class Actor {
     action.timeScale = rate
   }
 
-  animate(dt: number, sound?: Sound, target = this.attention) {
+  animate(dt: number, sound?: Pick<Sound, 'line' | 'mouthShape'>, target = this.attention) {
     this.root.rotation.y = -this.yaw
     if (this.glance) {
       this.chest.quaternion.copy(this.chestRotation)
@@ -310,7 +310,7 @@ export class Actor {
     this.shadow.material.opacity = 0.65 / (1 + 3 * this.lift)
   }
 
-  private lookAt(dt: number, sound?: Sound, target?: Point | Actor) {
+  private lookAt(dt: number, sound?: Pick<Sound, 'line' | 'mouthShape'>, target?: Point | Actor) {
     // The full-body clips turn the head independently of the hips. Aim from
     // the animated head, allowing small gestures to come through the pose.
     let look = 0
@@ -422,6 +422,7 @@ export class Vehicle implements Obstacle {
   yaw = 0
   speed = 0
   private lights: T.Color
+  private finish: T.MeshStandardMaterial
   private suspension: Suspension
   private distant: T.Object3D
   private wheel?: T.Object3D
@@ -434,6 +435,7 @@ export class Vehicle implements Obstacle {
   readonly push = { x: 0, z: 0, spin: 0 }
   private rock = { x: 0, z: 0, vx: 0, vz: 0 }
   private lidar?: T.Group
+  private stock?: Map<T.Mesh, T.MeshStandardMaterial>
 
   constructor(assets: Assets, kind: Car, hero = false, color?: number) {
     this.kind = kind
@@ -457,14 +459,10 @@ export class Vehicle implements Obstacle {
     const paint = shell.material
     shell.material = paint.clone()
     shell.material.onBeforeCompile = paint.onBeforeCompile
-    if (color !== undefined) {
-      const tone = new T.Color(color)
-      shell.material.userData.paintTone = new T.Vector4(tone.r, tone.g, tone.b, 0.72)
-      this.distant.traverse(node => {
-        if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return
-        node.material = distantFinish(node.material, color, tone)
-      })
-    }
+    // The shader keeps this vector, so later paint changes edit it in place.
+    if (hero || color !== undefined) shell.material.userData.paintTone = new T.Vector4()
+    this.finish = shell.material
+    if (color !== undefined) this.paint(color)
     this.lights = shell.material.emissive
     this.brake(false)
     if (hero) this.personalize()
@@ -472,6 +470,20 @@ export class Vehicle implements Obstacle {
 
   get x() { return this.root.position.x }
   get z() { return this.root.position.z }
+
+  paint(color?: number, strength = 0.72) {
+    const tone = new T.Color(color)
+    this.finish.userData.paintTone.set(tone.r, tone.g, tone.b, color === undefined ? 0 : strength)
+    if (!this.stock) {
+      const stock = this.stock = new Map<T.Mesh, T.MeshStandardMaterial>()
+      this.distant.traverse(node => {
+        if (node instanceof T.Mesh && node.material instanceof T.MeshStandardMaterial) stock.set(node, node.material)
+      })
+    }
+    for (const [mesh, original] of this.stock) {
+      mesh.material = color === undefined ? original : distantFinish(original, color, tone)
+    }
+  }
 
   personalize() {
     if (this.registered) return
