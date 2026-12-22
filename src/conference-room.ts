@@ -107,7 +107,7 @@ export function conferenceRoom(city: City) {
       if (spot) mark.position.set(spot.side, 0.04, -spot.forward)
     },
     // The last bot's sign, where to stand, and the path it's about to take.
-    lure(bot?: Spot, standing = false, target?: Spot, locked = false) {
+    lure(bot?: Spot, standing = false, target?: Spot, locked = false, pulse = 1) {
       invite.visible = !!bot
       pad.visible = !!bot && !target
       lane.visible = !!bot && !!target
@@ -121,6 +121,7 @@ export function conferenceRoom(city: City) {
       lane.scale.y = Math.hypot(forward, side)
       lane.rotation.y = -Math.atan2(side, forward)
       lane.material.color.set(locked ? red : amber)
+      lane.material.opacity = 0.3 + 0.45 * pulse
     },
     update(muted: number | 'intro' | 'restored', seat?: number) {
       const overhead = typeof muted === 'number'

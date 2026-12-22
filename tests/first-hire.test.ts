@@ -101,6 +101,17 @@ it('catches Miles if he stands still, counts one mistake and lets him try again'
   expect(mission.objective?.progress).toBe(1)
 })
 
+it.each([[0.2, 0, undefined], [0.4, 0, 'CLOSE ONE'], [0.7, 1, 'CAUGHT']])('gives Miles half a second to react to red (%s s late)', (delay, errors, cue) => {
+  const { mission, move } = finale()
+  move(2.4 / 4.32, 0, 1)
+  for (let i = 0; i < 400 && mission.objective?.cue?.text !== 'STEP ASIDE'; i++) move(1 / 30)
+  move(delay)
+  move(0.6, 0, 1)
+  move(0.2)
+  expect(mission['attempt'].errors).toBe(errors)
+  expect(mission.objective?.cue?.text).toBe(cue)
+})
+
 it('points Miles behind the next bot, including after he runs past it', () => {
   const { mission, move, runner } = setup()
   move(0.1)
