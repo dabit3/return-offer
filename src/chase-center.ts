@@ -26,8 +26,8 @@ export const courtsideFounder = () => new LandmarkFounder(point(5, 41), point(5,
   pitch: -.12,
 }, 'Courtside VC Founder', pitch, [
   `${pitch}. A seat in row one is worth six board observer seats, pre-popcorn.`,
-  'We don’t mark to market anymore. Our auditors mark to halftime.',
-  'The liquidation preference gets you into the tunnel. The players still don’t have to make eye contact.',
+  'We set our valuation at halftime. If the Warriors are up, so are we.',
+  'Lead investors get to stand in the tunnel. The players still don’t have to make eye contact.',
 ])
 
 export function chaseCenterObstacles(collision: Collision) {

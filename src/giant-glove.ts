@@ -16,8 +16,8 @@ export function moneyballFounder() {
     id: 'oracle-park-giant-glove', name: giantGlove.name, area: 'Mission Bay · South Beach',
     keywords: 'Oracle Park baseball mitt Giant Glove brick promenade McCovey Cove Moneyball-for-Hiring Founder',
   }, 'Moneyball-for-Hiring Founder', 'South Beach · Sabermetrics for staffing', [
-    'We replaced whiteboard interviews with launch-angle telemetry — 0.412 on-base percentage for staff engineers.',
-    'We don’t hire for culture fit anymore. We hire for wins above replacement, adjusted for the office park.',
+    'We replaced the whiteboard interview with a batting cage. Our new staff engineer can’t code, but he’s hitting .412.',
+    'We don’t hire for culture fit. We hire for batting average. Our culture is mostly groin injuries.',
     'Our biggest recruiting inefficiency was paying scouts. Now candidates scout themselves on a take-home spreadsheet.',
   ])
 }

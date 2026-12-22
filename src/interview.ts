@@ -48,7 +48,7 @@ function diagram(mirrored: boolean) {
     }
     c.fillStyle = '#b92b25'
     c.font = 'italic 700 39px Inter'
-    c.fillText(mirrored ? 'O(1) time     O(1) space' : 'No AI.   No hints.   45 minutes.', 640, 663)
+    c.fillText(mirrored ? 'O(1) time     O(1) space' : 'You have 45 minutes. Don’t ask the AI.', 640, 663)
     c.translate(1110, 140)
     c.rotate(0.11)
     c.fillStyle = '#ffec79'

@@ -57,7 +57,7 @@ const hardware: Pitch = {
   speaker: 'Stealth Hardware Founder', goal: hardwarePitch, actor: 'isaac', color: 0x496759,
   sign: ['TUNNEL TOPS  /  STEALTH HARDWARE', 'AIR-GAPPED WOODEN', 'HEADPHONES ($1,800)'], ink: '#37584e',
   lines: [
-    `Introducing ${hardwarePitch}. No Bluetooth, no wire, no speaker. The silence is end-to-end.`,
+    `Introducing ${hardwarePitch}. They don’t have a speaker. That’s how you know nobody’s listening.`,
     'Each pair is milled from one board. If you hear the ocean, that’s an acoustic side channel.',
     'The Pro version is exactly the same, but we ship it in a second, smaller piece of wood.',
   ],

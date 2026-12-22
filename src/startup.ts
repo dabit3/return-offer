@@ -183,7 +183,7 @@ export class Startup extends Assignment {
         task.prompt = 'Unmute agent'
         task.seconds = this.unmuteTime
         break
-      case 'response': task.goal = 'Pass for a real engineer.'; break
+      case 'response': task.goal = 'Pass for a human engineer.'; break
       case 'customer': task.goal = this.venture.company + '   ·   $30 monthly revenue'; break
     }
     return task

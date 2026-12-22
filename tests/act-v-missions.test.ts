@@ -293,7 +293,7 @@ it.each([15, 30, 60])('clears four different physical shots from their cues at %
     expect(runner.move.mock.calls.length > 0).toBe(i === 2 || i === 3)
     if (i < 4) expect(mission.objective).toMatchObject({ monitor: true, tape: 'ready', progress: i / 4 })
   }
-  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('Two offers') }))
+  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('two offers') }))
   expect(mission.attempt.errors).toBe(0)
   finish()
   expect(mission.result).toBe('Flagship keynote shipped')
@@ -814,7 +814,7 @@ it('starts a replay with no extension, bids or signature', () => {
   leg(-1)
   mission.leave()
   start()
-  expect(mission.objective?.goal).toBe('Pick one extension. It goes in both deals.')
+  expect(mission.objective?.goal).toBe('Pick one thing to add. It goes in both deals.')
   play('founder', 1)
   mission.leave()
   start({ completed: [mission.job.id], discovered: [], outcome: 'acquired', terms: 'founder' })

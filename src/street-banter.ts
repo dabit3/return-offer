@@ -19,7 +19,7 @@ export const overheard = [
   'I’m a prompt architect. Please don’t call me a typist.',
   'The Patagonia vest is vested. The options are not.',
   'Our runway is six months if nobody orders lunch.',
-  'It’s not a layoff. We’re migrating people to the cloud.',
+  'Nobody got laid off. We migrated them to the cloud.',
   'We’re in stealth until we figure out what we do.',
   'My oat milk has a better cap table than I do.',
   'Meat proxy, fine. Sub-agent, fine. Call me a CMO again and we’re going outside.',
@@ -30,7 +30,7 @@ export const streetReplies: Record<StreetSpeaker, string[]> = {
   pedestrian: ['That was my Series A walking speed!', 'I have pedestrian-market fit!', 'Please don’t disrupt my crosswalk.'],
   scooter: ['Easy! This thing charges by the panic.', 'I did not enable surge pricing for this.', 'Hey! My brakes are still in beta.'],
   cyclist: ['It’s a bike lane, not your seed round.', 'That was way too close for a networking event.', 'Your turn signal in stealth mode?'],
-  driver: ['My horn is not a feedback form!', 'I’m driving here, not taking a pitch!', 'Merge first. Disrupt later.'],
+  driver: ['My horn is not a feedback form!', 'I’m driving here, not taking a pitch!', 'Just merge! You can disrupt later!'],
 }
 
 export interface StreetCar extends Point {

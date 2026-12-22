@@ -36,8 +36,8 @@ function direction(from: Point, to: Point) {
 
 const windowSeconds = 45
 const lines = [
-  spoken('Priya', 'Dev’s been on call since March. He’s started naming the alerts. Unplug a pager, follow the red pulse to its box, and run a lead to another post. Forty-five seconds for all three.'),
-  spoken('Priya', 'Every alert has an owner and a backup. That’s more than I can say for my last three relationships. Now the buyer wants to see a real record.'),
+  spoken('Priya', 'Dev’s been on call since March. He’s started naming the alerts. Unplug a pager, follow the red pulse to its box, and run a lead to another post. You’ve got forty-five seconds for all three.'),
+  spoken('Priya', 'Every alert has an owner and a backup. That’s more than I can say for my last three relationships. Now the buyer wants proof we’re compliant.'),
 ]
 
 // Sentence breaks in the three recordings, in playback seconds. Retakes share the same cue ID.

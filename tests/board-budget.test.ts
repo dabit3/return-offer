@@ -195,7 +195,7 @@ it.each([
   expect(mission['windows']!.banner.face.visible).toBe(true)
   expect(mission['windows']!.staff.filter(person => person.root.visible)).toHaveLength(reserve ? 3 : 2)
   tick(2.7)
-  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: 'Mei', audio: reserve ? 'vo-1tm6scu' : 'vo-6hiua4' }))
+  expect(sound.say).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: 'Mei', audio: reserve ? 'vo-1tm6scu' : 'vo-7492si' }))
   tick()
   expect(mission.status).toBe('done')
 })

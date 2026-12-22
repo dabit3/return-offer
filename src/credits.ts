@@ -21,7 +21,7 @@ export function creditRows({ rank, savedBlake, fastest, toughest, clean, scored 
       ['Mei', 'Asked for the transcript'],
       ['Toni', 'Host, In Residence. Also lives there.'],
       ['Kim', 'Still has your take-home'],
-      ['Carmen', 'Paid $500. Expected one delivery.'],
+      ['Carmen', 'Paid $500 and still got lunch twice'],
       ['Blake', savedBlake ? 'Last known good chief executive' : 'Offboarded by the model'],
       ['The robotaxi', 'Left with the laptop. Twice.'],
       ['The sea lion', 'Still on the board'],
