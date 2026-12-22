@@ -289,6 +289,8 @@ describe('later stages', () => {
       if (aspect < 1) expect(head.y).toBeLessThan(-.04)
       else expect(Math.abs(head.x)).toBeGreaterThan(.2)
       expect(head.y).toBeLessThan(.2)
+      // The subtitle reaches 36% of the way to the side on a landscape phone.
+      if (aspect > 2) expect(Math.abs(feet.x)).toBeGreaterThan(.42)
       expect(feet.y).toBeGreaterThan(-.95)
       expect(Math.abs(head.x)).toBeLessThan(.9)
       expect(collision.blocked(cam.position)).toBe(false)

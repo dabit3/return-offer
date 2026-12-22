@@ -355,7 +355,7 @@ export class RoadTest extends Assignment {
     const left = eye !== views[0]
     // The left side needs more room on a wide screen, where the subtitle sits. Turning
     // that far lowers Miles in the frame, so that view also aims lower to keep his feet in.
-    const shift = tall ? (left ? .3 : -.3) : left ? 1.6 * cam.aspect : -1.6
+    const shift = tall ? (left ? .3 : -.3) : left ? 1.6 * cam.aspect : -2
     const height = tall ? 2.3 : left ? 1.8 : 2.1
     const pan = shift / Math.hypot(eye.x - focus.x, eye.z - focus.z)
     const aim = { x: focus.x + (eye.z - focus.z) * pan, z: focus.z - (eye.x - focus.x) * pan }
