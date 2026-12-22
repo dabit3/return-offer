@@ -6,7 +6,7 @@ import { companies, dollars, maxExtra, offers, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
 import { Campaign } from './campaign'
 import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
-import { campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
+import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
 export { companies, offers } from './fundraising'
@@ -76,6 +76,18 @@ function runStats({ activeMs, errors }: MissionRun) {
 
 function points(score: number) {
   return score.toLocaleString('en-US') + ' pts'
+}
+
+export interface BetterRun {
+  label: string
+  gain: string
+}
+
+export interface Scorecard {
+  heading: string
+  detail: string
+  better: BetterRun[]
+  outlook?: string
 }
 
 export function readProgress(raw: string | null): Progress {
@@ -296,11 +308,29 @@ export class Career {
     return prior.score === verified.score && prior.activeMs === verified.activeMs && prior.errors === verified.errors
   }
 
-  scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number) {
+  private better(job: Job, run: MissionRun, first: boolean) {
+    const final = first && job === this.story.at(-1)
+    const rest = first && !final ? this.story.flatMap(other => other === job ? [] : this.state.runs?.[other.id] ?? []) : []
+    const options = betterRuns(final ? this.scored : [run], rest)
+    const better = options.map(({ clean, savedMs, score, bonus }) => ({
+      label: [clean ? '' : 'No errors', savedMs ? savedMs / 1000 + 's faster' + (final ? ' each' : '') : ''].filter(Boolean).join(', '),
+      gain: '+' + points(score) + (first ? '   /   +' + dollars(bonus) : ''),
+    }))
+    const best = options.at(-1)
+    const ahead = this.story.filter(other => !this.done(other)).length
+    // Every clear still to come raises the value of these points by another cent.
+    const outlook = first && best && ahead
+      ? 'Worth +' + dollars(Math.round(best.score * (rest.length + 1 + ahead) / 100)) + ' by mission ' + this.story.length
+      : undefined
+    return { better, outlook }
+  }
+
+  scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number): Scorecard | undefined {
     if (job.type !== 'story') return
     const run = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
     const detail = points(missionPoints(run)) + '   ·   ' + runStats(run)
-    if (!first) return { heading: 'Practice   /   ' + detail, detail: 'Replay · Campaign score unchanged' }
+    const comparison = this.better(job, run, first)
+    if (!first) return { heading: 'Practice   /   ' + detail, detail: 'Replay · Campaign score unchanged', ...comparison }
     const total = this.performance
     if (job === this.story.at(-1)) {
       const count = this.scored.length
@@ -308,11 +338,13 @@ export class Career {
       return {
         heading: label + '   ' + points(total.score) + '   /   ' + dollars(this.earnings) + ' earned',
         detail: runStats(total) + '   ·   Includes ' + dollars(total.bonus) + ' bonus',
+        ...comparison,
       }
     }
     return {
       heading: '+' + points(missionPoints(run)) + '   /   +' + dollars(total.bonus - previousBonus) + ' bonus',
       detail: runStats(run) + '   ·   ' + points(total.score) + ' total',
+      ...comparison,
     }
   }
 

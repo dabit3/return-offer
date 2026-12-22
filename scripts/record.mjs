@@ -2861,7 +2861,7 @@ await p.addInitScript(
         const stuntFlightFrame = stunt && !stuntAir && driving.stuntTelemetry?.seconds >= .38
         const stuntLandingFrame = stunt && !stuntDone && window.captureGame.stuntProgress.total > 0
         const launching = site === 'publicbeta' && !reelScreens.has(site) &&
-          window.hasHudLabel(labels, 'Aim ahead of green cart 02.') && labels.includes('INVITES IN FLIGHT')
+          window.hasHudLabel(labels, 'Invites away to cart 02.') && labels.includes('INVITES IN FLIGHT')
         if (!draft || i % fps === 0 || shots.includes(i) || stuntFlightFrame || stuntLandingFrame || launching) {
           c.drawImage(scene, 0, 0, width, height)
           if (!cut.includes('cinema')) c.drawImage(hud, 0, 0, width, height)

@@ -1,6 +1,7 @@
 import { Group, PerspectiveCamera, Texture, Vector2 } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Replay } from '../server/replay/client'
+import type { ReplayState } from '../server/replay/protocol'
 import type { Progress } from '../src/career'
 import type { Character } from '../src/assets'
 import type { Crew } from '../src/assignment'
@@ -355,11 +356,58 @@ it.each(['end', 'leave'])('animates Toni only for her failure reply and stops on
   expect(lips.length()).toBeCloseTo(0)
 })
 
+it('returns to the offer with the first crew saved each time the second crew hangs up', () => {
+  const { mission, sound, go, tick, act, wait, board, at, steer } = setup()
+  const obstacles = mission['obstacles'].length
+  go('billing')
+  wait(() => board().calls[1].progress === 1)
+  go('dispatch')
+  wait(() => board().phase === 'offer')
+  for (let failures = 1; failures <= 2; failures++) {
+    go('shift')
+    act()
+    wait(() => board().calls[2].progress > .2)
+    steer(-1)
+    wait(() => mission.status === 'failed')
+    steer(0)
+    expect(mission.objective?.prompt).toBe('Retry second crew')
+    expect(mission.attempt.errors).toBe(failures)
+    const { activeMs } = mission.attempt
+    expect(mission.retryCheckpoint()).toBe(true)
+    expect(mission.attempt).toMatchObject({ activeMs, errors: failures })
+    tick()
+    expect(at()).toBe('dispatch')
+    expect(board()).toMatchObject({ phase: 'offer', first: 'dispatch', paused: true })
+    expect(board().calls.map(call => call.progress)).toEqual([1, 1, 0])
+    expect(board().calls[2].seconds).toBe(9)
+  }
+  expect(mission['obstacles'].length).toBe(obstacles)
+  go('shift')
+  act()
+  wait(() => sound.speaking)
+  sound.clear()
+  tick()
+  expect(mission.venture.renewal).toEqual({ days: 90, first: 'dispatch' })
+})
+
+it('restarts at the phones with reading time when both crews hang up', () => {
+  const { mission, go, tick, wait, board, runner } = setup()
+  go('billing')
+  wait(() => mission.status === 'failed', 20)
+  expect(mission.objective?.prompt).toBe('Retry at the phones')
+  const { x, z } = runner.position
+  expect(mission.retryCheckpoint()).toBe(true)
+  tick()
+  expect(runner.position).toMatchObject({ x, z })
+  expect(board()).toMatchObject({ phase: 'ready', first: undefined })
+  expect(mission.objective?.detail).toContain('The clock starts in 3.')
+})
+
 // Play the recorded inputs through the real verifier and the real city.
-it.each([30, 90] as const)('verifies a saved %i-day replay with no errors', async days => {
+it.each([[30, false], [90, false], [90, true]] as const)('verifies a saved %i-day replay, second crew retried: %s', async (days, retried) => {
   const replay = new Replay()
   const progress: Progress = { completed: Array.from({ length: 15 }, (_, i) => 'mission' + i), discovered: [] }
-  const frames: number[][] = []
+  let frames: number[][] = []
   const hold = (seconds: number, side = 0, forward = 0, use = false, cue = 0) => {
     for (let i = 0; i < Math.round(seconds * 60); i++) {
       frames.push([forward, side, 0, 0, 0, Number(use && !i), 0, -1, 0, i ? 0 : cue, 0])
@@ -379,14 +427,35 @@ it.each([30, 90] as const)('verifies a saved %i-day replay with no errors', asyn
   else hold(2.2, 1)
   hold(.3)
   hold(.1, 0, 0, true)
-  if (days === 90) hold(3.8)
-  hold(voice('They signed. Now a much bigger check is on the table, if we build exactly what one buyer wants.'))
-  hold(1 / 60, 0, 0, false, 1)
+  if (days === 90 && !retried) hold(3.8)
+  const signed = () => {
+    hold(voice('They signed. Now a much bigger check is on the table, if we build exactly what one buyer wants.'))
+    hold(1 / 60, 0, 0, false, 1)
+  }
+  if (!retried) signed()
   try {
-    const result = await replay.play({ id: 'renewal-' + days, progress, phase: 'ready',
-      batch: { sequence: 0, action: 'begin', frames } })
-    if (result === 'restart') throw Error('Unexpected restart')
+    const id = 'renewal-' + days
+    const play = async (state: ReplayState, sequence: number, action: 'begin' | 'play' | 'retry') => {
+      const result = await replay.play({ id, ...state, batch: { sequence, action, frames } })
+      if (result === 'restart') throw Error('Unexpected restart')
+      return result
+    }
+    let result = await play({ progress, phase: 'ready' }, 0, 'begin')
+    if (retried) {
+      let sequence = 1
+      frames = []
+      hold(1 / 60, -1)
+      while (result.phase === 'running' && sequence < 1200) result = await play(result, sequence++, 'play')
+      expect(result.phase).toBe('failed')
+      frames = []
+      hold(2.2, 1)
+      hold(.3)
+      hold(.1, 0, 0, true)
+      hold(3.8)
+      signed()
+      result = await play(result, sequence, 'retry')
+    }
     expect(result.progress.renewal).toEqual({ days, first: 'dispatch' })
-    expect(result.progress.runs?.renewal).toMatchObject({ errors: 0 })
+    expect(result.progress.runs?.renewal).toMatchObject({ errors: Number(retried) })
   } finally { replay.close() }
 }, 30_000)

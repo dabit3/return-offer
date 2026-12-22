@@ -1,5 +1,6 @@
 import type { PerspectiveCamera } from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
+import type { Progress } from './career'
 import { FounderStation } from './founder-station'
 import { clamp, offset, type Point } from './math'
 import { floorRing, phoneKiosk } from './phone-kiosk'
@@ -26,6 +27,20 @@ export class SupportLine {
 
   get pending() {
     return this.first && this.calls.find(call => call.id !== 'billing' && call.id !== this.first)
+  }
+
+  // Copy the board at the offer, with the waiting crew’s patience restored.
+  snapshot() {
+    const board = new SupportLine()
+    board.first = this.first
+    board.phase = 'offer'
+    board.paused = true
+    for (const call of board.calls) {
+      const { seconds, progress } = this.calls.find(({ id }) => id === call.id)!
+      call.progress = progress
+      if (call !== board.pending) call.seconds = seconds
+    }
+    return board
   }
 
   risk() {
@@ -110,6 +125,7 @@ export class Renewal extends FounderStation {
     if (!this.venture.renewal) return super.result
     return this.venture.renewal.days === 90 ? 'Quarterly renewal agreed' : '30-day bridge agreed'
   }
+  protected override readonly retryPrompt = 'Retry at the phones'
   protected override get approach() { return offset(this.consolePoint, yaw, lane) }
 
   override get objective() {
@@ -148,7 +164,25 @@ export class Renewal extends FounderStation {
   protected reset() {
     this.phones ??= this.buildPhones()
     this.board = new SupportLine()
+  }
+
+  protected override begin(progress: Progress) {
+    super.begin(progress)
     for (const { point } of kiosks) this.block(point, .36, .6, yaw + Math.PI / 2)
+  }
+
+  protected override resume(progress: Progress) {
+    super.resume(progress)
+    this.board.countdown = 3
+  }
+
+  private saveOffer() {
+    const saved = this.board.snapshot()
+    this.saveStage('Retry second crew', () => {
+      this.board = saved.snapshot()
+      this.crew.runner.travel(kiosks.find(({ id }) => id === saved.first)!.pad, yaw)
+      this.updateScreen('BANK 30  /  RISK 90')
+    })
   }
 
   protected open() {
@@ -323,6 +357,7 @@ export class Renewal extends FounderStation {
     }
     switch (board.step(dt, at, moving)) {
       case 'offer':
+        this.saveOffer()
         this.updateScreen('BANK 30  /  RISK 90')
         sound.play('ding')
         break
