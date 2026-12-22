@@ -502,6 +502,18 @@ it('changes the cart retry action with the device without hiding the live touch 
   }
 })
 
+it.each(['touch', 'gamepad'])('keeps the minimap off the pager boxes with %s at 667×375', input => {
+  const objective = { ...patchLead, cue: { text: 'DOWN + LEFT / TAKE OUTAGE', footer: true } }
+  const { hud, controls } = setup(objective, 667, 375)
+  Object.assign(controls, { touch: input === 'touch', gamepad: input === 'gamepad' })
+  hud['radar'] = vi.fn()
+  const display = { title: objective.title, sound: 'on' } as Display
+  hud.draw({ ...display, objective })
+  expect(hud['radar']).not.toHaveBeenCalled()
+  hud.draw(display)
+  expect(hud['radar']).toHaveBeenCalledOnce()
+})
+
 it('keeps the 235px square pager action below the deck when switching away from touch', () => {
   const { hud, controls, text, box, scale } = setup(patchLead, 235, 235)
   const objective = { ...patchLead, cue: { text: 'PATCH OUTAGE TO TONI', footer: true } }

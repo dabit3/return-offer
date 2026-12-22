@@ -1850,8 +1850,8 @@ export class Hud {
       if (data.objective) this.mission(data, data.objective)
       if (lens === true) this.viewfinder(lens, data.objective?.monitor)
       if (data.objective?.phones) this.phoneTags(data.objective.phones, data.camera)
-      if (!data.objective?.viewfinder && !data.objective?.monitor &&
-        !data.objective?.fixedView && !data.objective?.timing && !this.portraitPager(task)) this.radar(data)
+      if (!task?.viewfinder && !task?.monitor && !task?.fixedView && !task?.timing &&
+        this.controls.footerCue !== 'pager' && !this.portraitPager(task)) this.radar(data)
     }
     this.canvas.parentElement!.style.setProperty('--mission-bottom', this.missionBottom * this.scale + 'px')
     if (!result && data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
