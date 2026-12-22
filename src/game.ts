@@ -643,11 +643,13 @@ export class Game {
     this.scooterHits.clear()
     this.driving.clear()
     this.drivingEffects.clear()
+    const dropped = this.rides.riding
     this.roam()
     this.founderMode.clear()
     sound.play('map', 0.54)
     sound.clear()
     const mission = this.assignments.find(item => item.job.id === place.id)
+    if (dropped && !mission) this.rides.canceled()
     transit.textContent = place.name
     transit.hidden = false
     if (place.id === this.firstJob.id) {

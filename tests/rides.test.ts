@@ -94,6 +94,15 @@ it('counts one bump per continuous contact and resets the streak', () => {
   expect(rides.streak).toBe(0)
 })
 
+it('reports a ride dropped by map travel', () => {
+  const { rides, car } = setup()
+  rides.update(0, car, true, false, false, perks)
+  expect(rides.riding).toBe(true)
+  rides.clear()
+  rides.canceled()
+  expect([rides.riding, rides.engaged, rides.result?.headline]).toEqual([false, false, 'RIDE CANCELED'])
+})
+
 it('cancels without pay when the driver leaves the car', () => {
   const { rides, car } = setup()
   rides.update(0, car, true, false, false, perks)

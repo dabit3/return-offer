@@ -72,8 +72,10 @@ export class Rides {
     return this.onDuty
   }
 
+  canceled() { this.finish('RIDE CANCELED', 'No fare', true) }
+
   private stop() {
-    if (this.aboard) this.finish('RIDE CANCELED', 'No fare', true)
+    if (this.aboard) this.canceled()
     this.onDuty = false
     this.streak = 0
     this.dismiss()
