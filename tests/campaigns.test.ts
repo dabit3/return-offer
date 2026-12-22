@@ -364,11 +364,11 @@ describe('campaign verification', () => {
     expect(row).toMatchObject({ sequence: 12, phase: 'running' })
   })
 
-  it.each([14_000, 25_000, 29_000])('reconnects after a reload during a %i ms first replay', async ms => {
-    const { reloaded, replayed } = await slowStart(3, () => 0, ms, 'running')
-    expect(replayed).toEqual([0, 1, 2])
+  it.each([[14_000, 3], [25_000, 8], [29_000, 10]])('reconnects after a reload during a %i ms first replay with %i batches', async (ms, count) => {
+    const { reloaded, replayed } = await slowStart(count, () => 0, ms, 'running')
+    expect(replayed).toEqual(Array.from({ length: count }, (_, i) => i))
     expect(reloaded.campaign.online).toBe(true)
-    expect(reloaded.campaign['status']?.sequence).toBe(3)
+    expect(reloaded.campaign['status']?.sequence).toBe(count)
   })
 
   it('resends a lost upload before later batches need to wait for it', async () => {
@@ -410,17 +410,17 @@ describe('campaign verification', () => {
     const at = (sequence: number) => now + (sequence + 1) * 3000
     const queued = [send(0, at(0)), send(1, at(1))]
     for (const sequence of [0, 1, 3]) await expect(send(sequence, at(3))).rejects.toMatchObject({ status: 409 })
-    for (let i = 2; i < 8; i++) queued.push(send(i, at(i)))
-    await expect(send(8, at(8))).rejects.toMatchObject({ status: 409 })
+    for (let i = 2; i < 12; i++) queued.push(send(i, at(i)))
+    await expect(send(12, at(12))).rejects.toMatchObject({ status: 409 })
     warm()
     await Promise.all(queued)
-    expect(replayed).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(replayed).toEqual(Array.from({ length: 12 }, (_, i) => i))
     // Queueing doesn't let inputs run faster than real time.
-    const rushed = [send(8, at(8)), send(9, at(8)), send(10, at(8))]
+    const rushed = [send(12, at(12)), send(13, at(12)), send(14, at(12))]
     const results = await Promise.allSettled(rushed)
     expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected', 'rejected'])
     expect(results[1]).toMatchObject({ reason: { status: 429 } })
-    expect(scores.read('owner', id)).toMatchObject({ sequence: 9 })
+    expect(scores.read('owner', id)).toMatchObject({ sequence: 13 })
   }, 30_000)
 
   it('binds bids to the owner and pitch, not the name chosen before a Startup replay', async () => {
