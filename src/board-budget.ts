@@ -154,6 +154,10 @@ export class BoardBudget extends FounderStation {
       const eye = offset(middle, yaw, -6.2)
       return frameShot(cam, eye, ground + 1.6, middle, ground + 1.78, fov)
     }
+    // Fit the windows below the objective and left of ACT on a landscape phone.
+    if (innerHeight < 480 && cam.aspect > 1.2) {
+      return frameShot(cam, offset(middle, yaw, -11.3, .6), ground + 6.7, offset(middle, yaw, -1.2, .6), ground + 3, 54)
+    }
     const fov = Math.max(43, Math.atan(.68 / cam.aspect) * 360 / Math.PI)
     return frameShot(cam, offset(middle, yaw, -11.3), ground + 6.7, offset(middle, yaw, -1.2), ground + 1.95, fov)
   }
@@ -197,9 +201,9 @@ export class BoardBudget extends FounderStation {
     const move = stickHint && !controls.stick ? 'HOLD LEFT SIDE · SLIDE TO MOVE MILES' : input + ' TO A GOLD RING'
     const useful = targets.includes(nearby)
     if (stage === 'hire') return {
-      ...base, goal: wave === 1 ? 'Hire someone for one window' : 'Hire for one more window',
+      ...base, goal: wave === 1 ? 'Hire for the longest line' : 'Hire for one more window',
       detail: useful ? teams[nearby].name + ' has ' + this.queue[nearby] + ' in line. A hire serves them for you.' :
-        wave === 1 ? 'Your hire serves that window. You run the other two.' : 'You run the last window. Save 1 credit for trouble.',
+        wave === 1 ? 'Your hire serves that window. You run the other two.' : 'You run the last window. Save 1 credit for the tour bus.',
       prompt: useful ? 'Hire for ' + teams[nearby].name : undefined,
       cue: useful ? undefined : cue(move),
     }

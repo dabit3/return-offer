@@ -61,7 +61,7 @@ it.each([[1016, 645], [667, 262], [480, 176]])('wraps the full briefing above th
 
 it.each([['keyboard', 'E'], ['gamepad', 'A']])(
   'keeps staffing tokens and the reserve visible above %s prompts at 480×176', (device, action) => {
-    const task = { title: 'The Board Has Notes', goal: 'Hire someone for one window', actionOnly: true, fixedView: true }
+    const task = { title: 'The Board Has Notes', goal: 'Hire for the longest line', actionOnly: true, fixedView: true }
     const { hud, controls, text, box, scale } = setup(task, 480, 176)
     Object.assign(controls, { touch: false, gamepad: device === 'gamepad' })
     for (const [goal, customer, prompt] of [
@@ -310,8 +310,8 @@ it.each([[480, 176], [320, 180]])('pages Priya’s briefing above the posts with
 })
 
 it('keeps controller staffing guidance clear of the radar and rings at 480×176', () => {
-  const task = { title: 'The Board Has Notes', goal: 'Hire someone for one window', fixedView: true,
-    detail: 'You run the last window. Save 1 credit for trouble.',
+  const task = { title: 'The Board Has Notes', goal: 'Hire for the longest line', fixedView: true,
+    detail: 'You run the last window. Save 1 credit for the tour bus.',
     cue: { text: 'LEFT STICK TO A GOLD RING', footer: true } }
   const { hud, controls, text, box, scale } = setup(task, 480, 176)
   Object.assign(controls, { touch: false, gamepad: true })
@@ -326,7 +326,7 @@ it('keeps controller staffing guidance clear of the radar and rings at 480×176'
 })
 
 it('replaces the idle MOVE pad with the held stick instead of drawing both', () => {
-  const task = { title: 'The Board Has Notes', goal: 'Hire someone for one window', fixedView: true,
+  const task = { title: 'The Board Has Notes', goal: 'Hire for the longest line', fixedView: true,
     cue: { text: 'HOLD LEFT SIDE · SLIDE TO MOVE MILES', stickHint: true, footer: true } }
   const { hud, controls, text, box } = setup(task, 667, 262)
   const display = { objective: task, title: task.title, sound: 'on' } as Display

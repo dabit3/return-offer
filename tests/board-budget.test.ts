@@ -255,7 +255,7 @@ it('retries only a failed rush, returns that hire and clears everything on repla
   expect(mission.objective).toMatchObject({ goal: '9 customers walked out', prompt: 'Retry rush' })
   expect(mission['attempt']!.errors).toBe(6)
   act()
-  expect(mission.objective?.goal).toBe('Hire someone for one window')
+  expect(mission.objective?.goal).toBe('Hire for the longest line')
   expect(mission['hired']).toEqual([])
   expect(mission['served']).toBe(3)
   expect(mission['queue']).toEqual([2, 7, 2])

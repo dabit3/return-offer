@@ -208,7 +208,7 @@ export function installMissionInput() {
       } else if (site === 'boardbudget') {
         // Follow the on-screen directions, as a new player would. Only the hires are scripted.
         const hires = cut.includes('split') ? ['Sales', 'Support'] : ['Support', 'Refunds']
-        const hiring = instruction('Hire someone for one window') || instruction('Hire for one more window')
+        const hiring = instruction('Hire for the longest line') || instruction('Hire for one more window')
         const way = labels.find(text => /^(UP|DOWN|LEFT|RIGHT)\b.* TO [A-Z]+$/.test(text))
         const useful = labels.some(text => (cut.includes('split') ? /^Serve (Sales|Support|Refunds)$/ :
           /^(Serve|Spend reserve on) (Sales|Support|Refunds)$/).test(text))
