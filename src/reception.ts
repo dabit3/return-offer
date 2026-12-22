@@ -220,7 +220,7 @@ export class Reception {
         actor.yaw = turn(actor.yaw, bearing(actor.position, viewer.position), 5, dt)
         if (talking) actor.pose('talk')
         else if (!this.paid) {
-          if (name === 'Kim') actor.perform(this.assets, 'crossed')
+          if (name === 'Kim') actor.perform(this.assets, 'text')
           else actor.pose('phone')
         } else if (rung) actor.perform(this.assets, cheers[name][0], .22, 1, cheers[name][1])
         else actor.pose('idle')
