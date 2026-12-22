@@ -92,6 +92,19 @@ it('gives the rest of a line time after one crew walks out', () => {
   expect(run.urgent(2)).toBe(false)
 })
 
+it('keeps the other counters busy while one line is full', () => {
+  const joined: number[] = []
+  const run = new CrewLines(undefined, { joined: line => joined.push(line), served() {}, walked() {} })
+  run.open(plans[1])
+  // Clear Renewals, then leave Dispatch alone until it holds an arrival back.
+  while (run.month === 0) run.advance(1 / 60, run.busiest)
+  joined.length = 0
+  for (let i = 0; i < 6.9 * 60; i++) run.advance(1 / 60, run.lines[1].length ? 1 : 2)
+  expect(run.walkouts).toBe(0)
+  expect(run.lines[0]).toHaveLength(lineLimit)
+  expect(joined.filter(line => line === 1)).toHaveLength(3)
+})
+
 // Follow the oldest line, seeing each change late, at walking distance.
 it.each([0, 1])('forgives a player who reacts two seconds late with plan %i', plan => {
   const posts = [-4.4, 0, 4.4], seen: number[] = []

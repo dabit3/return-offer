@@ -55,6 +55,7 @@ export class CrewLines {
   helperWork = 0
   private time = 0
   private arrived = 0
+  private readonly held = [0, 0, 0]
   private spent = 0
   private rested = 0
 
@@ -165,10 +166,10 @@ export class CrewLines {
     this.time += dt
     const { arrivals } = quarter[this.month]
     while (this.arrived < arrivals.length && this.time >= arrivals[this.arrived][0]) {
-      // A full line holds the next arrival back until there is room.
-      if (!this.join(arrivals[this.arrived][1])) break
-      this.arrived++
+      this.held[arrivals[this.arrived++][1]]++
     }
+    // A full line holds its own arrivals back until there is room.
+    for (const i of this.held.keys()) while (this.held[i] && this.join(i)) this.held[i]--
     this.rested = this.arrived === arrivals.length && !this.queued ? this.rested + dt : 0
     if (this.rested && (this.rested >= lull || this.month === quarter.length - 1)) {
       this.month++
