@@ -308,7 +308,7 @@ it('says how to find Dev again after running away from him', () => {
   Object.assign(runner, { yawView: bearing(runner.position, mission.objective!.destination!) + 2 })
   mission.step(16, 0)
   mission.step(2, 0)
-  expect(mission.failure).toBe('Dev left with Parallax. Turn to face the Dev marker: hold I or drag mouse.')
+  expect(mission.failure).toBe('Dev left with Parallax. Keep the Dev marker in front of you. To turn, hold I / O or drag mouse.')
 })
 
 it('keeps the next name clear of saved teammates', () => {

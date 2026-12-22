@@ -171,7 +171,7 @@ export class AcquiHireRumor extends Assignment {
     const recap = this.clock < 2.2 && this.message
     const name = next.name.toUpperCase()
     const away = this.heading(next) > offCourse
-    const cue = away && !this.turned ? `TURN ${this.side} TO ${name}: ${this.turnInput.toUpperCase()}`
+    const cue = away && !this.turned ? `TURN ${this.side} TO ${name}: ${this.turnInput(this.side).toUpperCase()}`
       : recap ? away ? `CATCH ${name} NEXT: TURN ${this.side}` : `CATCH ${name} NEXT`
       : this.slow > .4 ? this.sprintHint : undefined
     return {
@@ -207,11 +207,11 @@ export class AcquiHireRumor extends Assignment {
     if (Math.abs(angle) < aboutFace) this.side = angle < 0 ? 'LEFT' : 'RIGHT'
   }
 
-  private get turnInput() {
+  private turnInput(side?: 'LEFT' | 'RIGHT') {
     const { touch, gamepad } = this.crew.controls
     if (touch) return 'use right thumb'
     if (gamepad) return 'use right stick'
-    return `hold ${this.side === 'LEFT' ? 'I' : 'O'} or drag mouse`
+    return `hold ${side ? side === 'LEFT' ? 'I' : 'O' : 'I / O'} or drag mouse`
   }
 
   private get sprintHint() {
@@ -244,12 +244,10 @@ export class AcquiHireRumor extends Assignment {
     const saved = this.team.find(p => p.saved)
     const strayed = this.heading(missed) > offCourse || !!this.leg && this.away(missed) > distance(this.leg.at, missed.actor.position) + 1
     if (strayed) {
-      // The retry starts over, so describe the turn from the last save.
-      if (this.leg) this.side = this.leg.side
-      else this.track(missed)
-      const input = this.turnInput
-      return this.leg ? `After ${this.leg.from}, turn ${this.side.toLowerCase()} to face ${missed.name}: ${input}.`
-        : `Turn to face the ${missed.name} marker: ${input}.`
+      // A retry starts over already facing the first marker, so only later turns have a side.
+      if (!this.leg) return `Keep the ${missed.name} marker in front of you. To turn, ${this.turnInput()}.`
+      const { from, side } = this.leg
+      return `After ${from}, turn ${side.toLowerCase()} to face ${missed.name}: ${this.turnInput(side)}.`
     }
     if (!saved) return 'Sprint toward the shortest timer.'
     const other = this.team.find(p => !p.saved && p !== missed)
