@@ -6,6 +6,12 @@ import type { Sound } from './sound'
 import { batchSize, capture } from './story-input'
 
 const api = './api/campaigns'
+const maxSends = 20
+
+class Refused extends Error {
+  readonly status: number
+  constructor(status: number) { super('Verification unavailable'); this.status = status }
+}
 
 interface Status {
   id: string
@@ -22,7 +28,7 @@ async function request(path: string, body?: object): Promise<Status> {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(20_000),
   } : { signal: AbortSignal.timeout(5000) })
-  if (!response.ok) throw new Error('Verification unavailable')
+  if (!response.ok) throw new Refused(response.status)
   return response.json()
 }
 
@@ -122,22 +128,33 @@ export class Campaign {
     const cursor = this.status
     const { id } = cursor
     const sequence = cursor.sequence++
-    const send = () => request('/' + id, { sequence, action, frames, pitch })
     const earlier = this.queue
-    const upload = send().catch(async () => {
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      // The server refuses a batch that overtakes an earlier one.
-      await earlier
-      if (this.status === cursor) return send()
-    }).catch(async error => {
-      // Only the most recent batch is replayable. A later commit proves the
-      // server accepted this sequence; its own response will update the UI.
-      if (this.status === cursor && cursor.sequence > sequence + 1) {
-        const current = await request('/' + id)
-        if (current.id === id && current.sequence > sequence + 1) return
+    // Only the most recent batch is replayable. A later commit proves the
+    // server accepted this sequence; its own response will update the UI.
+    const superseded = async () => {
+      if (cursor.sequence <= sequence + 1) return false
+      const current = await request('/' + id).catch(() => undefined)
+      return current?.id === id && current.sequence > sequence + 1
+    }
+    const send = async () => {
+      let lost = false
+      for (let sends = 1; this.status === cursor; sends++) {
+        try {
+          return await request('/' + id, { sequence, action, frames, pitch })
+        } catch (error) {
+          // 409: out of order, or still replaying. 429: ahead of real time.
+          // Both can clear once earlier batches settle. Resend a lost upload
+          // without waiting, because later batches can't queue until it lands.
+          const early = error instanceof Refused && (error.status === 409 || error.status === 429)
+          if (early) await earlier
+          if (this.status !== cursor || ((early || lost) && await superseded())) return
+          if (sends === maxSends || (!early && lost)) throw error
+          lost ||= !early
+          await new Promise(resolve => setTimeout(resolve, 1000))
+        }
       }
-      throw error
-    })
+    }
+    const upload = send()
     this.queue = Promise.all([this.queue, upload]).then(([, status]) => {
       if (!status || this.status !== cursor) return
       if (status.restart) {

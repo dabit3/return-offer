@@ -13,8 +13,8 @@ const uid = () => randomBytes(16).toString('hex')
 const validId = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
 const missionCount = 25
 const expiry = 90 * 86400_000
-// A first replay can take 15 seconds while the worker loads the city. The game
-// sends a batch every three seconds, plus one when the page closes.
+// Uploads pile up while a new worker loads the city. The game sends
+// a batch every three seconds, plus one when the page closes.
 const maxPending = 8
 const defaultFile = join(homedir(), '.local/share/return-offer/scores.sqlite')
 

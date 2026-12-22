@@ -2,6 +2,7 @@ import { generateKeyPairSync, verify } from 'node:crypto'
 import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Campaigns } from '../server/campaigns'
 import { fundraises } from '../server/http'
@@ -269,6 +270,106 @@ describe('campaign verification', () => {
     expect(campaign.online).toBe(true)
     expect(refused).toEqual([])
   }, 30_000)
+
+  // Play in real time against a first replay that takes 14 seconds.
+  async function slowStart(count: number, deliver: (sequence: number, attempt: number) => 'lost' | 'unanswered' | number) {
+    vi.useFakeTimers({ now })
+    const job = { id: 'localhost', type: 'story' } as Job
+    const career = new Career([job], [])
+    const { campaign } = career
+    const { scores, ledger } = setup()
+    const started = scores.start('owner', now)
+    const sound = { endedCues: 0 } as Sound
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+    const replayed: number[] = []
+    const statuses: number[] = []
+    const attempts = new Map<number, number>()
+    vi.spyOn(Replay.prototype, 'play').mockImplementation(async ({ batch, progress }) => {
+      await wait(batch.sequence ? 20 : 14_000)
+      replayed.push(batch.sequence)
+      return { progress, phase: 'running', playing: true }
+    })
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url === './api/campaigns') return Response.json(started)
+      if (!init.body) return Response.json(await scores.resume('owner', started.id))
+      const payload = JSON.parse(String(init.body))
+      const attempt = (attempts.get(payload.sequence) ?? 0) + 1
+      attempts.set(payload.sequence, attempt)
+      const delivery = deliver(payload.sequence, attempt)
+      if (delivery === 'lost') throw new TypeError('Failed to fetch')
+      if (typeof delivery === 'number') await wait(delivery)
+      const result = scores.play('owner', started.id, payload, Date.now(), ledger)
+      if (delivery === 'unanswered') {
+        void result.catch(() => {})
+        throw new TypeError('Failed to fetch')
+      }
+      try { return Response.json(await result) } catch (error) {
+        if (!(error instanceof Invalid)) throw error
+        statuses.push(error.status)
+        return new Response(null, { status: error.status })
+      }
+    })
+    try {
+      await campaign.connect(career)
+      campaign.begin(job, career, sound)
+      for (let i = 0; i < count; i++) {
+        await vi.advanceTimersByTimeAsync(3000)
+        campaign['frames'] = Array(batchSize).fill(idle)
+        campaign.flush(sound)
+      }
+      await vi.advanceTimersByTimeAsync(60_000)
+      await campaign.uploaded
+      return { campaign, replayed, statuses, row: scores.read('owner', started.id) }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it.each([
+    ['a lost upload', (sequence: number, attempt: number) => sequence === 1 && attempt === 1 ? 'lost' as const : 0],
+    ['a lost first response', (sequence: number, attempt: number) => sequence === 0 && attempt === 1 ? 'unanswered' as const : 0],
+    ['a lost later response', (sequence: number, attempt: number) => sequence === 1 && attempt === 1 ? 'unanswered' as const : 0],
+    ['a late first batch', (sequence: number) => sequence === 0 ? 10_000 : 0],
+    ['a late second batch', (sequence: number) => sequence === 1 ? 10_000 : 0],
+  ])('keeps verification through %s during a slow first replay', async (_, deliver) => {
+    const { campaign, replayed, row } = await slowStart(8, deliver)
+    expect(campaign.online).toBe(true)
+    expect(campaign.recording).toBe(true)
+    expect(replayed).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(row).toMatchObject({ sequence: 8, phase: 'running' })
+  })
+
+  it('resends a lost upload before later batches need to wait for it', async () => {
+    const { statuses } = await slowStart(5, (sequence, attempt) => sequence === 1 && attempt === 1 ? 'lost' : 0)
+    expect(statuses).toEqual([])
+  })
+
+  it('stops verification when an upload keeps failing', async () => {
+    const { campaign, replayed } = await slowStart(3, sequence => sequence === 1 ? 'lost' : 0)
+    expect(campaign.online).toBe(false)
+    expect(campaign.recording).toBe(false)
+    expect(replayed).toEqual([0])
+  })
+
+  it('gives a new worker longer for its first replay', async () => {
+    vi.useFakeTimers()
+    const post = vi.spyOn(Worker.prototype, 'postMessage').mockImplementation(() => {})
+    const worker = new Replay()
+    const request = { id: 'a', progress: { completed: [], discovered: [] }, phase: 'ready' } as unknown as Parameters<Replay['play']>[0]
+    try {
+      const first = worker.play(request)
+      await vi.advanceTimersByTimeAsync(29_000)
+      worker['worker']!.emit('message', { phase: 'running' })
+      await expect(first).resolves.toMatchObject({ phase: 'running' })
+      const second = expect(worker.play(request)).rejects.toMatchObject({ status: 503 })
+      await vi.advanceTimersByTimeAsync(15_000)
+      await second
+      expect(post).toHaveBeenCalledTimes(2)
+    } finally {
+      worker.close()
+      vi.useRealTimers()
+    }
+  })
 
   it('queues only consecutive batches, up to a limit, at their arrival time', async () => {
     const { scores, ledger, id, replayed, warm } = await coldStart()
