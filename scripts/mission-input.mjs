@@ -34,10 +34,14 @@ export function installMissionInput() {
     const founderChoices = {
     }
     if (site === 'returnoffer') {
-      if (action === 0 && time > .55 && cut !== 'miss') {
+      if (action === 0 && time > .55) {
         down('KeyW')
         down('ShiftLeft')
         action++
+      } else if (cut === 'miss') {
+        // The cab waits for the first step, so take one and stop.
+        up('KeyW')
+        up('ShiftLeft')
       } else if (action === 1 && labels.includes('Flag down robotaxi')) {
         up('KeyW')
         up('ShiftLeft')

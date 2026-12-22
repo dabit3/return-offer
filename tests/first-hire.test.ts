@@ -8,6 +8,7 @@ import { Controls } from '../src/controls'
 import { firstHireLines } from '../src/dialogue'
 import { FirstHire } from '../src/first-hire'
 import type { Point } from '../src/math'
+import { FollowCamera } from '../src/follow-camera'
 import { Runner } from '../src/runner'
 
 vi.mock('../src/actors', () => ({
@@ -42,7 +43,7 @@ function setup(input = 'keyboard', fps = 30) {
   const collision = new Collision(city)
   const sound = { play: vi.fn(), say: vi.fn(), clear: vi.fn(), score: vi.fn(), loop: vi.fn(), speaking: false }
   const runner: Runner = Object.assign(Object.create(Runner.prototype), {
-    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(),
+    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(), follow: new FollowCamera(),
     locomotion: vi.fn(), carry: vi.fn(), yaw: 0,
   })
   const assets = { object: () => new Group() }

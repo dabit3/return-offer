@@ -68,7 +68,7 @@ function driver() {
   driving.enter(car)
   const controls = input()
   const step = () => driving.update(1 / 60, controls as unknown as Controls)
-  return { driving, car, controls, collision, step }
+  return { driving, car, controls, collision, runner, step }
 }
 
 it('keeps full steering lock near the grip limit so fast turns build instead of snapping', () => {
@@ -208,4 +208,54 @@ it('bursts sparks from a hit and reuses a fixed pool', () => {
   for (let i = 0; i < 60; i++) sparks.update(1 / 60)
   expect(sparks.activeCount).toBe(0)
   expect(sparks.mesh.visible).toBe(false)
+})
+
+const beside = (runner: RunnerType, cam: PerspectiveCamera) =>
+  Math.hypot(cam.position.x - runner.position.x, cam.position.y - runner.position.y - 1.6, cam.position.z - runner.position.z)
+
+it.each([16 / 9, 390 / 844])('keeps Miles in view with his back against a cabinet or a wall, at aspect %f', async aspect => {
+  const { runner, controls, step } = await walker()
+  const cam = new PerspectiveCamera(51.5, aspect)
+  for (const halfWidth of [.66, 12]) {
+    const block = { x: 0, z: .75, yaw: 0, radius: halfWidth, halfLength: .3, height: 6 }
+    runner.collision.objects.add(block)
+    runner.travel({ x: 0, z: 0 }, 0)
+    expect(runner.camera(cam, 1 / 60)).toBe(false)
+    expect(beside(runner, cam)).toBeGreaterThan(1.2)
+    // Walking away brings the camera back over the shoulder.
+    controls.forward = 1
+    for (let i = 0; i < 240; i++) {
+      step(1 / 60)
+      expect(runner.camera(cam, 1 / 60)).toBe(false)
+    }
+    controls.forward = 0
+    expect(cam.position.z).toBeGreaterThan(runner.position.z + 2)
+    expect(cam.position.x).toBeGreaterThan(runner.position.x)
+    runner.collision.objects.delete(block)
+  }
+})
+
+it('looks through his eyes when there is no room for a camera at all', async () => {
+  const { runner } = await walker()
+  const cam = new PerspectiveCamera(51.5, 16 / 9)
+  runner.collision.objects.add({ x: 0, z: 0, yaw: 0, radius: 3, halfLength: 3, height: 9 })
+  runner.travel({ x: 0, z: 0 }, 0)
+  expect(runner.camera(cam, 1 / 60)).toBe(true)
+  expect(beside(runner, cam)).toBeLessThan(.3)
+})
+
+it.each([-1, 1])('never gets out through a railing beside the car (side %i)', side => {
+  const { driving, car, collision, runner } = driver()
+  const rail = { x: side * (car.radius + .12), z: 0, yaw: 0, radius: .05, halfLength: 20, height: 1 }
+  collision.objects.add(rail)
+  driving.disembark(car)
+  const [out] = vi.mocked(runner.travel).mock.lastCall!
+  expect(Math.sign(out.x)).toBe(-side)
+  // With the other side shut in too, he gets out at the back.
+  collision.objects.add({ ...rail, x: -rail.x })
+  driving.enter(car)
+  driving.disembark(car)
+  const [back] = vi.mocked(runner.travel).mock.lastCall!
+  expect(Math.abs(back.x)).toBeLessThan(.1)
+  expect(back.z).toBeGreaterThan(car.halfLength)
 })

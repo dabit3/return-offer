@@ -4,7 +4,7 @@ import { Assignment, frameShot, stageClock } from './assignment'
 import type { Crew, Objective } from './assignment'
 import type { Street } from './city'
 import { driver, offer } from './dialogue'
-import { offset, smoothstep } from './math'
+import { mix, offset, smoothstep, type Point } from './math'
 import { label, Scenery } from './scenery'
 import { roadPose } from './streets'
 
@@ -311,7 +311,8 @@ export class RoadTest extends Assignment {
   }
 
   override camera(cam: T.PerspectiveCamera) {
-    if (this.status === 'failed' || this.phase === 'drive') return false
+    if (this.status === 'failed') return this.failShot(cam)
+    if (this.phase === 'drive') return false
     const { runner, sound } = this.crew
     const yaw = this.taxi.yaw
     const floor = this.taxi.root.position.y
@@ -336,5 +337,29 @@ export class RoadTest extends Assignment {
     const eye = offset(runner.position, yaw, -1.93, -5.2)
     const aim = offset(runner.position, yaw, -1.48)
     return frameShot(cam, eye, floor + 1.41, aim, floor + 1.46, 39)
+  }
+
+  // Keeps Miles and the robotaxi clear of the result card: below it on a tall
+  // screen, and on a wide one low and to the side, past the retry button.
+  private failShot(cam: T.PerspectiveCamera) {
+    const { runner, collision } = this.crew
+    const car = this.taxi, yaw = car.yaw, p = runner.position, tall = cam.aspect < 1
+    const side = Math.cos(yaw) * (p.x - car.x) + Math.sin(yaw) * (p.z - car.z) < 0 ? -1 : 1
+    const focus = { x: (p.x + car.x) / 2, z: (p.z + car.z) / 2 }
+    const reach = tall ? 10 : 6.9
+    // The first corner puts Miles on the right of the car, the second on its left.
+    const views = [-side, side].map(end => offset(focus, yaw, end * reach * (tall ? .92 : .72), side * reach * (tall ? .4 : .7)))
+    const open = (eye: Point) => [.35, .5, .65, .8, 1].every(t =>
+      !collision.blocked({ x: mix(focus.x, eye.x, t), z: mix(focus.z, eye.z, t) }, .25))
+    const eye = views.find(open) ?? views[0]
+    const left = eye !== views[0]
+    // The left side needs more room on a wide screen, where the subtitle sits. Turning
+    // that far lowers Miles in the frame, so that view also aims lower to keep his feet in.
+    const shift = tall ? (left ? .3 : -.3) : left ? 1.6 * cam.aspect : -2
+    const height = tall ? 2.3 : left ? 1.8 : 2.1
+    const pan = shift / Math.hypot(eye.x - focus.x, eye.z - focus.z)
+    const aim = { x: focus.x + (eye.z - focus.z) * pan, z: focus.z - (eye.x - focus.x) * pan }
+    const floor = p.y
+    return frameShot(cam, eye, floor + 2.5, aim, floor + height, tall ? 58 : 44)
   }
 }
