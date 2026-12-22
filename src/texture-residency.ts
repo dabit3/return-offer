@@ -48,7 +48,8 @@ export function releaseHiddenImageTextures(scene: Scene, uploaded: (texture: Tex
 
 // Keep the image element as the texture's source. Three.js reads it again if
 // the context is lost, so no decoded copy has to stay in memory.
-export async function uploadTextures(gl: WebGLRenderer, textures: Iterable<Texture>, turn?: () => Promise<unknown>) {
+export async function uploadTextures(gl: WebGLRenderer, textures: Iterable<Texture>,
+  turn?: () => Promise<unknown>, wanted = () => true) {
   const pending = (texture: Texture) => !gl.properties.has(texture)
   const sources = new Map<unknown, Texture[]>()
   for (const texture of textures) {
@@ -62,13 +63,13 @@ export async function uploadTextures(gl: WebGLRenderer, textures: Iterable<Textu
     let bitmap: ImageBitmap
     try {
       const blob = await encoded.get(image as object)!()
-      if (lost()) return
+      if (lost() || !wanted()) return
       bitmap = await createImageBitmap(blob, {
         imageOrientation: users[0].flipY ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
       })
     } catch { return } // The renderer still has the image element.
     await turn?.()
-    if (!lost()) {
+    if (!lost() && wanted()) {
       for (const texture of users) {
         if (texture.flipY !== users[0].flipY || !pending(texture)) continue
         texture.source.data = bitmap

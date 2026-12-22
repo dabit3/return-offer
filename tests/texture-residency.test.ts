@@ -1,6 +1,7 @@
 import { Group, Mesh, MeshStandardMaterial, Scene, Texture } from 'three'
 import type { WebGLRenderer } from 'three'
 import { expect, it, vi } from 'vitest'
+import { Landmarks } from '../src/landmarks'
 import { View } from '../src/render'
 import { keepEncoded, releaseHiddenImageTextures, uploadTextures } from '../src/texture-residency'
 
@@ -113,6 +114,66 @@ it('uploads a background decode once and keeps the image as the restorable sourc
     expect(a.image).toBe(image)
     expect(uploaded.has(missing)).toBe(false)
     expect(bitmap.close).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('holds no scenery textures when the player leaves mid-preload, and restores them on return', async () => {
+  class Image {}
+  vi.stubGlobal('HTMLImageElement', Image)
+  vi.stubGlobal('createImageBitmap', async () => ({ close() {} }))
+  try {
+    const maps = Array.from({ length: 6 }, () => {
+      const image = new Image()
+      keepEncoded(image, async () => new Blob())
+      return new Texture(image as HTMLImageElement)
+    })
+    const root = new Group()
+    root.add(...maps.map(map => new Mesh(undefined, new MeshStandardMaterial({ map }))))
+    const scene = new Scene()
+    scene.add(root)
+    const uploaded = new Set<unknown>()
+    for (const map of maps) map.addEventListener('dispose', () => uploaded.delete(map))
+    const gl = {
+      getContext: () => ({ isContextLost: () => false }), getRenderTarget: () => null, setRenderTarget() {},
+      compileAsync: async () => {},
+      properties: { has: (key: unknown) => uploaded.has(key), get: () => ({}) },
+      initTexture: (texture: Texture) => { uploaded.add(texture) },
+    }
+    const turns: (() => void)[] = []
+    const view = Object.assign(Object.create(View.prototype), {
+      scene, gl, uniformsOf: () => undefined, uploadTurn: () => new Promise<void>(resolve => turns.push(resolve)),
+    })
+    const district = { site: { x: 0, z: 0, range: 100 }, root, built: true, resident: false, retry: 0 }
+    const landmarks = Object.assign(Object.create(Landmarks.prototype), { view, districts: [district], paced: () => true })
+    const settle = () => new Promise(resolve => setTimeout(resolve))
+    const finish = async () => {
+      while (turns.length) {
+        for (const turn of turns.splice(0)) turn()
+        await settle()
+      }
+    }
+    const near = { x: 0, z: 0 }, far = { x: 2000, z: 0 }
+
+    landmarks.update(near, 0)
+    await settle()
+    turns.shift()!()
+    await settle()
+    expect(uploaded.size).toBe(1)
+    landmarks.update(far, 0)
+    await finish()
+    expect(uploaded.size).toBe(0)
+
+    landmarks.update(near, 0)
+    await settle()
+    landmarks.update(far, 0)
+    landmarks.update(near, 0)
+    await settle()
+    await finish()
+    expect(uploaded.size).toBe(maps.length)
+    landmarks.update(far, 0)
+    expect(uploaded.size).toBe(0)
   } finally {
     vi.unstubAllGlobals()
   }

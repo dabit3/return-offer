@@ -371,7 +371,7 @@ export class Landmarks {
         if (!district.built) void this.load(district)
         else if (!district.resident) {
           district.resident = true
-          void this.view.preload(root, this.paced)
+          void this.view.preload(root, this.paced, () => district.resident)
         }
       } else if (district.resident && range > site.range + 480) {
         district.resident = false

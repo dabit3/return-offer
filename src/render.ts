@@ -275,8 +275,9 @@ export class View {
     (this.gl.properties.get(material) as { uniforms?: Record<string, { value: unknown }> }).uniforms
 
   // Compile and upload scenery before it joins the scene. While the game is
-  // running, spread the uploads over successive frames.
-  async preload(root: T.Object3D, paced: () => boolean) {
+  // running, spread the uploads over successive frames. Stop once the player
+  // has left, as nothing would release textures that arrive after that.
+  async preload(root: T.Object3D, paced: () => boolean, wanted?: () => boolean) {
     if (this.contextLost) return
     const previous = this.gl.getRenderTarget()
     this.gl.setRenderTarget(this.target)
@@ -289,7 +290,7 @@ export class View {
     await compiled
     await uploadTextures(this.gl, imageTextures(root, this.uniformsOf), async () => {
       if (paced()) await this.uploadTurn()
-    })
+    }, wanted)
   }
 
   uploadVisible() {
