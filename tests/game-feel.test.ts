@@ -23,7 +23,7 @@ const paved = {
   distance: 0, s: 50,
   street: { halfWidth: 8, oneWay: true, sample: () => ({ x: 900, z: 900, yaw: 0 }) },
 }
-const sound = { play: vi.fn(), loop: vi.fn(), step: vi.fn() } as unknown as Sound
+const sound = { play: vi.fn(), loop: vi.fn(), step: vi.fn(), brighten: vi.fn() } as unknown as Sound
 
 function input() {
   const state = {

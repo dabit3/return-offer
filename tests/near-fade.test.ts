@@ -2,7 +2,7 @@ import * as T from 'three'
 import { expect, it } from 'vitest'
 import type { Assets } from '../src/assets'
 import { Hand } from '../src/hands'
-import { fadeNear, fadeWhole, nearFade } from '../src/near-fade'
+import { fadeNear, fadeWhole, ghostOf, nearFade } from '../src/near-fade'
 
 function hand(player: boolean) {
   const model = new T.Group(), wrist = new T.Group(), palm = new T.Mesh(new T.BufferGeometry(), new T.MeshStandardMaterial())
@@ -38,6 +38,11 @@ it('fades a passing tree with blending rather than dots', () => {
   expect(material.transparent).toBe(false)
   expect(ghost.transparent).toBe(true)
   expect(ghost.defines).toHaveProperty('FADING')
+  const mesh = new T.InstancedMesh(new T.BufferGeometry(), material, 1)
+  const fading = ghostOf(mesh, ghost), [mask] = fading.children as T.InstancedMesh<T.BufferGeometry, T.Material>[]
+  expect(mask.material.colorWrite).toBe(false)
+  expect(mask.material.defines).toHaveProperty('FADING')
+  expect(mask.renderOrder).toBeLessThan(fading.renderOrder)
   fadeWhole(material)
   expect(material.userData.ghost).toBe(ghost)
   const { vertexShader, fragmentShader } = T.ShaderLib.lambert
@@ -45,5 +50,6 @@ it('fades a passing tree with blending rather than dots', () => {
   fadeNear(shader)
   // Three.js defines USE_INSTANCING in vertex shaders only.
   expect(shader.fragmentShader).not.toContain('USE_INSTANCING')
-  expect(shader.fragmentShader.indexOf('gl_FragColor.a *= fadeAlpha')).toBeGreaterThan(shader.fragmentShader.indexOf('#include <opaque_fragment>'))
+  expect(shader.fragmentShader.indexOf('mix(back, lit, fadeAlpha)')).toBeGreaterThan(shader.fragmentShader.indexOf('#include <dithering_fragment>'))
+  expect(ghost.blending).toBe(T.NoBlending)
 })

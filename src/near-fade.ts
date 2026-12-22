@@ -1,4 +1,4 @@
-import { InstancedMesh, Vector3, type Camera, type Material, type Matrix4, type WebGLProgramParametersWithUniforms } from 'three'
+import { FramebufferTexture, InstancedMesh, NoBlending, UnsignedByteType, Vector2, Vector3, type Camera, type Texture, type WebGLRenderer, type Material, type Matrix4, type WebGLProgramParametersWithUniforms } from 'three'
 
 // Metres in front of the follow camera where trees and people are cut away,
 // so nothing between the lens and Miles can fill the screen.
@@ -17,6 +17,7 @@ const girth = .4, fadeLength = 1.8
 // dissolving, so one passing the lens never pops out between two frames.
 export function fadeNear(shader: WebGLProgramParametersWithUniforms, player = false, root?: Matrix4) {
   shader.uniforms.nearFade = player ? solid : nearFade
+  shader.uniforms.fadeBehind = behind
   if (root) shader.uniforms.standingRoot = { value: root }
   shader.vertexShader = (root ? 'uniform mat4 standingRoot;\n' : '') + 'varying vec3 fadeRoot; varying float fadeGirth;\n' + shader.vertexShader.replace('#include <project_vertex>', `
     #include <project_vertex>
@@ -28,7 +29,7 @@ export function fadeNear(shader: WebGLProgramParametersWithUniforms, player = fa
     #endif
     fadeRoot = (${root ? 'viewMatrix * standingRoot' : 'modelViewMatrix'} * standing).xyz;
   `)
-  shader.fragmentShader = 'uniform float nearFade; varying vec3 fadeRoot; varying float fadeGirth; float fadeAlpha = 1.;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
+  shader.fragmentShader = '#ifdef FADING\nuniform sampler2D fadeBehind;\n#endif\nuniform float nearFade; varying vec3 fadeRoot; varying float fadeGirth; float fadeAlpha = 1.;\n' + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
     #include <clipping_planes_fragment>
     if (nearFade > 0.) {
       vec3 up = viewMatrix[1].xyz, point = -vViewPosition, limb = point - fadeRoot;
@@ -54,17 +55,24 @@ export function fadeNear(shader: WebGLProgramParametersWithUniforms, player = fa
     #endif
   `).replace('#include <opaque_fragment>', `
     #include <opaque_fragment>
-    #ifndef OPAQUE
-      #ifdef FADING
-        gl_FragColor.a = 1.;
-      #endif
+    #if !defined(OPAQUE) && !defined(FADING)
       gl_FragColor.a *= fadeAlpha;
+    #endif
+  `).replace('#include <dithering_fragment>', `
+    #include <dithering_fragment>
+    #ifdef FADING
+      // Mixed by ratio, as the eye sees it, not by sum: before exposure the
+      // sky is ten times brighter than bark and would wash a blended trunk out.
+      vec4 behind = texture2D(fadeBehind, gl_FragCoord.xy / vec2(textureSize(fadeBehind, 0)));
+      vec3 lit = log(max(gl_FragColor.rgb, 0.) + .001), back = log(max(behind.rgb, 0.) + .001);
+      gl_FragColor = vec4(exp(mix(back, lit, fadeAlpha)) - .001, fadeAlpha < .5 ? behind.a : gl_FragColor.a);
     #endif
   `)
 }
 
-// Give a tree's material a blended twin that draws the tree only while it fades.
-// Solid trees stay opaque, so everything behind the fading one is already drawn.
+// Give a tree's material a twin that draws the tree only while it fades, over
+// a copy of the frame behind it. Solid trees stay opaque, so everything behind
+// the fading one is already drawn.
 export function fadeWhole(material: Material) {
   const { userData } = material
   if (userData.ghost) return
@@ -72,10 +80,38 @@ export function fadeWhole(material: Material) {
   const ghost = material.clone()
   material.userData = userData
   ghost.transparent = true
+  ghost.blending = NoBlending
   ghost.forceSinglePass = true
   ghost.defines = { ...ghost.defines, FADING: '' }
   ghost.onBeforeCompile = material.onBeforeCompile
+  const mask = ghost.clone()
+  mask.colorWrite = false
+  mask.defines = ghost.defines
+  mask.onBeforeCompile = material.onBeforeCompile
+  ghost.userData.mask = mask
   userData.ghost = ghost
+}
+
+const behind = { value: null as Texture | null }
+const copies = new WeakMap<object, { frame: number, texture: FramebufferTexture }>()
+const size = new Vector2()
+
+// Each pixel takes one ghost, the nearest, so one copy a frame serves them all.
+function copyBehind(gl: WebGLRenderer) {
+  const target = gl.getRenderTarget()
+  if (target) size.set(target.width, target.height)
+  else gl.getDrawingBufferSize(size)
+  let copy = copies.get(target ?? gl)
+  if (!copy || copy.texture.image.width !== size.x || copy.texture.image.height !== size.y) {
+    copy?.texture.dispose()
+    copy = { frame: -1, texture: new FramebufferTexture(size.x, size.y) }
+    copy.texture.type = target?.texture.type ?? UnsignedByteType
+    copies.set(target ?? gl, copy)
+  }
+  behind.value = copy.texture
+  if (copy.frame === gl.info.render.frame) return
+  copy.frame = gl.info.render.frame
+  gl.copyFramebufferToTexture(copy.texture)
 }
 
 const root = new Vector3(), eye = new Vector3(), level = new Vector3()
@@ -87,6 +123,12 @@ export function ghostOf(mesh: InstancedMesh, material: Material) {
   ghost.receiveShadow = true
   ghost.renderOrder = 3 // After glass and water, so they still show through the tree.
   ghost.visible = false
+  // Depth first, so a limb's buried end doesn't show through the trunk.
+  const mask = new InstancedMesh(mesh.geometry, material.userData.mask, mesh.count)
+  mask.instanceMatrix = mesh.instanceMatrix
+  mask.renderOrder = 2.5
+  ghost.add(mask)
+  ghost.onBeforeRender = copyBehind
   mesh.onBeforeRender = (_gl, _scene, camera) => {
     // Mirrors and other passes leave the ghost as the follow camera set it.
     if (camera !== follow.value) return
