@@ -26,6 +26,7 @@ function pedal(rider: Actor, side: 'Left' | 'Right') {
 
 export interface RiderVisual {
   root: T.Group
+  shadow: T.Mesh
   animate(dt: number, meters: number): void
 }
 
@@ -49,8 +50,9 @@ export function bicycle(assets: Assets, ambient = false): RiderVisual {
   })
   rider.leftGrip = limbs[0]
   rider.rightGrip = limbs[1]
-  root.add(bike, rider.root, contact(0.84, 2.41, 0.63))
-  return { root, animate(dt, meters) {
+  const shadow = contact(0.84, 2.41, 0.63)
+  root.add(bike, rider.root, shadow)
+  return { root, shadow, animate(dt, meters) {
     angle = meters * 1.13
     rider.animate(dt)
   } }

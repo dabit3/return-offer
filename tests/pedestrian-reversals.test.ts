@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { Group, PerspectiveCamera, Scene } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
+import type { Vehicle } from '../src/actors'
 import type { Assets, Character } from '../src/assets'
 import { City, roadPose } from '../src/city'
 import { Collision } from '../src/collision'
@@ -41,6 +42,32 @@ beforeAll(async () => {
   }
   collision = new Collision(city)
   wharfWalk(city, collision)
+})
+
+it('dodges a slow car but falls and returns to the path after a direct fast hit', () => {
+  const road = city.streets.get('5691000')!
+  const s = 40
+  for (const speed of [3, 16]) {
+    const crowd = new Pedestrians(new Scene(), {} as Assets, city, new Directions(city),
+      collision, { crossingBusy: () => false })
+    const walker = crowd['walkers'][0]
+    crowd['wait'] = 10
+    crowd['start'](walker, road, s, 0, 0, 'idle', road.sample(s).yaw)
+    const car = { ...roadPose(road, s - 10), root: new Group(), speed, radius: 1, halfLength: 2.26 } as Vehicle
+    let tilt = 0
+    for (let i = 0; i < 210; i++) {
+      const p = roadPose(road, s - 10 + Math.min(25, speed * i / 30))
+      Object.assign(car, p)
+      car.root.position.set(p.x, city.ground(p), p.z)
+      crowd.update(p, 1 / 30, i / 30, false, car)
+      tilt = Math.max(tilt, Math.abs(walker.actor.root.rotation.z))
+    }
+    expect(tilt > 1.4).toBe(speed === 16)
+    expect(walker.impact).toBeUndefined()
+    expect(walker.dodging).toBe(false)
+    expect(walker.actor.lift).toBe(0)
+    expect(distance(walker.actor.position, roadPose(road, s))).toBeLessThan(0.1)
+  }
 })
 
 it('keeps the ambient Wharf crowd moving', () => {
