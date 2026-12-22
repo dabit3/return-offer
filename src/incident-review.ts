@@ -32,7 +32,7 @@ export class IncidentReview extends Assignment {
 
   override get result() {
     const r = this.rollback
-    return this.job.result + '  ·  ' + (r.stopped ? 'Feed stopped' : 'Live rollback') + '  ·  Whole\u00a0run\u00a0' + r.time.toFixed(1) + '\u00a0s'
+    return this.job.result + '  ·  ' + (r.stopped ? 'Feed stopped' : 'Live rollback') + '  ·  This\u00a0try\u00a0' + r.time.toFixed(1) + '\u00a0s'
   }
 
   protected begin(progress: Progress) {

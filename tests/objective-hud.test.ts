@@ -216,7 +216,7 @@ it.each([[320, 568, 266, 104], [390, 660, 336, 104], [568, 320, 514, 104], [667,
       better: [{ label: 'No errors', gain: '+6,469 pts   /   +$841' }, { label: 'No errors, 10s faster', gain: '+15,366 pts   /   +$1,998' }],
       outlook: 'Worth +$3,842 by mission 25' }
     for (const touch of [true, false]) {
-      for (const result of [{ completion: 'Beta service restored  ·  Feed stopped in 9.3 s', scorecard, actComplete: 'Act II complete' },
+      for (const result of [{ completion: 'Service restored  ·  Feed stopped  ·  This\u00a0try\u00a09.3\u00a0s', scorecard, actComplete: 'Act II complete' },
         { failure: 'The outage spread. Stop the feed or pull left between bursts.' }]) {
         const { hud, controls, box, text, scale } = setup({ title: '', goal: '' }, width, height)
         controls.touch = touch
