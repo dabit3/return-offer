@@ -207,6 +207,7 @@ export class RoadTest extends Assignment {
     this.remaining -= dt
     const delta = stops[this.stop] - course.s
     if (this.remaining <= 0 || delta < -11 || course.distance > 8.4 || this.at < 27) {
+      driving.disembark(this.taxi)
       driving.clear()
       this.fail(this.remaining <= 0 ? 'The investor called another car.' :
         delta < -11 ? 'You missed the stop. Brake at the signal.' : 'Stay on the test route.', 10)
