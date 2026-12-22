@@ -97,7 +97,7 @@ export abstract class Assignment {
   protected music: Music
   protected sounds: string[]
   private obstacles: Obstacle[] = []
-  private failedBefore = false
+  protected failedBefore = false
   private savedStage?: { prompt: string, restore: () => void }
   readonly job: Job
   closedStreet?: string
