@@ -327,6 +327,8 @@ it('survives a rebuilt worker that fails to start after turning a page away', as
     const worker = replay['worker']!
     await new Promise(resolve => worker.once('exit', resolve))
     writeFileSync(updated, readFileSync('.replay/worker.js'))
+    // Pages are checked against this name before a new worker starts.
+    expect(replay.build).toBe(build)
     expect(await replay.play(request(), build)).toMatchObject({ phase: 'running' })
   } finally { replay.close() }
 }, 30_000)

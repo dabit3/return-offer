@@ -21,7 +21,7 @@ export class Replay {
     this.hash = replayBuild(this.file)
     const worker = new Worker(this.file, { env: {}, execArgv: [] })
     // An upload can be turned away before anyone listens for a failed start.
-    return worker.on('error', () => { if (this.worker === worker) this.worker = undefined })
+    return worker.on('error', () => { if (this.worker === worker) this.worker = this.hash = undefined })
   }
 
   forget(ids: string[]) {
@@ -64,6 +64,6 @@ export class Replay {
 
   close() {
     void this.worker?.terminate()
-    this.worker = undefined
+    this.worker = this.hash = undefined
   }
 }
