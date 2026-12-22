@@ -271,9 +271,15 @@ describe('campaign verification', () => {
     expect(refused).toEqual([])
   }, 30_000)
 
-  // Play in real time against a first replay that takes 14 seconds.
-  async function slowStart(count: number, deliver: (sequence: number, attempt: number) => 'lost' | 'unanswered' | number) {
+  // Play in real time against a slow first replay, with the client's own request timeouts.
+  async function slowStart(count: number, deliver: (sequence: number, attempt: number) => 'lost' | 'unanswered' | number,
+    firstReplay = 14_000, end?: 'running') {
     vi.useFakeTimers({ now })
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms)
+      return controller.signal
+    })
     const job = { id: 'localhost', type: 'story' } as Job
     const career = new Career([job], [])
     const { campaign } = career
@@ -285,11 +291,11 @@ describe('campaign verification', () => {
     const statuses: number[] = []
     const attempts = new Map<number, number>()
     vi.spyOn(Replay.prototype, 'play').mockImplementation(async ({ batch, progress }) => {
-      await wait(batch.sequence ? 20 : 14_000)
+      await wait(batch.sequence ? 20 : firstReplay)
       replayed.push(batch.sequence)
       return { progress, phase: 'running', playing: true }
     })
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const serve = async (url: string, init: RequestInit) => {
       if (url === './api/campaigns') return Response.json(started)
       if (!init.body) return Response.json(await scores.resume('owner', started.id))
       const payload = JSON.parse(String(init.body))
@@ -308,18 +314,29 @@ describe('campaign verification', () => {
         statuses.push(error.status)
         return new Response(null, { status: error.status })
       }
-    })
+    }
+    // A timeout ends the client's wait, not the server's work.
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => Promise.race([serve(url, init),
+      new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))]))
     try {
       await campaign.connect(career)
       campaign.begin(job, career, sound)
       for (let i = 0; i < count; i++) {
         await vi.advanceTimersByTimeAsync(3000)
         campaign['frames'] = Array(batchSize).fill(idle)
-        campaign.flush(sound)
+        campaign.flush(sound, i === count - 1 ? end : undefined)
+      }
+      const reloaded = new Career([job], [])
+      if (end) {
+        // The old page can't retry once it closes.
+        campaign['status'] = undefined
+        await vi.advanceTimersByTimeAsync(500)
+        reloaded.state.campaign = started.id
+        void reloaded.campaign.connect(reloaded)
       }
       await vi.advanceTimersByTimeAsync(60_000)
       await campaign.uploaded
-      return { campaign, replayed, statuses, row: scores.read('owner', started.id) }
+      return { campaign, reloaded, replayed, statuses, row: scores.read('owner', started.id) }
     } finally {
       vi.useRealTimers()
     }
@@ -337,6 +354,21 @@ describe('campaign verification', () => {
     expect(campaign.recording).toBe(true)
     expect(replayed).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
     expect(row).toMatchObject({ sequence: 8, phase: 'running' })
+  })
+
+  it.each([21_000, 25_000, 29_000])('keeps verification when the first replay outlasts the upload timeout at %i ms', async ms => {
+    const { campaign, replayed, row } = await slowStart(12, () => 0, ms)
+    expect(campaign.online).toBe(true)
+    expect(campaign.recording).toBe(true)
+    expect(replayed).toEqual(Array.from({ length: 12 }, (_, i) => i))
+    expect(row).toMatchObject({ sequence: 12, phase: 'running' })
+  })
+
+  it.each([14_000, 25_000, 29_000])('reconnects after a reload during a %i ms first replay', async ms => {
+    const { reloaded, replayed } = await slowStart(3, () => 0, ms, 'running')
+    expect(replayed).toEqual([0, 1, 2])
+    expect(reloaded.campaign.online).toBe(true)
+    expect(reloaded.campaign['status']?.sequence).toBe(3)
   })
 
   it('resends a lost upload before later batches need to wait for it', async () => {

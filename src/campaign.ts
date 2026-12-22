@@ -23,11 +23,11 @@ interface Status {
   link: string | null
 }
 
-async function request(path: string, body?: object): Promise<Status> {
+async function request(path: string, body?: object, patience = body ? 20_000 : 5000): Promise<Status> {
   const response = await fetch(api + path, body ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(20_000),
-  } : { signal: AbortSignal.timeout(5000) })
+    body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(patience),
+  } : { signal: AbortSignal.timeout(patience) })
   if (!response.ok) throw new Refused(response.status)
   return response.json()
 }
@@ -76,7 +76,9 @@ export class Campaign {
     const { state } = career
     if (!state.campaign && career.jobs.some(job => job.type === 'story' && career.done(job))) return
     try {
-      const status = state.campaign ? await request('/' + state.campaign) : await request('', {})
+      // After a reload, the server answers once it has replayed the last page's
+      // uploads. A new replay worker can take 30 seconds for the first one.
+      const status = state.campaign ? await request('/' + state.campaign, undefined, 35_000) : await request('', {})
       if (!status.id || (state.campaign && status.id !== state.campaign)) return
       if (!this.recover(career, status)) {
         if (!career.matchesScore(status.completed, status.performance) &&
