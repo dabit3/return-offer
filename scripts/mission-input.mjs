@@ -679,7 +679,7 @@ export function installMissionInput() {
     } else if (site === 'alignment') {
       const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
       const hold = (...held) => keys.forEach(key => (held.includes(key) ? down : up)(key))
-      const catching = instruction('Catch the blue weights. Dodge the red NaNs.')
+      const catching = instruction('Catch 15T of weights. Dodge the red NaNs.')
       const stage = catching ? 1 : labels.includes('Take photo') ? 3
         : instruction('Sneak to the photo spot. Stop while the eye is open.') ? 2
         : instruction('Walk to the yellow plug to grab the cable.') ? 4
@@ -691,12 +691,11 @@ export function installMissionInput() {
       }
       const t = time - approached
       if (stage === 1) {
-        // Walk to each blue plate as soon as the previous one lands.
-        const hops = [-1.3, 1.3, 1.4, -1.8, -1.3]
-        const n = Math.max(0, Math.min(4, Math.floor((t - 0.45) / 1.7)))
-        const step = hops[n], since = t - 0.45 - 1.7 * n
-        const moving = cut !== 'miss' && since >= 0 && since < Math.abs(step) / 4.32
-        hold(moving && (step > 0 ? 'ArrowRight' : 'ArrowLeft'))
+        // Two small weights, then every big one.
+        const walks = [[0.42, 0.72, -1], [1.87, 2.12, 1], [3.32, 3.84, 1], [4.77, 5.57, -1],
+          [6.18, 6.98, 1], [7.57, 8.37, -1], [8.87, 9.67, 1]]
+        const walk = cut !== 'miss' && walks.find(([from, to]) => t >= from && t < to)
+        hold(walk && (walk[2] > 0 ? 'ArrowRight' : 'ArrowLeft'))
       } else if (stage === 2) hold(labels.includes('GO') && 'ArrowUp')
       else if (stage === 3) {
         hold()

@@ -8,55 +8,76 @@ export const cartOffset = -0.6
 export const photoMark = -0.5
 export const sneakPace = 1.2
 
-const fallTime = 1.7
-// Every weight lands a walk away from the cart, and NaNs drop on the cart itself, so standing still never loads one.
-const reach = 1.9
-const waves: { hop: number, nan?: boolean }[] = [
-  { hop: -1.3 }, { hop: 1.3 }, { hop: 1.4, nan: true }, { hop: -1.8, nan: true }, { hop: -1.3, nan: true }, { hop: 1.9, nan: true },
-]
+const fallTime = 1.45
+// The next wave starts sooner as the cart fills, until two are in the air at once.
+const slowest = 1.45
+const fastest = 1
+const reach = 2
+const guard = 0.8
 
-export interface Plate { x: number, bad: boolean, fall: number }
+// Each wave offers an easy small weight or a far big one. NaNs guard the big one, then both.
+type Wave = 'small' | 'both' | 'guarded' | 'pinched'
+const lesson: Wave[] = ['small', 'small', 'both']
+const waves: Wave[] = ['guarded', 'guarded', 'pinched', 'both', 'guarded', 'pinched']
+
+export interface Plate { x: number, size: number, bad: boolean, fall: number }
 
 export class WeightDrop {
-  readonly goal = 5
-  loaded = 0
+  readonly goal = 15
+  stack: number[] = []
   feedback = ''
+  // Plates of one wave sit together, oldest wave and small weight first.
   plates: Plate[] = []
+  // What the last landing did, for the cart's reaction.
+  last: { event: 'caught' | 'corrupt' | 'missed', ago: number, lost?: number } = { event: 'missed', ago: Infinity }
   private wave = 0
   private next = 0.4
 
-  step(dt: number, cart: number) {
-    this.next -= dt
-    if (this.next <= 0) {
-      const { hop, nan } = waves[this.wave++ % waves.length]
-      const x = Math.abs(cart + hop) > reach ? cart - hop : cart + hop
-      this.plates.push({ x, bad: false, fall: 0 })
-      if (nan) this.plates.push({ x: cart, bad: true, fall: 0 })
-      this.next += fallTime
-    }
-    const events: ('caught' | 'corrupt' | 'missed')[] = []
-    for (const plate of this.plates) {
-      plate.fall += dt / fallTime
-      if (plate.fall < 1) continue
-      const under = Math.abs(plate.x - cart) < (plate.bad ? 0.55 : 0.68)
-      if (plate.bad) {
-        if (!under) continue
-        events.push('corrupt')
-        this.feedback = 'That was a NaN. Dodge the red ones.'
-      } else if (under) {
-        events.push('caught')
-        this.feedback = ''
-        this.loaded++
-      } else {
-        events.push('missed')
-        this.feedback = 'Dropped one. Get under the green ring.'
-      }
-    }
-    this.plates = this.plates.filter(plate => plate.fall < 1)
-    return events
+  get loaded() { return this.stack.reduce((sum, size) => sum + size, 0) }
+  get complete() { return this.loaded >= this.goal }
+
+  private launch(cart: number) {
+    const kind = lesson[this.wave] ?? waves[(this.wave - lesson.length) % waves.length]
+    // The big weight goes where there is room. The small one lands on the other side, or on the way.
+    const far = Math.abs(cart) < 0.3 ? (this.wave % 2 ? -1 : 1) : -Math.sign(cart)
+    const split = Math.abs(cart - far * 1.15) <= reach
+    const small = cart + (split ? -far : far) * 1.15
+    const big = cart + far * (split ? 2.1 : 3.2)
+    const add = (x: number, size: number) => this.plates.push({ x, size, bad: !size, fall: 0 })
+    add(small, 1)
+    if (kind !== 'small') add(big, 3)
+    if (kind === 'guarded' || kind === 'pinched') add(big - far * guard, 0)
+    if (kind === 'pinched') add(small - Math.sign(small - cart) * guard, 0)
+    this.wave++
   }
 
-  get complete() { return this.loaded >= this.goal }
+  step(dt: number, cart: number) {
+    this.last.ago += dt
+    this.next -= dt
+    if (this.next <= 0) {
+      this.launch(cart)
+      this.next += slowest + (fastest - slowest) * Math.min(1, this.loaded / this.goal)
+    }
+    for (const plate of this.plates) plate.fall += dt / fallTime
+    const landed = this.plates.filter(plate => plate.fall >= 1)
+    if (!landed.length) return
+    this.plates = this.plates.filter(plate => plate.fall < 1)
+    const under = landed.filter(plate => Math.abs(plate.x - cart) < (plate.bad ? 0.55 : 0.68))
+    const caught = under.find(plate => !plate.bad)
+    if (under.some(plate => plate.bad)) {
+      const lost = this.stack.pop()
+      this.last = { event: 'corrupt', ago: 0, lost }
+      this.feedback = lost ? 'NaN! It knocked off your top weight.' : 'That was a NaN. Dodge the red rings.'
+    } else if (caught) {
+      this.stack.push(caught.size)
+      this.last = { event: 'caught', ago: 0 }
+      this.feedback = ''
+    } else {
+      this.last = { event: 'missed', ago: 0 }
+      this.feedback = 'Missed. Get under a green ring.'
+    }
+    return this.last.event
+  }
 }
 
 export type Gaze = 'away' | 'waking' | 'watching'
