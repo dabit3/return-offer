@@ -231,7 +231,7 @@ export class Rides {
     this.recent = [...this.recent, trip.place.id].slice(-6)
     this.finish('+' + dollars(pay.total), trip.place.name + ' · ' + dollars(trip.fare) + ' fare' + (pay.tip ? ' + ' + dollars(pay.tip) + ' tip' : '') +
       (pay.bonus ? ' + ' + dollars(pay.bonus) + ' streak' : '') +
-      (left <= 0 ? '  ·  Late, no tip' : bumps ? '  ·  ' + count(bumps) + ' cut the tip' : ''), false)
+      (left <= 0 ? '  ·  Late, no tip' : !bumps ? '' : pay.tip ? '  ·  ' + count(bumps) + ' cut the tip' : '  ·  No tip after ' + count(bumps)), false)
     this.speak(trip.rider, left > 0 && bumps < 3 ? trip.rider.happy : trip.rider.late)
     if (this.leaving) this.leaving.root.visible = false
     this.leaving = this.stand(trip.rider, trip.dropoff, bearing(trip.dropoff, trip.place))
@@ -247,10 +247,12 @@ export class Rides {
     const offer = dollars(trip.fare) + ' + tip'
     if (aboard) {
       const { tip } = settle(trip.fare, aboard.left, trip.limit, aboard.bumps, 0, aboard.tips)
+      const near = distance(car, trip.dropoff) < 40
       return {
-        title: trip.rider.name, goal: distance(car, trip.dropoff) < 40 ? 'Stop near the marker to drop off.'
-          : trip.place.name + ' · ' + dollars(trip.fare) + (tip ? ' + ' + dollars(tip) + ' tip' : ' · no tip') +
-            (aboard.bumps ? ' · ' + count(aboard.bumps) : ''),
+        title: trip.rider.name,
+        goal: (near ? 'Stop near the marker' : trip.place.name) + ' · ' + dollars(trip.fare) +
+          (tip ? ' + ' + dollars(tip) + ' tip' : ' · no tip') + (aboard.bumps ? ' · ' + count(aboard.bumps) : ''),
+        detail: trip.limit - aboard.left < 12 ? 'The tip shrinks with time and every bump.' : undefined,
         destination: trip.dropoff, lift: 1.6, seconds: aboard.left, progress: aboard.left / trip.limit,
       }
     }

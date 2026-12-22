@@ -151,3 +151,13 @@ it('shows the tip shrinking with time and bumps until it is gone', () => {
   rides.update(60, car, false, 0, false, perks)
   expect(rides.objective(car, false)!.goal).toContain('no tip')
 })
+
+it('keeps the fare, tip and bumps on screen at the drop-off', () => {
+  const { rides, car } = setup()
+  rides.update(0, car, true, 0, false, perks)
+  expect(rides.objective(car, false)!.detail).toContain('tip shrinks')
+  rides.update(15, car, false, 8, false, perks)
+  expect(rides.objective(car, false)!.detail).toBeUndefined()
+  Object.assign(car, { x: 470 })
+  expect(rides.objective(car, false)!.goal).toMatch(/^Stop near the marker · \$\d+ \+ \$\d+ tip · 1 bump$/)
+})
