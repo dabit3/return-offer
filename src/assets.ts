@@ -7,12 +7,13 @@ import { fetchAsset } from './city'
 import type { Sound } from './sound'
 import { materialScan, relief } from './patina'
 import { runPool } from './pool'
-import { keepEncoded } from './texture-upload'
+import { keepEncoded, keepingEncoded } from './texture-upload'
 
 // GLTFLoader revokes an embedded image's URL as soon as it loads, so copy the file first.
 class EmbeddedTextures extends T.TextureLoader {
   override load(url: string, onLoad?: (texture: T.Texture<HTMLImageElement>) => void,
     onProgress?: (event: ProgressEvent) => void, onError?: (error: unknown) => void) {
+    if (!keepingEncoded()) return super.load(url, onLoad, onProgress, onError)
     const file = fetch(url).then(response => response.blob()).catch(() => undefined)
     return super.load(url, texture => {
       keepEncoded(texture.image, file)

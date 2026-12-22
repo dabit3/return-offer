@@ -1,7 +1,12 @@
 import { Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Texture } from 'three'
 import type { WebGLRenderer } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { keepEncoded, releaseEncoded, uploadTextures, visibleTextures } from '../src/texture-upload'
+
+type Uploads = typeof import('../src/texture-upload')
+let keepEncoded: Uploads['keepEncoded']
+let releaseEncoded: Uploads['releaseEncoded']
+let uploadTextures: Uploads['uploadTextures']
+let visibleTextures: Uploads['visibleTextures']
 
 const close = vi.fn()
 const decode = vi.fn(async () => ({ close }))
@@ -26,11 +31,14 @@ function kept() {
   return image
 }
 
-beforeEach(() => { vi.stubGlobal('createImageBitmap', decode) })
+beforeEach(async () => {
+  vi.stubGlobal('createImageBitmap', decode)
+  vi.resetModules()
+  ;({ keepEncoded, releaseEncoded, uploadTextures, visibleTextures } = await import('../src/texture-upload'))
+})
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
-  releaseEncoded()
 })
 
 it('decodes a shared image once and restores it as the source', async () => {
@@ -66,6 +74,14 @@ it('uploads nothing once the context is lost', async () => {
   await uploadTextures(gl, [new Texture(kept())])
   expect(uploaded.size).toBe(0)
   expect(close).toHaveBeenCalledOnce()
+})
+
+it('keeps no copy of images loaded after startup', async () => {
+  releaseEncoded()
+  const { gl, uploaded } = renderer()
+  await uploadTextures(gl, [new Texture(kept())])
+  expect(decode).not.toHaveBeenCalled()
+  expect(uploaded.size).toBe(0)
 })
 
 it('collects maps and shader uniforms only from meshes in view', () => {

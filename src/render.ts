@@ -367,19 +367,19 @@ export class View {
   }
 
   async warmup() {
-    if (this.contextLost) return
-    updateDynamicMatrices(this.scene)
-    this.gl.setRenderTarget(this.target)
     try {
+      if (this.contextLost) return
+      updateDynamicMatrices(this.scene)
+      this.gl.setRenderTarget(this.target)
       await this.gl.compileAsync(this.scene, this.camera)
       await uploadTextures(this.gl, visibleTextures(this.scene, this.camera, material =>
         (this.gl.properties.get(material) as { uniforms?: Record<string, { value: unknown }> }).uniforms))
-      releaseEncoded()
       if (!this.contextLost) {
         this.gl.setRenderTarget(this.clouds)
         this.marine.render(this.gl)
       }
     } finally {
+      releaseEncoded()
       this.gl.setRenderTarget(null)
     }
   }

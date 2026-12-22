@@ -4,14 +4,17 @@ import { runPool } from './pool'
 
 // The encoded file behind each image. WebGL decodes an HTMLImageElement on the
 // main thread, so the first upload decodes this copy in the background instead.
-let encoded = new WeakMap<object, Promise<Blob | undefined>>()
+// Startup only: later images would hold their copy for as long as they are cached.
+let encoded: WeakMap<object, Promise<Blob | undefined>> | undefined = new WeakMap()
+
+export const keepingEncoded = () => !!encoded
 
 export function keepEncoded(image: object, file: Promise<Blob | undefined>) {
-  encoded.set(image, file)
+  encoded?.set(image, file)
 }
 
 export function releaseEncoded() {
-  encoded = new WeakMap()
+  encoded = undefined
 }
 
 type Uniforms = Record<string, { value: unknown }>
@@ -44,7 +47,7 @@ export async function uploadTextures(gl: WebGLRenderer, textures: Iterable<Textu
   const sources = new Map<object, Texture[]>()
   for (const texture of textures) {
     const image = texture.image as object
-    if (!encoded.has(image) || !pending(texture)) continue
+    if (!encoded?.has(image) || !pending(texture)) continue
     const users = sources.get(image)
     if (users) users.push(texture)
     else sources.set(image, [texture])
@@ -53,7 +56,7 @@ export async function uploadTextures(gl: WebGLRenderer, textures: Iterable<Textu
     const { flipY } = users[0]
     let bitmap: ImageBitmap
     try {
-      const file = await encoded.get(image)
+      const file = await encoded?.get(image)
       if (!file || lost()) return
       bitmap = await createImageBitmap(file, {
         imageOrientation: flipY ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
