@@ -77,6 +77,10 @@ export class CopyCourse {
     return 'clear'
   }
 
+  get detour() {
+    return (this.target.copy.lane || this.position.y) > 0 ? 'DOWN' : 'UP'
+  }
+
   get target() {
     if (this.stage !== 'trace') return { copy: backup, day: backup.start }
     const copy = [copies[1], copies[0], backup].find(item => !this.checked.has(item)) ?? backup

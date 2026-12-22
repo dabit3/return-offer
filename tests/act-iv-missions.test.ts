@@ -479,7 +479,6 @@ function walkTimeline(mission: Assignment, runner: Station['runner'], controls: 
       const text = cue?.text ?? ''
       const has = (word: string) => Number(new RegExp('\\b' + word + '\\b').test(text))
       if (text === 'WAIT FOR THE GAP') step()
-      else if (text.includes('GO AROUND')) step(1)
       else step(has('UP') - has('DOWN'), has('RIGHT') - has('LEFT'))
     }
   }
@@ -535,6 +534,7 @@ it('only accepts the expiry on the first day of the surviving copy', () => {
   for (let i = 0; i < 60; i++) step(0, -1)
   const { errors } = mission.attempt
   expect(mission.objective?.prompt).toBeUndefined()
+  expect(mission.objective?.cue?.text).toContain('START OF THE RED COPY')
   input(undefined, 1 / 60)
   expect(mission.objective?.feedback).toContain('first day of the red copy')
   expect(mission.attempt.errors).toBe(errors + 1)

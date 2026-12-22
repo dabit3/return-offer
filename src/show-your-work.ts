@@ -88,7 +88,7 @@ export class ShowYourWork extends FounderStation {
     const fresh = tracing && !checked.size && course.day < 2
     const place = tracing ? target.copy.name.replace(/[“”]/g, '') + ' end' : 'start of the red copy'
     const ahead = direction.replace(/(UP|DOWN)( \+ )?/, '') || direction
-    const cue = course.stunned ? 'PURGED · TRY AGAIN' : hazard === 'around' ? 'RED PURGE · GO AROUND, UP OR DOWN'
+    const cue = course.stunned ? 'PURGED · TRY AGAIN' : hazard === 'around' ? 'RED PURGE · GO AROUND ' + course.detour
       : hazard === 'wait' ? 'WAIT FOR THE GAP' : hazard ? ahead + ' · GAP OPEN'
       : (fresh ? input + ' · ' : '') + direction + ' TO ' + place.toUpperCase()
     return {
