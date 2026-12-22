@@ -88,7 +88,7 @@ it('points at an objective until its prompt takes over', async () => {
   expect(text).toHaveBeenCalledOnce()
 })
 
-it('moves the route distance out from under the star card', async () => {
+it('moves the route distance out from under the star card and the radio', async () => {
   const { Hud } = await import('../src/hud')
   const { PerspectiveCamera } = await import('three')
   const translate = vi.fn()
@@ -109,4 +109,9 @@ it('moves the route distance out from under the star card', async () => {
   expect(at(right)[0]).toBeLessThan(740)
   expect(at(right)[1]).toBe(323)
   expect(at(-right)).toEqual([58, 323])
+  hud.heatBounds = undefined
+  hud.scale = .5
+  hud.radioBounds = { left: 0, right: 200, top: 120, bottom: 170 }
+  expect(at(-right)).toEqual([58, 398])
+  expect(at(right)).toEqual([1092, 323])
 })

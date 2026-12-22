@@ -101,6 +101,8 @@ export class Hud {
   private missionBounds?: Bounds
   private speedBounds?: Bounds
   private heatBounds?: Bounds
+  // The radio bulletin is a page element, so these are CSS pixels.
+  radioBounds?: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
   private stuntBounds?: Bounds
@@ -296,6 +298,11 @@ export class Hud {
     if (heat && x + w / 2 > heat.x && x - w / 2 < heat.x + heat.w && y > heat.y && y - 52 < heat.y + heat.h) {
       if (off) x = heat.x - w / 2 - 10
       else y = heat.y + heat.h + 58
+    }
+    const radio = this.radioBounds, k = this.scale
+    if (radio && x + w / 2 > radio.left / k && x - w / 2 < radio.right / k && y > radio.top / k && y - 52 < radio.bottom / k) {
+      const below = radio.bottom / k + 58
+      if (below < this.height - 60) y = below
     }
     c.save()
     c.translate(x, y)

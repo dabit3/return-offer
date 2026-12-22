@@ -1572,6 +1572,7 @@ export class Game {
         brief ? this.radio.caption(Math.floor((innerWidth - 174) / 7)) : text
     if (this.radioKind.textContent !== label) this.radioKind.textContent = label
     if (this.radioText.textContent !== bulletin) this.radioText.textContent = bulletin
+    this.hud.radioBounds = bulletin ? this.radioText.parentElement!.getBoundingClientRect() : undefined
   }
 
   private get nearViewer() {
