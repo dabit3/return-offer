@@ -738,6 +738,8 @@ describe('campaign verification', () => {
     if (hide !== 'none') window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: hide === 'cached' }))
     await campaign.uploaded
     expect(campaign.needsRestart).toBe(true)
+    expect(game.travel).not.toHaveBeenCalled()
+    game.simulate(1 / 60)
     expect(game.travel).toHaveBeenCalledWith(first)
     const fresh = resume()
     await fresh.campaign.connect(fresh)

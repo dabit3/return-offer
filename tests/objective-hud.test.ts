@@ -3,7 +3,6 @@ import { PerspectiveCamera } from 'three'
 import type { Objective } from '../src/assignment'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
-import { KeynoteShot } from '../src/keynote-shot'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -23,7 +22,8 @@ function setup(task: Objective, width: number, height: number) {
     measureText: (s: string) => ({ width: s.length * (c.font.startsWith('700') ? 11 : 9) }),
   }
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    c, box, controls, arrow: vi.fn(), marker: vi.fn(), touchButton: vi.fn(), soundButton: { dataset: { state: 'on' } },
+    c, box, controls, arrow: vi.fn(), marker: vi.fn(), touchButton: vi.fn(),
+    soundButton: { dataset: { state: 'on' }, getBoundingClientRect: () => ({ left: width, bottom: 0 }) },
     canvas: { parentElement: { style: { setProperty: vi.fn() } } },
   })
   const text = vi.fn<Hud['text']>()
@@ -62,7 +62,7 @@ it.each([[1016, 645], [667, 262], [480, 176]])('wraps the full briefing above th
 
 it.each([['keyboard', 'E'], ['gamepad', 'A']])(
   'keeps staffing tokens and the reserve visible above %s prompts at 480×176', (device, action) => {
-    const task = { title: 'The Board Has Notes', goal: 'Place 2 staffing tokens', actionOnly: true, fixedView: true }
+    const task = { title: 'The Board Has Notes', goal: 'Hire for the longest line', actionOnly: true, fixedView: true }
     const { hud, controls, text, box, scale } = setup(task, 480, 176)
     Object.assign(controls, { touch: false, gamepad: device === 'gamepad' })
     for (const [goal, customer, prompt] of [
@@ -204,14 +204,41 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
   },
 )
 
+it.each(['completion', 'failure'] as const)('hides scene text behind the %s card', key => {
+  const { hud, box } = setup({ title: 'Whiteboard Interview', goal: '' }, 1280, 720)
+  hud.draw({ title: '', sound: 'on', [key]: 'Software engineer' } as Partial<Display> as Display)
+  expect(box.mock.calls[0][4]).toMatch(/^#[0-9a-f]{6}$/)
+})
+
+it.each([[320, 568, 266, 104], [390, 660, 336, 104], [568, 320, 514, 104], [667, 340, 563, 54], [740, 360, 636, 54]])(
+  'keeps result cards clear of the sound button at %i×%i', (width, height, soundLeft, soundBottom) => {
+    const scorecard = { heading: '+40,938 pts   /   +$11,867 bonus', detail: '33.28s active   ·   1 error   ·   695,478 pts total',
+      better: [{ label: 'No errors', gain: '+6,469 pts   /   +$841' }, { label: 'No errors, 10s faster', gain: '+15,366 pts   /   +$1,998' }],
+      outlook: 'Worth +$3,842 by mission 25' }
+    for (const touch of [true, false]) {
+      for (const result of [{ completion: 'Service restored  ·  Feed stopped  ·  This\u00a0try\u00a09.3\u00a0s', scorecard, actComplete: 'Act II complete' },
+        { failure: 'The outage spread. Stop the feed or pull left between bursts.' }]) {
+        const { hud, controls, box, text, scale } = setup({ title: '', goal: '' }, width, height)
+        controls.touch = touch
+        hud.soundButton.getBoundingClientRect = () => ({ left: soundLeft, bottom: soundBottom }) as DOMRect
+        hud.draw({ title: '', sound: 'on', ...result } as Display)
+        const [left, top, w] = box.mock.calls[0]
+        expect(left).toBeGreaterThan(0)
+        expect((left + w) * scale < soundLeft || top * scale > soundBottom).toBe(true)
+        expect(text.mock.calls.filter(([s]) => s.startsWith('MISSION'))).toHaveLength(1)
+      }
+    }
+  },
+)
+
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
-  const goal = '36 crews walked. Boost before the queue fills.'
-  const task = { title: 'Runway Weather', goal, prompt: 'Retry mission' }
+  const goal = '3 crews walked out. Run to the red countdown first, and use a cloud burst when two lines wait.'
+  const task = { title: 'Runway Weather', goal, prompt: 'Retry quarter' }
   const { hud, text, controls, box, scale } = setup(task, 430, 260)
   hud.draw({ title: task.title, objective: task, failure: goal, sound: 'on' } as Display)
   const labels = text.mock.calls.map(([label]) => label)
   expect(labels).toContain('MISSION FAILED')
-  expect(labels).toContain('Retry mission')
+  expect(labels).toContain('Retry quarter')
   expect(labels.join(' ').split(goal)).toHaveLength(2)
   const [, top, , h] = box.mock.calls[0]
   expect(controls.panel!.y).toBeGreaterThan((top + h) * scale)
@@ -220,12 +247,26 @@ it('leaves the walkout reason to the failure banner and keeps retry at 430×260'
   expect(other.text.mock.calls.map(([label]) => label).join(' ')).toContain(goal)
 })
 
+it.each([[390, 844], [430, 932], [360, 740], [320, 568]])('keeps a failure caption full width below Retry at %i×%i', (width, height) => {
+  const task = { title: 'The Renewal', goal: 'Both crews hung up.', prompt: 'Retry second crew' }
+  const line = { speaker: 'Pilot support line', text: 'I’ve been on hold so long I know the flute part. Cancel the renewal.' }
+  const { hud, controls, box, text, scale } = setup(task, width, height)
+  hud.draw({ title: task.title, objective: task, failure: 'Customer lost. Average handle time improved.', line, sound: 'on' } as Display)
+  const [x, y, w, h] = box.mock.calls.at(-1)!
+  const { panel } = controls
+  expect(y * scale).toBeGreaterThanOrEqual(panel!.y + panel!.step)
+  expect((y + h) * scale).toBeLessThanOrEqual(height)
+  expect(w * scale).toBeGreaterThan(width * .75)
+  const words = text.mock.calls.filter(([, left, top]) => left > x && left < x + w && top > y).map(([value]) => value)
+  expect(words.join(' ')).toContain(line.text)
+})
+
 it('fits the drone briefing, forecast and next route between radar, turn and buttons at 480×176', () => {
   const destination = { x: 170, z: 0 }
   const turn = { at: 36, name: 'Marine Dr', angle: 1 }
   const tasks: Objective[] = [
     { title: 'Not a Feature', goal: 'Pilot Mei’s drone. Test two fixes or sell a slot for $120k.', destination, direct: true },
-    { title: 'Runway Weather', goal: 'Run a quarter of live demand with Mei.', destination, direct: true },
+    { title: 'Runway Weather', goal: 'Keep Mei’s crews served for a quarter.', destination, direct: true },
     { title: 'The Second Shift', goal: 'Follow the route to Torpedo Wharf.', destination },
   ]
   for (const task of tasks) {
@@ -316,8 +357,8 @@ it.each([[480, 176], [320, 180]])('pages Priya’s briefing above the posts with
 })
 
 it('keeps controller staffing guidance clear of the radar and rings at 480×176', () => {
-  const task = { title: 'The Board Has Notes', goal: 'Place 2 staffing tokens', fixedView: true,
-    detail: 'Stack for both waves or split for wave 1. Keep 1 in reserve.',
+  const task = { title: 'The Board Has Notes', goal: 'Hire for the longest line', fixedView: true,
+    detail: 'You run the last window. Save 1 credit for the tour bus.',
     cue: { text: 'LEFT STICK TO A GOLD RING', footer: true } }
   const { hud, controls, text, box, scale } = setup(task, 480, 176)
   Object.assign(controls, { touch: false, gamepad: true })
@@ -332,7 +373,7 @@ it('keeps controller staffing guidance clear of the radar and rings at 480×176'
 })
 
 it('replaces the idle MOVE pad with the held stick instead of drawing both', () => {
-  const task = { title: 'The Board Has Notes', goal: 'Place 2 staffing tokens', fixedView: true,
+  const task = { title: 'The Board Has Notes', goal: 'Hire for the longest line', fixedView: true,
     cue: { text: 'HOLD LEFT SIDE · SLIDE TO MOVE MILES', stickHint: true, footer: true } }
   const { hud, controls, text, box } = setup(task, 667, 262)
   const display = { objective: task, title: task.title, sound: 'on' } as Display
@@ -603,16 +644,13 @@ it.each([
 })
 
 it.each([[240, 135], [240, 350], [320, 176], [320, 180], [390, 844], [480, 176], [956, 440]])(
-  'shows the full one-use warning above WIDE and labels the TAPE button at %i×%i', (width, height) => {
+  'keeps the shot, tape trade and TAPE button readable at %i×%i', (width, height) => {
     const task: Objective = {
-      title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.',
-      detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
-      feedback: 'Gold cut off · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
-      keynote: { shot: new KeynoteShot(0), misses: 1, retry: true },
+      title: 'The Keynote', goal: 'Shot 2/4  Stick: run and block the copy. Keep it out of the square.',
+      detail: 'One backup tape (TAPE): skips this shot and a miss, but scores it as the full 18s and airs yesterday’s date. Misses 1/3.',
+      feedback: 'Two robots on air · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
     }
-    const { hud, controls, text, box, scale, c } = setup(task, width, height)
-    const feed = { translate: vi.fn(), fillText: vi.fn(), strokeRect: vi.fn(), rect: vi.fn(), clip: vi.fn() }
-    Object.assign(c, feed)
+    const { hud, text, box, scale } = setup(task, width, height)
     hud['touchButton'] = Hud.prototype['touchButton']
     hud.draw({ objective: task, title: task.title, sound: 'on' } as Display)
     const labels = text.mock.calls.map(([label]) => label)
@@ -622,13 +660,8 @@ it.each([[240, 135], [240, 350], [320, 176], [320, 180], [390, 844], [480, 176],
     expect(labels).toContain('SKIP ×1')
     expect(labels).not.toContain('ACT')
     const [x, y, w, h] = box.mock.calls[0]
-    expect((x + w) * scale).toBeLessThan(width - 116)
-    const strip = controls.dragArea!
-    expect((y + h) * scale).toBeLessThan(strip.top ?? strip.y)
-    if (strip.top !== undefined) {
-      expect(feed.translate).toHaveBeenCalledWith(strip.x, strip.y)
-      expect(feed.fillText.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['GOLD', 'WIDE ↓']))
-    }
+    expect((x + w) * scale).toBeLessThanOrEqual(width)
+    expect((y + h) * scale).toBeLessThan(height)
   },
 )
 
@@ -661,22 +694,22 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       progress: 0.1, cue: { text: 'LEFT  /  RELEASE NOW' } },
     { title: 'Acqui-Hire Rumor', goal: 'Dev stayed  ·  Toni +6s', detail: '1 / 3 safe   ·   Kim leaves next',
       seconds: 13, progress: 1 / 3, cue: { text: 'CATCH KIM NEXT' } },
-    { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Stop the feed on the left to play safe.',
+    { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Or go left and stop the feed.',
       seconds: 20, actionOnly: true },
-    { title: 'Everything Is Fine', goal: 'Stop the printer to prevent jams.', detail: 'Or go right for a faster rollback.',
+    { title: 'Everything Is Fine', goal: '← Stop the feed first, then roll back.', detail: 'Or roll back now: faster, but it can jam.',
       seconds: 19, actionOnly: true, prompt: 'Hold to stop feed', progress: 0 },
-    { title: 'Everything Is Fine', goal: 'Drag the switch to LAST GOOD.', detail: 'Feed stopped  ·  No more jams',
-      seconds: 15, actionOnly: true, prompt: 'Keep holding and move left', progress: 0.7 },
+    { title: 'Everything Is Fine', goal: 'Hold the switch while you move left.', detail: 'Feed stopped  ·  No more jams',
+      seconds: 15, actionOnly: true, prompt: 'Hold and move left', progress: 0.7 },
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
-    { title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.', detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
-      monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Gold cut off · 2 misses left',
-      cue: { text: 'SHOT 2/4 · PAN RIGHT', footer: true } },
+    { title: 'The Keynote', goal: 'Shot 2/4  Stick: run and block the copy. Keep it out of the square.', detail: 'One backup tape (TAPE): skips this shot and a miss, but scores it as the full 18s and airs yesterday’s date. Misses 1/3.',
+      monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Two robots on air · 2 misses left',
+      cue: { text: 'BLOCK RIGHT' } },
     { title: 'The Keynote', goal: 'Backup rolling. One miss erased.', detail: '40,000 people saw that.',
-      monitor: true, tape: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026', footer: true }, progress: 0.1 },
-    { title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.', detail: 'Tape spent.',
-      monitor: true, tape: 'spent', actionOnly: true, progress: .25, cue: { text: 'SHOT 2/4 · TWO ROBOTS · PAN RIGHT', footer: true } },
+      monitor: true, tape: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026' }, progress: 0.1 },
+    { title: 'The Keynote', goal: 'Shot 3/4  Stick circles gold. Keep the copy out of your camera cone.', detail: 'Backup tape used.',
+      monitor: true, tape: 'spent', actionOnly: true, progress: .25, cue: { text: 'TWO ROBOTS  ·  CIRCLE RIGHT', warning: true } },
     { title: 'Controlled Launch', goal: 'Aim ahead of green cart 02.', detail: '1 / 3 landed · 1 / 3 misses',
       feedback: 'Overload! Aim for the next cart.', actionOnly: true, monitor: true, progress: 1 / 3,
       cue: { text: 'Stick: aim & pull back   ·   ACT launch', footer: true } },

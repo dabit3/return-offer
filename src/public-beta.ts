@@ -41,7 +41,7 @@ export class PublicBeta extends FounderStation {
   }
 
   override camera(cam: PerspectiveCamera) {
-    return this.phase === 'work' && !!this.stage && this.stage.camera(cam)
+    return this.phase === 'work' && this.stage ? this.stage.camera(cam) : super.camera(cam)
   }
 
   override get objective() {

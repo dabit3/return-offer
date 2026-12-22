@@ -47,11 +47,11 @@ const bolt = { from: 7, wait: 1.4, pace: 1.8, limit: 10.4 }
 const past = 'He has billed you. Now run right past him.'
 const stroll = .1
 
-const intro = spoken('Mei', 'Redwood and Harbor went in together. Apex wants the whole company. One extension, Miles. A bigger cut for you, or cash for the team today.')
+const intro = spoken('Mei', 'Redwood and Harbor want to invest. Apex wants the whole company. One extension, Miles. A bigger cut for you, or cash for the team today. Founders skip this part on podcasts.')
 const outros = {
-  independent: spoken('Mei', 'You kept the company independent on clean Series B terms with the whole crew intact. Meet Priya near the Golden Gate where this whole summer started.'),
+  independent: spoken('Mei', 'Clean Series B. You still own the company, so you still have to go to the meetings. Priya’s by the Golden Gate.'),
   founder: spoken('Mei', 'Apex signed. You got the premium. The team gets a calendar invite for ninety days from now. Priya’s by the Golden Gate.'),
-  team: spoken('Mei', 'Full liquidity, every engineer vested, and your product shipping to millions. Meet Priya near the Golden Gate where this whole summer started.'),
+  team: spoken('Mei', 'Sold, and the team gets paid today. Nobody knew what to do with that. One of the lawyers asked if it was legal. Priya’s by the Golden Gate.'),
 }
 
 type Phase = 'extension' | 'bids' | 'papers' | 'close' | 'missed' | 'outro'

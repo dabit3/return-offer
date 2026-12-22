@@ -14,7 +14,7 @@ it('sets a map destination without cancelling an active coffee delivery', async 
   coffee.tick(4)
   const place = { id: 'union', name: 'Union Square', type: 'place', x: 3758.4, z: -3063.5 }
   const game = Object.assign(Object.create(Game.prototype), {
-    coffee, atlas: { close: vi.fn() }, controls: { reset: vi.fn() },
+    coffee, atlas: { close: vi.fn() }, finish: {}, controls: { reset: vi.fn() },
     sound: { pause: vi.fn(), start: vi.fn(), play: vi.fn() }, runner: { position: coffeePickup },
     career: { state: {}, checkpoint: vi.fn() }, route: { reset: vi.fn() }, fundraise: {},
   })

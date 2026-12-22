@@ -10,7 +10,7 @@
     "predev": "npm run build:replay",
     "dev": "vite --host 0.0.0.0",
     "start": "node server/start.ts",
-    "build": "tsc --noEmit && vite build && npm run build:replay",
+    "build": "tsc --noEmit && npm run build:replay && vite build",
     "build:replay": "vite build --config server/replay/vite.config.ts",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src server tests tools scripts vite.config.ts",

@@ -5,8 +5,8 @@ export const brakeX = -2.18
 export const rollbackX = 2.18
 export const lastGoodX = -0.68
 const gripRange = 0.24
-const gap = 4.6
-const burst = 1.6
+export const gap = 4.6
+export const burst = 1.6
 const sweepTime = 0.68
 const pullTime = 1.8
 const brakeTime = 2.8
@@ -29,8 +29,9 @@ export class Rollback {
   get handleX() { return mix(rollbackX, lastGoodX, this.pull) }
   get untilBurst() { return gap - this.time % (gap + burst) }
   get printing() { return !this.recovered && !this.stopped && this.untilBurst <= epsilon }
+  get timeNeeded() { return this.pile * sweepTime + (1 - this.pull) * pullTime }
   get clearRun() {
-    return this.stopped || this.untilBurst + epsilon >= this.pile * sweepTime + (1 - this.pull) * pullTime
+    return this.stopped || this.untilBurst + epsilon >= this.timeNeeded
   }
 
   private drag(dt: number, side: number) {

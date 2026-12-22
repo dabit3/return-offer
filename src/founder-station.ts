@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { Assignment, type Crew, type Objective } from './assignment'
+import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import type { Character } from './assets'
 import type { Job, Progress } from './career'
-import { bearing, distance, offset } from './math'
+import { bearing, clamp, distance, offset } from './math'
 import type { Music } from './sound'
 import { spoken } from './voice'
 
@@ -10,6 +10,7 @@ export abstract class FounderStation extends Assignment {
   protected readonly station = new T.Group()
   protected readonly panel: T.Mesh
   protected readonly usePrompt: string = 'Use workstation'
+  protected readonly retryPrompt: string = 'Retry at desk'
   private display = document.createElement('canvas')
   private screen = new T.CanvasTexture(this.display)
   protected phase: 'walk' | 'brief' | 'work' | 'outro' = 'walk'
@@ -45,6 +46,7 @@ export abstract class FounderStation extends Assignment {
   protected get approach() { return offset(this.consolePoint, this.job.yaw ?? 0, -1.25) }
   protected get stationPose() { return 'idle' }
   protected get working() { return true }
+  protected get roaming() { return false }
   protected override get interactive() {
     return this.phase === 'walk' || (this.phase === 'work' && this.working)
   }
@@ -56,6 +58,7 @@ export abstract class FounderStation extends Assignment {
 
   protected begin(progress: Progress) {
     this.phase = 'walk'
+    this.saveStage(this.retryPrompt, () => this.resume(progress))
     this.company = progress.company ?? 'Your startup'
     this.hint = ''
     this.reset(progress)
@@ -63,6 +66,14 @@ export abstract class FounderStation extends Assignment {
     this.block(this.consolePoint, 0.36, 1.1, (this.job.yaw ?? 0) + Math.PI / 2)
     this.block(this.job, 0.36)
     this.talk(this.intro)
+  }
+
+  // Failing at the workstation keeps Miles there instead of repeating the walk.
+  protected resume(progress: Progress) {
+    this.phase = 'work'
+    this.hint = ''
+    this.reset(progress)
+    this.open()
   }
 
   private get near() { return distance(this.crew.runner.position, this.approach) < 0.84 }
@@ -82,6 +93,18 @@ export abstract class FounderStation extends Assignment {
     return { title, ...this.work }
   }
 
+  // Miles stands with his back to the follow camera, right in front of the
+  // screen. Frame it from the side away from the host so all three stay clear.
+  override camera(cam: T.PerspectiveCamera) {
+    if (this.phase === 'walk' || this.status !== 'running') return false
+    const yaw = this.job.yaw ?? 0, screen = this.consolePoint
+    const host = (this.job.x - screen.x) * Math.cos(yaw) + (this.job.z - screen.z) * Math.sin(yaw)
+    const side = host < 0 ? 1 : -1
+    const floor = this.station.position.y
+    return frameShot(cam, offset(screen, yaw, -2.9, 2.75 * side), floor + 1.78, offset(screen, yaw, -.3, -.05 * side), floor + 1.27,
+      clamp(360 / Math.PI * Math.atan(.47 / cam.aspect), 38, 78))
+  }
+
   protected play(dt: number) {
     const { runner, sound } = this.crew
     if (this.briefing && this.skipIntro()) {
@@ -99,7 +122,7 @@ export abstract class FounderStation extends Assignment {
       }
       return
     }
-    this.face(dt, this.consolePoint, this.stationPose)
+    if (this.phase !== 'work' || !this.roaming) this.face(dt, this.consolePoint, this.stationPose)
     if (!sound.speaking) {
       if (this.phase === 'brief') this.phase = 'work'
       if (this.phase === 'outro') this.finish()

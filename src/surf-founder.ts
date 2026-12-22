@@ -6,6 +6,7 @@ import type { Collision } from './collision'
 import type { Site } from './landmarks'
 import type { Place } from './locations'
 import { bearing, distance, randomSource, type Point } from './math'
+import { fadeNear } from './near-fade'
 import { reachArm } from './reach'
 import { label, Scenery } from './scenery'
 import type { Line } from './sound'
@@ -45,6 +46,7 @@ function wetsuit(actor: Actor) {
       neoprene = original.clone()
       neoprene.customProgramCacheKey = () => 'surf-neoprene'
       neoprene.onBeforeCompile = shader => {
+        fadeNear(shader)
         shader.vertexShader = 'varying vec3 suit;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
           #include <begin_vertex>
           suit = position;

@@ -82,7 +82,8 @@ export function fundraises(template: Page = () => readFile('dist/receipt.html', 
       }
       const now = Date.now()
       if (campaign && !campaigns) return json({ enabled: false })
-      if (campaignId) return json(await campaigns!.play(owner, campaignId, payload, now, ledger))
+      if (campaignId) return json(await campaigns!.play(owner, campaignId, payload, now, ledger,
+        String(req.headers['x-replay-build'] ?? '')))
       if (path === api || path === campaignApi) {
         if (Object.keys(payload).some(key => campaign || key !== 'company')) throw new Invalid(400)
         const secret = cookie ?? randomBytes(32).toString('hex')

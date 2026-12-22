@@ -3,7 +3,7 @@ import { modelNames, Vehicle } from './actors'
 import type { Assets, Car } from './assets'
 import type { City } from './city'
 import { Cockpit } from './cockpit'
-import { clearance, type Collision } from './collision'
+import { clearance, touches, type Collision } from './collision'
 import type { Controls } from './controls'
 import { localStreet } from './directions'
 import { brakeLightsOn, driftIntensity } from './driving-effects'
@@ -16,7 +16,13 @@ import type { Sound } from './sound'
 import { roadPose } from './streets'
 import { crossedCrest, StuntFlight, type JumpTelemetry } from './stunt-jumps'
 import { valetSpot } from './valet'
-import { cornering, lane, throttle, type Handling } from './vehicle-motion'
+import { cornering, lane, steeringLock, throttle, type Handling } from './vehicle-motion'
+
+export interface Impact extends Point {
+  y: number
+  strength: number
+  scrape: boolean
+}
 
 const chassis: Record<Car, Handling> = {
   coupe: { acceleration: 9.8, limit: 46, steering: 0.62 },
@@ -43,6 +49,11 @@ export class Driving {
   private motion = 0
   private exit = false
   private jolt = 0
+  private slide = 0
+  private yawRate = 0
+  private shaking = 0
+  private scraping = 0
+  impact?: Impact
   private horn = 0
   honked = false
   bumped = false
@@ -51,6 +62,7 @@ export class Driving {
   tireSpeed = 0
   touchedDown = false
   private rpm = 0
+  private load = 0
   private lastShift = 0
   private reverseTime = 0
   private cameraLift = 0
@@ -135,27 +147,28 @@ export class Driving {
     const car = this.nearest(parked) ?? this.summon()
     if (!car) return 'Find a clear stretch of street to call a car'
     this.enter(car)
-    return modelNames[car.kind] + '   /   WASD or arrows    SPACE  brake    B  view    F  exit'
+    return modelNames[car.kind] + '   /   WASD or arrows    SPACE  brake, turn to slide    B  view    F  exit'
   }
 
   enter(car: Vehicle) {
     this.active = car
     this.exit = false
     this.manual = this.reverseTime = this.steer = this.rpm = this.jolt = this.cameraLift = this.cabinFocus = 0
-    this.acceleration = 0
+    this.acceleration = this.slide = this.yawRate = this.scraping = 0
     this.compression = this.roll = 0
     this.gear = 1
     this.motion = car.yaw
     this.runner.root.visible = false
     this.runner.travel(car, car.yaw)
     this.runner.pitch = this.runner.firstPerson ? -0.112 : -0.21
+    car.still()
     car.personalize()
     car.detail(true)
     this.sound.play('door', 0.55)
     this.sound.play(car.kind === 'car' ? 'unlock' : 'ignition', 0.46)
   }
 
-  private disembark(car: Vehicle) {
+  disembark(car: Vehicle) {
     const p = offset(car, car.yaw, 0, -car.radius - 0.64)
     const q = offset(car, car.yaw, 0, car.radius + 0.64)
     const out = this.collision.blocked(p) && !this.collision.blocked(q) ? q : this.collision.safePoint(p)
@@ -177,7 +190,8 @@ export class Driving {
     this.stuntLanding = undefined
     this.tireSlip = this.tireSpeed = 0
     this.touchedDown = false
-    for (const track of ['engine', 'motor', 'wind', 'tireScreech', 'roadTires']) this.sound.loop(track, 0)
+    this.impact = undefined
+    for (const track of ['drivingEngine', 'motor', 'inverter', 'wind', 'tireScreech', 'roadTires']) this.sound.loop(track, 0)
     this.active = undefined
     this.exit = false
     this.runner.root.visible = true
@@ -202,7 +216,7 @@ export class Driving {
   }
 
   private advance(car: Vehicle, dt: number, paved: boolean) {
-    const { yawRate, grip } = cornering(car.speed, car.halfLength * 1.22, this.steer, this.acceleration, paved)
+    const { yawRate, grip } = cornering(car.speed, car.halfLength * 1.22, this.steer, this.acceleration, paved, this.slide)
     const heading = car.yaw + yawRate * dt
     this.motion = turn(this.motion, heading, grip, dt)
     const step = car.speed * dt
@@ -216,6 +230,7 @@ export class Driving {
     }
 
     if (step) this.bumped = true
+    const speed = car.speed
     // Slide along a wall when the nose only just clips it.
     for (const sign of [-1, 1]) {
       const escape = offset(car, heading, step * 0.63, Math.abs(step) * sign * 0.67)
@@ -225,14 +240,48 @@ export class Driving {
       car.speed *= Math.exp(-dt * 3.3)
       this.motion = yaw
       car.roll(step * 0.66, this.steer)
+      if (Math.abs(speed) > 4) {
+        const side = offset(car, yaw, Math.sign(step) * car.halfLength * .7, -sign * Math.sign(step) * car.radius)
+        const strength = clamp(Math.abs(speed) / 60, .1, .5)
+        this.impact = { ...side, y: car.root.position.y + .5, strength, scrape: this.scraping > 0 }
+        if (this.scraping <= 0) {
+          this.jolt = Math.max(this.jolt, strength * .6)
+          this.sound.play('bump', strength * .7)
+          const direction = Math.sign(step)
+          this.struck(car, target, heading)?.knock(car, heading + (direction < 0 ? Math.PI : 0) - sign * direction * .8, Math.abs(speed) * .15)
+          car.speed *= .94
+        }
+        this.scraping = .3
+      }
       return
     }
-    if (Math.abs(car.speed) > 2.3 && this.jolt < 0.08) {
-      this.jolt = clamp(Math.abs(car.speed) / 19, 0.18, 1)
+    const direction = Math.sign(speed)
+    const nose = offset(car, heading, direction * car.halfLength)
+    const struck = this.struck(car, target, heading)
+    // Closing speed: rear-ending moving traffic is softer than hitting a wall.
+    const along = struck ? struck.speed * Math.cos(struck.yaw - heading) : 0
+    const hit = Math.max(0, (speed - along) * direction)
+    if (hit > 2.3 && this.jolt < 0.08) {
+      this.jolt = clamp(hit / 19, 0.18, 1)
       this.sound.play('bump', this.jolt * 0.85)
+      this.impact = { ...nose, y: car.root.position.y + .55, strength: this.jolt, scrape: false }
+      struck?.knock(car, heading + (direction < 0 ? Math.PI : 0), hit)
+      if (this.jolt > .55) this.sound.play('crash', this.jolt * .55, .94 + .12 * Math.random())
     }
-    car.speed = -Math.sign(car.speed) * Math.min(Math.abs(car.speed) * 0.14, 2.6)
+    if (hit < 1.5) car.speed = direction * clamp(along * direction, 0, Math.abs(speed))
+    else if (struck?.loose) car.speed = along + direction * hit * .18
+    else car.speed = -direction * Math.min(hit * 0.14, 2.6)
     this.motion = car.yaw
+  }
+
+  private struck(car: Vehicle, target: Point, heading: number) {
+    const reach = car.halfLength - car.radius
+    for (const body of this.collision.objects) {
+      if (body === car || !(body instanceof Vehicle)) continue
+      for (const along of [reach, 0, -reach]) {
+        if (touches(offset(target, heading, along), body, car.radius + .06)) return body
+      }
+    }
   }
 
   update(dt: number, controls: Controls, crests?: readonly StuntCrest[]) {
@@ -240,17 +289,19 @@ export class Driving {
     this.bumped = false
     this.stuntLanding = undefined
     this.touchedDown = false
+    this.impact = undefined
     const car = this.active
     if (!car) return
     if (!crests && this.stuntFlight) this.finishStunt(car)
     this.runner.look(dt, controls)
     const stats = chassis[car.kind]
     this.jolt = damp(this.jolt, 0, 6.7, dt)
+    this.scraping -= dt
     this.horn -= dt
     if (controls.pressed('KeyH') && this.horn <= 0) {
       this.horn = 0.45
       this.honked = true
-      this.sound.play('horn', 0.64, car.kind === 'hatch' ? 1.4 : 1.02)
+      this.sound.play('horn', 0.64, car.kind === 'hatch' ? 1.14 : 1.02)
     }
     const road = this.city.closestStreet(car, localStreet, 20)
     const paved = !!road && road.distance < road.street.halfWidth + 1.12
@@ -258,7 +309,7 @@ export class Driving {
     const forward = this.exit ? 0 : controls.forward
     const side = this.exit ? 0 : controls.steering
     const v = Math.abs(car.speed)
-    const maxSteer = stats.steering / (1 + v ** 1.45 * 0.036)
+    const maxSteer = steeringLock(v, car.halfLength * 1.22, stats.steering)
     let angle = maxSteer * side
     this.manual = side || brake ? 0.45 : this.manual - dt
     // A small steering correction on gentle bends when the wheel is centered.
@@ -272,7 +323,11 @@ export class Driving {
         angle = clamp(error * car.halfLength * 2.44 / look, -0.13, 0.13)
       }
     }
-    this.steer = damp(this.steer, angle, side ? 6.9 : 10.6, dt)
+    this.steer = damp(this.steer, angle, side ? 8 : 10.6, dt)
+    // Space with the wheel turned locks the rear axle into a handbrake turn.
+    // Held straight, it stays the strongest brake.
+    const lock = brake && !this.exit && car.speed > 6 ? smoothstep(.3, .75, Math.abs(side)) : 0
+    this.slide = damp(this.slide, lock, lock > this.slide ? 14 : 3.8, dt)
     const initialSpeed = car.speed
     const yaw = car.yaw
     const nearby = crests?.find(crest => Math.abs(car.x - crest.x) < 10 && Math.abs(car.z - crest.z) < 10)
@@ -280,7 +335,7 @@ export class Driving {
     for (let i = 0; i < steps; i++) {
       const step = dt / steps
       const speed = car.speed
-      if (!this.stuntFlight?.airborne) car.speed = throttle(speed, forward, brake, paved, car.root.rotation.x, stats, step)
+      if (!this.stuntFlight?.airborne) car.speed = throttle(speed, forward, brake, paved, car.root.rotation.x, stats, step, Math.min(this.slide, lock))
       if (step > 0) this.acceleration = damp(this.acceleration, (car.speed - speed) / step, 9, step)
       const from = nearby && !this.stuntFlight && !this.bumped && car.speed >= 13
         ? { x: car.x, y: car.root.position.y, z: car.z, yaw: car.yaw } : undefined
@@ -303,12 +358,13 @@ export class Driving {
     if (this.runner.firstPerson) this.runner.yawView += angleDelta(yaw, car.yaw)
     this.slip = Math.abs(angleDelta(this.motion, car.yaw))
     const yawRate = dt > 0 ? angleDelta(yaw, car.yaw) / dt : 0
+    this.yawRate = damp(this.yawRate, yawRate, 7, dt)
     const lateral = yawRate * car.speed
     this.tireSpeed = Math.max(v, Math.abs(car.speed))
     this.tireSlip = driftIntensity(this.tireSpeed, this.slip, yawRate, brake || forward * initialSpeed < -.25,
       !!this.stuntFlight?.airborne)
     car.brake(brakeLightsOn(brake, forward, initialSpeed, car.speed, dt), true)
-    car.body.rotation.z = damp(car.body.rotation.z, clamp(-lateral * 0.006, -0.082, 0.082), 6, dt)
+    car.body.rotation.z = damp(car.body.rotation.z, clamp(lateral * 0.006, -0.082, 0.082), 6, dt)
     car.body.rotation.x = damp(car.body.rotation.x, clamp(this.acceleration * 0.0037, -0.062, 0.048), 8, dt)
     this.updateSound(car, dt, forward, paved)
     if (this.exit && Math.abs(car.speed) < 0.42) this.disembark(car)
@@ -319,14 +375,23 @@ export class Driving {
     this.lastShift += dt
     const electric = car.kind === 'car'
     const next = Math.min(6, Math.max(1, Math.floor((v - 2.5) / 7) + 1))
-    if (next !== this.gear && this.lastShift > 0.4) {
+    if (next !== this.gear && (this.lastShift > 0.4 || this.jolt > .3)) {
       if (!electric && next > this.gear) this.sound.play('shift', 0.22)
       this.gear = next
       this.lastShift = 0
     }
     const revs = electric ? 0.65 + v * 0.048 : 0.64 + 0.128 * (v - (next - 1) * 5.85)
     this.rpm = damp(this.rpm, clamp(revs, 0.55, 2), 6, dt)
-    this.sound.loop(electric ? 'motor' : 'engine', 0.16 + Math.abs(forward) * 0.19, this.rpm)
+    // The throttle lifts for a moment while the gearbox shifts.
+    const shifting = !electric && this.gear > 1 && this.lastShift < .17
+    this.load = damp(this.load, shifting ? .12 : Math.abs(forward), 9, dt)
+    if (electric) {
+      this.sound.loop('motor', .07 + this.load * .1, this.rpm)
+      this.sound.loop('inverter', Math.min(.15, v * .009) * (.45 + .55 * this.load), .6 + v * .032)
+    } else {
+      this.sound.loop('drivingEngine', .15 + this.load * .2, this.rpm)
+      this.sound.brighten('drivingEngine', 500 + this.rpm * 700 + this.load * 3400)
+    }
     this.sound.loop('wind', Math.min(0.29, 0.009 * v), 0.8 + 0.024 * v)
     this.sound.loop('roadTires', Math.min(0.23, v * (paved ? 0.011 : 0.016)), 0.65 + v * 0.033)
   }
@@ -348,7 +413,10 @@ export class Driving {
     this.reverseTime = car.speed < -1 ? this.reverseTime + dt : 0
     const reverse = this.reverseTime > 0.45
     if (runner.lastLook > 1 && v > 0.5) {
-      const follow = car.yaw + (reverse ? Math.PI : 0)
+      // Look through the corner, and along the path of travel in a slide.
+      const lead = passenger || reverse ? 0 : clamp(this.yawRate * .3, -.24, .24) * rate +
+        clamp(angleDelta(car.yaw, this.motion), -.6, .6) * .4
+      const follow = car.yaw + (reverse ? Math.PI : lead)
       runner.yawView = turn(runner.yawView, follow, reverse ? 4 : 5.6, dt)
       // Follow the road over a crest, not the pitch of an airborne car.
       const reach = 7 + rate * 13
@@ -372,7 +440,8 @@ export class Driving {
     if (!passenger && this.touchedDown) this.compression = 1
     this.compression = damp(this.compression, 0, 8.2, dt)
     const load = clamp(car.body.rotation.x * 8, -.31, .31) * rate
-    const chase = 7.62 + Math.max(-1.76, runner.zoom) + car.halfLength - 2 + rate * .81 + load
+    const surge = shock * shock * .75
+    const chase = 7.62 + Math.max(-1.76, runner.zoom) + car.halfLength - 2 + rate * .81 + load - surge
     const alignment = Math.abs(Math.cos(yaw - car.yaw))
     const radius = mix(chase, 3.42 + alignment * (car.halfLength - 1.1), focus) * clamp(1.2 / camera.aspect, 1, 1.58)
     const ahead = (1.12 + rate * 0.92) * (1 - close * (1 - alignment * alignment))
@@ -405,9 +474,11 @@ export class Driving {
     const eye = offset(anchor, yaw, -end * Math.cos(pitch))
     const height = Math.max(y + end * (this.cameraLift - Math.sin(pitch)), this.city.ground(eye) + 0.47, y + (radius - end) * 0.68)
     camera.position.set(eye.x, height, eye.z)
-    const jolt = shock * Math.sin(113 * shock) * 0.014
-    this.roll = damp(this.roll, steer * rate * .05 - car.body.rotation.z * .22, 6, dt)
-    camera.rotation.set(Math.atan2(y - height, end * Math.cos(pitch)) + jolt, -yaw, this.roll + jolt, 'YXZ')
+    this.shaking += dt
+    const jolt = shock * shock * Math.sin(this.shaking * 71) * .021
+    const rattle = shock * shock * Math.sin(this.shaking * 53 + 1) * .017
+    this.roll = damp(this.roll, steer * rate * .05 + car.body.rotation.z * .22, 6, dt)
+    camera.rotation.set(Math.atan2(y - height, end * Math.cos(pitch)) + jolt, -yaw, this.roll + rattle, 'YXZ')
     const zoom = (21 * close + 23 * focus) * Math.min(1, end / radius)
     camera.fov = damp(camera.fov, 56 + 9 * rate + 3 * load - zoom, 5.8, dt)
     camera.updateProjectionMatrix()

@@ -10,8 +10,8 @@ import { spoken } from './voice'
 const hut = { x: -1806, z: -5362, yaw: -1.66 }
 const rig = offset(hut, hut.yaw, 0, -3.58)
 const lane = (x: number) => offset(rig, hut.yaw, -1.04, x - 0.35)
-const briefing = spoken('Priya', 'Support has fifty copies of the same ticket. At least the team ships consistently. Let’s get customers back online.')
-const restored = spoken('Priya', 'Customers are back. Leave the incident timeline up. The next hire should know what actually happened.')
+const briefing = spoken('Priya', 'Support has fifty tickets. Forty-nine say we’re down. One says he likes it better this way. Get them back online.')
+const restored = spoken('Priya', 'We’re back. The review is blameless, so nobody say Dev’s name.')
 
 export class IncidentReview extends Assignment {
   private rollback = new Rollback()
@@ -23,7 +23,7 @@ export class IncidentReview extends Assignment {
   constructor(crew: Crew) {
     super(crew, {
       id: 'incidentreview', name: 'Everything Is Fine', area: 'Crissy Field', type: 'story',
-      ...hut, payout: 0, result: 'Beta service restored',
+      ...hut, payout: 0, result: 'Service restored',
       brief: 'Cut the ticket feed at the Warming Hut or risk a faster live rollback.',
     }, 'priya', [briefing, restored], 'incident', ['motor', 'looseleaf', 'page', 'breaker', 'relay', 'decline', 'ding'])
   }
@@ -32,7 +32,7 @@ export class IncidentReview extends Assignment {
 
   override get result() {
     const r = this.rollback
-    return this.job.result + '  ·  ' + (r.stopped ? 'Feed stopped' : 'Live rollback') + ' in ' + r.time.toFixed(1) + ' s'
+    return this.job.result + '  ·  ' + (r.stopped ? 'Feed stopped' : 'Live rollback') + '  ·  This\u00a0try\u00a0' + r.time.toFixed(1) + '\u00a0s'
   }
 
   protected begin(progress: Progress) {
@@ -47,6 +47,11 @@ export class IncidentReview extends Assignment {
     this.block(rig, 2.95, 0.47, hut.yaw)
     this.contact.place(city, offset(hut, hut.yaw, -0.85), hut.yaw - 1.7)
     this.block(this.contact.position, 0.36)
+    this.saveStage('Retry rollback', () => {
+      this.rollback = new Rollback()
+      this.desk.reset(progress.company ?? 'Your startup')
+      runner.travel(this.spawn, hut.yaw)
+    })
     this.say(1)
     this.crew.sound.play('looseleaf', 0.43, 1.2)
   }
@@ -59,30 +64,25 @@ export class IncidentReview extends Assignment {
     const title = this.job.name
     const r = this.rollback
     if (r.recovered) return { title, goal: '', dialogue: true }
-    const routes = '← Stop the feed   •   Roll back live →'
-    if (this.briefing) return {
-      title, goal: 'Tickets are burying the switch.', detail: routes, prompt: this.introPrompt, actionOnly: true,
-    }
+    const plan = { goal: '← Stop the feed first, then roll back.', detail: 'Or roll back now: faster, but it can jam.' }
+    if (this.briefing) return { title, ...plan, prompt: this.introPrompt, actionOnly: true }
     const task = { title, seconds: r.left, actionOnly: true }
-    const detail = r.stopped ? 'Feed stopped  ·  No more jams' : r.printing ? 'Printing! Wait for a gap.'
-      : 'Next burst in ' + r.untilBurst.toFixed(1) + ' s'
-    if (r.jammed) return { ...task, goal: 'Jammed! Let go and try again.', detail: 'Stop the feed on the left to play safe.' }
-    if (r.gripping && !r.clearRun) return { ...task, goal: 'Let go before the switch jams!', detail }
-    if (r.gripping && !r.pile) return {
-      ...task, goal: 'Drag the switch to LAST GOOD.', detail, progress: r.pull, prompt: 'Keep holding and move left',
+    const pull = 'Hold and move left'
+    const goal = r.gripping ? 'Keep holding and move left.' : 'Hold the switch while you move left.'
+    if (r.stopped) return r.atSwitch || r.gripping ? {
+      ...task, goal, detail: 'Feed stopped  ·  No more jams', progress: r.pull, prompt: pull,
+    } : { ...task, goal: 'Move right to the rollback switch →', detail: 'Feed stopped  ·  No more jams' }
+    if (r.jammed) return { ...task, goal: 'Jammed! Let go and try again.', detail: 'Or go left and stop the feed.' }
+    if (r.gripping || r.atSwitch) return {
+      ...task, goal: r.clearRun ? goal : r.gripping ? 'Too late. Let go!' : 'Wait for the next gap.',
+      detail: r.clearRun ? 'Enough time before the burst. Go!' : r.printing ? 'Printing! Hands off.' : 'Not enough time before the burst.',
+      progress: r.pull, prompt: r.clearRun ? pull : undefined,
     }
-    if (r.atSwitch) return {
-      ...task,
-      goal: r.gripping ? 'Clearing the switch…' : r.clearRun ? 'Grab the switch and pull left.' : 'Wait for a fresh gap or go left.',
-      detail, prompt: !r.clearRun ? undefined : r.pile ? 'Hold to clear tickets' : 'Hold and pull left',
-    }
-    if (r.stopped) return { ...task, goal: 'Move right to the rollback switch →', detail }
     if (r.atBrake) return {
-      ...task, goal: 'Stop the printer to prevent jams.',
-      detail: r.brake ? 'Braking  ·  ' + Math.floor(r.brake * 100) + '%' : 'Or go right for a faster rollback.',
+      ...task, goal: 'Keep holding until the feed stops.', detail: 'Bursts can’t hurt you here.',
       progress: r.brake, prompt: 'Hold to stop feed',
     }
-    return { ...task, goal: routes, detail: this.crew.controls.touch ? 'Drag your left thumb to move.' : 'Move left or right along the rail.' }
+    return { ...task, ...plan }
   }
 
   protected play(dt: number) {
@@ -151,9 +151,9 @@ export class IncidentReview extends Assignment {
     const intro = this.briefing ? 1 - smoothstep(1.1, 3.8, this.clock) : 0
     const close = r.recovered ? smoothstep(0, 1.45, this.clock) : 0
     const narrow = clamp(1.6 - cam.aspect, 0, 1)
-    const follow = mix(0.44, r.x - 0.18, narrow)
+    const follow = mix(0.44, r.x * 0.32, narrow)
     const x = mix(mix(follow, 2.55, intro), 0, close)
-    const range = 6.95 - intro * 4.05 - close * 2.85 * clamp((cam.aspect - 0.5) * 2, 0, 1)
+    const range = 6.95 + 1.5 * narrow * (1 - close) - intro * 4.05 - close * 2.85 * clamp((cam.aspect - 0.5) * 2, 0, 1)
     const eye = offset(rig, hut.yaw, -range, x + 0.84)
     const focus = offset(rig, hut.yaw, -0.2, x)
     const y = this.set.position.y

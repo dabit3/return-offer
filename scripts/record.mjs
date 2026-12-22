@@ -2882,14 +2882,14 @@ await p.addInitScript(
         const shuttleChase = site === 'acquihirerumor' && labels.some(label => label.includes('Dev stayed'))
         const herding = site === 'firsthire' && labels.includes('STEP ASIDE')
         const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
-        const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Help Bay Bikes') :
-          site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
+        const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Spend reserve on Support') :
+          site === 'morningafter' ? labels.includes('Is this a cause? If not, back away.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
-          site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
+          site === 'renewal' ? labels.includes('Bank 30 days') :
           site === 'notafeature' ? labels.includes('2 / 2 SLOTS') :
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :
-          site === 'thekeynote' ? labels.includes('SHOT 3/4 · ON TARGET') :
+          site === 'thekeynote' ? labels.some(label => /^LIVE  .* \/ 4s$/.test(label)) :
           site === 'termsheetwar' ? window.hasHudLabel(labels, 'Run the Apex bid to Series B.') :
           action === 1 && labels.includes('E')
         if ((herding || launching || projecting || (reel && (captureChoice || shuttleChase))) && !reelScreens.has(site)) {
@@ -2969,8 +2969,8 @@ await p.addInitScript(
         throw Error('Meeting bots did not reach the conference room')
       if (cut === 'mission-publicbeta' && duration >= 24 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('publicbeta'))
         throw Error('Invites did not land in all three carts')
-      if (cut.endsWith('-boardbudget') && duration >= 38 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('boardbudget'))
-        throw Error('Headset deliveries did not finish both rushes')
+      if (cut.endsWith('-boardbudget') && duration >= 52 && !JSON.parse(localStorage.getItem('return-offer.progress.v1')).completed.includes('boardbudget'))
+        throw Error('The lunch rush did not finish')
       if (cut.endsWith('-thekeynote') && duration >= 40) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))
         if (!saved.completed.includes('thekeynote')) throw Error('The broadcast did not finish')

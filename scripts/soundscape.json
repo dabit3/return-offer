@@ -1,0 +1,235 @@
+{
+  "chase": {
+    "kind": "song",
+    "source": "score/chase.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "cruise": {
+    "kind": "song",
+    "source": "score/cruise.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "mission": {
+    "kind": "song",
+    "source": "score/mission.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "incident": {
+    "kind": "song",
+    "source": "score/incident.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "valley": {
+    "kind": "song",
+    "source": "score/valley.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "launch": {
+    "kind": "song",
+    "source": "score/launch.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "supper": {
+    "kind": "song",
+    "source": "score/supper.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "equity": {
+    "kind": "song",
+    "source": "score/equity.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "steiner": {
+    "kind": "song",
+    "source": "score/steiner.mp3",
+    "credit": "Existing Return Offer score, re-cut to loop"
+  },
+  "cruise2": {
+    "kind": "song",
+    "source": "cruise2-a.mp3",
+    "lufs": -16,
+    "credit": "ElevenLabs Music",
+    "prompt": "Hazy Bay Area psychedelic soul and surf rock, 104 BPM, A minor. Tremolo and spring-reverb guitar melody, combo organ, melodic bass, dry sixties drums, shaker, with a bridge that opens into warm major chords. Coastal driving music. Instrumental only, real live players, produced studio recording, punchy modern mix. The groove begins immediately on beat one, stays at one constant tempo and keeps playing at full level to the very last bar: no fade out, no final hit."
+  },
+  "cruise3": {
+    "kind": "song",
+    "source": "cruise-b.mp3",
+    "lufs": -16,
+    "credit": "ElevenLabs Music",
+    "prompt": "Sunny West Coast jazz-funk, 96 BPM, D minor. Fingered electric bass hook, tight drum kit with ghost notes and congas, Rhodes, clean wah guitar, short horn-section answers and a flute solo in the middle. Wry open-world city cruising music. Instrumental only, real live players, produced studio recording, punchy modern mix. The groove begins immediately on beat one, stays at one constant tempo and keeps playing at full level to the very last bar: no fade out, no final hit."
+  },
+  "downtown": {
+    "kind": "loop",
+    "source": "downtown-a.mp3",
+    "seconds": 28,
+    "highpass": 90,
+    "lufs": -20,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Downtown financial district street ambience at midday, continuous diffuse traffic at a distance, many footsteps on sidewalk, soft pedestrian murmur, a distant bus air brake, tall-building reverberation. Clean stereo field recording, no wind noise, no rumble, no music."
+  },
+  "commercial": {
+    "kind": "loop",
+    "source": "commercial-a.mp3",
+    "seconds": 28,
+    "highpass": 90,
+    "lufs": -20,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Lively neighborhood shopping street ambience, sidewalk cafe chatter without intelligible words, slow passing cars, bicycle freewheel, storefront activity. Clean stereo field recording, no music, no wind noise."
+  },
+  "neighborhood": {
+    "kind": "loop",
+    "source": "neighborhood-a.mp3",
+    "seconds": 28,
+    "highpass": 140,
+    "lufs": -23,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Quiet residential city street ambience in daytime, sparrows and finches chirping, light breeze in street trees, very distant traffic hush, a faint far-off dog. Clean stereo field recording, no rumble, no music, no voices."
+  },
+  "parkland": {
+    "kind": "loop",
+    "source": "parkland-a.mp3",
+    "seconds": 28,
+    "highpass": 120,
+    "lufs": -23,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Large wooded city park ambience, wind through eucalyptus and pine leaves, varied songbirds near and far, open air. Clean stereo field recording, no machinery, no traffic, no music, no voices."
+  },
+  "industrial": {
+    "kind": "loop",
+    "seconds": 28,
+    "lufs": -22,
+    "layers": [
+      {
+        "source": "industrial-c.mp3",
+        "highpass": 70,
+        "lowpass": 900,
+        "mix": -22
+      },
+      {
+        "source": "downtown-a.mp3",
+        "highpass": 90,
+        "lowpass": 1200,
+        "mix": -25
+      }
+    ],
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Industrial port yard room tone: steady electrical transformer hum, distant highway hiss, occasional far-away metal clank, dry and clean"
+  },
+  "nightfall": {
+    "kind": "loop",
+    "seconds": 28,
+    "lufs": -23,
+    "layers": [
+      {
+        "source": "nightx-a.mp3",
+        "highpass": 700,
+        "mix": -25
+      },
+      {
+        "source": "downtown-b.mp3",
+        "highpass": 80,
+        "lowpass": 600,
+        "mix": -24
+      }
+    ],
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Crickets chirping steadily at night in a quiet residential street, distant city hush, no birds"
+  },
+  "wind": {
+    "kind": "loop",
+    "seconds": 28,
+    "lufs": -18,
+    "layers": [
+      {
+        "source": "wind-e.mp3",
+        "lowpass": 3500,
+        "mix": -22
+      },
+      {
+        "source": "wind-b.mp3",
+        "highpass": 180,
+        "mix": -21
+      }
+    ],
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Soft airy high-pitched wind hissing through dry coastal grass, smooth white-noise-like breeze, gentle swells"
+  },
+  "streetcar": {
+    "kind": "loop",
+    "source": "streetcar-a.mp3",
+    "seconds": 28,
+    "highpass": 60,
+    "lufs": -17,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Onboard and nearby vintage electric streetcar rolling steadily: traction motor hum, steel wheels on rail, light rail-joint clicks, wooden body rattle. Constant speed, no bell, no voices."
+  },
+  "inverter": {
+    "kind": "loop",
+    "source": "ev-b.mp3",
+    "seconds": 10,
+    "highpass": 200,
+    "lufs": -20,
+    "blend": 1,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Electric car interior motor whine at constant speed, clean inverter hum with soft gear whine, steady pitch, no road noise, no music"
+  },
+  "horn": {
+    "kind": "shot",
+    "source": "horn-a.mp3",
+    "seconds": 0.75,
+    "lufs": -16,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Single short modern sedan car horn beep, two-tone, heard on a city street at close range, natural short street echo"
+  },
+  "gull": {
+    "kind": "shot",
+    "source": "herring-gull.mp3",
+    "from": 5.25,
+    "seconds": 3.2,
+    "highpass": 700,
+    "lufs": -17,
+    "fade": 0.4,
+    "credit": "CC0, Sonothèque ADVL, https://xeno-canto.org/707075"
+  },
+  "siren": {
+    "kind": "shot",
+    "source": "siren-b.mp3",
+    "lufs": -20,
+    "fade": 1.5,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Distant police siren wail passing several city blocks away with street echoes, realistic field recording, fading in and out"
+  },
+  "dogs": {
+    "kind": "shot",
+    "source": "dogs-b.mp3",
+    "seconds": 2.6,
+    "lufs": -20,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "A dog barks three times down the block, realistic residential street echo, distant"
+  },
+  "trolley": {
+    "kind": "shot",
+    "source": "busstop-a.mp3",
+    "lufs": -20,
+    "fade": 0.5,
+    "highpass": 90,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Electric trolleybus pulls away from a stop: air release, doors close, rising electric motor whine, heard from across the street"
+  },
+  "cablebell": {
+    "kind": "shot",
+    "source": "cablebell-b.mp3",
+    "lufs": -20,
+    "fade": 0.6,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "San Francisco cable car gripman rings the bell in a quick rhythmic pattern, two blocks away with street echo"
+  },
+  "crash": {
+    "kind": "shot",
+    "source": "crash-a.mp3",
+    "lufs": -15,
+    "fade": 0.3,
+    "credit": "ElevenLabs sound generation (eleven_text_to_sound_v2)",
+    "prompt": "Car crashes into a parked car, heavy metal crunch, plastic and glass debris, close, short, no tires, no voices"
+  }
+}

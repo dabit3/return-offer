@@ -19,6 +19,11 @@ export function receiptLayout(w: number, h: number, touch: boolean) {
   return { x, y, zoom, showMission: x >= 430 * Math.max(0.58, w / 1290) || y >= 124 }
 }
 
+export function receiptBounds(w: number, h: number, touch: boolean) {
+  const { x, y, zoom } = receiptLayout(w, h, touch)
+  return { x, y, w: width * zoom, h: height * zoom }
+}
+
 function text(c: CanvasRenderingContext2D, label: string, x: number, y: number, size: number,
   color = ink, align: CanvasTextAlign = 'left', font = 'Inter, sans-serif') {
   c.fillStyle = color

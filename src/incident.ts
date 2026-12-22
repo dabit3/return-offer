@@ -1,8 +1,10 @@
 import * as T from 'three'
-import { Assignment, frameShot } from './assignment'
+import { Assignment, frameShot, stageClock } from './assignment'
 import type { Crew, Objective } from './assignment'
+import type { Actor } from './actors'
 import type { Assets } from './assets'
 import { thermal } from './dialogue'
+import { FogRun, fogSeconds } from './fog-run'
 import { bearing, distance, mix, offset, smoothstep, turn } from './math'
 import type { Point } from './math'
 import { gripBar } from './reach'
@@ -12,7 +14,9 @@ import { Vent } from './vent'
 
 const field = { x: -1336, z: -4960, yaw: -1.04 }
 const name = 'Cold Start'
-const deadline = 27
+const deadline = 38
+const rackSeconds = 6
+const retrySeconds = 32
 const pullTime = 1.16
 const leverLength = 0.238
 
@@ -148,33 +152,32 @@ export class Incident extends Assignment {
   private focus = new T.Vector3()
   private grab: ReturnType<typeof gripBar>
   private phase: 'call' | 'run' | 'answer' = 'call'
+  private course: FogRun
+  private engineers: { person: Actor, spot: Point }[] = []
+  private notice = ''
+  private noticeTime = 0
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'thermal', name, type: 'story', area: 'Crissy Field', ...field,
       payout: 4800, promotion: 'Senior software engineer', result: 'Incident resolved',
       brief: 'Respond to a SEV-1 in the Presidio. Bring an extension cord.',
-    }, 'dev', thermal, 'incident', ['fans', 'hiss', 'breaker', 'click'])
+    }, 'dev', thermal, 'incident', ['fans', 'hiss', 'breaker', 'click', 'whoosh', 'applause'])
     this.grab = gripBar(crew.runner.model, 'Right', new T.Vector3(0.082, 0, 0))
-    let last: Point = field
-    const camp = new Scenery()
-    for (const [i, side] of [-1.64, 3.8, -2.64].entries()) {
-      const p = offset(field, field.yaw, 17 + i * 23, side)
+    for (const [i, side] of [-5.6, 7, -5.4].entries()) {
+      const p = offset(field, field.yaw, 21 + i * 25, side)
       const station = breaker(crew.assets, i)
       station.rack.position.set(p.x, crew.city.ground(p), p.z)
       station.rack.rotation.y = -field.yaw
       this.set.add(station.rack)
       this.stations.push(station)
-      const heading = bearing(last, p)
-      const meter = distance(p, last) / 19
-      let previous: XYZ | undefined
-      for (let j = 0; j <= 19; j++) {
-        const cable = offset(last, heading, j * meter, Math.sin(j * 0.68) * 0.39)
-        const next: XYZ = [cable.x, crew.city.ground(cable) + 0.023, cable.z]
-        if (previous) camp.tube(previous, next, 0.033, '#d85a16')
-        previous = next
-      }
-      last = p
+    }
+    this.course = new FogRun(crew.city, crew.assets, field, this.stations.map(({ rack }) => rack.position))
+    for (const [i, name] of (['kyle', 'mei', 'toni'] as const).entries()) {
+      const person = this.character(name)
+      const spot = offset(this.stations[i].rack.position, field.yaw, i === 2 ? -2.6 : 0.2, i === 1 ? 2.7 : -2.7)
+      this.engineers.push({ person, spot })
+      this.set.add(person.root)
     }
     const tent = coolingTent()
     tent.position.copy(this.stations[2].rack.position)
@@ -184,24 +187,32 @@ export class Incident extends Assignment {
       spare.position.set(1.22 * side, 0, -0.78)
       tent.add(spare)
     }
-    this.set.add(camp.build(), tent)
+    this.set.add(this.course.root, tent)
   }
 
   protected begin() {
     this.index = this.hold = this.cooldown = 0
     this.phase = 'call'
     this.left = deadline
-    const { runner, sound } = this.crew
+    this.noticeTime = 0
+    this.course.reset()
+    const { runner, sound, city } = this.crew
     sound.play('pager', 0.57)
     this.say(1, 4)
     runner.pose('phone')
     for (const { rack, smoke } of this.stations) {
       smoke.reset()
-      this.block(rack.position, 0.65, 0.75, field.yaw)
+      this.block(rack.position, 0.65, 0.75, field.yaw).height = 2.5
+    }
+    for (const { point, radius } of this.course.bodies) this.block(point, radius)
+    for (const [i, { person, spot }] of this.engineers.entries()) {
+      person.place(city, spot, bearing(spot, this.stations[i].rack.position))
+      person.borrow(this.crew.assets, 'scratch', 0, 1, i * 0.7)
+      this.block(spot, 0.3)
     }
     const center = this.stations[2].rack.position
     for (const side of [-1, 1]) {
-      this.block(offset(center, field.yaw, 0.78, 1.22 * side), 0.55)
+      this.block(offset(center, field.yaw, 0.78, 1.22 * side), 0.55).height = 1.91
       for (const end of [-1, 1]) this.block(offset(center, field.yaw, end * 2.31, side * 3), 0.16)
     }
   }
@@ -209,6 +220,8 @@ export class Incident extends Assignment {
   private get target() { return this.stations[this.index].rack.position }
 
   private get cable() {
+    // The last rack is reached between the tent's front poles.
+    if (this.index === 2) return offset(this.target, field.yaw, -1.4, 0.5)
     // Approach from the side with a clear run to the next breaker.
     return offset(this.target, field.yaw, 0, this.index === 1 ? -1.9 : 1.9)
   }
@@ -245,12 +258,22 @@ export class Incident extends Assignment {
   }
 
   private get exit() {
-    const previous = this.stations[this.index - 1].rack
-    const p = previous.worldToLocal(this.local.copy(this.crew.runner.position))
-    if (p.z > 0 && p.z < 2.1 && Math.abs(p.x) < 1.03) {
-      return offset(previous.position, field.yaw, -1.44, this.index === 1 ? 1.63 : -1.63)
-    }
-    return this.cable
+    return offset(this.stations[this.index - 1].rack.position, field.yaw, -1.3, this.index === 1 ? 1.8 : -1.8)
+  }
+
+  // Step out from behind the breaker with a clear, visible run at the next cable.
+  private clear(dt: number) {
+    const { runner, collision, city } = this.crew
+    const exit = this.exit
+    const heading = bearing(runner.position, exit)
+    const speed = Math.min(4.1, distance(runner.position, exit) / dt)
+    const step = collision.move(runner.position, Math.sin(heading) * speed * dt, -Math.cos(heading) * speed * dt, false)
+    const ahead = bearing(exit, this.cable)
+    runner.freeze(distance(runner.position, exit) < 0.3 ? ahead : heading, dt)
+    runner.position.set(step.x, city.ground(step), step.z)
+    runner.speed = speed
+    runner.locomotion(speed)
+    runner.yawView = turn(runner.yawView, ahead, 9, dt)
   }
 
   protected override get interactive() {
@@ -259,34 +282,77 @@ export class Incident extends Assignment {
 
   protected get task(): Objective {
     if (this.phase === 'call') return { title: name, goal: 'Take the incident call.', prompt: this.introPrompt }
-    if (this.phase === 'answer') return { title: name, goal: 'Check in with the team.' }
+    if (this.phase === 'answer') return { title: name, goal: 'Check in with the team.', detail: this.tally }
     return {
       title: name, goal: 'Cool the GPU racks   ·   ' + this.index + ' / 3',
+      detail: this.noticeTime > 0 ? this.notice : this.tally + '   ·   +' + fogSeconds + ' s each',
       progress: (this.index + this.hold / pullTime) / 3, seconds: this.left,
       destination: this.target, lift: 2.88, direct: true,
       prompt: this.close ? 'Hold to throw breaker' : undefined,
+      cue: this.jumpCue,
     }
+  }
+
+  private get jumpCue() {
+    const { controls, runner } = this.crew
+    if (this.close || !this.course.steamAhead(this.index, runner.position)) return
+    const button = controls.label('Space')
+    return { text: controls.touch ? 'Tap ' + button + ' to clear the steam' : button + ' · Jump the steam' }
+  }
+
+  private get tally() { return 'Fog caught ' + this.course.caught + ' / ' + this.course.total }
+
+  private startRack() {
+    const { runner } = this.crew
+    const { index } = this
+    const from = index ? this.exit : { x: runner.position.x, z: runner.position.z }
+    const left = stageClock(this.left, index ? retrySeconds : deadline, 1)
+    this.saveStage('Retry rack ' + (index + 1), () => {
+      this.left = left
+      this.hold = this.cooldown = this.noticeTime = 0
+      this.course.reset(index)
+      runner.rightGrip = undefined
+      runner.travel(from, bearing(from, this.cable))
+      runner.lastLook = 2
+      if (index) this.say(4 + index)
+    })
+  }
+
+  private flash(text: string) {
+    this.notice = text
+    this.noticeTime = 1.6
+  }
+
+  private dash(dt: number) {
+    const { controls, runner, sound } = this.crew
+    const event = this.course.step(dt, this.index, runner.position, runner.lift)
+    if (event === 'fog') {
+      this.left += fogSeconds
+      this.flash('Fog bank   ·   +' + fogSeconds + ' s   ·   Speed boost!')
+      sound.play('whoosh', 0.6)
+    } else if (event === 'steam') {
+      this.flash('Steam burst   ·   Jump it or go around')
+      sound.play('hiss', 0.8, 1.3)
+    }
+    runner.look(dt, controls)
+    runner.move(dt, controls, this.cable, 1, this.course.pace(controls.sprint))
   }
 
   private vent(dt: number) {
     const { controls, runner, sound } = this.crew
     runner.rightGrip = undefined
+    this.noticeTime -= dt
+    if (this.cooldown > 0) {
+      this.cooldown -= dt
+      return this.clear(dt)
+    }
     this.left = Math.max(0, this.left - dt)
     if (this.left <= 0) {
       sound.loop('fans', 0)
       return this.fail('The GPUs became space heaters.', 10)
     }
-    if (this.cooldown > 0) {
-      this.cooldown -= dt
-      runner.yawView = turn(runner.yawView, bearing(runner.position, this.exit), 9, dt)
-      return
-    }
     if (!this.close || !controls.down('KeyE', 'Enter')) {
-      if (this.index && runner.lastLook > 1.2 && controls.forward > 0 && !controls.side &&
-        distance(runner.position, this.stations[this.index - 1].rack.position) < 3.1) {
-        runner.yawView = turn(runner.yawView, bearing(runner.position, this.exit), 12, dt)
-      }
-      this.walk(dt, this.cable)
+      this.dash(dt)
       this.hold = Math.max(0, this.hold - dt * 2)
       return
     }
@@ -309,9 +375,13 @@ export class Incident extends Assignment {
     sound.play('hiss', 0.67)
     this.index++
     this.hold = 0
-    this.cooldown = 0.54
+    this.cooldown = 0.6
+    sound.play('applause', 0.35)
     if (this.index < 3) {
       this.say(4 + this.index)
+      this.left += rackSeconds
+      this.flash('Rack cooled   ·   +' + rackSeconds + ' s')
+      this.startRack()
       runner.lastLook = 2
     } else {
       this.phase = 'answer'
@@ -335,12 +405,18 @@ export class Incident extends Assignment {
       handle.rotation.x = mix(0.72, -0.25, pull)
       if (!cold) noise = Math.max(noise, 1 / (1 + 0.18 * distance(rack.position, runner.position)))
     }
+    this.course.animate(this.elapsed, dt, this.index, offset(runner.position, runner.yawView, -4.5))
+    for (const [i, { person }] of this.engineers.entries()) {
+      person.borrow(this.crew.assets, i < this.index ? 'cheer' : 'scratch')
+      person.animate(dt, undefined, runner)
+    }
     sound.loop('fans', 0.44 * noise, 1.16)
     if (this.phase === 'run') return this.vent(dt)
     if (this.phase === 'call') {
       this.face(dt, this.job, 'phone')
       if (this.skipIntro() || this.clock > 7.7) {
         this.phase = 'run'
+        this.startRack()
         runner.yawView = bearing(runner.position, this.cable)
       }
     } else {

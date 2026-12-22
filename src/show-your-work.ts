@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
+import type { Collision, Obstacle } from './collision'
 import { FounderStation } from './founder-station'
-import { offset } from './math'
+import { angleDelta, distance, mix, offset, smoothstep } from './math'
+import { Railcar } from './railcar'
 import { backup, deadline, ReceiptReview } from './receipt-review'
 
 const goals = {
@@ -15,9 +17,13 @@ export class ShowYourWork extends FounderStation {
   private review?: ReceiptReview
   private projector = new T.Group()
   private lens = new T.Vector3()
+  // Streetcars wait up both lines, or one could cross the shot and hide the desk.
+  // They check the city's collisions; a verified run swaps the crew's for its own.
+  private streets: Collision
+  private railStops: Obstacle[]
 
   protected get intro() {
-    return 'The buyer pulled sample H-204 at random. No slide deck. Trace the record and show them the controls doing their job.'
+    return 'The buyer’s compliance guy picked H-204. He has no hobbies. Trace the record and show him the controls work.'
   }
 
   constructor(crew: Crew) {
@@ -26,6 +32,9 @@ export class ShowYourWork extends FounderStation {
       x: 4944, z: -3897, yaw: Math.PI / 4, payout: 0, result: 'Enterprise readiness verified',
       brief: 'Mask the private fields on H-204 and test its 30-day expiry.',
     }, 'toni', 'incident', '#96dbed', 'ENTERPRISE REVIEW')
+    this.streets = crew.collision
+    this.railStops = [[-0.72, -19.5], [-2.36, 19.9]].map(([forward, side]) =>
+      ({ ...offset(this.job, this.job.yaw!, forward, side), yaw: 0, radius: 0.4, halfLength: 0.4 }))
     const body = new T.Mesh(new T.BoxGeometry(0.4, 0.16, 0.22), new T.MeshStandardMaterial({ color: 0x182329 }))
     const lamp = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.05, 24), new T.MeshBasicMaterial({ color: 0x96edff }))
     lamp.rotation.x = Math.PI / 2
@@ -34,13 +43,28 @@ export class ShowYourWork extends FounderStation {
     this.set.add(this.projector)
   }
 
+  // Stand left of centre, so Miles's head doesn't cover the title on the way in.
+  protected override get approach() { return offset(super.approach, this.job.yaw!, 0, -1.15) }
+
   protected reset() {
     this.review = undefined
     const yaw = this.job.yaw!
+    const { objects, railStops } = this.streets
+    for (const car of objects) {
+      if (!(car instanceof Railcar) || distance(car, this.job) > 40) continue
+      car.root.visible = false
+      objects.delete(car)
+    }
+    for (const stop of this.railStops) railStops.add(stop)
     const mount = offset(this.job, yaw, -0.22, -0.6)
     this.projector.position.set(mount.x, this.crew.city.ground(mount) + 2.15, mount.z)
     this.projector.rotation.y = -yaw
     this.projector.localToWorld(this.lens.set(0, 0, 0.16))
+  }
+
+  override leave() {
+    for (const stop of this.railStops) this.streets.railStops.delete(stop)
+    super.leave()
   }
 
   protected open() {
@@ -95,7 +119,7 @@ export class ShowYourWork extends FounderStation {
     if (review.stage === 'verify') {
       review.verify(this.clock)
       if (this.clock >= 2.6) this.succeed('DAY 30  /  0 COPIES LEFT',
-        'The buyer signed off. Bring the renewal data and this review to the Series A room. They’ll want to see what scales.')
+        'They signed off. I’ve never seen a man that aroused by an audit log. Bring it to the Series A room.')
       return
     }
     const { stage, day } = review
@@ -118,17 +142,42 @@ export class ShowYourWork extends FounderStation {
   }
 
   override camera(cam: T.PerspectiveCamera) {
-    if (!this.review || this.status !== 'running') return false
+    if (this.status !== 'running') return false
+    if (this.phase === 'walk') return this.arrival(cam)
+    if (!this.review) return false
     const yaw = this.job.yaw!
     const floor = this.crew.city.ground(this.job)
     if (this.crew.sound.speaking) {
-      const eye = offset(this.job, yaw, -2.2, 0.42)
-      const focus = offset(this.job, yaw, 0, cam.aspect >= 1.35 ? -0.76 : 0)
-      return frameShot(cam, eye, floor + 1.56, focus, floor + 1.47, cam.aspect < 1 ? 43 : 39)
+      if (cam.aspect >= 1.35)
+        return frameShot(cam, offset(this.job, yaw, -2.2, 0.42), floor + 1.56, offset(this.job, yaw, 0, -0.76), floor + 1.47, 39)
+      // Step back until the whole screen and Toni fit across a narrower view.
+      const fov = cam.aspect < 1 ? 56 : 43
+      const back = 1.6 / (Math.tan(fov * Math.PI / 360) * cam.aspect) + 0.2
+      return frameShot(cam, offset(this.job, yaw, -back, -0.8), floor + 1.56, offset(this.job, yaw, 0, -0.95), floor + 1.3, fov)
     }
     const center = offset(this.job, yaw, -0.62, -0.65)
     const focus = offset(center, yaw - 0.94, 0, cam.aspect > 1.35 ? cam.aspect * 0.94 : 0)
     const eye = offset(focus, yaw - 0.94, -4.4)
     return frameShot(cam, eye, floor + 1.71, focus, floor + 1.28, 43)
+  }
+
+  // A phone's shoulder view is too narrow for the title, so it eases back to fit the desk as Miles arrives.
+  // Turning the camera hands back the normal view, because walking always follows that heading.
+  private arrival(cam: T.PerspectiveCamera) {
+    const { runner, city } = this.crew
+    if (this.phase !== 'walk' || cam.aspect >= 1 || runner.firstPerson) return false
+    const near = (1 - smoothstep(0.85, 2.8, distance(runner.position, this.approach)))
+      * (1 - smoothstep(0.1, 0.5, Math.abs(angleDelta(runner.yawView, this.job.yaw!))))
+    if (!near) return false
+    runner.camera(cam, 1 / 60, false)
+    const { position, quaternion, fov } = cam
+    const from = position.clone(), facing = quaternion.clone()
+    const yaw = this.job.yaw!, floor = city.ground(this.job)
+    frameShot(cam, offset(this.job, yaw, -7.2, -1.3), floor + 1.75, offset(this.job, yaw, 0, -1.55), floor + 1.1, 60)
+    position.lerpVectors(from, position.clone(), near)
+    quaternion.slerpQuaternions(facing, quaternion.clone(), near)
+    cam.fov = mix(fov, 60, near)
+    cam.updateProjectionMatrix()
+    return true
   }
 }

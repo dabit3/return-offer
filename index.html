@@ -75,6 +75,30 @@
       <div class="phone-homebar" aria-hidden="true"></div>
     </section>
     <div id="phone-toast" role="status"></div>
+    <section id="finish" role="dialog" aria-labelledby="finish-title" hidden>
+      <div class="finish-page finish-results">
+        <p class="finish-kicker">25/25 &nbsp;·&nbsp; Campaign complete</p>
+        <h2 class="finish-title" id="finish-title"></h2>
+        <p class="finish-detail"></p>
+        <p class="finish-score" role="img"><span class="finish-points"></span><small>PTS</small></p>
+        <div class="finish-stats"></div>
+        <p class="finish-note"></p>
+        <p class="finish-note finish-better"></p>
+        <div class="finish-share"></div>
+        <div class="finish-actions">
+          <button type="button" data-finish="credits">Roll credits</button>
+          <button type="button" data-finish="leave">Free roam</button>
+        </div>
+      </div>
+      <div class="finish-page finish-credits" hidden>
+        <div class="finish-roll"></div>
+        <div class="finish-actions">
+          <button type="button" data-finish="results">Back to score</button>
+          <button type="button" data-finish="leave">Free roam</button>
+        </div>
+      </div>
+      <p class="finish-hint" aria-hidden="true"></p>
+    </section>
     <section id="menu" aria-label="Pause menu" hidden>
       <header>
         <strong>RETURN <i>OFFER</i></strong>
@@ -86,6 +110,12 @@
           <button data-page="help">Controls</button>
           <kbd class="gamepad" data-pad-tabs aria-label="D-pad right, next tab" hidden>→</kbd>
         </nav>
+        <button data-action="restart-game" aria-controls="career" aria-keyshortcuts="N" aria-label="Restart game options" title="Restart game options">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/>
+          </svg>
+          <span>Restart game…</span><kbd aria-hidden="true">N</kbd>
+        </button>
         <button data-action="photo" aria-keyshortcuts="P" aria-label="Photo Mode" title="Photo Mode">
           <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
             <path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>
@@ -172,6 +202,7 @@
               <dt>Golden hour / Neon Dusk</dt><dd>L</dd>
               <dt>Recenter camera</dt><dd>C</dd>
               <dt>Pause / map</dt><dd>Esc / M</dd>
+              <dt>Restart game options</dt><dd>N while paused</dd>
               <dt>Photo Mode</dt><dd>P</dd>
               <dt>Campaign &amp; SF Discovery Tracker</dt><dd>J</dd>
               <dt>Fast travel to mission</dt><dd>Enter</dd>

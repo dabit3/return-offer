@@ -32,7 +32,7 @@ function crewFor(collision: Collision, controls: Controls, sound: Sound): Crew {
 const marina = new Marina(assets, city, map)
 const house = new Residence(crewFor(map, {} as Controls, new Dialogue() as unknown as Sound))
 
-function start(progress: Progress) {
+export function start(progress: Progress) {
   const collision = new Collision(city, map)
   collision.objects = new Set(map.objects)
   collision.interiors = [...map.interiors]
@@ -53,11 +53,11 @@ function start(progress: Progress) {
 // so evicting an idle attempt never resets its time or its failures.
 const live = new Map<string, ReturnType<typeof start>>()
 
-export function replay({ id, batch, progress, phase, playing, funding }: Request): ReplayState | 'restart' {
+export function replay({ id, batch, progress, phase, playing, funding, forgiven }: Request): ReplayState | 'restart' {
   let run = live.get(id)
   live.delete(id)
   if (batch.action === 'begin') {
-    progress.attempt = restartAttempt({ progress, phase, playing })
+    progress.attempt = restartAttempt({ progress, phase, playing }, forgiven)
     run = start(progress)
   } else {
     if (!run && phase !== 'ready' && progress.attempt) return 'restart'
