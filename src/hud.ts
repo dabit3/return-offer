@@ -1871,7 +1871,7 @@ export class Hud {
 
   private viralityPlace(driving: boolean) {
     const { edge } = this.layout
-    if (!this.controls.touch) return { right: this.width - 38, top: 94 }
+    if (!this.controls.touch) return { right: this.width - 38, top: Math.max(94, 62 / this.scale) }
     // Portrait phones stack buttons down the right side and travel and radio under the card.
     if (innerWidth <= 492) return {
       right: this.width - edge, top: Math.max(214 / this.scale, this.missionBottom + 112 / this.scale),
@@ -1886,13 +1886,13 @@ export class Hud {
     c.save()
     c.translate(place.right, place.top)
     c.scale(unit, unit)
-    const height = this.viralityCard(heat, time, driving, (this.width - 2 * this.layout.edge) / unit)
+    const height = this.viralityCard(heat, time, (this.width - 2 * this.layout.edge) / unit)
     c.restore()
     return place.top + height * unit
   }
 
   // Draws leftward from the origin and returns the height used.
-  private viralityCard(heat: HeatDisplay, time: number, driving: boolean, available: number) {
+  private viralityCard(heat: HeatDisplay, time: number, available: number) {
     const c = this.c
     const right = 0, top = 0
     const w = 236
@@ -1918,32 +1918,33 @@ export class Hud {
     this.box(x, top + h - 3, fillW, 3, heat.cooling ? 'rgba(255,195,79,0.52)' : accent, 1)
 
     const { toast } = heat
-    const { touch } = this.controls
-    const rail = touch && this.layout.compact && innerWidth > 492
+    const { compact } = this.layout
+    const rail = compact && innerWidth > 492
     const guide = heat.guide && (rail ? heatGuideShort : heat.guide)
-    const headline = !touch || !guide && (!rail || driving) ? toast?.headline : undefined
+    const headline = guide && (compact || this.controls.touch) ? undefined : toast?.headline
     if (!guide && !headline) return top + h
     const alpha = guide ? 1 : toast?.alpha ?? 0
     if (alpha <= 0.01) return top + h
-    const toastW = rail ? w : Math.min(368, available)
+    const toastW = rail ? 290 : Math.min(368, available)
     const toastX = right - toastW
     const toastY = top + h + 10
     const bodyFont = '600 15px ' + sans
     const maxLineW = toastW - 28
     const news = headline ? this.lines(headline, bodyFont, maxLineW) : []
     const tips = guide ? this.lines(guide, bodyFont, maxLineW) : []
-    const newsH = news.length && 34 + news.length * 21
+    const kickerH = rail ? 8 : 27
+    const newsH = news.length && kickerH + 7 + news.length * 21
     const toastH = newsH + tips.length * 21 + (tips.length && !newsH ? 16 : 8)
     c.save()
     c.globalAlpha = alpha
     this.box(toastX, toastY, toastW, toastH, 'rgba(13,17,18,0.92)', 4)
     this.box(toastX, toastY, 3, toastH, accent, 1.5)
-    if (toast && headline) {
+    if (toast && headline && !rail) {
       this.box(toastX + 14, toastY + 12, 7, 7, '#ff6951', 4)
       const kicker = 'BREAKING  ·  ' + '★'.repeat(toast.stars) + '  ' + toast.label.toUpperCase()
       this.text(kicker, toastX + 27, toastY + 16, '700 11px ' + mono, hot ? '#ff9d8a' : yellow, 'left', toastW - 38)
     }
-    news.forEach((line, i) => this.text(line, toastX + 14, toastY + 38 + i * 21, bodyFont, white, 'left', maxLineW))
+    news.forEach((line, i) => this.text(line, toastX + 14, toastY + kickerH + 11 + i * 21, bodyFont, white, 'left', maxLineW))
     tips.forEach((line, i) => {
       this.text(line, toastX + 14, toastY + (newsH || 8) + 11 + i * 21, bodyFont, yellow, 'left', maxLineW)
     })
