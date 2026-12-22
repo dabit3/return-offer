@@ -56,48 +56,96 @@ export function weightRig() {
     frame.box([x * 0.42, 0.24, 0], [0.07, 0.16, 0.48], '#59656c')
   }
   frame.box([0, 0.5, -0.26], [1.08, 0.3, 0.04], '#b9c6ca')
-  const sign = label(1.08, 0.28, 512, (c, w, h) => {
-    c.fillStyle = '#0c2a2a'
-    c.fillRect(0, 0, w, h)
-    c.fillStyle = mint
-    c.textAlign = 'center'
-    c.font = '800 98px "Barlow Condensed"'
-    c.fillText('MODEL WEIGHTS', w / 2, h * 0.78, w - 30)
+  cart.add(frame.build())
+  // The model earns a grander name as it grows.
+  const signs = ['NANO', 'MINI', 'PRO', 'ULTRA', 'ULTRA MAX'].map(name => {
+    const sign = label(1.08, 0.28, 512, (c, w, h) => {
+      c.fillStyle = '#0c2a2a'
+      c.fillRect(0, 0, w, h)
+      c.fillStyle = mint
+      c.textAlign = 'center'
+      c.font = '800 98px "Barlow Condensed"'
+      c.fillText('MODEL ' + name, w / 2, h * 0.78, w - 30)
+    })
+    sign.position.set(0, 0.47, 0.285)
+    cart.add(sign)
+    return sign
   })
-  sign.position.set(0, 0.47, 0.285)
-  cart.add(frame.build(), sign)
-  const names = ['7B', '70B', '405B', '1T', '10T']
-  const good = names.map(name => disc(0.36, name, '#12b4ff', '#0650a0'))
-  const bad = Array.from({ length: 3 }, () => disc(0.36, 'NaN', red, '#8c1609'))
-  const landing = Array.from({ length: 4 }, () => ring(0.55, mint))
-  const stack = names.map((name, i) => {
-    const plate = disc(0.27, name, '#12b4ff', '#0650a0')
-    plate.position.set((i - 2) * 0.2, 0.78, 0.13 - (i % 2) * 0.17)
-    cart.add(plate)
-    return plate
+  const pool = (count: number, size: number) => Array.from({ length: count }, () => {
+    const mesh = size ? disc(size > 1 ? 0.52 : 0.31, size + 'T', '#12b4ff', '#0650a0') : disc(0.36, 'NaN', red, '#8c1609')
+    root.add(mesh)
+    return mesh
   })
-  root.add(cart, ...good, ...bad, ...landing)
+  const falling: Record<number, T.Group[]> = { 0: pool(4, 0), 1: pool(3, 1), 3: pool(3, 3) }
+  const landing = Array.from({ length: 8 }, () => ring(0.55, mint))
+  // Lifting plates lie flat in the cart, so the tower shows how much is at stake.
+  const tower = new T.Group()
+  tower.position.set(0, 0.62, 0)
+  cart.add(tower)
+  const blue = new T.MeshStandardMaterial({ color: '#0c6fc4', emissive: '#0c6fc4', emissiveIntensity: 0.35, roughness: 0.4 })
+  const pale = new T.MeshStandardMaterial({ color: '#7fd6ff', emissive: '#12b4ff', emissiveIntensity: 0.4, roughness: 0.4 })
+  const unit = new T.CylinderGeometry(1, 1, 1, 32)
+  const thickness = (size: number) => size > 1 ? 0.17 : 0.08
+  const shape = (mesh: T.Mesh, size: number) => {
+    const radius = size > 1 ? 0.42 : 0.27
+    mesh.scale.set(radius, thickness(size) - 0.012, radius)
+    mesh.material = size > 1 ? blue : pale
+  }
+  const plates = Array.from({ length: 15 }, () => {
+    const mesh = new T.Mesh(unit, blue)
+    mesh.castShadow = true
+    tower.add(mesh)
+    return mesh
+  })
+  const lost = new T.Mesh(unit, blue)
+  root.add(cart, lost, ...landing)
+  let lean = 0
 
   return {
     root,
-    update(drop: WeightDrop, x: number, dropping: boolean) {
+    update(dt: number, drop: WeightDrop, x: number, dropping: boolean) {
       const z = loadingLine - cartOffset
+      const { last, stack } = drop
+      const speed = dt ? T.MathUtils.clamp((x - cart.position.x) / dt, -4.5, 4.5) : 0
+      lean = T.MathUtils.damp(lean, speed * 0.035, 9, dt)
       cart.position.set(x, 0, z)
-      stack.forEach((plate, i) => { plate.visible = i < drop.loaded })
-      for (const mesh of [...good, ...bad, ...landing]) mesh.visible = false
+      const jolt = Math.exp(-last.ago * 7) * Math.cos(last.ago * 24)
+      tower.rotation.z = lean + (last.event === 'corrupt' ? jolt * 0.12 : 0)
+      tower.scale.y = 1 - (last.event === 'caught' ? jolt * 0.16 : 0)
+      const rank = Math.min(signs.length - 1, Math.floor(drop.loaded / drop.goal * signs.length))
+      signs.forEach((sign, i) => { sign.visible = i === rank })
+      let top = 0
+      plates.forEach((plate, i) => {
+        plate.visible = i < stack.length
+        if (!plate.visible) return
+        shape(plate, stack[i])
+        // Slightly off centre, like a tower built in a hurry.
+        plate.position.set(((i * 7) % 5 - 2) * 0.018, top + thickness(stack[i]) / 2, 0)
+        top += thickness(stack[i])
+      })
+      lost.visible = !!last.lost && last.ago < 0.9
+      if (last.lost && lost.visible) {
+        const t = last.ago, away = x > 0 ? -1 : 1
+        shape(lost, last.lost)
+        lost.position.set(x + away * 2.6 * t, 0.7 + top + 3.4 * t - 6 * t * t, z + 0.3 * t)
+        lost.rotation.z = -away * t * 9
+      }
+      for (const mesh of [...falling[0], ...falling[1], ...falling[3], ...landing]) mesh.visible = false
       if (!dropping) return
-      let fresh = drop.loaded, corrupt = 0
+      const used: Record<number, number> = { 0: 0, 1: 0, 3: 0 }
       drop.plates.forEach((plate, i) => {
-        const mesh = plate.bad ? bad[corrupt++ % bad.length] : good[fresh++ % good.length]
-        mesh.visible = true
-        mesh.position.set(plate.x, 4 - 3.2 * plate.fall ** 1.7, z)
-        mesh.rotation.z = Math.sin(plate.fall * 9 + plate.x) * 0.16
+        const mesh = falling[plate.size][used[plate.size]++]
         const mark = landing[i]
+        if (mesh) {
+          mesh.visible = true
+          mesh.position.set(plate.x, 3.6 - 2.7 * plate.fall ** 1.7, z)
+          mesh.rotation.z = Math.sin(plate.fall * 9 + plate.x) * 0.16
+        }
         if (!mark) return
         mark.visible = true
         mark.position.set(plate.x, 0.03, z)
         mark.scale.setScalar(1.7 - 0.7 * plate.fall)
-        mark.material.color.set(plate.bad ? red : mint).multiplyScalar(1.5)
+        mark.material.color.set(plate.bad ? red : mint).multiplyScalar(0.5 + plate.fall)
       })
     },
   }

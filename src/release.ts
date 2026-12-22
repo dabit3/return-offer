@@ -161,10 +161,10 @@ export class Release extends Assignment {
     }
     if (phase === 'weights') {
       const { loaded, goal, feedback } = this.drop
-      task.goal = 'Catch the blue weights. Dodge the red NaNs.'
-      task.detail = (steer || 'A/D or ←/→') + ' to the green ring   ·   ' + loaded + ' / ' + goal
+      task.goal = 'Catch ' + goal + 'T of weights. Dodge the red NaNs.'
+      task.detail = (steer || 'A/D or ←/→') + ' to a green ring   ·   ' + loaded + ' / ' + goal + 'T'
       task.feedback = feedback
-      task.progress = loaded / goal / trials.length
+      task.progress = Math.min(1, loaded / goal) / trials.length
     } else if (phase === 'sneak') {
       const { gaze, knocked } = this.watch
       task.goal = 'Sneak to the photo spot. Stop while the eye is open.'
@@ -265,10 +265,9 @@ export class Release extends Assignment {
     }
     if (this.phase === 'weights') {
       this.roam(dt, { x: aisle, near: loadingLine, far: loadingLine })
-      const events = this.drop.step(dt, this.place.x)
-      if (events.includes('caught')) sound.play('relay', 0.6, 0.85 + 0.08 * this.drop.loaded)
-      else if (events.length) {
-        // Dropping a weight while hitting a NaN is one mistake.
+      const event = this.drop.step(dt, this.place.x)
+      if (event === 'caught') sound.play('relay', 0.6, 0.85 + 0.4 * this.drop.loaded / this.drop.goal)
+      else if (event) {
         this.mistake()
         sound.play('decline', 0.7)
       }
@@ -385,7 +384,7 @@ export class Release extends Assignment {
       }
     }
     runner.position.y = lab.y + runner.lift
-    if (this.online === 0) this.weights.update(this.drop, this.place.x, this.phase === 'weights')
+    if (this.online === 0) this.weights.update(dt, this.drop, this.place.x, this.phase === 'weights')
     if (this.online === 2) this.cable.update(dt, this.elapsed, this.run, this.place)
   }
 
@@ -403,7 +402,8 @@ export class Release extends Assignment {
       const fov = (base: number, width: number) =>
         2 * Math.atan(Math.max(Math.tan(base * Math.PI / 360), width / cam.aspect)) * 180 / Math.PI
       if (this.online === 0) {
-        return frameShot(cam, spot(x * 0.35, 8.6), lab.y + 2.45, spot(x * 0.35, 2), lab.y + 1.45, fov(56, 0.6))
+        // Hold still, so the landing rings do too.
+        return frameShot(cam, spot(0, 8.6), lab.y + 2.45, spot(0, 2), lab.y + 1.45, fov(56, 0.6))
       }
       // Step back on a failure, or the player's head fills the lens.
       if ((this.phase === 'photo' && this.status !== 'failed') || (this.phase === 'cleared' && this.online === 1)) {

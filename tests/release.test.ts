@@ -214,33 +214,64 @@ it.each([-1, 1])('opens the camera on the photo spot when hugging side %d', side
   expect(Math.abs(game.at().x)).toBeLessThan(0.6)
 })
 
-it('counts dropped weights and caught NaNs', () => {
+// Chase one kind of weight from wherever the last one landed.
+const load = (size: number, reaction = 0) => {
   const drop = new WeightDrop()
-  const events = []
-  for (let t = 0; t < 7.5; t += tick) events.push(...drop.step(tick, 0))
-  expect(events).toEqual(['missed', 'missed', 'missed', 'corrupt', 'missed', 'corrupt'])
+  const events: string[] = []
+  let cart = 0, time = 0
+  while (!drop.complete && time < 45) {
+    const wave = drop.plates.filter(plate => plate.fall === drop.plates[0].fall)
+    const aim = wave.find(plate => plate.size === size) ?? wave[0]
+    if (aim && aim.fall * 1.45 > reaction && Math.abs(aim.x - cart) > 0.05) cart += Math.sign(aim.x - cart) * 4 * tick
+    const event = drop.step(tick, cart)
+    if (event) events.push(event)
+    time += tick
+  }
+  return { drop, events, time }
+}
+
+it('rewards going for the big weights with a faster clear', () => {
+  const safe = load(1, 0.3), greedy = load(3, 0.3)
+  for (const { drop, events } of [safe, greedy]) {
+    expect(drop.complete).toBe(true)
+    expect(events.every(event => event === 'caught')).toBe(true)
+  }
+  expect(safe.time).toBeGreaterThan(greedy.time + 5)
+  expect(safe.time).toBeLessThan(25)
 })
 
-it('never loads a weight while the cart stands still', () => {
+it('never loads a weight while the cart stands still, and keeps every landing in reach', () => {
   for (let x = -2.4; x <= 2.4; x += 0.1) {
     const drop = new WeightDrop()
-    let gap = Infinity
     for (let t = 0; t < 45; t += tick) {
       drop.step(tick, x)
-      const [good, bad] = drop.plates
-      if (bad) gap = Math.min(gap, Math.abs(good.x - bad.x))
+      for (const plate of drop.plates) {
+        expect(Math.abs(plate.x)).toBeLessThanOrEqual(2.4)
+        // The middle of a green ring is always clear of its own wave's NaNs.
+        if (plate.bad) continue
+        for (const other of drop.plates) {
+          if (other.bad && other.fall === plate.fall) expect(Math.abs(other.x - plate.x)).toBeGreaterThan(0.7)
+        }
+      }
     }
     expect(drop.loaded).toBe(0)
-    // Both landings must leave room to catch one without the other.
-    expect(gap).toBeGreaterThan(1.23)
   }
+}, 20_000)
+
+it('knocks the top weight off when a NaN lands in the cart', () => {
+  const drop = new WeightDrop()
+  drop.stack = [1, 3]
+  drop.plates = [{ x: 0.5, size: 1, bad: false, fall: 1 }, { x: 0, size: 0, bad: true, fall: 1 }]
+  expect(drop.step(tick, 0)).toBe('corrupt')
+  expect(drop.stack).toEqual([1])
+  expect(drop.feedback).toMatch(/top weight/)
 })
 
-it('counts one mistake for a dropped weight and a NaN that land together', () => {
+it('counts one mistake for each wave with nothing caught', () => {
   const game = setup()
   game.until('Catch', () => [])
-  for (let t = 0; t < 7.5; t += tick) game.step()
-  expect(game.mission.attempt.errors).toBe(4)
+  for (let t = 0; t < 5; t += tick) game.step()
+  expect(game.mission.attempt.errors).toBe(3)
 })
 
 it('drops the rejected photo message once the model cheats again', () => {
