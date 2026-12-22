@@ -123,3 +123,31 @@ it('cancels without pay when the driver leaves the car', () => {
   expect(rides.update(.1, undefined, false, 0, false, perks)).toBeUndefined()
   expect([rides.engaged, rides.result?.failed]).toEqual([false, true])
 })
+
+it('drops off anywhere near the marker, and says why the tip is small or missing', () => {
+  const ride = (seconds: number, impact: number) => {
+    const { rides, car } = setup()
+    rides.update(0, car, true, 0, false, perks)
+    if (impact) rides.update(0, car, false, impact, false, perks)
+    Object.assign(car, { x: 486 })
+    expect(rides.update(seconds, car, false, 0, false, perks)?.kind).toBe('finish')
+    return rides.result!.text
+  }
+  expect(ride(8, 0)).toMatch(/tip$/)
+  expect(ride(8, 8)).toContain('1 bump cut the tip')
+  expect(ride(60, 0)).toContain('Late, no tip')
+})
+
+it('shows the tip shrinking with time and bumps until it is gone', () => {
+  const { rides, car } = setup()
+  rides.update(0, car, true, 0, false, perks)
+  const tip = () => Number(/\+ \$(\d+) tip/.exec(rides.objective(car, false)!.goal)?.[1] ?? 0)
+  const start = tip()
+  rides.update(10, car, false, 0, false, perks)
+  const later = tip()
+  rides.update(0, car, false, 8, false, perks)
+  const bumped = tip()
+  expect([start > later, later > bumped, bumped > 0]).toEqual([true, true, true])
+  rides.update(60, car, false, 0, false, perks)
+  expect(rides.objective(car, false)!.goal).toContain('no tip')
+})

@@ -12,6 +12,7 @@ import { riders, type Rider } from './riders'
 import { streetSet } from './traffic'
 
 const stopReach = 9
+const dropReach = 18
 const bumpGap = 1.2
 const bumpSpeed = 3
 const maxStreak = 5
@@ -42,6 +43,7 @@ interface Trip {
 }
 
 const dollars = (value: number) => '$' + value.toLocaleString('en-US')
+const count = (bumps: number) => bumps + (bumps === 1 ? ' bump' : ' bumps')
 
 export class Rides {
   onDuty = false
@@ -49,7 +51,7 @@ export class Rides {
   result?: { headline: string, text: string, failed: boolean, remaining: number }
   streak = 0
   private trip?: Trip
-  private aboard?: { left: number, bumps: number, since: number }
+  private aboard?: { left: number, bumps: number, since: number, tips: boolean }
   private standing = new Map<Rider, Actor>()
   private seated = new Map<Rider, Motorist>()
   private leaving?: Actor
@@ -73,10 +75,10 @@ export class Rides {
     return this.onDuty
   }
 
-  canceled() { this.finish('RIDE CANCELED', 'No fare', true) }
+  canceled(text = 'No fare') { this.finish('RIDE CANCELED', text, true) }
 
   private stop() {
-    if (this.aboard) this.canceled()
+    if (this.aboard) this.canceled('No fare  ·  Tap Rides on your phone to drive again')
     this.onDuty = false
     this.streak = 0
     this.dismiss()
@@ -203,7 +205,7 @@ export class Rides {
       if (span < stopReach && stopped && (this.onDuty || accept)) {
         this.onDuty = true
         actor.root.visible = false
-        this.aboard = { left: trip.limit, bumps: 0, since: bumpGap }
+        this.aboard = { left: trip.limit, bumps: 0, since: bumpGap, tips: perks.tips }
         this.result = undefined
         this.speak(trip.rider, trip.rider.hello)
         return { kind: 'pickup' } as const
@@ -221,14 +223,15 @@ export class Rides {
       if (impact >= bumpSpeed && aboard.since >= bumpGap && !aboard.bumps++) this.speak(trip.rider, trip.rider.bump)
       aboard.since = 0
     } else aboard.since += dt
-    if (distance(car, trip.dropoff) >= stopReach || !stopped) return
+    if (distance(car, trip.dropoff) >= dropReach || !stopped) return
     const { left, bumps } = aboard
     const clean = left > 0 && !bumps
     const pay = settle(trip.fare, left, trip.limit, bumps, this.streak, perks.tips)
     this.streak = clean ? this.streak + 1 : 0
     this.recent = [...this.recent, trip.place.id].slice(-6)
     this.finish('+' + dollars(pay.total), trip.place.name + ' · ' + dollars(trip.fare) + ' fare' + (pay.tip ? ' + ' + dollars(pay.tip) + ' tip' : '') +
-      (pay.bonus ? ' + ' + dollars(pay.bonus) + ' streak' : ''), false)
+      (pay.bonus ? ' + ' + dollars(pay.bonus) + ' streak' : '') +
+      (left <= 0 ? '  ·  Late, no tip' : bumps ? '  ·  ' + count(bumps) + ' cut the tip' : ''), false)
     this.speak(trip.rider, left > 0 && bumps < 3 ? trip.rider.happy : trip.rider.late)
     if (this.leaving) this.leaving.root.visible = false
     this.leaving = this.stand(trip.rider, trip.dropoff, bearing(trip.dropoff, trip.place))
@@ -242,10 +245,14 @@ export class Rides {
     const { trip, aboard } = this
     if (!trip) return this.engaged ? { title: 'Founder Rides', goal: 'Finding a rider nearby…' } : undefined
     const offer = dollars(trip.fare) + ' + tip'
-    if (aboard) return {
-      title: trip.rider.name, goal: distance(car, trip.dropoff) < 30 ? 'Pull over at ' + trip.place.name + '.'
-        : trip.place.name + ' · ' + offer + (aboard.bumps ? ' · ' + aboard.bumps + (aboard.bumps > 1 ? ' bumps' : ' bump') : ''),
-      destination: trip.dropoff, lift: 1.6, seconds: aboard.left, progress: aboard.left / trip.limit,
+    if (aboard) {
+      const { tip } = settle(trip.fare, aboard.left, trip.limit, aboard.bumps, 0, aboard.tips)
+      return {
+        title: trip.rider.name, goal: distance(car, trip.dropoff) < 40 ? 'Stop near the marker to drop off.'
+          : trip.place.name + ' · ' + dollars(trip.fare) + (tip ? ' + ' + dollars(tip) + ' tip' : ' · no tip') +
+            (aboard.bumps ? ' · ' + count(aboard.bumps) : ''),
+        destination: trip.dropoff, lift: 1.6, seconds: aboard.left, progress: aboard.left / trip.limit,
+      }
     }
     const near = distance(car, trip.pickup)
     if (this.onDuty) return {

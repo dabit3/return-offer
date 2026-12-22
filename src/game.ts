@@ -295,6 +295,8 @@ export class Game {
     return this.inOpening && this.opening.locked
   }
 
+  private exitUntil = 0
+
   private notify(message: string, seconds = 2.7) {
     this.tipTime = seconds
     this.tip = message
@@ -354,6 +356,7 @@ export class Game {
     if (action === 'rides') {
       if (this.rides.toggle()) {
         this.cancelHustles()
+        this.updatePhone()
         this.phone.close()
       }
     } else if (action === 'weather') this.view.weather.cycle()
@@ -1127,6 +1130,17 @@ export class Game {
     }
   }
 
+  private leaveOrEnterCar() {
+    if (this.rides.riding && this.time > this.exitUntil) {
+      this.exitUntil = this.time + 5
+      return this.notify('Passenger aboard   ·   ' + this.controls.label('KeyF') + '  again to cancel the ride with no fare', 5)
+    }
+    if (this.inOpening) this.roam()
+    this.started = true
+    const tip = this.driving.toggle(this.traffic.parked)
+    if (tip) this.notify(tip, 3.8)
+  }
+
   private updateRides(dt: number, accept: boolean) {
     const { driving, rides, wallet } = this
     const ride = rides.update(dt, driving.active, accept, driving.impact, this.hustling,
@@ -1251,12 +1265,7 @@ export class Game {
     if (controls.pressed('KeyF') && !this.locked && !this.active && !this.railway.aboard && !this.viewer) {
       if (this.inOpening && opening.stage !== 'ready' && opening.stage !== 'done') {
         this.notify('Chase on foot   ·   M  for free roam')
-      } else {
-        if (this.inOpening) this.roam()
-        this.started = true
-        const tip = driving.toggle(this.traffic.parked)
-        if (tip) this.notify(tip, 3.8)
-      }
+      } else this.leaveOrEnterCar()
     }
     controls.driving = !!driving.active
     if (this.inOpening || this.active) {

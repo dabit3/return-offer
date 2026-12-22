@@ -34,3 +34,20 @@ it('shows a timed delivery and its pickup prompt while on ride duty', async () =
   deckDrop.cancel()
   expect(game.objective.title).toBe('Founder Rides')
 })
+
+it('asks before leaving the car cancels a ride', async () => {
+  const { Game } = await import('../src/game')
+  const toggle = vi.fn(), notify = vi.fn()
+  const game = Object.assign(Object.create(Game.prototype), {
+    rides: { riding: true }, driving: { toggle }, traffic: {}, controls: { label: () => 'F' }, time: 20, exitUntil: 0, notify,
+  })
+  game.leaveOrEnterCar()
+  expect(toggle).not.toHaveBeenCalled()
+  expect(notify.mock.lastCall![0]).toContain('cancel the ride')
+  game.time = 30
+  game.leaveOrEnterCar()
+  expect(toggle).not.toHaveBeenCalled()
+  game.time = 32
+  game.leaveOrEnterCar()
+  expect(toggle).toHaveBeenCalledOnce()
+})
