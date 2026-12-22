@@ -138,7 +138,9 @@ export function weightRig() {
         const mark = landing[i]
         if (mesh) {
           mesh.visible = true
-          mesh.position.set(plate.x, 3.6 - 2.7 * plate.fall ** 1.7, z)
+          // Start below the objective panel, which would hide anything higher on the left.
+          mesh.position.set(plate.x, 2.45 - 1.55 * plate.fall ** 1.7, z)
+          mesh.scale.setScalar(Math.min(1, 0.2 + plate.fall * 8))
           mesh.rotation.z = Math.sin(plate.fall * 9 + plate.x) * 0.16
         }
         if (!mark) return
