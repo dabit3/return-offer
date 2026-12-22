@@ -1364,11 +1364,19 @@ export class Hud {
     const c = this.c
     const live = typeof mode === 'string'
     const { w, h } = viewfinderSize(this.width, this.height)
-    const edge = live ? w / 2 : Math.min(this.width * 0.3, this.height * 0.35)
+    let edge = live ? w / 2 : Math.min(this.width * 0.3, this.height * 0.35)
+    const panel = live ? undefined : this.missionBounds
+    let middle = this.height * (live ? .5 : .465)
+    // On a short screen the objective reaches the frame, so fit the frame between it and the prompt.
+    if (panel && middle - edge * .7 - 46 < panel.y + panel.h && this.width / 2 - edge - 8 < panel.x + panel.w) {
+      const from = panel.y + panel.h + 46, to = this.promptY(this.height) - 36 * this.layout.unit
+      edge = clamp((to - from) / 1.4, 60, edge)
+      middle = from + edge * .7
+    }
     const top = live ? h / 2 : edge * .7
     const color = mode === 'locked' ? mint : mode === 'aim' ? yellow : white
     c.save()
-    c.translate(this.width * 0.5, this.height * (live ? .5 : .465))
+    c.translate(this.width * 0.5, middle)
     c.strokeStyle = color
     c.shadowColor = '#0009'
     c.shadowBlur = 4
@@ -1963,8 +1971,10 @@ export class Hud {
         this.mission(data, { ...data.objective, feedback: undefined })
       }
     } else if (!data.objective?.dialogue && !data.objective?.flight && !sheet && !(compactPanel && task?.wires)) {
-      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder, data.objective.monitor)
+      const lens = data.objective?.viewfinder
+      if (typeof lens === 'string') this.viewfinder(lens, data.objective?.monitor)
       if (data.objective) this.mission(data, data.objective)
+      if (lens === true) this.viewfinder(lens, data.objective?.monitor)
       if (data.objective?.phones) this.phoneTags(data.objective.phones, data.camera)
       if (!data.objective?.viewfinder && !data.objective?.monitor &&
         !data.objective?.fixedView && !data.objective?.timing && !data.objective?.wires && !this.portraitPager(task)) this.radar(data)
