@@ -229,7 +229,11 @@ export class Landmarks {
     })
   }
 
-  private load(district: District, paced = false) {
+  // Behind a loading screen there are no frames to protect.
+  private arriving = false
+  private paced = () => !this.arriving
+
+  private load(district: District) {
     if (district.built || performance.now() < district.retry) return
     if (district.loading) return district.loading
     const { site, root } = district
@@ -335,7 +339,7 @@ export class Landmarks {
           node.matrixWorldAutoUpdate = false
         })
       }
-      await this.view.preload(group, paced)
+      await this.view.preload(group, this.paced)
       root.add(group)
       root.matrixWorldAutoUpdate = !!district.animate && root.visible
       district.built = district.resident = true
@@ -350,7 +354,12 @@ export class Landmarks {
     const close = this.districts.filter(({ site }) => distance(p, site) < Math.min(550, site.range))
     // Fast travel drops the textures of every hidden district.
     for (const district of this.districts) district.resident &&= district.root.visible
-    await Promise.all(close.map(district => this.load(district)))
+    this.arriving = true
+    try {
+      await Promise.all(close.map(district => this.load(district)))
+    } finally {
+      this.arriving = false
+    }
   }
 
   update(p: Point, time: number) {
@@ -359,10 +368,10 @@ export class Landmarks {
       const { site, root } = district
       const range = distance(p, site)
       if (range < site.range + 160) {
-        if (!district.built) void this.load(district, true)
+        if (!district.built) void this.load(district)
         else if (!district.resident) {
           district.resident = true
-          void this.view.preload(root, true)
+          void this.view.preload(root, this.paced)
         }
       } else if (district.resident && range > site.range + 480) {
         district.resident = false

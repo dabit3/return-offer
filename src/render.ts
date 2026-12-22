@@ -276,7 +276,7 @@ export class View {
 
   // Compile and upload scenery before it joins the scene. While the game is
   // running, spread the uploads over successive frames.
-  async preload(root: T.Object3D, paced = false) {
+  async preload(root: T.Object3D, paced: () => boolean) {
     if (this.contextLost) return
     const previous = this.gl.getRenderTarget()
     this.gl.setRenderTarget(this.target)
@@ -287,7 +287,9 @@ export class View {
       this.gl.setRenderTarget(previous)
     }
     await compiled
-    await uploadTextures(this.gl, imageTextures(root, this.uniformsOf), paced ? this.uploadTurn : undefined)
+    await uploadTextures(this.gl, imageTextures(root, this.uniformsOf), async () => {
+      if (paced()) await this.uploadTurn()
+    })
   }
 
   uploadVisible() {
@@ -299,7 +301,13 @@ export class View {
   }
 
   private queued = Promise.resolve()
-  private uploadTurn = () => this.queued = this.queued.then(() => new Promise(resolve => requestAnimationFrame(() => resolve())))
+  private uploadTurn() {
+    return this.queued = this.queued.then(() => new Promise(resolve => {
+      requestAnimationFrame(() => resolve())
+      // Background tabs draw no frames.
+      setTimeout(resolve, 100)
+    }))
+  }
 
   get duskEnabled() { return this.weather.mood === 'neon-dusk' }
 
