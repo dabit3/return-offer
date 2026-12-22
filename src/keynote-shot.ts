@@ -101,7 +101,7 @@ export class KeynoteShot {
 
   // Warns the director before the copy crosses into the cut.
   get incoming() {
-    return this.kind === 'cut' && !this.trespass && follow(routes.cut.copy, this.seconds + .35) < this.copy.side - .1
+    return this.kind === 'cut' && !this.trespass && follow(routes.cut.copy, this.seconds + .6) < square.halfWidth + robotHalf
   }
 
   get trespass() {

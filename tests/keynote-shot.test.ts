@@ -92,17 +92,21 @@ it('shows both job tags and yesterday’s date throughout the tape', () => {
   }
 })
 
-it('warns before the copy barges into the cut, never while it leaves', () => {
+it('warns before each time the copy barges into the cut, never for its feint', () => {
   const shot = new KeynoteShot(3)
-  shot.step(1 / 30, { ...still, cue: true, hold: true })
-  let warned = 0
-  while (!shot.trespass) {
-    if (shot.incoming) warned += 1 / 30
-    shot.step(1 / 30, { ...still, hold: true })
+  let warned = 0, entries = 0
+  for (let i = 0; i < 12 * 30 && !shot.done && !shot.missed; i++) {
+    const { incoming } = shot
+    shot.step(1 / 30, { ...still, cue: i === 0, hold: false })
+    if (incoming) warned++
+    if (shot.trespass && warned) {
+      expect(warned / 30).toBeGreaterThan(.4)
+      entries++
+      warned = 0
+    } else if (warned) expect(warned / 30).toBeLessThan(.7)
   }
-  expect(warned).toBeGreaterThan(.4)
-  while (shot.trespass) shot.step(1 / 30, still)
-  expect(shot.incoming).toBe(false)
+  expect(entries).toBe(2)
+  expect(warned).toBe(0)
 })
 
 it('marks the copy while it crosses behind the screen', () => {
