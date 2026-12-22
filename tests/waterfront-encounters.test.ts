@@ -48,7 +48,7 @@ import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
 import { returnOfferRoute } from '../src/return-offer'
 import { brakeX, rollbackX } from '../src/rollback'
-import { RunwayWeather } from '../src/runway-weather'
+import { RunwayWeather, yardPoint } from '../src/runway-weather'
 import { rooftopFounder } from '../src/salesforce-park'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
@@ -271,6 +271,25 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
             expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
             expect(collision.blocked(point, 0.4)).toBe(false)
             for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+          }
+        }
+      }
+      return
+    }
+    if (mission instanceof RunwayWeather) {
+      // The lane Miles runs, the counters and the three queues behind them.
+      const roads = [...city.streets.values()].filter(street => street.grade !== 7 && street.closest(job).distance < 40)
+      for (let x = -7; x <= 7; x += 0.5) {
+        for (let z = -5.5; z <= 1.5; z += 0.5) {
+          const point = yardPoint(x, z)
+          expect(city.ground(point), JSON.stringify(point)).toBeCloseTo(city.ground(job), 0)
+          expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
+          expect(collision.blocked(point, 0.5), JSON.stringify(point)).toBe(false)
+          expect(roads.find(street => street.closest(point).distance < street.halfWidth + 1)?.name).toBeUndefined()
+          expect(parkEncounter(point)).toBeUndefined()
+          for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+          for (const interaction of [checkout, handoff, parkPoint(7.76, 4.84)]) {
+            expect(distance(interaction, point)).toBeGreaterThan(5)
           }
         }
       }

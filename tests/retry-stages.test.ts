@@ -60,6 +60,10 @@ function mission(index: number, failed: string[] = []) {
     const turn = angleDelta(crew.runner.yawView, bearing(crew.runner.position, destination))
     return { forward: 1, lookX: clamp(turn, -.06, .06) }
   }
+  const toCue = (): Input => {
+    const way = assignment.objective?.cue?.text.split(' ')[0]
+    return { side: way === 'LEFT' ? -1 : way === 'RIGHT' ? 1 : 0 }
+  }
   const fail = (input?: () => Input) => until(() => assignment.status === 'failed', input, 120)
   const retry = () => {
     expect(assignment.retryCheckpoint()).toBe(true)
@@ -79,7 +83,7 @@ function mission(index: number, failed: string[] = []) {
     if (state === 'restart') throw new Error('Replay lost')
     return state
   }
-  return { assignment, attempt, crew, step, until, goal, at, toMarker, fail, retry, verify }
+  return { assignment, attempt, crew, step, until, goal, at, toMarker, toCue, fail, retry, verify }
 }
 
 type Run = ReturnType<typeof mission>
@@ -172,6 +176,8 @@ describe.each([
       const { prompt, seconds, goal } = run.assignment.objective!
       // The pitch is untimed until the first move on the real board, so clear the warm-up and move once.
       if (/seat both bots/i.test(goal)) return { press: { 60: 'KeyD', 120: 'KeyS', 300: 'KeyD' }[++moves] }
+      // Runway Weather has no marker: its practice cue says which way to run.
+      if (goal.startsWith('Run to')) return run.toCue()
       if (walk && !prompt) return run.toMarker()
       if (!prompt || seconds !== undefined || presses > 12) return {}
       presses++
@@ -282,6 +288,16 @@ describe('later stages', () => {
     run.until(() => (run.assignment as unknown as { online: number }).online === 2, act)
     run.fail()
     finishes(run, 'Retry relay 3', act)
+  })
+
+  it('reopens the quarter at the plan choice after three walkouts', () => {
+    const run = mission(16)
+    const act = (): Input => run.at('Pick how')() ? { press: 'KeyE' } : run.toCue()
+    run.step({ press: 'KeyE' })
+    run.until(run.at('Month 1'), act)
+    run.fail()
+    expect(run.attempt.errors).toBe(3)
+    finishes(run, 'Retry quarter', act)
   })
 
   it('retakes the second photo after two bad shots', () => {

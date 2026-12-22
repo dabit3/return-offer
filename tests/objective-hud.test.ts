@@ -210,13 +210,13 @@ it.each(['completion', 'failure'] as const)('hides scene text behind the %s card
 })
 
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
-  const goal = '36 crews walked. Boost before the queue fills.'
-  const task = { title: 'Runway Weather', goal, prompt: 'Retry mission' }
+  const goal = '3 crews walked out. Run to the red countdown first, and use a cloud burst when two lines wait.'
+  const task = { title: 'Runway Weather', goal, prompt: 'Retry quarter' }
   const { hud, text, controls, box, scale } = setup(task, 430, 260)
   hud.draw({ title: task.title, objective: task, failure: goal, sound: 'on' } as Display)
   const labels = text.mock.calls.map(([label]) => label)
   expect(labels).toContain('MISSION FAILED')
-  expect(labels).toContain('Retry mission')
+  expect(labels).toContain('Retry quarter')
   expect(labels.join(' ').split(goal)).toHaveLength(2)
   const [, top, , h] = box.mock.calls[0]
   expect(controls.panel!.y).toBeGreaterThan((top + h) * scale)
@@ -230,7 +230,7 @@ it('fits the drone briefing, forecast and next route between radar, turn and but
   const turn = { at: 36, name: 'Marine Dr', angle: 1 }
   const tasks: Objective[] = [
     { title: 'Not a Feature', goal: 'Pilot Mei’s drone. Test two fixes or sell a slot for $120k.', destination, direct: true },
-    { title: 'Runway Weather', goal: 'Run a quarter of live demand with Mei.', destination, direct: true },
+    { title: 'Runway Weather', goal: 'Keep Mei’s crews served for a quarter.', destination, direct: true },
     { title: 'The Second Shift', goal: 'Follow the route to Torpedo Wharf.', destination },
   ]
   for (const task of tasks) {
