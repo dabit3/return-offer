@@ -535,4 +535,6 @@ it('says what is safe, what restarts and what to do', () => {
   expect(interruptionText({ kind: 'restart', completed: 1, forgiven: false }, true).body)
     .toBe('Your 1 verified mission is safe. Reload to pick your verified run back up. ' +
       'This finish is saved on this device, but it still needs one more play to be verified.')
+  const finish = interruptionText({ kind: 'restart', completed: 25, forgiven: false, finished: true }, true)
+  expect(finish).toEqual({ title: 'Your finish is verified', body: 'Reload, then open Career to get your score link.' })
 })

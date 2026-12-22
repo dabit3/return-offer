@@ -63,11 +63,17 @@ export class Campaign {
   private action: 'begin' | 'retry' | 'play' = 'begin'
   private ended = 0
   private pitch?: string
+  // Missions verified before the last one the page uploaded in full.
+  private sentAfter?: number
   message = 'This is a local score. Only a new, verified playthrough can be shared.'
   recording = false
   notice?: Interruption | { kind: 'message' }
   get online() { return !!this.status }
   get needsRestart() { return !!this.status?.restart }
+  // Every input of the finale was sent, but no reply said it was verified.
+  private awaitsLink(career: Career) {
+    return !this.status && career.stored && this.sentAfter === career.jobs.filter(job => job.type === 'story').length - 1
+  }
   get choices(): Choices | undefined {
     const choices = this.status?.choices
     if (!choices) return
@@ -152,6 +158,7 @@ export class Campaign {
       this.queue = Promise.resolve()
     }
     this.action = checkpoint ? 'retry' : 'begin'
+    this.sentAfter = undefined
     this.ended = sound.endedCues
     this.recording = sound.storyClock = true
   }
@@ -177,6 +184,7 @@ export class Campaign {
     // A server-requested restart replaces the cursor. Discard responses and
     // retries from the old simulation even if it reused this sequence.
     const cursor = this.status
+    if (end === 'ready') this.sentAfter = cursor.completed
     const { id } = cursor
     const sequence = cursor.sequence++
     const earlier = this.queue
@@ -238,13 +246,15 @@ export class Campaign {
   }
 
   private stop() {
+    this.sentAfter = undefined
     this.notice = { kind: 'message' }
     this.message = 'Verification stopped. Your progress is saved here. Reload to replay what wasn’t verified.'
   }
 
   private interrupt(status: Status, kind: Interruption['kind'], sound: Sound) {
     this.disconnect(sound)
-    this.notice = { kind, completed: status.completed, forgiven: !!status.forgiven }
+    if (!status.link) this.sentAfter = undefined
+    this.notice = { kind, completed: status.completed, forgiven: !!status.forgiven, ...(status.link && { finished: true }) }
     this.message = 'Reload to keep your verified run going. Your progress is saved here.'
   }
 
@@ -281,6 +291,17 @@ export class Campaign {
       const score = career.performance
       if (!status?.link || status.performance.score !== score.score ||
           status.performance.activeMs !== score.activeMs || status.performance.errors !== score.errors) {
+        if (this.awaitsLink(career)) {
+          notice.textContent = 'Lost touch with the score server. Reload, then check Career for your score link.'
+          const row = document.createElement('div')
+          const reload = document.createElement('button')
+          reload.className = 'primary'
+          reload.textContent = 'Reload for score link'
+          reload.onclick = () => location.reload()
+          row.append(reload)
+          section.append(row)
+          return
+        }
         notice.textContent = career.unverified ? replayPrompt(career.unverified) : this.message
         return
       }
