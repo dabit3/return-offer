@@ -387,9 +387,8 @@ async function playCampaign() {
     assert.doesNotMatch(start, /Skip intro/)
     if (site === 'whiteboard') {
       assert.doesNotMatch(await press('r'), /Skip intro/)
-      assert.match(await run(site, 'miss'), /Retry mission/)
-      assert.match(await press('e'), /Skip intro/)
-      assert.match(await press('Enter'), /Sprint after the whiteboard!/)
+      assert.match(await run(site, 'miss'), /Retry chase/)
+      assert.match(await press('e'), /Sprint after the whiteboard!/)
       assert.match(await press('r'), /Skip intro/)
     }
     if (site === 'pitch') {
@@ -403,10 +402,18 @@ async function playCampaign() {
       const expired = await run('pitch', 'miss', [
         { name: 'one-seat', labels: ['1 / 2 seats', '$30', '$40', '−$10'] },
       ])
-      assert.match(expired, /Time’s up.*Retry mission/)
+      assert.match(expired, /Time’s up.*Retry seating/)
       await shot('pitch-timeout')
       assert.equal((await get()).round, undefined)
-      await press('e')
+      assert.match(await press('e'), /Seat both bots/)
+      await press('r')
+    }
+    if (site === 'found') {
+      assert.match(await run(site, 'miss'), /Retry drive/)
+      await shot('found-failed')
+      assert.match(await press('e'), /Dodge scooters/)
+      await shot('found-retry')
+      await press('r')
     }
     if (site === 'publicbeta') {
       assert.ok(start.includes('Use Toni’s launcher. Land one batch in each cart.'))
@@ -417,10 +424,11 @@ async function playCampaign() {
       await shot('publicbeta-retry')
     }
     if (site === 'incidentreview') {
-      assert.match(await run(site, 'miss'), /Retry mission/)
+      assert.match(await run(site, 'miss'), /Retry rollback/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
-      assert.match(await press('e'), /Skip intro/)
+      assert.doesNotMatch(await press('e'), /Skip intro/)
       await shot('rollback-retry')
+      assert.match(await press('r'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     if (site === 'paidpilot') {
@@ -438,13 +446,15 @@ async function playCampaign() {
       assert.match(await run(site, 'miss'), /Customer lost/)
       assert.equal((await get()).renewal, undefined)
       assert.deepEqual((await get()).completed, list.slice(0, i))
-      assert.match(await press('e'), /Skip intro/)
+      assert.match(await press('e'), /30 DAYS AVAILABLE/)
+      assert.match(await press('r'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     if (site === 'thekeynote') {
       assert.match(await run(site, 'miss'), /Three misses/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
-      assert.match(await press('e'), /Skip intro/)
+      assert.match(await press('e'), /SHOT 1\/4/)
+      assert.match(await press('r'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
     const cut = site === 'alignment' ? 'safe' : site === 'incidentreview' ? 'jam' : 'ok'
@@ -474,7 +484,7 @@ async function playCampaign() {
     assert.deepEqual(Object.keys(progress.runs), progress.completed)
     assert.ok(progress.runs[site].activeMs > 0, 'No active time for ' + site)
     assert.equal(progress.attempt, undefined)
-    if (['whiteboard', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'paidpilot', 'renewal', 'thekeynote'].includes(site)) {
+    if (['whiteboard', 'found', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'paidpilot', 'renewal', 'thekeynote'].includes(site)) {
       assert.ok(progress.runs[site].errors > 0, 'Missed error in ' + site)
     }
     if (site === 'pitch') beforeActTwo = await get()
