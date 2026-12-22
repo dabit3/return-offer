@@ -209,7 +209,7 @@ export class StreetFights {
   // Swing the camera off the line to the attacker so Miles doesn't hide him.
   private frame(dt: number, runner: Runner) {
     const them = this.attacker
-    if (!them || runner.firstPerson || runner.lastLook < 0.6 || runner.speed > 2.5 || distance(runner.position, them) > 6) return
+    if (!them || runner.firstPerson || runner.lastLook < 0.6 || runner.speed > 0.2 || distance(runner.position, them) > 6) return
     const toward = bearing(runner.position, them)
     const side = angleDelta(toward, runner.yawView) < 0 ? -1 : 1
     runner.yawView = turn(runner.yawView, toward + side * 0.85, 2.4, dt)
