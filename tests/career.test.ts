@@ -113,6 +113,29 @@ describe('Career saves', () => {
     expect(resume().state.attempt).toEqual({ id: lab.id, activeMs: 4200, errors: 1 })
   })
 
+  it.each([false, true])('saves free-roam travel between checkpoints on exit (cached: %s)', persisted => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    career.checkpoint(position, position.yaw)
+    const runner = { position: { x: position.x + 8, y: 3, z: position.z }, yawView: 0.4 }
+    const game = Object.assign(Object.create(Game.prototype), { career, runner, started: true, busy: false })
+    game.interruptOnExit()
+    window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted }))
+    expect(resume().state.position).toEqual({ ...runner.position, yaw: runner.yawView })
+    expect(resume().state.attempt).toBeUndefined()
+  })
+
+  it('keeps the previous checkpoint when leaving during fast travel', () => {
+    vi.stubGlobal('window', new EventTarget())
+    const career = resume()
+    career.checkpoint(position, position.yaw)
+    const runner = { position: { x: 0, z: 0 }, yawView: 0 }
+    const game = Object.assign(Object.create(Game.prototype), { career, runner, started: true, busy: true })
+    game.interruptOnExit()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(resume().state.position).toEqual(position)
+  })
+
   it('keeps a newer save made while the page was cached', () => {
     vi.stubGlobal('window', new EventTarget())
     const career = resume()
