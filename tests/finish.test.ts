@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Career, type Job, type Progress } from '../src/career'
-import { creditRows, endingCopy } from '../src/finish'
+import { creditRows } from '../src/credits'
+import { endingCopy } from '../src/finish'
 
 const place = { x: 0, z: 0, yaw: 0, type: 'story', area: 'SoMa', payout: 0, result: '', brief: '' } as const
 const jobs: Job[] = [
@@ -65,4 +66,20 @@ it('does not invent records for a save from before scoring, or a lesson for a cl
   expect(creditRows(old)[0][1]).toEqual([['Clean clears', '0 of 0']])
   const { toughest } = load({ completed, runs: { pitch: { activeMs: 1000, errors: 0 } } }).summary
   expect(toughest).toBeUndefined()
+})
+
+it('offers the credits from Career only once every mission is done', () => {
+  const buttons = (completed: string[]) => {
+    const nodes: { tag: string, textContent: string }[] = []
+    vi.stubGlobal('document', { createElement(tag: string) {
+      const node = { tag, textContent: '', append: vi.fn(), appendChild: vi.fn(), addEventListener: vi.fn(), setAttribute: vi.fn() }
+      nodes.push(node)
+      return node
+    } })
+    load({ completed }).profile(vi.fn())
+    return nodes.filter(node => node.tag === 'button').map(node => node.textContent)
+  }
+  const ids = jobs.map(job => job.id)
+  expect(buttons(ids.slice(0, -1))).not.toContain('Roll credits')
+  expect(buttons(ids)).toContain('Roll credits')
 })
