@@ -44,8 +44,9 @@ function summary(row: Row, restart = false, forgiven = false) {
   const state: ReplayState = JSON.parse(row.state)
   const { progress, phase } = state
   const performance = campaignScore(Object.values(progress.runs ?? {}))
+  const { company, renewal, sprint, outcome, terms } = progress
   return { id: row.id, sequence: row.sequence, completed: progress.completed.length, phase, link: row.link, performance,
-    failed: progress.failed, restart: restart ? restartAttempt(state, forgiven) : undefined,
+    choices: { company, renewal, sprint, outcome, terms }, failed: progress.failed, restart: restart ? restartAttempt(state, forgiven) : undefined,
     forgiven: forgiven && phase !== 'ready' }
 }
 
