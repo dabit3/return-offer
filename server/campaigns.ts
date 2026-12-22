@@ -3,11 +3,11 @@ import { mkdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { campaignScore } from '../src/scoring.ts'
+import { campaignScore, totalScore } from '../src/scoring.ts'
 import { batchSize, tick, validFrame } from '../src/story-input.ts'
 import { digest, Invalid, type Ledger } from './ledger.ts'
 import { Replay } from './replay/client.ts'
-import { restartAttempt, type Batch, type ReplayState } from './replay/protocol.ts'
+import { settleAttempts, type Batch, type ReplayState } from './replay/protocol.ts'
 
 const uid = () => randomBytes(16).toString('hex')
 const validId = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
@@ -31,22 +31,25 @@ interface Row {
 }
 
 function parseBatch(payload: Record<string, unknown>): Batch {
-  const { action, frames, sequence, pitch } = payload
-  if (Object.keys(payload).some(key => !['action', 'frames', 'sequence', 'pitch'].includes(key)) ||
+  const { action, frames, sequence, pitch, job } = payload
+  if (Object.keys(payload).some(key => !['action', 'frames', 'sequence', 'pitch', 'job'].includes(key)) ||
       (action !== 'begin' && action !== 'play' && action !== 'retry') ||
       typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 0 ||
       !Array.isArray(frames) || !frames.length || frames.length > batchSize || !frames.every(validFrame) ||
-      (pitch !== undefined && !validId(pitch))) throw new Invalid(400)
-  return { action, sequence, frames, pitch: pitch as string | undefined }
+      (pitch !== undefined && !validId(pitch)) ||
+      (job !== undefined && (action !== 'begin' || typeof job !== 'string' || !job || job.length > 40))) throw new Invalid(400)
+  return { action, sequence, frames, pitch: pitch as string | undefined, ...(job !== undefined && { job: job as string }) }
 }
 
 function summary(row: Row, restart = false, forgiven = false) {
   const state: ReplayState = JSON.parse(row.state)
   const { progress, phase } = state
+  const attempts = settleAttempts(state, forgiven)
   const performance = campaignScore(Object.values(progress.runs ?? {}))
   const { company, renewal, sprint, outcome, terms } = progress
   return { id: row.id, sequence: row.sequence, completed: progress.completed.length, phase, link: row.link, performance,
-    choices: { company, renewal, sprint, outcome, terms }, failed: progress.failed, restart: restart ? restartAttempt(state, forgiven) : undefined,
+    choices: { company, renewal, sprint, outcome, terms }, failed: progress.failed, side: attempts.side,
+    restart: restart ? attempts.attempt : undefined,
     forgiven: forgiven && phase !== 'ready' }
 }
 
@@ -139,7 +142,8 @@ export class Campaigns {
     return this.status(this.find(owner, id), true)
   }
 
-  private finish({ progress, phase }: ReplayState, finishedAt: number) {
+  // Side jobs finished after the campaign sign a higher score for the same run ID.
+  private finish({ progress, phase }: ReplayState, finishedAt: number, previous: string | null) {
     if (progress.completed.length < missionCount) return null
     const ids = progress.completed
     const runs = ids.map(id => progress.runs?.[id])
@@ -147,8 +151,8 @@ export class Campaigns {
         ids[0] !== 'localhost' || ids.at(-1) !== 'returnoffer' ||
         runs.some(run => !run || !Number.isSafeInteger(run.activeMs) || run.activeMs <= 0 ||
           !Number.isSafeInteger(run.errors) || run.errors < 0)) throw new Invalid(422)
-    const score = campaignScore(runs.map(run => run!))
-    const id = uid()
+    const score = totalScore(runs.map(run => run!), progress.side)
+    const id = previous ? new URL(previous).pathname.slice('/score/'.length) : uid()
     const record = { v: 1, id, ...score, missions: missionCount, finishedAt }
     const payload = Buffer.from(JSON.stringify(record)).toString('base64url')
     const signature = sign(null, Buffer.from('return-offer:finish:v1:' + payload), this.key).toString('base64url')
@@ -166,7 +170,7 @@ export class Campaigns {
     if (build && build !== this.replay.build) return { ...this.status(row, true), update: true }
     // Batches may queue behind a slow replay, but only in order and without gaps.
     const previous = this.busy.get(id)
-    if (row.link || batch.sequence !== (previous ? previous.sequence + 1 : row.sequence) ||
+    if (batch.sequence !== (previous ? previous.sequence + 1 : row.sequence) ||
         batch.sequence >= row.sequence + maxPending) throw new Invalid(409)
     const result = previous
       ? previous.result.then(() => this.accept(owner, this.find(owner, id), batch, hash, now, ledger, build))
@@ -182,7 +186,7 @@ export class Campaigns {
     const { id } = row
     // Batches queued behind the one that found the newer worker are outdated too.
     if (build && build !== this.replay.build) return { ...this.status(row, true), update: true }
-    if (row.link || batch.sequence !== row.sequence) throw new Invalid(409)
+    if (batch.sequence !== row.sequence) throw new Invalid(409)
     if (now - row.updated > expiry) throw new Invalid(410)
     // Spend one server-clock tick per input. Bound both catch-up after a
     // pause and how far a jittery connection can run ahead of real time.
@@ -190,6 +194,7 @@ export class Campaigns {
     if (due > now + 750) throw new Invalid(429)
     const funding = batch.pitch ? ledger.pitch(owner, batch.pitch) : undefined
     const state: ReplayState = JSON.parse(row.state)
+    if (row.link && !batch.job && !state.side) throw new Invalid(409)
     const result = await this.replay.play({ id, ...state, batch, funding, forgiven: this.interrupted(row) }, build)
     if (result === 'update') return { ...this.status(row, true), update: true }
     if (result === 'restart') {
@@ -197,13 +202,16 @@ export class Campaigns {
       // it would replay old rules in a loop, adding an error each time. Refuse, so it
       // plays on locally and its next load catches up.
       if (build === '') throw new Invalid(422)
-      return this.status(row, true)
+      const { side } = state
+      const status = this.status(row, true)
+      return side ? { ...status, restart: { id: side, ...status.side.attempts[side] } } : status
     }
-    const link = this.finish(result, now)
+    const scored = result.phase === 'ready' && (!row.link || !!state.side || !!batch.job)
+    const link = scored ? this.finish(result, now, row.link) : row.link
     const write = this.db.prepare(`UPDATE campaigns SET sequence = sequence + 1,
       state = ?, last = ?, due = ?, updated = ?, link = ?
-      WHERE id = ? AND owner = ? AND sequence = ? AND link IS NULL`)
-      .run(JSON.stringify(result), hash, due, now, link, id, owner, row.sequence)
+      WHERE id = ? AND owner = ? AND sequence = ? AND link IS ?`)
+      .run(JSON.stringify(result), hash, due, now, link, id, owner, row.sequence, row.link)
     if (!write.changes) throw new Invalid(409)
     return this.read(owner, id)
   }

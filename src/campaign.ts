@@ -3,6 +3,7 @@ import type { Controls } from './controls'
 import type { Fundraiser } from './fundraiser'
 import { shareActions } from './fundraiser'
 import { reconnectMessage } from './reconnect-notice'
+import type { SideScore } from './scoring'
 import type { Sound } from './sound'
 import { batchSize, capture } from './story-input'
 import { type Interruption, unsavedFinish } from './update-notice'
@@ -31,6 +32,7 @@ interface Status {
   restart?: Career['state']['attempt']
   performance: Career['performance']
   link: string | null
+  side?: SideScore
   failed?: string[]
   choices?: Choices
   build?: string
@@ -62,6 +64,7 @@ export class Campaign {
   private frames: number[][] = []
   private action: 'begin' | 'retry' | 'play' = 'begin'
   private ended = 0
+  private job?: Job
   private pitch?: string
   // Missions verified before the last one that ended with its upload under way.
   private sentAfter?: number
@@ -70,6 +73,10 @@ export class Campaign {
   notice?: Interruption | { kind: 'message' }
   get online() { return !!this.status }
   get needsRestart() { return !!this.status?.restart }
+  get side() { return this.status?.side }
+  // The server decides whether the job just played counts.
+  verifying(job: Job) { return this.online && this.job === job }
+  restarts(job: Job) { return this.status?.restart?.id === job.id }
   // The finale was on its way to the server, but no reply says whether it arrived.
   private awaitsLink(career: Career) {
     return !this.status && career.stored && this.sentAfter === career.jobs.filter(job => job.type === 'story').length - 1
@@ -136,12 +143,13 @@ export class Campaign {
         } else if (status.restart) {
           if (status.restart.id !== career.next?.id) return
           state.attempt = status.restart
-        } else if (status.phase === 'ready') {
+        } else {
           // The server never saw this attempt begin, so its clock starts at zero.
           state.attempt = undefined
         }
       }
       career.matchFailures(status.completed, status.failed ?? [])
+      career.adoptSide(status.side)
       status.restart = undefined
       this.status = status
       state.campaign = status.id
@@ -150,13 +158,16 @@ export class Campaign {
   }
 
   begin(job: Job, career: Career, sound: Sound, checkpoint = false) {
-    if (!this.status || job !== career.next) return
-    if (this.status.restart) {
-      if (this.status.restart.id !== job.id || checkpoint) return
-      career.state.attempt = this.status.restart
+    this.job = undefined
+    if (!this.status || (job.type === 'gig' ? this.side?.runs[job.id] : job !== career.next || this.status.link)) return
+    const { restart } = this.status
+    if (restart) {
+      if ((restart.id !== job.id && job.type === 'story') || checkpoint) return
+      career.adoptAttempt(restart)
       this.status.restart = undefined
       this.queue = Promise.resolve()
     }
+    this.job = job
     this.action = checkpoint ? 'retry' : 'begin'
     this.sentAfter = undefined
     this.ended = sound.endedCues
@@ -177,6 +188,8 @@ export class Campaign {
     if (end) this.recording = sound.storyClock = false
     if (!this.frames.length || (!end && this.frames.length < batchSize)) return
     const { frames, action, pitch } = this
+    const side = this.job?.type === 'gig' ? this.job.id : undefined
+    const job = action === 'begin' ? side : undefined
     this.frames = []
     this.pitch = undefined
     this.action = 'play'
@@ -184,7 +197,7 @@ export class Campaign {
     // A server-requested restart replaces the cursor. Discard responses and
     // retries from the old simulation even if it reused this sequence.
     const cursor = this.status
-    if (end === 'ready') this.sentAfter = cursor.completed
+    if (end === 'ready' && !side) this.sentAfter = cursor.completed
     const { id } = cursor
     const sequence = cursor.sequence++
     const earlier = this.queue
@@ -200,7 +213,7 @@ export class Campaign {
       for (let sends = 1; this.status === cursor; sends++) {
         try {
           // Browsers refuse keepalive bodies beyond 64 KiB in flight.
-          return await request('/' + id, { sequence, action, frames, pitch }, undefined, !losses)
+          return await request('/' + id, { sequence, action, frames, pitch, job }, undefined, !losses)
         } catch (error) {
           // 409: out of order, or still replaying. 429: ahead of real time.
           // Both can clear once earlier batches settle. Resend a lost upload
@@ -288,9 +301,7 @@ export class Campaign {
     }
     void this.queue.then(() => {
       const status = this.status
-      const score = career.performance
-      if (!status?.link || status.performance.score !== score.score ||
-          status.performance.activeMs !== score.activeMs || status.performance.errors !== score.errors) {
+      if (!status?.link || !career.matchesScore(status.completed, status.performance) || !career.matchesSide(status.side)) {
         if (!status && !career.stored && career.state.campaign) {
           notice.textContent = unsavedFinish
           return
