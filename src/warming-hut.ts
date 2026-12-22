@@ -36,9 +36,87 @@ function shop(x: number, z: number) {
   return offset(store, store.yaw, -z, x)
 }
 
+// The sheds' sashes share the zinc mesh and are told apart only by their blue-black
+// vertex color. Measure each pane so the shader can place its glazing bars.
+function measureSashes({ geometry, scale }: T.Mesh) {
+  const { position, normal, color } = geometry.attributes
+  const index = geometry.index!
+  const sash = new Float32Array(position.count * 4)
+  const p = new T.Vector3(), n = new T.Vector3()
+  const seen = new Map<number, Set<number>>()
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+    const [a] = corners
+    if (color.getZ(a) - color.getX(a) < .002 || color.getZ(a) > .019 || Math.abs(normal.getY(a)) > .1) continue
+    const quad = corners.map(v => seen.get(v)).find(Boolean) ?? new Set<number>()
+    for (const v of corners) {
+      quad.add(v)
+      seen.set(v, quad)
+    }
+  }
+  for (const quad of new Set(seen.values())) {
+    const points = [...quad].map(v => {
+      p.fromBufferAttribute(position, v).multiply(scale)
+      n.fromBufferAttribute(normal, v)
+      return { v, x: p.x * n.z - p.z * n.x, y: p.y }
+    })
+    const left = Math.min(...points.map(q => q.x)), right = Math.max(...points.map(q => q.x))
+    const bottom = Math.min(...points.map(q => q.y)), top = Math.max(...points.map(q => q.y))
+    if (right - left < .3 || top - bottom < .3) continue
+    for (const q of points) sash.set([q.x - left, q.y - bottom, right - left, top - bottom], q.v * 4)
+  }
+  geometry.setAttribute('sash', new T.BufferAttribute(sash, 4))
+}
+
+function glazeSheds(material: T.MeshStandardMaterial) {
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = 'attribute vec4 sash;\nvarying vec4 lights;\n' + shader.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nlights = sash;')
+    shader.fragmentShader = 'varying vec4 lights;\n' + shader.fragmentShader
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        float pane = step(.29,lights.z);
+        vec2 size = max(lights.zw,.01);
+        vec2 count = max(vec2(1.),floor(size/vec2(.36,.46)+.5));
+        vec2 bar = abs(fract(lights.xy/size*count+.5)-.5)*size/count;
+        vec2 soft = fwidth(lights.xy);
+        vec2 wood = 1.-smoothstep(vec2(.013),vec2(.013)+soft+.002,bar);
+        float muntin = pane*max(wood.x,wood.y);
+        pane -= muntin;
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.6,.57,.5),muntin);
+      `)
+      .replace('#include <roughnessmap_fragment>', `
+        #include <roughnessmap_fragment>
+        roughnessFactor = mix(mix(roughnessFactor,.07,pane),.7,muntin);
+      `)
+      .replace('#include <metalnessmap_fragment>', `
+        #include <metalnessmap_fragment>
+        metalnessFactor *= 1. - pane - muntin;
+      `)
+      .replace('#include <normal_fragment_maps>', `
+        vec3 sheet = normal;
+        #include <normal_fragment_maps>
+        normal = normalize(mix(normal,sheet,pane));
+      `)
+      .replace('#include <opaque_fragment>', `
+        vec3 facing = normalize(vViewPosition);
+        vec3 bounce = transformDirectionByInverseViewMatrix(reflect(-facing,normal),viewMatrix);
+        float fresnel = pow(1.-clamp(dot(normal,facing),0.,1.),3.);
+        float heading = atan(bounce.z,bounce.x);
+        float ridge = .07 + .035*sin(heading*11.) + .02*sin(heading*29.+1.) + .009*sin(heading*83.);
+        vec3 outdoors = mix(vec3(.045,.052,.038),vec3(.36,.47,.58),smoothstep(ridge-.012,ridge+.012,bounce.y));
+        outgoingLight += pane * outdoors * (.15+.62*fresnel);
+        #include <opaque_fragment>
+      `)
+  }
+}
+
 export function buildStore(group: T.Group, assets: Assets, windows: WindowReflection) {
   const hut = assets.models.warminghut.scene.clone()
   hut.position.set(crissyField.x, base, crissyField.z)
+  const zinc = hut.getObjectByName('shell_zinc') as T.Mesh
+  measureSashes(zinc)
+  glazeSheds(zinc.material as T.MeshStandardMaterial)
   windows.addLandmark([shop(-5, 12.6), shop(5, 12.6), shop(5, -12.6), shop(-5, -12.6)])
   group.add(glazeLandmark(hut, windows, new T.Vector2(5, 3)))
   const birds = Array.from({ length: 7 }, (_, i) => assets.object('gull', 1.08 + i * .047))
