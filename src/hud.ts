@@ -1358,6 +1358,16 @@ export class Hud {
   }
 
   private subtitleLayout(line: Subtitle) {
+    const box = this.subtitleAboveActions(line)
+    const speed = this.speedBounds
+    if (!speed || this.layout.tiny || box.x + box.width <= speed.x || box.y + box.h <= speed.y ||
+      box.y >= speed.y + speed.h) return box
+    if (this.layout.narrow) return { ...box, y: speed.y - bannerGap - box.h }
+    const lane = this.bottomLane()
+    return this.subtitleBox(line, { ...lane, w: speed.x - bannerGap - lane.x })
+  }
+
+  private subtitleAboveActions(line: Subtitle) {
     const { panel } = this.controls
     const full = this.subtitleBox(line, this.bottomLane(0, false))
     // Make room for an action button only when the full-width caption would reach it.

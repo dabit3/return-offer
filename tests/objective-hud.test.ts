@@ -816,6 +816,27 @@ it.each([[844, 390], [390, 844], [667, 375]])('shows alerts, but not key hints, 
 })
 
 it.each([
+  [390, 844, true], [390, 844, false], [360, 640, true], [360, 640, false],
+  [667, 375, true], [667, 375, false], [844, 390, true], [844, 390, false],
+])('keeps a passenger’s caption, and a portrait alert above it, off the speedometer at %i×%i (touch %s)', (width, height, touch) => {
+  const { hud, controls, box, scale } = setup({ title: 'Series B Founder', goal: '' }, width, height)
+  Object.assign(controls, { onFootMission: false, driving: true, touch })
+  hud['radar'] = vi.fn()
+  hud.draw({ tip: 'Passenger aboard · EXIT again to cancel the ride with no fare', alert: true, sound: 'on',
+    line: { speaker: 'Series B Founder', text: 'I’m late to fire my co-founder. He’s also my husband. Drive.' },
+    drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+  const speed = hud['speedBounds']!
+  const [caption, alert] = box.mock.calls.filter(call => call[5] === 8).map(call => call.slice(0, 4).map(Number))
+  const portrait = width < height
+  if (portrait) expect(alert[1] + alert[3]).toBeLessThanOrEqual(caption[1])
+  for (const [x, y, w, h] of portrait ? [caption, alert] : [caption]) {
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect((x + w) * scale).toBeLessThanOrEqual(width)
+    expect(x + w <= speed.x || y + h <= speed.y || y >= speed.y + speed.h).toBe(true)
+  }
+})
+
+it.each([
   { name: 'an investor beside his board', target: { x: -5, z: 1 }, shown: 'on the grass' },
   { name: 'an investor out of view', target: { x: 40, z: 0 }, shown: 'low at the edge' },
 ])('keeps the distance marker off the prices for $name', ({ target, shown }) => {
