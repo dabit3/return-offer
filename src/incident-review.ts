@@ -47,6 +47,11 @@ export class IncidentReview extends Assignment {
     this.block(rig, 2.95, 0.47, hut.yaw)
     this.contact.place(city, offset(hut, hut.yaw, -0.85), hut.yaw - 1.7)
     this.block(this.contact.position, 0.36)
+    this.saveStage('Retry rollback', () => {
+      this.rollback = new Rollback()
+      this.desk.reset(progress.company ?? 'Your startup')
+      runner.travel(this.spawn, hut.yaw)
+    })
     this.say(1)
     this.crew.sound.play('looseleaf', 0.43, 1.2)
   }
