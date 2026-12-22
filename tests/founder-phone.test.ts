@@ -80,7 +80,7 @@ describe('SF Wire', () => {
     })
     const headlines = next.map(post => post.headline).join(' ')
     for (const value of ['Founder', 'North Beach', '12/25', '3 stars', '26.2 m']) expect(headlines).toContain(value)
-    expect(next.find(post => post.detail)?.detail).toBe('Deck Drop 19.63 s · Coffee Run 14.24 s')
+    expect(next.find(post => post.source === '@gigcapital')?.detail).toBe('Deck Drop 19.63 s · Coffee Run 14.24 s')
     expect(wirePosts({ ...fresh, heat: 1 })[2].headline).toContain('1 star of Virality Heat')
   })
 })

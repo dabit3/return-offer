@@ -66,7 +66,7 @@ export class Routine extends Assignment {
       kitchen: { point: house.point(-3.02, -4.39), radius: 1.17, goal: 'Make breakfast.', prompt: 'Blend breakfast' },
       rack: { point: house.point(2.97, -1.64), radius: 1.19, goal: 'Get dressed.', prompt: 'Open wardrobe' },
       pickup: { point: this.taxi.door, radius: 1.76, goal: 'Bring Joy’s shoes to the robotaxi.', prompt: 'Get in' },
-      gym: { point: gym.point(0.36, -3.46), radius: 1.19, goal: 'Find Joy inside Orbit.', prompt: 'Give Joy her shoes' },
+      gym: { point: gym.point(0.36, -3.46), radius: 2.3, goal: 'Find Joy inside Orbit.', prompt: 'Give Joy her shoes' },
       desk: { point: gym.point(-3.875, -1.38), radius: 1.04, goal: 'Check in at the front desk.', prompt: 'Scan membership' },
       wall: { point: gym.point(0, faceZ + 1.29), radius: 1.45, goal: 'Find the yellow V1.', prompt: 'Start climbing' },
     }

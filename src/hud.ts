@@ -287,7 +287,7 @@ export class Hud {
   private marker(data: Display, target: Point, height: number) {
     const c = this.c
     const d = distance(data.person, target)
-    if (d < 3.3 || data.objective?.prompt) return
+    if (data.objective?.prompt) return
     const delta = bearing(data.person, target) - data.yaw
     const screen = new T.Vector3(target.x, this.city.ground(target) + height, target.z).project(data.camera)
     const off = Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
@@ -1895,30 +1895,30 @@ export class Hud {
     const fillW = Math.max(0, (w - 3) * clamp(heat.heat / 100, 0, 1))
     this.box(x, top + h - 3, fillW, 3, heat.cooling ? 'rgba(255,195,79,0.52)' : accent, 1)
 
-    const toast = heat.toast
-    if (!toast || toast.alpha <= 0.01) return top + h
+    const { toast, guide } = heat
+    const alpha = guide ? 1 : toast?.alpha ?? 0
+    if (alpha <= 0.01) return top + h
     const toastW = Math.min(368, this.width - 76)
     const toastX = right - toastW
     const toastY = top + h + 10
     const bodyFont = '600 15px ' + sans
-    c.font = bodyFont
     const maxLineW = toastW - 28
-    const lines: string[] = []
-    for (const word of toast.headline.split(' ')) {
-      const last = lines.at(-1)
-      if (!last || c.measureText(last + ' ' + word).width > maxLineW) lines.push(word)
-      else lines[lines.length - 1] += ' ' + word
-    }
-    const toastH = 34 + lines.length * 21 + 8
+    const news = toast ? this.lines(toast.headline, bodyFont, maxLineW) : []
+    const tips = guide ? this.lines(guide, bodyFont, maxLineW) : []
+    const newsH = news.length && 34 + news.length * 21
+    const toastH = newsH + tips.length * 21 + (tips.length && !newsH ? 16 : 8)
     c.save()
-    c.globalAlpha = toast.alpha
+    c.globalAlpha = alpha
     this.box(toastX, toastY, toastW, toastH, 'rgba(13,17,18,0.92)', 4)
     this.box(toastX, toastY, 3, toastH, accent, 1.5)
-    this.box(toastX + 14, toastY + 12, 7, 7, '#ff6951', 4)
-    const kicker = 'BREAKING  ·  ' + '★'.repeat(toast.stars) + '  ' + toast.label.toUpperCase()
-    this.text(kicker, toastX + 27, toastY + 16, '700 11px ' + mono, hot ? '#ff9d8a' : yellow, 'left', toastW - 38)
-    lines.forEach((line, i) => {
-      this.text(line, toastX + 14, toastY + 38 + i * 21, bodyFont, white, 'left', maxLineW)
+    if (toast) {
+      this.box(toastX + 14, toastY + 12, 7, 7, '#ff6951', 4)
+      const kicker = 'BREAKING  ·  ' + '★'.repeat(toast.stars) + '  ' + toast.label.toUpperCase()
+      this.text(kicker, toastX + 27, toastY + 16, '700 11px ' + mono, hot ? '#ff9d8a' : yellow, 'left', toastW - 38)
+    }
+    news.forEach((line, i) => this.text(line, toastX + 14, toastY + 38 + i * 21, bodyFont, white, 'left', maxLineW))
+    tips.forEach((line, i) => {
+      this.text(line, toastX + 14, toastY + (newsH || 8) + 11 + i * 21, bodyFont, yellow, 'left', maxLineW)
     })
     c.restore()
     return toastY + toastH

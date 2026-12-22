@@ -1,3 +1,4 @@
+import { heatGuide } from './virality-heat'
 import { isTyping } from './controls'
 import wireReaction from './sf-wire-reaction.webp'
 
@@ -63,7 +64,8 @@ export function wirePosts({ rank, completed, total, district, heat, jump, hustle
     { source: 'Hacker Noise', headline: 'Ask HN: Is ' + rank + ' senior enough to delete the standup? (' + completed + '/' + total + ' missions shipped)' },
     { source: '@theheatmap', headline: heat
       ? heat + (heat === 1 ? ' star' : ' stars') + ' of Virality Heat. “Not an incident,” says the incident’s PR team.'
-      : '0 stars of Virality Heat. Founder pivots to being offline; investors seek clarification.' },
+      : '0 stars of Virality Heat. Founder pivots to being offline; investors seek clarification.',
+      detail: heatGuide + ' At 3 stars, a press drone follows you.' },
     { source: '@gradeventures', headline: jump === undefined
       ? 'Pre-flight startup still on the ground. Hill-jump deck calls this “pre-altitude.”'
       : jump.toFixed(1) + ' m of hill-jump airtime. Founder calls it runway; CFO insists it was burn.' },

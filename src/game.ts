@@ -805,7 +805,7 @@ export class Game {
   }
 
   private nearJob() {
-    if (this.inOpening || this.driving.active || this.railway.aboard || this.active) return
+    if (this.inOpening || this.driving.active || this.railway.aboard || this.active || this.hustling) return
     const target = this.missionTarget
     return this.career.available.find(place => distance(place, this.runner.position) < 5 &&
       (!target || place === target || !this.career.done(place)))
@@ -972,8 +972,8 @@ export class Game {
         }
         const accept = controls.pressed('KeyE') || (controls.touch && driving.honked)
         const ride = this.updateRides(dt, accept)
-        if (ride || this.rides.engaged) {
-          // A rider on board has the clock. Don't start a hustle under them.
+        if (ride || this.rides.engaged || this.hustling) {
+          // A rider or a running hustle has the clock. Don't start another under it.
         } else if (accept && demo.start(driving.active)) {
           this.coffee.cancel()
           this.deckDrop.cancel()
@@ -1056,8 +1056,9 @@ export class Game {
         return void this.travel(job)
       }
       const interact = controls.pressed('KeyE')
-      const lombard = interact && !this.railway.aboard ? this.world.lombardTrial.interact(runner.position) : undefined
-      const deck = !lombard && interact && !this.railway.aboard ? this.deckDrop.interact(runner.position) : undefined
+      const busy = this.hustling
+      const lombard = interact && !busy && !this.railway.aboard ? this.world.lombardTrial.interact(runner.position) : undefined
+      const deck = !lombard && interact && !this.railway.aboard && (!busy || this.deckDrop.seconds !== undefined) ? this.deckDrop.interact(runner.position) : undefined
       if (lombard === 'start') {
         this.coffee.cancel()
         this.deckDrop.cancel()
@@ -1073,13 +1074,13 @@ export class Game {
       } else if (deck) {
         this.sound.play('bell', 0.58)
         this.triggerHeat('side-hustle-gate')
-      } else if (interact && (this.railway.aboard || this.railway.nearby)) {
+      } else if (interact && (this.railway.aboard || !busy && this.railway.nearby)) {
         this.started = true
         this.railway.interact()
         this.tipTime = 0
         this.lastSave = this.time
         career.checkpoint(runner.position, runner.yawView)
-      } else if (interact && this.railway.stop) {
+      } else if (interact && !busy && this.railway.stop) {
         this.started = true
         return void this.travel(this.railway.stop, true)
       } else if (controls.pressed('Space') && this.railway.aboard) this.railway.ring()
@@ -1088,14 +1089,16 @@ export class Game {
       }
       else if (controls.pressed('KeyF') && this.railway.aboard) this.railway.changeSeat()
       else if (interact && !this.railway.aboard && !this.sound.speaking) {
-        const coffee = this.coffee.interact(runner.position)
+        const coffee = !busy || this.coffee.seconds !== undefined ? this.coffee.interact(runner.position) : undefined
         if (coffee === 'pickup') {
           this.world.lombardTrial.cancel()
           this.notify('Shift  /  Sprint to Ferry Plaza', 4)
           this.sound.play('take', 0.54)
         } else if (coffee) {
           this.sound.play('bell', 0.58)
-        } else if (this.coffee.seconds === undefined && this.deckDrop.seconds === undefined && this.world.lombardTrial.seconds === undefined && this.slalom.start(runner.position)) {
+        } else if (busy) {
+          // The running hustle owns the prompt.
+        } else if (this.slalom.start(runner.position)) {
           this.sound.play('take', 0.54)
         } else if (this.founderMode.order(runner.position)) {
           this.sound.playMatchaChime()
@@ -1482,7 +1485,7 @@ export class Game {
 
   private get nearViewer() {
     const p = this.runner.position
-    if (this.driving.active || this.railway.aboard || this.career.state.assignment) return
+    if (this.driving.active || this.railway.aboard || this.career.state.assignment || this.hustling) return
     if (this.twinPeaks.near(p)) return this.twinPeaks
     if (this.obscura.near(p)) return this.obscura
     const { alcatraz, detox } = this.world.optionalEncounters
@@ -1500,6 +1503,28 @@ export class Game {
     }
     if (this.career.state.assignment && this.target) {
       return { title: this.target.name, goal: 'Move to explore instead.', prompt: 'Resume from mission start' }
+    }
+    const onFoot = !this.driving.active && !this.railway.aboard
+    const driveLabel = this.controls.label('KeyF', 'Tap CAR')
+    const ferry = !this.railway.aboard
+      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch, driveLabel)
+      : undefined
+    const drift = !this.railway.aboard
+      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
+      : undefined
+    const demo = !this.railway.aboard
+      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
+      : undefined
+    const canStartLombard = !this.driving.active || !this.controls.touch
+    const lombard = !this.railway.aboard
+      ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard, driveLabel)
+      : undefined
+    const deck = this.deckDrop.objective(this.runner.position, onFoot)
+    const coffee = this.coffee.objective(this.runner.position, onFoot)
+    const slalom = this.slalom.objective(this.runner.position, onFoot, this.sound.speaking)
+    if (this.hustling) {
+      const running = [ferry, drift, demo, lombard, deck, coffee, slalom].find(task => task?.seconds !== undefined)
+      if (running) return running
     }
     const job = this.nearJob()
     if (job) return {
@@ -1521,26 +1546,10 @@ export class Game {
     }
     const ride = !this.railway.aboard && this.rides.objective(this.driving.active, this.controls.touch)
     if (ride && this.rides.engaged && this.driving.active && !this.hustling) return ride
-    const onFoot = !this.driving.active && !this.railway.aboard
-    const driveLabel = this.controls.label('KeyF', 'Tap CAR')
-    const ferry = !this.railway.aboard
-      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch, driveLabel)
-      : undefined
     if (ferry) return ferry
-    const drift = !this.railway.aboard
-      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
-      : undefined
     if (drift) return drift
-    const demo = !this.railway.aboard
-      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
-      : undefined
     if (demo) return demo
-    const canStartLombard = !this.driving.active || !this.controls.touch
-    const lombard = !this.railway.aboard
-      ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard, driveLabel)
-      : undefined
     if (lombard && (lombard.prompt || lombard.seconds !== undefined)) return lombard
-    const deck = this.deckDrop.objective(this.runner.position, onFoot)
     if (deck?.prompt) return deck
     const train = this.railway.aboard ?? this.railway.nearby
     if (train && !this.driving.active) {
@@ -1554,10 +1563,8 @@ export class Game {
     }
     const stop = this.railway.stop
     if (stop && !this.driving.active) return { title: stop.name, goal: stop.area, prompt: 'Wait for next car' }
-    const coffee = this.coffee.objective(this.runner.position, onFoot)
     if (coffee) return coffee
     if (deck) return deck
-    const slalom = this.slalom.objective(this.runner.position, onFoot, this.sound.speaking)
     if (slalom) return slalom
     if (ride) return ride
     const place = this.target

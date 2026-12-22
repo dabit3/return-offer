@@ -63,6 +63,8 @@ export const heatMax = 100
 export const heatCalmDelay = 3.2
 export const heatDecayPerSecond = 6.25
 export const heatToastDuration = 5.6
+export const heatGuideDuration = 12
+export const heatGuide = 'Stars show press buzz from stunts and close calls. Lie low and they fade. They don’t change your pay or score.'
 
 export interface HeatToast {
   readonly stars: 1 | 2 | 3 | 4 | 5
@@ -79,6 +81,7 @@ export interface HeatDisplay {
   readonly pulse: number
   readonly cooling: boolean
   readonly toast?: HeatToast
+  readonly guide?: string
 }
 
 export function starsForHeat(heat: number): number {
@@ -102,6 +105,7 @@ export class ViralityHeat {
   private lastTrigger = new Map<HeatTrigger, number>()
   private toastLevel?: HeatLevel
   private toastRemaining = 0
+  private guideRemaining = heatGuideDuration
 
   reset() {
     this.heat = 0
@@ -153,6 +157,7 @@ export class ViralityHeat {
       this.toastRemaining = Math.max(0, this.toastRemaining - dt)
       if (this.toastRemaining === 0) this.toastLevel = undefined
     }
+    if (this.stars > 0) this.guideRemaining = Math.max(0, this.guideRemaining - dt)
     if (this.heat <= 0) return
     this.calmFor += dt
     if (this.calmFor < heatCalmDelay) return
@@ -187,6 +192,7 @@ export class ViralityHeat {
       pulse: this.pulse,
       cooling: this.calmFor >= heatCalmDelay,
       toast,
+      guide: this.guideRemaining > 0 ? heatGuide : undefined,
     }
   }
 }

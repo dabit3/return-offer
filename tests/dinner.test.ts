@@ -11,7 +11,7 @@ function dinner(x: number, z: number) {
   return { game, sit }
 }
 
-// The marker disappears within 3.3 m, so the prompt has to cover that whole circle.
+// The seat prompt covers the whole table, not just one side of it.
 it.each([[0, 0], [2.7, 0], [0, 2.2], [-2.3, 2.3]])('offers the seat at %s, %s', (x, z) => {
   const { game, sit } = dinner(x, z)
   expect(game.objective.prompt).toBe('Sit down at table 6')
