@@ -230,6 +230,8 @@ export class RoadTest extends Assignment {
             (controls.gamepad ? 'RT' : 'W') + ' to drive. Stop in the green box.'
           task.cue = { text: 'STOP IN ' + meters + ' M' }
         }
+        // On phones, keep the warning under the goal, clear of the area banner.
+        task.cue.footer = false
         task.destination = this.road.sample(stops[this.stop])
         task.direct = true
         task.seconds = this.remaining
@@ -256,7 +258,7 @@ export class RoadTest extends Assignment {
 
   private get verdict() {
     if (this.clock > 2.4) return
-    return { text: this.miss < 2.5 ? 'PERFECT STOP' : 'IN THE BOX · ' + this.miss.toFixed(1) + ' M OFF CENTER' }
+    return { text: this.miss < 2.5 ? 'PERFECT STOP' : 'IN THE BOX · ' + this.miss.toFixed(1) + ' M OFF CENTER', footer: false }
   }
 
   private change(phase: RoadTest['phase']) {
