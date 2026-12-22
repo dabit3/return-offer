@@ -152,6 +152,10 @@ npm run record -- mission-pitch 24 1280 73 3000
 # Solve the board using only its in-game hints.
 npm run record -- hint-pitch 24 1280 110 3000
 
+# Start chasing the whiteboard late, as a newcomer would, by keyboard or touch.
+npm run record -- late-whiteboard 30 1280 40 3000
+npm run record -- late_thumb-whiteboard 30 1280 40 3000
+
 # Visit South Park and try both pop-up conversations.
 npm run record -- southpark 60 1920 24 3000
 
