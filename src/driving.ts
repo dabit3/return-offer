@@ -169,12 +169,25 @@ export class Driving {
   }
 
   disembark(car: Vehicle) {
-    const p = offset(car, car.yaw, 0, -car.radius - 0.64)
-    const q = offset(car, car.yaw, 0, car.radius + 0.64)
-    const out = this.collision.blocked(p) && !this.collision.blocked(q) ? q : this.collision.safePoint(p)
+    const { radius, halfLength } = car
+    const out = this.stepOut(car, 0, -radius) ?? this.stepOut(car, 0, radius)
+      ?? this.stepOut(car, -halfLength, 0) ?? this.stepOut(car, halfLength, 0)
+      ?? this.collision.safePoint(offset(car, car.yaw, 0, -radius - 0.64))
     this.stop()
     this.runner.travel(out, car.yaw)
     this.sound.play('door', 0.6)
+  }
+
+  // A spot beside this edge of the car, unless a railing or wall runs between them.
+  private stepOut(car: Vehicle, forward: number, side: number) {
+    const reach = 1 + .64 / Math.hypot(forward, side)
+    const out = offset(car, car.yaw, forward * reach, side * reach)
+    if (this.collision.blocked(out)) return
+    for (let t = 0; t < 1; t += .125) {
+      const scale = mix(1, reach, t)
+      if (this.collision.blocked(offset(car, car.yaw, forward * scale, side * scale), .1, car)) return
+    }
+    return out
   }
 
   private stop() {

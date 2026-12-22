@@ -680,7 +680,7 @@ export class Game {
         this.career.state.assignment = mission.job.id
         this.traffic.closedStreet = mission.closedStreet
         this.beginMission(mission.job)
-        mission.start(this.career.missionState(mission.job), this.career.startAttempt(mission.job))
+        mission.start(this.career.missionState(), this.career.startAttempt(mission.job))
       }
       this.populate(0)
       const eyes = runner.camera(this.view.camera, 1)

@@ -249,6 +249,11 @@ export const retakes: Record<string, readonly [string, string]> = {
   finale03: ['You’re hired. Most of the salary is equity.', 'You’re hired. Here’s one percent. Don’t ask of what.'],
   finale04: ['Congratulations on the exit, Miles. Please don’t buy a ranch.', 'You’re rich now, Miles. You’re going to start having opinions about cities.'],
   finale05: ['You kept the company, Miles. On paper you’re worth forty million. Can you get lunch?', 'It’s still your company, Miles. You get to keep the cab rides and the terrible health insurance.'],
+  finale06: ['Paid the same day. I checked twice.', 'That’s the first wire I’ve ever screenshotted.'],
+  finale07: ['Great bell. Do I clap now, or in ninety days?', 'Dev and I came. The others are picking up shifts till day ninety.'],
+  finale08: ['Apex paid the whole team. I’m out of office. Forever.', 'Money’s in. Somebody else can answer the pager.'],
+  finale09: ['Did the team get the invite?', 'Is anyone else coming?'],
+  finale10: ['They sent a calendar hold. Ninety days from today.', 'Sure. In ninety days, when the money lands.'],
 
   // Stealth AI Demo Day
   'vo-9x28b': ['One $10,000 sale today. Multiply by 365 and we’re at $3.65M ARR.', 'Our first customer paid $10,000 this morning. Times 365, that’s $3.65M ARR.'],

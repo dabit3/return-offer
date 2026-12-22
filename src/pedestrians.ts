@@ -232,6 +232,7 @@ export class Pedestrians {
     if (!road) return
     if (road.id === '19507000' && i < promenade.length && initial && road.closest(p).s < 180) {
       const [, s, side, speed, pose] = promenade[i]
+      if (this.onCourse(roadPose(road, s, side))) return
       this.start(walker, road, s, side, speed, pose)
       return
     }

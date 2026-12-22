@@ -6,6 +6,7 @@ import type { City } from '../src/city'
 import { Collision } from '../src/collision'
 import { Controls } from '../src/controls'
 import type { Point } from '../src/math'
+import { FollowCamera } from '../src/follow-camera'
 import { Runner } from '../src/runner'
 
 vi.mock('../src/actors', () => ({
@@ -45,7 +46,7 @@ function setup(input = 'keyboard', fps = 30, width = 667, height = 262) {
   const city = { blocks: new Map(), ground: () => 1, nearby: () => [], waterLevel: () => 0 } as unknown as City
   const collision = new Collision(city)
   const runner: Runner = Object.assign(Object.create(Runner.prototype), {
-    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(),
+    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(), follow: new FollowCamera(),
     locomotion: vi.fn(), carry: vi.fn(), yaw: 0,
   })
   const mission = new BoardBudget({ scene: new Group(), controls, sound, runner, city, collision } as unknown as Crew)
