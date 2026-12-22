@@ -11,8 +11,14 @@ export const doorway = 8
 export const plaza = (forward: number, side = 0) =>
   offset({ x: 4937.6, z: -3951.2 }, plazaYaw, forward, side)
 
+export interface Spot { forward: number, side: number }
+
+// Stand this close to the door, and this near its middle, to draw the last bot in.
+export const decoy = { forward: 5.6, side: 2.6 }
+
 const mint = '#70ffd0'
 const amber = '#ffb541'
+const red = '#ff4a3d'
 const navy = '#10202e'
 
 function sign(width: number, height: number, title: string, subtitle: string, color: string, pixels = 512) {
@@ -67,20 +73,76 @@ export function conferenceRoom(city: City) {
     return strip
   })
 
-  trim.box([3.56, 0.59, 2.6], [0.16, 1.18, 0.14], navy)
   const board = new T.Mesh(new T.BoxGeometry(1.24, 0.78, 0.09), new T.MeshStandardMaterial({ color: navy }))
   const intro = sign(1.2, 0.74, 'ROLLBACK', '3 MICS LIVE', amber)
   const screens = ['3 LIVE', '2 LIVE', '1 LIVE', 'MUTED'].map((status, i) =>
     sign(1.2, 0.74, status, '', i === 3 ? mint : amber))
   const complete = sign(1.2, 0.74, 'RESTORED', 'JUNE SIGNED', mint)
   for (const panel of [intro, ...screens, complete]) panel.position.z = 0.05
+  const post = new T.Mesh(new T.BoxGeometry(0.16, 1.18, 0.14), new T.MeshStandardMaterial({ color: navy }))
   board.add(intro, ...screens, complete)
-  root.add(trim.build(), board)
+  root.add(trim.build(), board, post)
+
+  const glow = (width: number, length: number, color: string, opacity: number) => {
+    const mesh = new T.Mesh(new T.PlaneGeometry(width, length),
+      new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }))
+    mesh.rotation.order = 'YXZ'
+    mesh.rotation.x = -Math.PI / 2
+    mesh.visible = false
+    root.add(mesh)
+    return mesh
+  }
+  const pad = glow(2 * decoy.side, doorway - decoy.forward, mint, 0.45)
+  pad.position.set(0, 0.04, -(doorway + decoy.forward) / 2)
+  const mark = glow(1.7, 1.1, mint, 0.6)
+  const lane = glow(1.5, 1, amber, 0.6)
+  const invite = sign(1.5, 0.5, 'GOT A MINUTE?', '', red)
+  invite.visible = false
+  root.add(invite)
+  // Points out Miles, who is tiny on a phone. Drawn over everything so nothing can hide him.
+  const pointer = new T.Group()
+  for (const [i, color] of [navy, '#ffffff'].entries()) {
+    const cone = new T.Mesh(new T.ConeGeometry(0.4 - 0.13 * i, 0.68 - 0.22 * i, 24),
+      new T.MeshBasicMaterial({ color, depthTest: false, transparent: true, toneMapped: false }))
+    cone.rotation.x = Math.PI
+    cone.renderOrder = 10 + i
+    pointer.add(cone)
+  }
+  pointer.visible = false
+  root.add(pointer)
   return {
     root,
+    // Where to stand to push the next bot in.
+    guide(spot?: Spot) {
+      mark.visible = !!spot
+      if (spot) mark.position.set(spot.side, 0.04, -spot.forward)
+    },
+    point(spot?: Spot) {
+      pointer.visible = !!spot
+      if (spot) pointer.position.set(spot.side, 2.4, -spot.forward)
+    },
+    // The last bot's sign, where to stand, and the path it's about to take.
+    lure(bot?: Spot, standing = false, target?: Spot, locked = false, pulse = 1) {
+      invite.visible = !!bot
+      pad.visible = !!bot && !target
+      lane.visible = !!bot && !!target
+      if (!bot) return
+      invite.position.set(bot.side, 2.12, -bot.forward)
+      pad.material.opacity = standing ? 0.75 : 0.3 + 0.35 * pulse
+      if (!target) return
+      const forward = target.forward - bot.forward
+      const side = target.side - bot.side
+      lane.position.set((bot.side + target.side) / 2, 0.05, -(bot.forward + target.forward) / 2)
+      lane.scale.y = Math.hypot(forward, side)
+      lane.rotation.y = -Math.atan2(side, forward)
+      lane.material.color.set(locked ? red : amber)
+      lane.material.opacity = 0.3 + 0.45 * pulse
+    },
     update(muted: number | 'intro' | 'restored', seat?: number) {
       const overhead = typeof muted === 'number'
-      board.position.set(overhead ? 3.78 : 3.56, 1.45, 2.6)
+      // During play it stands outside the fence, clear of Miles.
+      board.position.set(overhead ? 5 : 3.56, 1.45, 2.6)
+      post.position.set(board.position.x, 0.59, 2.6)
       board.rotation.x = overhead ? -0.6 : 0
       board.scale.x = overhead ? 1.45 : 1
       intro.visible = muted === 'intro'
@@ -108,12 +170,13 @@ export function meetingBot(assets: Assets) {
   bot.root.add(ring, arrows)
   return {
     root: bot.root,
-    update(city: City, position: Point, time: number, pushed: boolean, muted: boolean) {
-      bot.place(city, position, plazaYaw + Math.PI)
+    update(city: City, position: Point, time: number, pushed: boolean, muted: boolean, hunting?: number) {
+      // Most bots face Kim. The last one turns on Miles.
+      bot.place(city, position, plazaYaw + (hunting ?? Math.PI))
       bot.update(time, !muted, muted)
-      arrows.visible = !muted
+      arrows.visible = !muted && hunting === undefined
       arrows.position.z = 0.13 * Math.sin(time * 6)
-      light.color.set(muted ? mint : pushed ? '#68ddff' : amber)
+      light.color.set(muted ? mint : hunting !== undefined ? red : pushed ? '#68ddff' : amber)
     },
   }
 }

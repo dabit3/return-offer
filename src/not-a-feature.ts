@@ -12,7 +12,7 @@ export class NotAFeature extends FounderStation {
   private fleet?: SprintFleet
 
   protected get intro() {
-    return 'Two slots. Fix dispatch and shift coverage, or give one slot to the buyer for a hundred and twenty grand.'
+    return 'Two slots. Fix dispatch and shift coverage for the people who already pay us. Or sell one to a man with a hundred and twenty grand and no idea what we do.'
   }
 
   override get result() {
@@ -69,9 +69,9 @@ export class NotAFeature extends FounderStation {
     this.venture.sprint = sprint
     this.fleet!.root.visible = false
     if (!sprint.buyer) return this.succeed('BOTH FIXES LIVE  /  0 WAITING',
-      'Both fixes shipped. The buyer walked. For once, nobody has to chase a delivery robot.')
+      'Both fixes shipped. The buyer walked. We did the right thing, and it cost a hundred and twenty grand. Don’t make it a habit.')
     this.succeed('+$120K  /  ' + sprint.crews + ' WAITING ON ' + sprint.deferred.toUpperCase(),
       sprint.deferred === 'dispatch' ? 'The check arrived. So did the same delivery. Twice.'
-        : 'The buyer paid. The night shift still says, “Assigned to everyone.” That means nobody.')
+        : 'The buyer paid. The night shift is still “assigned to everyone,” like the dishes in a hacker house.')
   }
 }

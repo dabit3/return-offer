@@ -18,8 +18,6 @@ import type { BoomCue } from './podcast'
 import type { Runner } from './runner'
 import type { MissionRun } from './scoring'
 import type { ReceiptReview } from './receipt-review'
-import type { Switchboard } from './renewal'
-import type { RunwayForecast } from './runway-forecast'
 import type { SprintFlight } from './sprint-flight'
 import type { Line, Music, Sound } from './sound'
 
@@ -39,9 +37,15 @@ export interface Objective {
   boom?: BoomCue
   meeting?: MeetingDemo
   wires?: ClosingWires
-  switchboard?: Switchboard
+  phones?: {
+    point: Point
+    label: string
+    status: string
+    progress: number
+    active: boolean
+    tone: 'good' | 'bad' | 'open' | 'off'
+  }[]
   timing?: { cursor: number, center: number, tolerance: number }
-  runway?: Readonly<RunwayForecast>
   flight?: SprintFlight
   cue?: {
     text: string
@@ -49,6 +53,7 @@ export interface Objective {
     warning?: boolean
     footer?: boolean
     stickHint?: boolean
+    keys?: { caps: string[], label: string, active: boolean }[]
     caption?: { heading: string, text: string, progress: number }
   }
   choices?: {
@@ -97,7 +102,8 @@ export abstract class Assignment {
   protected music: Music
   protected sounds: string[]
   private obstacles: Obstacle[] = []
-  private failedBefore = false
+  protected failedBefore = false
+  private savedStage?: { prompt: string, restore: () => void }
   readonly job: Job
   closedStreet?: string
   ride?: Vehicle
@@ -129,7 +135,25 @@ export abstract class Assignment {
   protected abstract get task(): Objective
   protected get interactive() { return false }
   get playing() { return this.status === 'running' && this.interactive }
-  retryCheckpoint?(): boolean
+
+  // Set at the start of each stage. A retry rebuilds only that stage, with a
+  // fair clock, and keeps the attempt's active time and errors in the score.
+  protected saveStage(prompt: string, restore: () => void) {
+    this.savedStage = { prompt, restore }
+  }
+
+  retryCheckpoint() {
+    if (this.status !== 'failed' || !this.savedStage) return false
+    const { runner, sound } = this.crew
+    sound.clear()
+    sound.play('click')
+    runner.pose('idle')
+    this.status = 'running'
+    this.failure = ''
+    this.clock = 0
+    this.savedStage.restore()
+    return true
+  }
 
   protected character(name: Character) {
     const actor = new Actor(this.crew.assets, name)
@@ -154,7 +178,7 @@ export abstract class Assignment {
 
   get objective(): Objective | undefined {
     if (this.status === 'done') return
-    if (this.status === 'failed') return { title: this.job.name, goal: this.failure, prompt: 'Retry mission' }
+    if (this.status === 'failed') return { title: this.job.name, goal: this.failure, prompt: this.savedStage?.prompt ?? 'Retry mission' }
     return this.task
   }
 
@@ -258,6 +282,7 @@ export abstract class Assignment {
     this.set.visible = this.site.visible = true
     this.status = 'running'
     this.failure = ''
+    this.savedStage = undefined
     this.failedBefore = !!progress.failed?.includes(this.job.id)
     this.elapsed = this.clock = this.selected = 0
     this.alternate = false
@@ -326,6 +351,12 @@ export abstract class Assignment {
   photoFrame(_cam: T.PerspectiveCamera) {
     return false
   }
+}
+
+// A stage inherits any time banked earlier, but a retry never starts with less
+// than the share of the mission clock its remaining stages were given.
+export function stageClock(left: number, limit: number, share: number) {
+  return Math.max(left, limit * share)
 }
 
 export function frameShot(camera: T.PerspectiveCamera, eye: Point, y: number, focus: Point, targetY: number, fov: number) {

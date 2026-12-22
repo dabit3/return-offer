@@ -57,7 +57,7 @@ try {
       if (m?.status !== 'running') return
       const { sound, runner } = game
       if (sound.line && speech.at(-1) !== sound.line.audio) speech.push(sound.line.audio)
-      if (m.phase === 'approach') return
+      if (m.onFoot) return
       for (const a of [runner, m.contact]) {
         if (a.action !== 'table') throw Error('wrong pose ' + a.action)
         for (const side of ['Left', 'Right']) {
@@ -128,8 +128,8 @@ try {
   const screen = await ctx.newCDPSession(p)
   const steer = async (direction, input = 'touch') => {
     assert.ok(direction)
-    const code = direction < 0 ? 'a' : 'ArrowRight'
-    if (input === 'keyboard') await p.keyboard.down(code)
+    const code = direction < 0 ? (input === 'arrows' ? 'ArrowLeft' : 'a') : input === 'arrows' ? 'ArrowRight' : 'd'
+    if (input === 'keyboard' || input === 'arrows') await p.keyboard.down(code)
     else if (input === 'pad') await p.evaluate(x => window.stick = x, direction)
     else {
       const y = Math.floor(p.viewportSize().height * .68)
@@ -137,7 +137,7 @@ try {
       await screen.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 74 + 60 * direction, y }] })
     }
     const state = await run('aimed')
-    if (input === 'keyboard') await p.keyboard.up(code)
+    if (input === 'keyboard' || input === 'arrows') await p.keyboard.up(code)
     else if (input === 'pad') await p.evaluate(() => window.stick = 0)
     else await screen.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     return state.cue
@@ -191,7 +191,11 @@ try {
   await steer(1)
   const missed = (await run('turn')).cue
   assert.equal(missed.target, 'Miles')
+  await steer(missed.direction)
+  await run('live')
+  await p.keyboard.down('ArrowRight')
   const retry = (await run('miss')).cue
+  await p.keyboard.up('ArrowRight')
   assert.match(retry.hint, /Missed Miles/)
   assert.equal(retry.caption, missed.caption)
   assert.equal(retry.number, 2)
@@ -203,12 +207,22 @@ try {
     assert.equal(cue.number, number)
     await steer(cue.direction)
   }
-  const missedLead = (await run('miss')).cue
-  assert.equal(missedLead.number, 6)
-  assert.equal(missedLead.target, 'Miles')
-  assert.match(missedLead.hint, /Missed Miles/)
-  await shot('missed-lead')
-  await steer(missedLead.direction)
+  const attempt = () => p.evaluate(() => [mission.attempt.activeMs, mission.attempt.errors])
+  await run('rehearsal')
+  const before = await attempt()
+  const practice = [['Miles', 'touch'], ['Grinder', 'arrows'], ['Toni', 'pad']]
+  for (const [target, input] of practice) {
+    const { cue } = await run('turn')
+    assert.equal(cue.rehearsal, true)
+    assert.equal(cue.target, target)
+    await shot('practice-' + target.toLowerCase())
+    await steer(cue.direction, input)
+  }
+  const take = (await run('cue')).cue
+  assert.deepEqual(await attempt(), before)
+  assert.equal(take.number, 6)
+  assert.equal(take.target, 'Miles')
+  await steer(take.direction)
   await run('live')
   const leak = (await run('miss')).cue
   assert.match(leak.hint, /Name leaked/)
@@ -231,10 +245,9 @@ try {
   await shot('grinder')
   await size(740, 360)
   await shot('grinder-horizontal')
-  const late = (await run('miss')).cue
-  assert.equal(late.number, 7)
-  assert.match(late.hint, /Missed Toni/)
-  await steer(late.direction, 'pad')
+  const reply = (await run('turn')).cue
+  assert.equal(reply.target, 'Toni')
+  await steer(reply.direction, 'pad')
   await run('playback')
   assert.equal(await p.evaluate(() => game.sound.line.audio), 'podcast-cut')
   await shot('playback')
@@ -268,7 +281,7 @@ try {
   await p.evaluate(() => (window.rate = 60))
   await enter()
   await steer(1, 'keyboard')
-  const second = await steer((await run('turn')).cue.direction, 'keyboard')
+  const second = await steer((await run('turn')).cue.direction, 'arrows')
   assert.notEqual(second.caption, missed.caption)
   await run('live')
   await p.evaluate(() => game.pause('map'))
