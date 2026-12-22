@@ -47,6 +47,8 @@ export class Runner extends Actor {
   private dip = 0
   private rise = 0
   private lead = 0
+  // Picture-only turn on top of the view; folded into yawView once the player lets go.
+  swing = 0
   landed = 0
   focusAhead = 0
   readonly wear: ReturnType<Assets['wardrobe']>
@@ -124,7 +126,7 @@ export class Runner extends Actor {
     this.lastLook = 2
     this.cameraDistance = 10
     this.bob = this.sway = this.breath = this.effort = 0
-    this.jumpQueued = this.dip = this.rise = this.lead = this.landed = 0
+    this.jumpQueued = this.dip = this.rise = this.lead = this.landed = this.swing = 0
     this.zoom = 0
     this.pitch = shoulderPitch
     this.place(this.city, p, yaw)
@@ -142,7 +144,7 @@ export class Runner extends Actor {
     this.zoom = clamp(this.zoom + controls.zoom * 0.36, riding ? -3.56 : -1.76, 3.2)
     if (controls.pressed('KeyC')) {
       this.yawView = this.yaw
-      this.lead = this.lastLook = 0
+      this.lead = this.lastLook = this.swing = 0
       this.pitch = shoulderPitch
       this.zoom = 0
     }
@@ -154,11 +156,16 @@ export class Runner extends Actor {
     const { forward, side } = controls
     if (view && 'fixedYaw' in view) {
       this.yawView = view.fixedYaw
+      this.swing = 0
     } else if (view && this.lastLook > 1.2 && forward > 0 && Math.abs(side) < 0.08) {
       const heading = bearing(this.position, view)
       if (Math.abs(angleDelta(this.yawView, heading)) < 0.72) this.yawView = turn(this.yawView, heading, 2.7, dt)
     }
     const input = Math.min(1, Math.hypot(forward, side))
+    if (!input && this.swing) {
+      this.yawView += this.swing
+      this.swing = 0
+    }
     // Swing the camera toward a diagonal run with no hand on the camera. Only
     // the picture turns, so held keys still run in a straight line.
     const leading = !(view && 'fixedYaw' in view) && matchPace === undefined && this.lastLook > .9 && forward > 0
@@ -247,7 +254,7 @@ export class Runner extends Actor {
     const format = clamp(1.12 / cam.aspect, 1, 1.5)
     const radius = (3.08 + this.zoom + 0.46 * running) * format
     const behind = radius * Math.cos(this.pitch)
-    const yaw = this.yawView + this.lead
+    const yaw = this.yawView + this.lead + this.swing
     const anchor = offset(offset(this.position, this.yaw, this.focusAhead), yaw, 0, .58 + this.sway * .43)
     const y = this.position.y + 1.114 + this.bob * .53 - this.lift * .65 + settle
     // Cast from inside the player capsule. Near a parked car the shoulder

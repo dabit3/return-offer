@@ -267,12 +267,29 @@ export class StreetFights {
 
   // Swing the camera off the line to the attacker so Miles doesn't hide him.
   private frame(dt: number, runner: Runner) {
+    // Fleeing toward the camera drags it backward into poles and walls, so orbit it
+    // round behind Miles. Only the picture turns; held keys keep him running straight.
+    const fleeing = !!this.fight && !runner.firstPerson && runner.speed > 2 &&
+      Math.abs(angleDelta(runner.yawView, runner.yaw)) > 1.9
+    if ((fleeing || runner.swing) && runner.lastLook >= 0.6) {
+      runner.swing = turn(runner.swing, angleDelta(runner.yawView, runner.yaw), 3, dt)
+    }
     const them = this.attacker
     if (!them || runner.firstPerson || runner.lastLook < 0.6 || runner.speed > 0.2 || distance(runner.position, them) > 6) return
     const toward = bearing(runner.position, them)
     const side = angleDelta(toward, runner.yawView) < 0 ? -1 : 1
-    runner.yawView = turn(runner.yawView, toward + side * 0.85, 2.4, dt)
+    // Prefer the side with room for the camera, so a wall doesn't pull it into his head.
+    const aim = [side, -side].map(s => toward + s * 0.85).find(yaw => this.clearView(runner, yaw))
+    if (aim !== undefined) runner.yawView = turn(runner.yawView, aim, 2.4, dt)
   }
+
+  private clearView(runner: Runner, yaw: number) {
+    for (const back of [1, 2, 3]) {
+      if (runner.collision.cameraBlocked(offset(runner.position, yaw, -back), 1.3)) return false
+    }
+    return true
+  }
+
 
   private nearTenderloin(p: Point) {
     return inTenderloin(p) || [[30, 0], [-30, 0], [0, 30], [0, -30]].some(([x, z]) => inTenderloin({ x: p.x + x, z: p.z + z }))
@@ -301,10 +318,11 @@ export class StreetFights {
         const pose = roadPose(street, s, side)
         if (!inTenderloin(pose)) continue
         const pick = random()
+        const bedding = pick < 0.22 ? 'tent' : pick < 0.4 ? 'pile' : pick < 0.7 ? 'bag' : 'cardboard'
+        // A canopy would hide the attacker until he's already swinging.
+        const hostile = random() < 0.34 && bedding !== 'tent'
         spots.push({
-          id: street.id + ':' + Math.round(s), x: pose.x, z: pose.z, y: 0, yaw: pose.yaw, wall,
-          hostile: random() < 0.34,
-          bedding: pick < 0.22 ? 'tent' : pick < 0.4 ? 'pile' : pick < 0.7 ? 'bag' : 'cardboard',
+          id: street.id + ':' + Math.round(s), x: pose.x, z: pose.z, y: 0, yaw: pose.yaw, wall, hostile, bedding,
           state: 'asleep', cooldown: 0, mumbled: 0,
         })
       }
