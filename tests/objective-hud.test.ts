@@ -251,7 +251,7 @@ it.each([[390, 844], [430, 932], [360, 740], [320, 568]])('keeps a failure capti
   const task = { title: 'The Renewal', goal: 'Both crews hung up.', prompt: 'Retry second crew' }
   const line = { speaker: 'Pilot support line', text: 'I’ve been on hold so long I know the flute part. Cancel the renewal.' }
   const { hud, controls, box, text, scale } = setup(task, width, height)
-  hud.draw({ title: task.title, objective: task, failure: 'Customer lost. Complaints are down.', line, sound: 'on' } as Display)
+  hud.draw({ title: task.title, objective: task, failure: 'You ran out of time. Stay in one ring until its bar fills.', line, sound: 'on' } as Display)
   const [x, y, w, h] = box.mock.calls.at(-1)!
   const { panel } = controls
   expect(y * scale).toBeGreaterThanOrEqual(panel!.y + panel!.step)

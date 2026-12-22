@@ -162,7 +162,7 @@ for (const device of ['letters', 'arrows', 'gamepad', 'touch'] as const) {
         steer(-1)
         wait(() => mission.status === 'failed')
         steer(0)
-        expect(mission.failure).toMatch(/Customer lost.*Complaints are down/)
+        expect(mission.failure).toMatch(/ran out of time/)
         expect(mission.venture.renewal).toBeUndefined()
         mission.leave()
         start(true)
