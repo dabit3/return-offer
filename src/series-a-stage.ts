@@ -17,14 +17,10 @@ export interface Bid {
   x: number
   interest: number
   raised: boolean
-  phone: boolean
+  wants?: number
 }
 
-interface Ask {
-  bid: number
-  reach: number
-  sign: number
-}
+const questions = [['GROWTH?', 0xffce66], ['MOAT?', 0x6fc3ff], ['TEAM?', 0xff9ed8]] as const
 
 function projector(station: T.Group) {
   const parts = new Scenery()
@@ -51,14 +47,14 @@ function projector(station: T.Group) {
   const spot = new T.Mesh(new T.RingGeometry(0.41, 0.45, 48), new T.MeshBasicMaterial({ toneMapped: false }))
   spot.position.set(0, 0.58, -front + 0.06)
   station.add(spot)
-  return (x: number, on: boolean, hit: boolean) => {
+  return (x: number, on: boolean, color: string) => {
     head.rotation.y = -Math.atan2(x, front)
     const length = Math.hypot(x, front) - 0.39
     beam.rotation.x = -Math.atan2(0.62, length)
     beam.scale.z = Math.hypot(length, 0.62)
     spot.position.x = x
     beam.visible = spot.visible = on
-    beam.material.color.set(hit ? mint : gold)
+    beam.material.color.set(color)
     spot.material.color.copy(beam.material.color)
   }
 }
@@ -70,7 +66,7 @@ function bidPaddle(actor: Actor, side: number) {
   const paddle = parts.build()
   const disc = new T.Mesh(new T.CircleGeometry(0.276, 48), new T.MeshBasicMaterial({ toneMapped: false }))
   disc.position.set(0, 0.4, 0.032)
-  const amounts = ['$2M', '$3M', '$4M', 'PHONE'].map(text => {
+  const amounts = ['$2M', '$3M', '$4M'].map(text => {
     const amount = label(0.43, 0.2, 256, (ctx, w, h) => {
       ctx.fillStyle = '#101e30'
       ctx.font = '900 100px sans-serif'
@@ -89,10 +85,10 @@ function bidPaddle(actor: Actor, side: number) {
   const grip = gripBar(actor.model, side < 0 ? 'Right' : 'Left', new T.Vector3(), true)
   if (side < 0) actor.rightGrip = () => grip(paddle)
   else actor.leftGrip = () => grip(paddle)
-  return (dt: number, raised: boolean, bid: number, urgent: boolean, phone: boolean) => {
-    paddle.position.y = dt ? approach(paddle.position.y, phone ? 1.35 : raised ? 1.6 : 1, dt * 2.1) : 1
-    disc.material.color.set(urgent ? coral : raised ? mint : 0x8897a8)
-    for (const entry of amounts) entry.amount.visible = raised && entry.text === (phone ? 'PHONE' : '$' + bid + 'M')
+  return (dt: number, raised: boolean, bid: number, asking?: number) => {
+    paddle.position.y = dt ? approach(paddle.position.y, raised ? 1.6 : 1, dt * 2.1) : 1
+    disc.material.color.set(asking ?? (raised ? mint : 0x8897a8))
+    for (const entry of amounts) entry.amount.visible = raised && entry.text === '$' + bid + 'M'
   }
 }
 
@@ -163,27 +159,42 @@ function investor(station: T.Group, actor: Actor, side: number, floor: number) {
   const bar = new T.Mesh(new T.BoxGeometry(1, 0.16, 0.025), new T.MeshBasicMaterial({ toneMapped: false }))
   bar.position.set(0, 0.28, 0.03)
   table.add(name, bar)
-  const frames = [0.8, 0.6].map(frame)
-  for (const { group } of frames) {
-    group.position.set(0, 0.42, 0.045)
-    table.add(group)
-  }
+  const { group: brackets, material } = frame(0.8)
+  brackets.position.set(0, 0.42, 0.045)
+  table.add(brackets)
+  // A question covers the desk sign.
+  const signs = questions.map(([text, color]) => {
+    const sign = new T.Group()
+    const card = new T.Mesh(new T.PlaneGeometry(2.12, 0.44), new T.MeshBasicMaterial({ color, toneMapped: false }))
+    const words = label(1.94, 0.4, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#101e30'
+      ctx.font = '900 92px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(text, w / 2, h / 2, w)
+    })
+    words.position.z = 0.01
+    sign.add(card, words)
+    sign.position.set(0, 0.64, 0.02)
+    table.add(sign)
+    return sign
+  })
   const lift = bidPaddle(actor, side)
-  return (dt: number, bid: Bid, ask: Ask, on: boolean, lit: boolean) => {
-    // Only the last ask drains fast enough for a raised bid to need rescuing.
-    const urgent = bid.raised && !lit && !!ask.sign && (bid.phone || bid.interest < 0.45)
-    for (const { group, material, reach } of frames) {
-      group.visible = on && reach === ask.reach
-      group.position.x = bid.x - side * tableX
-      material.color.set(lit ? mint : urgent ? coral : gold)
-    }
+  return (dt: number, bid: Bid, amount: number, on: boolean, lit: boolean) => {
+    const asking = on && bid.wants !== undefined
+    const color = asking ? questions[bid.wants!][1] : undefined
+    const urgent = asking && bid.interest < 0.45
+    brackets.visible = on && !asking
+    material.color.set(color ?? (lit ? mint : 0xffffff))
+    name.visible = !asking
+    signs.forEach((sign, i) => { sign.visible = asking && i === bid.wants })
     bar.visible = bid.interest > 0
-    bar.scale.x = 2.03 * bid.interest
+    bar.scale.x = Math.max(0.001, 2.03 * bid.interest)
     bar.position.x = (bar.scale.x - 2.03) / 2
-    bar.material.color.set(urgent ? coral : bid.raised ? mint : lit ? gold : 0xff8359)
+    bar.material.color.set(urgent ? coral : bid.raised ? mint : color ?? (lit ? gold : 0xff8359))
     name.material.emissive.set(lit ? mint : 0x788799)
-    lift(dt, bid.raised, ask.bid, urgent, bid.phone)
-    actor.pose(bid.phone ? 'idle' : bid.raised ? 'talk' : side < 0 ? 'listen' : 'idle')
+    lift(dt, bid.raised, amount, color)
+    actor.pose(bid.interest === 0 && on ? 'idle' : bid.raised || asking ? 'talk' : side < 0 ? 'listen' : 'idle')
     actor.animate(dt, undefined, station.position)
   }
 }
@@ -203,9 +214,9 @@ export function seriesAStage(station: T.Group, panel: T.Mesh, set: T.Group, city
     return investor(station, actor, side, city.ground(position))
   })
   return {
-    update(dt: number, aim: number, bids: Bid[], ask: Ask, on: boolean, lit?: Bid, celebration?: number) {
-      tables.forEach((render, i) => render(dt, bids[i], ask, on, on && bids[i] === lit))
-      project(aim, on, !!lit)
+    update(dt: number, aim: number, bids: Bid[], amount: number, beam: string, on: boolean, lit?: Bid, celebration?: number) {
+      tables.forEach((render, i) => render(dt, bids[i], amount, on, on && bids[i] === lit))
+      project(aim, on, beam)
       celebrate(celebration)
     },
   }

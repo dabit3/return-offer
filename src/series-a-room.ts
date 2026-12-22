@@ -4,40 +4,55 @@ import { FounderStation } from './founder-station'
 import { clamp, offset, smoothstep } from './math'
 import { seriesAStage, tableX, type Bid } from './series-a-stage'
 
-// Each round adds one demand: swing, follow a moving frame, then keep both bids alive.
-// The banner coaches every move in the first. Later it names the problem and leaves the move to the player.
-const rounds = [
-  { bid: 2, seconds: 25, fill: 1.4, drain: 12, reach: 0.8, drift: 0, sign: 0 },
-  { bid: 3, seconds: 22, fill: 2.6, drain: 7, reach: 0.6, drift: 0.7, sign: 0 },
-  { bid: 4, seconds: 26, fill: 1.5, drain: 6, reach: 0.8, drift: 0.45, sign: 8 },
+// Slide shown on the big screen. ACT moves to the next one.
+export const slides = [
+  { name: 'GROWTH', color: '#ffce66' },
+  { name: 'MOAT', color: '#6fc3ff' },
+  { name: 'TEAM', color: '#ff9ed8' },
 ]
+// Investor, slide they want, seconds after the previous question in the wave.
+type Question = [table: number, slide: number, delay?: number]
+// First swing the beam, then learn the slides one question at a time, then juggle both investors.
+const rounds: { bid: number, patience: number, waves: Question[][] }[] = [
+  { bid: 2, patience: 12, waves: [] },
+  { bid: 3, patience: 11, waves: [[[0, 1]], [[1, 2]], [[1, 0]], [[0, 2]]] },
+  { bid: 4, patience: 5.5, waves: [
+    [[1, 0]],
+    [[0, 1], [1, 1, 0.8]],
+    [[1, 2], [0, 0, 0.7]],
+    [[0, 2], [1, 0, 0.5]],
+    [[1, 1], [0, 0, 0.3], [1, 2, 0.6]],
+  ] },
+]
+const seconds = 25
+const fill = 1.4
+const reach = 0.8
+const hold = 0.6
+const refill = 1.7
 const raiseBeat = 1.5
+const waveBeat = 0.5
+const exitBeat = 1.3
 const fading = 0.45
-// Seconds of signing at which the table without the beam picks up a phone, once both bids are healthy.
-const calls = [1.5, 4, 6.2]
-const phoneDrain = 3.6
-const winBack = 0.5
-// Longer than a slow reaction plus a full swing.
-const lost = 1.8
 const yaw = -1.36
 
-type Table = Bid & { name: 'LEFT' | 'RIGHT', side: number, attention: number }
+type Table = Bid & { name: 'LEFT' | 'RIGHT', side: number, held: number }
 
 export class SeriesARoom extends FounderStation {
   protected override readonly usePrompt = 'Start projector'
   private stage?: ReturnType<typeof seriesAStage>
   private aim = 0
   private index = 0
-  private remaining = rounds[0].seconds
-  private signed = 0
-  private raise = 0
-  private moved = 0
+  private slide = 0
+  private wave = 0
+  private queue: Question[] = []
+  private wait = 0
   private answered = 0
-  private away = 0
-  private coach = true
+  private remaining = seconds
+  private raise = 0
+  private leaving = 0
   private readonly tables: Table[] = [
-    { name: 'LEFT', side: -1, x: -tableX, interest: 0, raised: false, phone: false, attention: 0 },
-    { name: 'RIGHT', side: 1, x: tableX, interest: 0, raised: false, phone: false, attention: 0 },
+    { name: 'LEFT', side: -1, x: -tableX, interest: 0, raised: false, wants: undefined, held: 0 },
+    { name: 'RIGHT', side: 1, x: tableX, interest: 0, raised: false, wants: undefined, held: 0 },
   ]
 
   protected get intro() {
@@ -63,21 +78,26 @@ export class SeriesARoom extends FounderStation {
       this.block(offset(this.station.position, yaw, 4.65, table.side * tableX), 0.74, 1.19, yaw + Math.PI / 2)
     }
     this.block(offset(this.station.position, yaw, 5.4), 0.23, 1.1, yaw + Math.PI / 2)
-    this.stage.update(0, this.aim, this.tables, this.round, false)
+    this.stage.update(0, this.aim, this.tables, this.round.bid, this.beam, false)
   }
 
   private get round() { return rounds[this.index] }
   private get target() { return '$' + this.round.bid * 2 + 'M' }
 
+  private get total() { return this.round.waves.flat().length }
+  private get beam() { return this.index ? slides[this.slide].color : '#ffce66' }
+
   private startRound(index: number) {
     this.index = index
-    this.remaining = this.round.seconds
-    this.signed = this.raise = this.moved = this.answered = this.away = 0
-    this.coach = !index
+    this.remaining = seconds
+    this.raise = this.leaving = this.answered = this.wave = this.slide = 0
+    this.wait = 1
+    this.queue = [...this.round.waves[0] ?? []]
     for (const table of this.tables) {
-      table.x = table.side * tableX
-      table.interest = 0
-      table.raised = table.phone = false
+      table.interest = index ? 1 : 0
+      table.raised = false
+      table.wants = undefined
+      table.held = 0
     }
   }
 
@@ -89,8 +109,7 @@ export class SeriesARoom extends FounderStation {
     this.failure = ''
     this.aim = 0
     this.startRound(this.index)
-    this.coach = true
-    this.updateScreen('ASK ' + (this.index + 1) + '/3  /  ' + this.target)
+    this.updateScreen(this.index ? '' : 'ASK 1/3  /  ' + this.target)
     this.crew.sound.play('click')
     return true
   }
@@ -102,82 +121,70 @@ export class SeriesARoom extends FounderStation {
   }
 
   private get lit() {
-    return this.tables.find(table => Math.abs(this.aim - table.x) <= this.round.reach)
+    return this.tables.find(table => Math.abs(this.aim - table.x) <= reach)
   }
 
-  // The table that needs the beam next, so the cue always names one move.
+  private get asking() { return this.tables.filter(table => table.wants !== undefined) }
+
+  // The table the banner steers to. With two questions open the player may take either first.
   private get next() {
+    const { asking, lit } = this
+    if (this.index) {
+      const [first, second] = asking
+      if (!second) return first
+      if (lit?.wants === this.slide) return lit
+      return first.interest <= second.interest ? first : second
+    }
     const [left, right] = this.tables
-    const caller = this.tables.find(table => table.phone)
-    if (caller) return caller
-    if (left.raised !== right.raised) {
-      const up = left.raised ? left : right
-      // Only the final ask drains fast enough for a lone bid to need saving.
-      return this.round.sign && up.interest < 0.3 ? up : left.raised ? right : left
-    }
-    if (!left.raised) {
-      if (this.lit) return this.lit
-      const { steering } = this.crew.controls
-      const direction = Math.sign(this.aim) || Math.sign(steering)
-      return direction ? direction < 0 ? left : right : undefined
-    }
-    const lit = this.lit
-    if (!lit) return left.interest < right.interest ? left : right
-    const other = lit === left ? right : left
-    return other.interest < fading || lit.interest === 1 ? other : lit
-  }
-
-  private get steady() {
-    const { next } = this
-    return !!next && this.tables.every(table => table.raised) && !next.phone && next.interest >= fading
+    if (left.raised !== right.raised) return left.raised ? right : left
+    if (lit) return lit
+    const direction = Math.sign(this.aim) || Math.sign(this.crew.controls.steering)
+    return direction ? direction < 0 ? left : right : undefined
   }
 
   private get cue(): NonNullable<Objective['cue']> {
     if (this.raise > 0) return { text: 'BOTH IN  /  NOW ASK FOR $' + rounds[this.index + 1].bid * 2 + 'M' }
+    const { lit, next, asking } = this
+    const gone = this.leaving > 0 && this.tables.find(table => table.interest === 0)
+    if (gone) return { text: gone.name + ' WALKED OUT', warning: true }
+    if (!next) return { text: this.index ? this.answered ? 'GOOD ANSWER' : 'QUESTIONS COMING' : 'SWING LEFT OR RIGHT' }
+    const wanted = next.wants === undefined ? '' : slides[next.wants].name
+    if (this.index && next.wants !== this.slide) {
+      if (next.interest < fading) return { text: next.name + ' IS LEAVING  /  ' + wanted, warning: true }
+      // The first ask with questions spells out the button. After that the sign on the desk is enough.
+      return { text: next.name + ' WANTS ' + wanted + (this.index === 1 ? '  /  CHANGE SLIDE' : '') }
+    }
     const { steering, lookX } = this.crew.controls
     const moving = steering || lookX
-    const { lit, next } = this
-    if (!next) return { text: 'SWING LEFT OR RIGHT' }
-    const arriving = lit === next && moving * (next.x - this.aim) > 0
-    if (this.steady && !arriving && !this.coach) return { text: 'SIGNING  /  KEEP BOTH UP' }
-    if (lit === next) {
-      const text = moving ? 'STOP HERE' : next.phone ? 'WINNING THEM BACK' : this.round.drift ? 'STAY IN THE FRAME' : 'HOLD STEADY'
-      return { text: next.name + '  /  ' + text, warning: false }
-    }
+    if (lit === next) return { text: next.name + '  /  ' + (moving ? 'STOP HERE' : 'HOLD STEADY') }
     const direction = next.x < this.aim ? 'LEFT' : 'RIGHT'
-    const wide = Math.abs(this.aim) > Math.abs(next.x) && this.aim * next.side > 0
+    const wide = Math.abs(this.aim) > tableX && this.aim * next.side > 0
     if (wide || !moving && Math.abs(next.x - this.aim) < 1.6) {
       return { text: (wide ? 'TOO FAR' : 'ALMOST') + '  /  NUDGE ' + direction, warning: true }
     }
-    if (this.tables.some(table => table.raised) && !this.coach && this.away < lost) {
-      if (next.phone) return { text: next.name + ' IS ON THE PHONE', warning: true }
-      if (next.raised) return { text: next.name + ' IS FADING', warning: true }
-      return { text: (next.side < 0 ? 'RIGHT' : 'LEFT') + ' BID  /  NOW THE ' + next.name }
-    }
-    const trouble = next.phone ? ' ON PHONE' : next.raised && next.interest < fading ? ' FADING' : ''
-    if (trouble) return { text: next.name + trouble + '  /  SWING ' + direction, warning: true }
-    return { text: (lit?.raised ? lit.name + ' BID  /  ' : '') + 'SWING ' + direction, warning: false }
+    if (this.index && next.interest < fading) return { text: next.name + ' IS LEAVING  /  SWING ' + direction, warning: true }
+    if (!this.index) return { text: (lit?.raised ? lit.name + ' BID  /  ' : '') + 'SWING ' + direction }
+    if (this.index === 1 || asking.length === 1) return { text: wanted + ' IS UP  /  SWING ' + direction }
+    return { text: 'BOTH ASKING  /  SWING ' + direction }
   }
 
   protected get work(): Omit<Objective, 'title'> {
     const { touch } = this.crew.controls
-    const { sign, fill } = this.round
-    const aim = touch ? 'Drag or use the stick.' : 'A/D, arrows or stick to aim.'
-    const goal = this.raise > 0 ? 'The ask goes up. You get a fresh clock.'
-      : this.tables.some(table => table.phone) ? 'A call paused the signing. Aim at whoever’s on the phone.'
-        : sign ? 'Keep both paddles up. ' + Math.ceil(sign - this.signed) + 's left to sign.'
-          : this.round.drift ? 'The frames move. Follow them.' : aim + ' Stop on a table.'
-    const filled = this.tables.reduce((sum, table) => sum + (table.raised ? 1 : table.interest), 0) / 2
-    const part = this.raise > 0 ? 1 : sign ? (filled * fill * 2 + this.signed) / (fill * 2 + sign) : filled
+    const goal = this.raise > 0 ? 'They’re in. Ask for more.'
+      : !this.index ? (touch ? 'Drag or use the stick.' : 'A/D, arrows or stick to aim.') + ' Stop on a table.'
+        : (this.index === 1 ? 'Show each investor the slide they ask for.' : 'Don’t let a bar run out, or they walk.')
+          + ' ' + this.answered + '/' + this.total + ' answered.'
+    const part = this.raise > 0 ? 1 : this.index ? this.answered / this.total
+      : this.tables.reduce((sum, table) => sum + (table.raised ? 1 : table.interest), 0) / 2
     return {
       goal: 'Ask ' + (this.index + 1) + '/3 · ' + this.target + '. ' + goal,
-      cue: this.cue, seconds: this.remaining, actionOnly: true,
-      progress: (this.index + part) / rounds.length,
+      cue: this.cue, actionOnly: true, progress: (this.index + part) / rounds.length,
+      ...(this.index ? this.leaving > 0 || this.raise > 0 ? {} : { prompt: 'Next slide' } : { seconds: this.remaining }),
     }
   }
 
   protected interact(dt: number) {
-    const { controls, sound } = this.crew
+    const { controls } = this.crew
     // Slow the beam on the table it needs, leaving time to react to the release cue.
     const grip = this.lit && this.lit === this.next ? 0.45 : 1
     this.aim = clamp(this.aim + (controls.steering * dt * 5.4 + controls.lookX * 4.5) * grip, -3.8, 3.8)
@@ -185,73 +192,115 @@ export class SeriesARoom extends FounderStation {
       this.raise -= dt
       if (this.raise > 0) return
       this.startRound(this.index + 1)
-      return this.updateScreen('ASK ' + (this.index + 1) + '/3  /  ' + this.target)
+      return this.updateScreen('')
     }
+    if (this.leaving > 0) {
+      this.leaving -= dt
+      if (this.leaving > 0) return
+      const gone = this.tables.find(table => table.interest === 0)!
+      return this.fail(gone.name + ' walked out waiting for ' + slides[gone.wants!].name + '. Answer whoever has the shorter bar first.')
+    }
+    if (this.index) this.answer(dt)
+    else this.bid(dt)
+  }
 
+  private bid(dt: number) {
+    const { sound } = this.crew
     this.remaining -= dt
     if (this.remaining <= 0) {
       this.updateScreen('BIDDING CLOSED')
-      return this.fail(this.round.sign
-        ? 'Time’s up. Swing to a red bar before it runs out, and win back anyone on a phone.'
-        : this.round.drift ? 'Time’s up. Keep the beam inside the moving frame.'
-          : 'Time’s up. Fill one bar, then swing to the other table.')
+      return this.fail('Time’s up. Fill one bar, then swing to the other table.')
     }
-
-    const { bid, fill, drain, drift, sign } = this.round
-    this.moved += dt
-    for (const table of this.tables) table.x = table.side * tableX + Math.sin(this.moved * 1.6) * drift
-    const { lit, next } = this
-    this.away = !next || lit === next || this.steady ? 0 : this.away + dt
+    const { lit } = this
     for (const table of this.tables) {
-      if (table.phone && table === lit) {
-        table.attention += dt
-        table.phone = table.attention < winBack
-      }
-      table.interest = clamp(table.interest + (table === lit ? dt / fill : -dt / (table.phone ? phoneDrain : drain)), 0, 1)
+      table.interest = clamp(table.interest + (table === lit ? dt / fill : -dt / this.round.patience), 0, 1)
       const raised = table.raised ? table.interest > 0 : table.interest === 1
       if (raised === table.raised) continue
-      if (!raised) {
-        this.mistake()
-        table.phone = false
-        this.coach = true
-      }
+      if (!raised) this.mistake()
       table.raised = raised
-      this.updateScreen(table.name + (raised ? ' BID  /  $' + bid + 'M' : ' BID DROPPED'))
-      sound.play(raised ? 'ding' : 'decline', 0.6, 1 + this.index * 0.12)
+      this.updateScreen(table.name + (raised ? ' BID  /  $2M' : ' BID DROPPED'))
+      sound.play(raised ? 'ding' : 'decline', 0.6)
     }
-    if (!this.tables.every(table => table.raised)) return
-    if (sign) {
-      // Nobody signs while an investor is on the phone.
-      if (!this.tables.some(table => table.phone)) this.signed = Math.min(sign, this.signed + dt)
-      const caller = this.tables.find(table => table !== lit && table.interest >= 0.7)
-      if (this.signed >= calls[this.answered] && caller && lit && lit.interest >= 0.5) {
-        this.answered++
-        caller.phone = true
-        caller.attention = 0
-        sound.play('buzz', 0.7)
-      }
-      const busy = this.tables.find(table => table.phone)
-      this.updateScreen(busy ? busy.name + '  /  ON THE PHONE' : 'SIGNING  /  $8M')
-      if (this.signed < sign) return
-      this.clock = 0
-      for (const table of this.tables) {
-        table.interest = 1
-        table.phone = false
-      }
-      return this.succeed('$8M  /  TERM SHEET SIGNED',
-        'Eight million for twenty percent. The term sheet is signed, and the roadmap is still yours. Tell the team before you tell the press.')
-    }
-    this.raise = raiseBeat
-    this.updateScreen(this.target + ' IN  /  ASK FOR $' + rounds[this.index + 1].bid * 2 + 'M')
+    if (this.tables.every(table => table.raised)) this.closeRound()
   }
 
+  private answer(dt: number) {
+    const { sound } = this.crew
+    if (this.use) {
+      this.slide = (this.slide + 1) % slides.length
+      sound.play('turn', 0.6)
+      this.updateScreen('')
+    }
+    this.wait -= dt
+    // A second question for the same investor waits until the first is answered.
+    if (this.wait <= 0 && this.queue.length && this.tables[this.queue[0][0]].wants === undefined) {
+      const [index, slide] = this.queue.shift()!
+      const table = this.tables[index]
+      table.wants = slide
+      table.raised = false
+      table.held = 0
+      this.wait = this.queue[0]?.[2] ?? 0
+      sound.play('buzz', 0.6)
+    }
+    const { lit } = this
+    for (const table of this.asking) {
+      if (table === lit && table.wants === this.slide) {
+        table.held += dt
+        table.interest = Math.min(1, table.interest + dt / refill)
+        if (table.held < hold) continue
+        table.wants = undefined
+        table.raised = true
+        this.answered++
+        sound.play('ding', 0.6, 1 + this.answered * 0.05)
+        this.updateScreen('')
+        continue
+      }
+      table.held = 0
+      table.interest = Math.max(0, table.interest - dt / this.round.patience)
+      if (table.interest > 0) continue
+      this.leaving = exitBeat
+      sound.play('decline', 0.8)
+      return this.updateScreen(table.name + ' WALKED OUT')
+    }
+    if (this.queue.length || this.asking.length) return
+    this.wave++
+    if (this.wave < this.round.waves.length) {
+      this.queue = [...this.round.waves[this.wave]]
+      this.wait = waveBeat
+      return
+    }
+    this.closeRound()
+  }
+
+  private closeRound() {
+    if (this.index < rounds.length - 1) {
+      this.raise = raiseBeat
+      for (const table of this.tables) table.interest = 1
+      return this.updateScreen(this.target + ' IN  /  ASK FOR $' + rounds[this.index + 1].bid * 2 + 'M')
+    }
+    this.clock = 0
+    for (const table of this.tables) table.interest = 1
+    this.succeed('$8M  /  TERM SHEET SIGNED',
+      'Eight million for twenty percent. The term sheet is signed, and the roadmap is still yours. Tell the team before you tell the press.')
+  }
+
+  // Projects the current slide, with the signature drawn a stroke further for each answer in the last ask.
   protected override drawScreen(ctx: CanvasRenderingContext2D, status: string) {
     super.drawScreen(ctx, status)
-    if (!this.signed) return
-    ctx.fillStyle = '#34515e'
-    ctx.fillRect(43, 356, 682, 3)
-    ctx.fillStyle = '#61ffbe'
-    const strokes = 480 * this.signed / rounds[2].sign
+    const presenting = this.index && !status
+    if (presenting) {
+      const { name, color } = slides[this.slide]
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 768, 384)
+      ctx.fillStyle = '#101e30'
+      ctx.font = '900 180px sans-serif'
+      ctx.fillText(name, 34, 220, 700)
+      ctx.font = 'bold 34px monospace'
+      ctx.fillText(this.target + ' ASK  /  ' + this.answered + ' OF ' + this.total + ' ANSWERED', 38, 62, 692)
+    }
+    if (this.index !== 2 || !this.answered) return
+    ctx.fillStyle = presenting ? '#101e30' : '#61ffbe'
+    const strokes = 480 * this.answered / this.total
     for (let i = 0; i <= strokes; i++) {
       const t = i / 480
       const x = 60 + t * 600 + Math.sin(t * 44) * 19
@@ -264,7 +313,7 @@ export class SeriesARoom extends FounderStation {
     super.show(available, dt)
     if (this.status === 'ready') return
     const on = this.phase === 'work' && this.status === 'running'
-    this.stage?.update(dt, this.aim, this.tables, this.round, on, this.lit, this.phase === 'outro' ? this.clock : undefined)
+    this.stage?.update(dt, this.aim, this.tables, this.round.bid, this.beam, on, this.lit, this.phase === 'outro' ? this.clock : undefined)
   }
 
   override camera(cam: T.PerspectiveCamera) {

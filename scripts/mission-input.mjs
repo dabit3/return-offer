@@ -414,7 +414,16 @@ export function installMissionInput() {
       } else if (action > 1) {
         if (pad) pad.buttons[0].pressed = false
         // Follow only what the banner says, a fifth of a second late like a person.
-        const cue = labels.join(' ').match(/(?:SWING|NUDGE|NOW THE) (LEFT|RIGHT)|(LEFT|RIGHT) IS (?:ON|FADING)/)?.slice(1).find(Boolean) ?? ''
+        const banner = labels.join(' ')
+        const cue = banner.match(/(?:SWING|NUDGE) (LEFT|RIGHT)/)?.[1] ?? ''
+        // Change the slide until it matches the one the investor wants.
+        if (!/WANTS (GROWTH|MOAT|TEAM)|LEAVING {2}\/ {2}(GROWTH|MOAT|TEAM)/.test(banner)) window.flipped = time
+        else if (time - (window.flipped ?? 0) >= 0.3) {
+          window.flipped = time
+          if (touch) await window.thumb('act')
+          else if (pad) pad.buttons[0].pressed = true
+          else press('KeyE')
+        }
         if (cue !== taken) {
           taken = cue
           verified = time

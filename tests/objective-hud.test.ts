@@ -651,6 +651,8 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       prompt: 'Keep holding', cue: { text: 'PAUSED  /  MOVE FORWARD', warning: true } },
     { title: 'Series A Room', goal: 'Drag or use the stick. Stop on a table.', seconds: 25, actionOnly: true,
       progress: 0.1, cue: { text: 'LEFT  /  STOP HERE' } },
+    { title: 'Series A Room', goal: 'Ask 3/3 · $8M. Don’t let a bar run out, or they walk. 9/10 answered.', prompt: 'Next slide',
+      actionOnly: true, progress: 0.9, cue: { text: 'RIGHT IS LEAVING  /  GROWTH', warning: true } },
     { title: 'Acqui-Hire Rumor', goal: 'Dev stayed  ·  Toni +6s', detail: '1 / 3 safe   ·   Kim leaves next',
       seconds: 13, progress: 1 / 3, cue: { text: 'CATCH KIM NEXT' } },
     { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Stop the feed on the left to play safe.',

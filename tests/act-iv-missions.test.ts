@@ -547,20 +547,27 @@ it('keeps pedestrians out of both projector sightlines without blocking the play
 type Pitch = ReturnType<typeof station>
 
 // Plays from the banner alone, reacting late like a person.
-function followCues({ mission, controls }: Pitch, until: () => boolean, analog = 1, drag = false, reaction = 15) {
+function followCues({ mission, controls }: Pitch, until: () => boolean, { analog = 1, drag = false, reaction = 15 } = {}) {
   const seen = new Set<string>()
-  const delayed: number[] = Array(reaction).fill(0)
+  const delayed: string[] = Array(reaction).fill('')
+  let pressed = 0
   for (let i = 0; i < 60 * 90 && !until(); i++) {
     const text = mission.objective?.cue?.text ?? ''
     seen.add(text)
-    const side = /(?:SWING|NUDGE|NOW THE) (LEFT|RIGHT)|(LEFT|RIGHT) IS /.exec(text)?.slice(1).find(Boolean)
-    delayed.push(side ? side === 'LEFT' ? -1 : 1 : 0)
-    const move = delayed.shift()! * analog
+    delayed.push(text)
+    const cue = delayed.shift()!
+    const side = /(?:SWING|NUDGE) (LEFT|RIGHT)$/.exec(cue)?.[1]
+    const move = side ? (side === 'LEFT' ? -1 : 1) * analog : 0
     controls.steering = drag ? 0 : move
     controls.lookX = drag ? move * 0.018 : 0
+    // One press per look at the slide.
+    const flip = /WANTS|LEAVING .* (GROWTH|MOAT|TEAM)$/.test(cue) && i - pressed > reaction
+    if (flip) pressed = i
+    controls.pressed.mockImplementation((...codes: string[]) => flip && codes.includes('KeyE'))
     mission.step(1 / 60, 0)
   }
   controls.steering = controls.lookX = 0
+  controls.pressed.mockImplementation(() => false)
   return seen
 }
 
@@ -584,22 +591,26 @@ it('names each correction while aiming', () => {
   expect(mission.objective?.cue?.text).toBe('LEFT BID  /  SWING RIGHT')
 })
 
-it.each([9, 18, 27].flatMap(frames => [
-  ['full steering', 1, false, frames], ['a half-pushed stick', 0.5, false, frames], ['touch drags', 1, true, frames],
-] as const))('is cleared by following the banner with %s, without an error (%#)', (_name, analog, drag, reaction) => {
+it.each([9, 18, 27].flatMap(reaction => [
+  ['full steering', { reaction }], ['a half-pushed stick', { reaction, analog: 0.5 }], ['touch drags', { reaction, drag: true }],
+] as const))('is cleared by following the banner with %s, without an error (%#)', (_name, player) => {
   const pitch = station(SeriesARoom)
   const { mission, open, finish, obstacles } = pitch
   open()
   // The opening cue offers either table, so the player picks one.
   pitch.controls.steering = -1
   for (let i = 0; i < 6; i++) mission.step(1 / 60, 0)
-  const seen = [...followCues(pitch, () => !!mission.objective?.dialogue, analog, drag, reaction)]
+  let closest = 1
+  const seen = [...followCues(pitch, () => {
+    if (mission.objective?.goal.startsWith('Ask 3/3')) closest = Math.min(closest, ...bars(mission))
+    return !!mission.objective?.dialogue || mission.status === 'failed'
+  }, player)]
+  expect(closest).toBeLessThan(0.75)
   expect(seen).toEqual(expect.arrayContaining([
-    'BOTH IN  /  NOW ASK FOR $6M', 'LEFT  /  STAY IN THE FRAME', 'BOTH IN  /  NOW ASK FOR $8M', 'SIGNING  /  KEEP BOTH UP',
+    'BOTH IN  /  NOW ASK FOR $6M', 'LEFT WANTS MOAT  /  CHANGE SLIDE', 'BOTH IN  /  NOW ASK FOR $8M', 'RIGHT WANTS TEAM',
   ]))
-  expect(seen.some(text => text.endsWith('IS ON THE PHONE'))).toBe(true)
   expect(mission.attempt.errors).toBe(0)
-  expect(mission.attempt.activeMs).toBeLessThan(60_000)
+  expect(mission.attempt.activeMs).toBeLessThan(75_000)
   finish()
   expect(mission.result).toBe('Series A term sheet signed')
   expect(mission.venture).toEqual({})
@@ -607,65 +618,52 @@ it.each([9, 18, 27].flatMap(frames => [
   expect(obstacles.size).toBe(0)
 })
 
-it('slides the second frames off a parked beam and drops a neglected final bid', () => {
-  const pitch = station(SeriesARoom)
-  const { mission, open } = pitch
-  const goal = () => mission.objective?.goal ?? ''
-  open()
-  pitch.controls.steering = 1
-  for (let i = 0; i < 26; i++) mission.step(1 / 60, 0)
-  followCues(pitch, () => goal().startsWith('Ask 2/3'))
-  followCues(pitch, () => !!mission.objective?.cue?.text.includes('STAY IN THE FRAME'))
-  let slipped = false
-  for (let i = 0; i < 180; i++) {
-    mission.step(1 / 60, 0)
-    slipped ||= !!mission.objective?.cue?.text.includes('NUDGE')
-  }
-  expect(slipped).toBe(true)
-  followCues(pitch, () => goal().startsWith('Ask 3/3'))
-  followCues(pitch, () => !!mission.objective?.cue?.text.includes('FADING'))
-  expect(mission.attempt.errors).toBe(0)
-  for (let i = 0; i < 300; i++) mission.step(1 / 60, 0)
-  expect(mission.attempt.errors).toBeGreaterThan(0)
-  expect(mission.status).toBe('running')
-  followCues(pitch, () => !!mission.objective?.dialogue)
-  expect(mission.objective?.dialogue).toBe(true)
-})
+const bars = (mission: Assignment) => (mission as unknown as { tables: { interest: number }[] }).tables.map(table => table.interest)
 
-it('has an investor pick up a phone while the other holds the beam, and lets the beam win them back', () => {
+const reach = (ask: string) => {
   const pitch = station(SeriesARoom)
-  const { mission, open } = pitch
-  const cue = () => mission.objective?.cue
-  open()
+  pitch.open()
   pitch.controls.steering = -1
-  for (let i = 0; i < 6; i++) mission.step(1 / 60, 0)
-  followCues(pitch, () => !!cue()?.text.endsWith('IS ON THE PHONE'))
-  expect(cue()?.warning).toBe(true)
-  followCues(pitch, () => cue()?.text === 'SIGNING  /  KEEP BOTH UP')
+  for (let i = 0; i < 6; i++) pitch.mission.step(1 / 60, 0)
+  followCues(pitch, () => !!pitch.mission.objective?.goal.startsWith(ask))
+  return pitch
+}
+
+it('answers a question only with the slide the investor asked for', () => {
+  const { mission, input } = reach('Ask 2/3')
+  const cue = () => mission.objective?.cue?.text
+  for (let i = 0; i < 66; i++) mission.step(1 / 60, 0)
+  expect(cue()).toBe('LEFT WANTS MOAT  /  CHANGE SLIDE')
+  expect(mission.objective?.prompt).toBe('Next slide')
+  Object.assign(mission, { aim: -2.35 })
+  for (let i = 0; i < 120; i++) mission.step(1 / 60, 0)
+  expect(mission.objective?.goal).toContain('0/4 answered')
+  input()
+  expect(cue()).toBe('LEFT  /  HOLD STEADY')
+  for (let i = 0; i < 36; i++) mission.step(1 / 60, 0)
+  expect(mission.objective?.goal).toContain('1/4 answered')
   expect(mission.attempt.errors).toBe(0)
-  followCues(pitch, () => !!cue()?.text.endsWith('IS ON THE PHONE'))
-  for (let i = 0; i < 60 * 4; i++) mission.step(1 / 60, 0)
-  expect(mission.attempt.errors).toBe(1)
-  // After a dropped bid, the banner names every move again.
-  expect(cue()?.text).toMatch(/SWING|NUDGE/)
 })
 
-it('retries the ask that ran out of time instead of the whole pitch', () => {
-  const pitch = station(SeriesARoom)
-  const { mission, open } = pitch
-  open()
+it.each([['Ask 2/3', '$6M'], ['Ask 3/3', '$8M']])('lets an ignored investor walk out of %s and retries that ask', (ask, amount) => {
+  const pitch = reach(ask)
+  const { mission } = pitch
   expect(mission.retryCheckpoint!()).toBe(false)
-  pitch.controls.steering = -1
-  for (let i = 0; i < 6; i++) mission.step(1 / 60, 0)
-  followCues(pitch, () => !!mission.objective?.goal.startsWith('Ask 2/3'))
-  mission.step(2, 0)
-  mission.step(31, 0)
-  expect(mission.objective).toMatchObject({ prompt: 'Retry the $6M ask' })
+  const seen = new Set<string | undefined>()
+  for (let i = 0; i < 60 * 15 && mission.status === 'running'; i++) {
+    mission.step(1 / 60, 0)
+    seen.add(mission.objective?.cue?.text)
+  }
+  expect([...seen].some(text => text?.includes('IS LEAVING'))).toBe(true)
+  expect([...seen].some(text => text?.endsWith('WALKED OUT'))).toBe(true)
+  expect(mission.objective).toMatchObject({ prompt: 'Retry the ' + amount + ' ask', goal: expect.stringContaining('walked out waiting for') })
   const { errors, activeMs } = mission.attempt
   expect(errors).toBe(1)
   expect(mission.retryCheckpoint!()).toBe(true)
-  expect(mission.objective).toMatchObject({ seconds: 22, progress: 1 / 3 })
+  expect(mission.objective?.goal).toContain(ask)
   expect(mission.attempt).toEqual({ errors, activeMs })
+  followCues(pitch, () => !!mission.objective?.dialogue)
+  expect(mission.attempt.errors).toBe(1)
 })
 
 it('does not charge wide shots or run the clock during Casey’s briefing; resets on retry', () => {

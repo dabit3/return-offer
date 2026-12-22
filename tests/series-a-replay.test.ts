@@ -77,7 +77,8 @@ it.each(['clear', 'checkpoint retry'])('replays the same score in the worker as 
   }
   const follow = (done: () => boolean) => until(() => {
     const text = mission.objective?.cue?.text ?? ''
-    controls.side = /LEFT OR RIGHT|(SWING|NUDGE|NOW THE) LEFT|LEFT IS /.test(text) ? -1 : /(SWING|NUDGE|NOW THE) RIGHT|RIGHT IS /.test(text) ? 1 : 0
+    controls.side = /LEFT OR RIGHT|(SWING|NUDGE) LEFT/.test(text) ? -1 : /(SWING|NUDGE) RIGHT/.test(text) ? 1 : 0
+    controls.act = /WANTS|LEAVING .* (GROWTH|MOAT|TEAM)$/.test(text) && tape.length % 12 === 0
     return done()
   })
 
@@ -91,6 +92,7 @@ it.each(['clear', 'checkpoint retry'])('replays the same score in the worker as 
   if (route !== 'clear') {
     follow(() => !!mission.objective?.goal.startsWith('Ask 3/3'))
     controls.side = 0
+    controls.act = false
     until(() => mission.status === 'failed')
     retried = tape.length
     expect(mission.retryCheckpoint()).toBe(true)
