@@ -6,7 +6,7 @@ import { lombardHomes } from './lombard-block'
 import { grantCorner, grantGallery, pagoda } from './grant-avenue'
 import { doolanLarson, haightHouse, haightWindows } from './haight-ashbury'
 import { roomProjection, paneReflection, type WindowReflection } from './reflection'
-import { clamp, distance, randomSource } from './math'
+import { clamp, distance, randomSource, type Point } from './math'
 import { Scenery } from './scenery'
 import { podium, pyramid } from './tower-bases'
 import { apartmentGlass, openings, sashMap } from './apartments'
@@ -17,7 +17,7 @@ import { roofLayer } from './skylight'
 import { ShopSigns, shopStreet } from './shop-signs'
 import { theatreLot } from './castro-block'
 import { claddingCell, duplicateOutline, namedTower, planRing } from './named-towers'
-import type { NamedTower } from './named-towers'
+import type { Crown, NamedTower } from './named-towers'
 
 // Each shop has a single room spanning both windows and the recessed door.
 // Indices are one-based, in reading order in the 4x3 interior atlas.
@@ -370,6 +370,8 @@ function grade(city: City, a: T.Vector2, b: T.Vector2) {
   }
   return { low, high }
 }
+
+const disc = new T.CylinderGeometry(1, 1, 1, 24).rotateX(Math.PI / 2)
 
 class Shells {
   private positions: number[] = []
@@ -841,7 +843,11 @@ class Shells {
           const color = new T.Color(named.paint).multiplyScalar(.9)
           this.detail.box([(a.x + b.x) / 2, top, (a.z + b.z) / 2], [length + .3, .9, .5], color, yaw)
         }
-        const { fins, braces } = named
+        const { fins, band, braces } = named
+        if (band && to === named.tiers[named.tiers.length - 1].to) {
+          this.detail.box([(a.x + b.x) / 2, top - band.height / 2 + .5, (a.z + b.z) / 2],
+            [length + .7, band.height, (fins?.depth ?? .3) * 2 + .2], band.color, yaw)
+        }
         if (fins && length > fins.spacing) {
           const count = Math.round(length / fins.spacing)
           for (let n = 0; n <= count; n++) {
@@ -855,10 +861,11 @@ class Shells {
             const p = a.clone().lerp(b, s).lerp(d.clone().lerp(c, s), t)
             return [p.x + Math.sin(yaw) * .3, p.y, p.z + Math.cos(yaw) * .3] as [number, number, number]
           }
+          const columns = Math.max(1, Math.round(length / braces.bay))
           for (let row = 0; row < braces.rows; row++) {
             const y0 = row / braces.rows, y1 = (row + 1) / braces.rows
-            for (let column = 0; column < braces.columns; column++) {
-              const left = column / braces.columns, right = (column + 1) / braces.columns
+            for (let column = 0; column < columns; column++) {
+              const left = column / columns, right = (column + 1) / columns
               const rising = (row + i) % 2 === 0
               if (!braces.zigzag || rising) this.detail.beam(point(left, y0), point(right, y1), braces.width, braces.color)
               if (!braces.zigzag || !rising) this.detail.beam(point(right, y0), point(left, y1), braces.width, braces.color)
@@ -877,7 +884,7 @@ class Shells {
       const reach = Math.sqrt(Math.abs(area) / 2) * (top.size ? .4 : (top.scale ?? 1) * (top.tip ?? 1) * .48)
       const { x, z } = at(top.at)
       const yaw = -Math.atan2(points[1].y - points[0].y, points[1].x - points[0].x)
-      this.detail.box([x, summit + 1.6, z], [reach, 3.2, reach * .7], 0x8d908f, yaw)
+      this.detail.box([x, ground + height * top.to + 1.6, z], [reach, 3.2, reach * .7], 0x8d908f, yaw)
     }
     for (const crown of named.crowns) {
       if (crown.kind === 'mast') {
@@ -896,47 +903,89 @@ class Shells {
         this.detail.cylinder([x, peak + 3.4, z], .09, 4, 0xc6a95b)
       } else if (crown.kind === 'fan') {
         this.fan(at(crown.at), summit, crown.radius, crown.depth, crown.yaw * Math.PI / 180)
-      } else if (crown.kind === 'spires') {
-        const yaw = crown.yaw * Math.PI / 180
-        for (const side of [-1, 1]) {
-          const x = (footprint.reduce((n, p) => n + p.x, 0) / footprint.length) + crown.at[0] + side * Math.cos(yaw) * crown.gap / 2
-          const z = center.z + crown.at[1] - side * Math.sin(yaw) * crown.gap / 2
-          const plan = (size: number, y: number, sides?: number) =>
-            planRing({ size: [size, size], yaw: crown.yaw, sides }, [], { x, z }).map(p => new T.Vector3(p.x, y, p.z))
-          const shaft = crown.height * .5
-          // The lot falls away to the west, so the shafts start below grade.
-          this.loft(plan(7.4, ground - 9), plan(7.4, summit + shaft * .55), 64)
-          this.cap(plan(7.4, summit + shaft * .55))
-          this.loft(plan(6, summit + shaft * .55, 8), plan(5.4, summit + shaft, 8), 64)
-          this.loft(plan(5.6, summit + shaft, 8), plan(.3, summit + crown.height, 8), 64)
-          this.detail.box([x, summit + crown.height + .9, z], [.18, 2.2, .18], 0xd0b265)
-          this.detail.box([x, summit + crown.height + 1.3, z], [1.2, .18, .18], 0xd0b265, yaw)
-        }
-      } else {
-        // Eight hyperbolic paraboloids carry a square plan up to a Greek
-        // cross. Straight rules between the two outlines describe them exactly.
-        const outline = (t: number) => {
-          const corner = 1 - .955 * t
-          const ring = [[1, 1], [1, .045], [1, -.045], [1, -1], [.045, -1], [-.045, -1], [-1, -1], [-1, -.045],
-            [-1, .045], [-1, 1], [-.045, 1], [.045, 1]]
-          const yaw = crown.yaw * Math.PI / 180
-          const c = Math.cos(yaw), s = Math.sin(yaw)
-          const flare = 1 - .42 * t
-          return ring.map(([u, v]) => {
-            const diagonal = Math.abs(u) === 1 && Math.abs(v) === 1
-            const x = u * crown.half * (diagonal ? corner * flare : flare)
-            const z = v * crown.half * (diagonal ? corner * flare : flare)
-            return new T.Vector3(center.x + c * x + s * z, summit + crown.height * t, center.z - s * x + c * z)
-          })
-        }
-        const rows = 14
-        for (let row = 0; row < rows; row++) this.loft(outline(row / rows), outline((row + 1) / rows), 64)
-        this.cap(outline(1))
-        const peak = summit + crown.height
-        this.detail.cylinder([center.x, peak + 8, center.z], .22, 16.8, 0xd6cba8)
-        this.detail.box([center.x, peak + 12.6, center.z], [4.6, .4, .4], 0xd6cba8, crown.yaw * Math.PI / 180)
-      }
+      } else if (crown.kind === 'spires') this.church(crown, center, ground, summit)
+      else this.cathedral(crown, center, summit)
     }
+  }
+
+  // Twin belfries either side of a gabled nave.
+  private church(crown: Extract<Crown, { kind: 'spires' }>, center: Point, ground: number, summit: number) {
+    const yaw = crown.yaw * Math.PI / 180
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    const middle = { x: center.x + crown.at[0], z: center.z + crown.at[1] }
+    const gold = 0xd0b265, white = 0xf3efe6, shadow = 0x3a3d40
+    const nave = 30, apex = summit + 13
+    const roof = (x: number, z: number, y: number) =>
+      new T.Vector3(middle.x + c * x + s * z, y, middle.z - s * x + c * z)
+    const half = crown.gap / 2, eave = half - 4.3
+    this.loft([roof(eave, 3, summit), roof(eave, 3 - nave, summit), roof(-eave, 3 - nave, summit), roof(-eave, 3, summit)],
+      [roof(0, 3, apex), roof(0, 3 - nave, apex), roof(0, 3 - nave, apex), roof(0, 3, apex)], 64)
+    for (const side of [-1, 1]) {
+      this.detail.beam(roof(side * eave, 3, summit).toArray(), roof(0, 3, apex).toArray(), .9, white)
+    }
+    const rose = roof(0, 3.1, summit + 3).toArray()
+    this.detail.solid(disc, rose, [2.9, 2.9, .5], white, yaw)
+    this.detail.solid(disc, rose, [2.3, 2.3, .7], shadow, yaw)
+    this.detail.box(roof(0, 3, apex + 1.4).toArray(), [.22, 2.8, .22], gold)
+    this.detail.box(roof(0, 3, apex + 1.9).toArray(), [1.4, .22, .22], gold, yaw)
+    for (const side of [-1, 1]) {
+      const { x, z } = roof(side * half, 0, 0)
+      const plan = (size: number, y: number, sides?: number) =>
+        planRing({ size: [size, size], yaw: crown.yaw, sides }, [], { x, z }).map(p => new T.Vector3(p.x, y, p.z))
+      const at = (share: number) => summit + crown.height * share
+      // The shaft starts below grade because the lot falls away to the west.
+      this.loft(plan(8, ground - 9), plan(8, at(.27)), 64)
+      this.detail.box([x, at(.27), z], [8.7, .8, 8.7], white, yaw)
+      this.loft(plan(6.4, at(.27)), plan(6, at(.52)), 64)
+      this.detail.box([x, at(.52), z], [6.9, .7, 6.9], white, yaw)
+      for (const [across, out] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const p = roof(side * half + across * 3.05, out * 3.05, at(.38)).toArray()
+        this.detail.box(p, [across ? .4 : 2.3, 6.4, across ? 2.3 : .4], shadow, yaw)
+        this.detail.box([p[0], p[1] + 3.5, p[2]], [across ? .7 : 3, .6, across ? 3 : .7], white, yaw)
+      }
+      for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const p = roof(side * half + dx * 3.4, dz * 3.4, 0)
+        const pinnacle = (size: number, y: number) =>
+          planRing({ size: [size, size], yaw: crown.yaw }, [], p).map(q => new T.Vector3(q.x, y, q.z))
+        this.loft(pinnacle(1.3, at(.27)), pinnacle(1.1, at(.44)), 64)
+        this.loft(pinnacle(1.4, at(.44)), pinnacle(.1, at(.56)), 64)
+      }
+      this.loft(plan(4.6, at(.52), 8), plan(4.2, at(.7), 8), 64)
+      this.detail.cylinder([x, at(.7), z], 2.6, .6, white)
+      this.loft(plan(3.6, at(.7), 8), plan(.3, at(1), 8), 64)
+      this.detail.box([x, at(1) + .9, z], [.18, 2.2, .18], gold)
+      this.detail.box([x, at(1) + 1.3, z], [1.2, .18, .18], gold, yaw)
+    }
+  }
+
+  // Eight smooth hyperbolic paraboloids carry a square plan up to a cross.
+  private cathedral(crown: Extract<Crown, { kind: 'saddle' }>, center: Point, summit: number) {
+    const yaw = crown.yaw * Math.PI / 180
+    const { half, height } = crown
+    const shell = 0xf1efe9, glass = 0x23282d, slot = 1.3
+    const across = 8, up = 14
+    for (let quarter = 0; quarter < 4; quarter++) {
+      for (const side of [-1, 1]) {
+        const surface = new T.PlaneGeometry(1, 1, across, up)
+        const { position, uv } = surface.attributes
+        for (let i = 0; i < position.count; i++) {
+          const t = uv.getY(i), s = side > 0 ? uv.getX(i) : 1 - uv.getX(i)
+          const corner = half + (slot - half) * t
+          position.setXYZ(i, side * (slot + (corner - slot) * s), height * t, half + (corner - half) * s)
+        }
+        surface.computeVertexNormals()
+        this.detail.solid(surface, [center.x, summit, center.z], [1, 1, 1], shell, yaw + quarter * Math.PI / 2)
+      }
+      const angle = yaw + quarter * Math.PI / 2
+      const out = (r: number) => [center.x + Math.sin(angle) * r, center.z + Math.cos(angle) * r]
+      const [x, z] = out(half - .4)
+      this.detail.box([x, summit + height / 2, z], [slot * 2, height, .5], glass, angle)
+      const [rx, rz] = out(half / 2)
+      this.detail.box([rx, summit + height, rz], [slot * 2, .5, half], glass, angle)
+    }
+    const peak = summit + height
+    this.detail.cylinder([center.x, peak + 8, center.z], .22, 16.8, 0xd6cba8)
+    this.detail.box([center.x, peak + 12.6, center.z], [4.6, .4, .4], 0xd6cba8, yaw)
   }
 
   private loft(lower: T.Vector3[], upper: T.Vector3[], tile: number) {
@@ -991,7 +1040,7 @@ class Shells {
     const transmitter = distance(b, { x: -211.875, z: 536.375 }) < 1
     const pier = z < -5325 && z > -5970 && x > 2320 && x < 3820 && height < 21
     const residential = !presidio && !pier && !doolan && height > 5 && (height < 14.5 && b.radius < 14 || lombardHomes(x, z))
-    const market = !presidio && height > 6 && (x > 900 || doolan || rng() < 0.26) && !residential
+    const market = !presidio && height > 6 && (x > 900 || doolan || rng() < 0.26) && !residential && named?.skin !== 'stone'
     const soma = x > 3320 && z > -3100 && z < -1090
     const palette = pier ? waterfront : presidio ? military : height >= 24 ? downtown
       : x < -1200 ? westSide : soma ? southOfMarket : walls
