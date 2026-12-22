@@ -101,14 +101,14 @@ const lay = {
 }
 
 // Swing a joint about a level axis so the segment out to `end` lies flat.
-function level(bone: T.Object3D, end: T.Object3D, k: number) {
+function level(bone: T.Object3D, end: T.Object3D, k: number, rise = 0) {
   const { a, b, axis, turn, parent, world } = lay
   bone.getWorldPosition(a)
   end.getWorldPosition(b).sub(a)
   const flat = Math.hypot(b.x, b.z)
   if (flat < 1e-3) return
   axis.set(-b.z, 0, b.x).divideScalar(flat)
-  turn.setFromAxisAngle(axis, -clamp(Math.atan2(b.y, flat), -1.2, 1.2) * k)
+  turn.setFromAxisAngle(axis, -clamp(Math.atan2(b.y, flat) - rise, -1.2, 1.2) * k)
   bone.parent!.getWorldQuaternion(parent).invert()
   bone.getWorldQuaternion(world).premultiply(turn)
   bone.quaternion.copy(parent.multiply(world))
@@ -119,11 +119,11 @@ function level(bone: T.Object3D, end: T.Object3D, k: number) {
 // hovering. A held fall is laid out flat on the pavement with its shadow under it.
 function sprawl(actor: Actor) {
   const bone = (name: string) => actor.model.getObjectByName(name)!
-  const chains = [
-    ['Spine02', 'Head'], ['neck', 'head_end'],
+  const chains = ([
+    ['Spine02', 'Head', 0], ['neck', 'head_end', 0.22],
     ['LeftArm', 'LeftForeArm'], ['LeftForeArm', 'LeftHand'], ['RightArm', 'RightForeArm'], ['RightForeArm', 'RightHand'],
     ['LeftUpLeg', 'LeftLeg'], ['LeftLeg', 'LeftFoot'], ['RightUpLeg', 'RightLeg'], ['RightLeg', 'RightFoot'],
-  ].map(([from, to]) => [bone(from), bone(to)] as const)
+  ] as [string, string, number?][]).map(([from, to, rise]) => [bone(from), bone(to), rise ?? 0] as const)
   const contacts = ['Hips', 'Spine', 'Head', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'LeftHand', 'RightHand'].map(bone)
   const [head, left, right] = [bone('Head'), bone('LeftFoot'), bone('RightFoot')]
   const { shadow } = actor
@@ -137,7 +137,7 @@ function sprawl(actor: Actor) {
     shadow.rotation.z = 0
     shadow.position.x = shadow.position.z = 0
     if (!k) return
-    for (const [from, to] of chains) level(from, to, k)
+    for (const [from, to, rise] of chains) level(from, to, k, rise)
     let low = Infinity
     for (const joint of contacts) low = Math.min(low, joint.getWorldPosition(p).y)
     actor.model.position.y -= (low - actor.position.y - 0.07) * k
