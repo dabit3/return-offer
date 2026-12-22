@@ -478,7 +478,6 @@ export class StreetFights {
         break
       }
       case 'down':
-        actor.locomotion(0)
         if (actor.current && actor.current.time >= LIE) actor.borrow(this.assets, 'fall', 0, 0, LIE)
         if (fight.timer < -1.5) {
           this.settle(fight)
