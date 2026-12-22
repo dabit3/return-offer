@@ -12,6 +12,7 @@ import { Face } from '../src/face'
 import { Hud } from '../src/hud'
 import type { Point } from '../src/math'
 import { Renewal, SupportLine } from '../src/renewal'
+import { FollowCamera } from '../src/follow-camera'
 import { Runner } from '../src/runner'
 import { Sound, type Line } from '../src/sound'
 import { mouthTracks, shortestCue, spoken } from '../src/voice'
@@ -60,7 +61,7 @@ function setup(device: Device = 'letters', width = 390, height = 844, fps = 30) 
   const city = { blocks: new Map(), ground: () => 1, nearby: () => [], waterLevel: () => 0 } as unknown as City
   const collision = new Collision(city)
   const runner: Runner = Object.assign(Object.create(Runner.prototype), {
-    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(),
+    root: new Group(), model: new Group(), city, collision, sound, velocity: new Vector2(), follow: new FollowCamera(),
     locomotion() {}, carry() {}, pose() {}, yaw: 0,
   })
   const mission = new Renewal({ runner, controls, sound, city, collision, scene: new Group() } as unknown as Crew)

@@ -200,7 +200,7 @@ it('retries the leg that ran out of time with earlier breakers still thrown', ()
   second.until(() => second.racks() === 3, second.newcomer('walk'))
 }, 60_000)
 
-it('keeps the follow camera out of the cabinets from every side', () => {
+it('keeps the follow camera out of the cabinets and of Miles from every side', () => {
   const { mission, collision, runner, ready } = attempt()
   ready()
   const camera = new PerspectiveCamera(51.5, 16 / 9)
@@ -214,7 +214,7 @@ it('keeps the follow camera out of the cabinets from every side', () => {
         if (collision.blocked(spot)) continue
         for (let view = 0; view < 24; view++) {
           runner.travel(spot, view * Math.PI / 12)
-          runner.camera(camera, tick)
+          expect(runner.camera(camera, tick)).toBe(false)
           const { x, y, z } = rack.worldToLocal(local.copy(camera.position))
           looks++
           if (Math.abs(x) < 0.66 && Math.abs(z) < 0.72 && y < 2.5) inside++
