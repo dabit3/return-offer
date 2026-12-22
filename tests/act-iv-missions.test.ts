@@ -51,7 +51,7 @@ function station(Mission: new (crew: Crew) => Assignment) {
   const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), down: vi.fn(() => false), forward: 0, steering: 0, lookX: 0 }
   const obstacles = new Set()
   const crew = {
-    sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles },
+    sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles, railStops: new Set() },
   } as unknown as Crew
   const mission = new Mission(crew)
   const start = (failed: string[] = []) => mission.start({ completed: [], discovered: [], failed })
@@ -538,6 +538,32 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   vi.stubGlobal('innerWidth', 390)
   vi.stubGlobal('innerHeight', 844)
   expect(mission.objective?.cue?.footer).toBe(false)
+})
+
+it('walks Miles up beside the review screen, never in front of its title', () => {
+  const { mission } = station(ShowYourWork)
+  const { spawn, objective, job } = mission
+  const screen = offset(job, job.yaw!, 0, -1.3)
+  const desk = objective!.destination!
+  for (const point of [spawn, desk]) {
+    const side = (point.x - screen.x) * Math.cos(job.yaw!) + (point.z - screen.z) * Math.sin(job.yaw!)
+    expect(side).toBeLessThan(-1.1)
+  }
+})
+
+it('holds streetcars clear of the review desk without blocking anyone on foot', () => {
+  const { mission, crew, start } = station(ShowYourWork)
+  mission.leave()
+  const streets = crew.collision.railStops
+  // A verified run hands the crew its own collisions, while the streetcars keep the city's.
+  const course = { objects: new Set(), railStops: new Set() }
+  crew.collision = course as unknown as Crew['collision']
+  start()
+  expect(streets.size).toBe(2)
+  expect(course.railStops.size).toBe(0)
+  for (const stop of streets) expect(course.objects.has(stop)).toBe(false)
+  mission.leave()
+  expect(streets.size).toBe(0)
 })
 
 it('counts each blocked receipt drag once, not every preview frame', () => {

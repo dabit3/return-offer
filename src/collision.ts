@@ -68,6 +68,8 @@ function nearbyFreePoint(origin: Point, free: (p: Point) => boolean) {
 export class Collision {
   private city: City
   objects = new Set<Obstacle>()
+  // Only streetcars stop for these. Nothing else can bump into them.
+  readonly railStops = new Set<Obstacle>()
   readonly crowd: Point[] = []
   interiors: Interior[] = []
   private structures = new Map<number, Building[]>()
