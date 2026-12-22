@@ -267,11 +267,17 @@ it('knocks the top weight off when a NaN lands in the cart', () => {
   expect(drop.feedback).toMatch(/top weight/)
 })
 
-it('counts one mistake for each wave with nothing caught', () => {
+it('forgives misses until the first catch, then counts one mistake a wave', () => {
   const game = setup()
   game.until('Catch', () => [])
-  for (let t = 0; t < 5; t += tick) game.step()
-  expect(game.mission.attempt.errors).toBe(3)
+  const drop = () => game.mission['drop']
+  // Watching the first drops is free, however long it takes.
+  for (let t = 0; t < 8; t += tick) game.step()
+  expect(game.mission.attempt.errors).toBe(0)
+  expect(drop().plates.every(plate => plate.size === 1)).toBe(true)
+  while (!drop().loaded) game.step(Math.sign(drop().plates[0].x - game.at().x))
+  for (let t = 0; t < 3.5; t += tick) game.step()
+  expect(game.mission.attempt.errors).toBe(2)
 })
 
 it('drops the rejected photo message once the model cheats again', () => {

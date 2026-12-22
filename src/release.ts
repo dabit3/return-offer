@@ -11,6 +11,7 @@ import { label } from './scenery'
 
 const title = 'Alignment Problem'
 const decision = ['Deploy', 'Roll back']
+const shutterDelay = 0.35
 const deadline = 45
 const trials = ['weights', 'evals', 'relays']
 const praise = ['Weights loaded.', 'Caught it cheating on the test.', 'Relays online.']
@@ -179,7 +180,7 @@ export class Release extends Assignment {
       if (this.blurry) task.feedback = 'It looks innocent. Wait for the eye to close.'
       task.viewfinder = true
       task.actionOnly = true
-      task.prompt = 'Take photo'
+      if (this.clock >= shutterDelay) task.prompt = 'Take photo'
       task.cue = cheating ? { text: 'CHEATING' } : { text: 'ACTING NICE', warning: true }
       task.progress = 1.8 / trials.length
     } else if (phase === 'cable') {
@@ -306,7 +307,7 @@ export class Release extends Assignment {
       this.showEye()
       if (this.watch.gaze === 'away') this.blurry = false
       // Don't let a press left over from the aisle spend the shot.
-      if (!this.use || this.clock < 0.35) return
+      if (!this.use || this.clock < shutterDelay) return
       sound.play('flash', 0.85)
       if (this.watch.gaze === 'away') return this.clear()
       this.mistake()
