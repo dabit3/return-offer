@@ -1147,6 +1147,8 @@ export class Game {
       { tips: wallet.owns('water'), black: wallet.owns('black') })
     if (ride?.kind === 'pickup') {
       this.sound.play('door', .5)
+    } else if (ride?.kind === 'bump') {
+      this.notify(ride.tip ? 'Bump   ·   Tip down to $' + ride.tip : 'Bump   ·   No tip left', 2.2)
     } else if (ride?.kind === 'finish') {
       wallet.completeRide(ride.pay)
       this.sound.play('door', .5)
@@ -1178,6 +1180,7 @@ export class Game {
     if (!this.driving.active && !this.active?.ride && !this.railway.aboard) {
       this.pedestrians.reserveCrosswalk(runner, this.time)
     }
+    this.traffic.light = this.rides.engaged
     this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
       this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, !!this.viewer)
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',

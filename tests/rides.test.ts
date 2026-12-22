@@ -100,10 +100,10 @@ it('counts one bump per continuous contact and resets the streak', () => {
   expect(rides.streak).toBe(0)
 })
 
-it('does not count easing off a bumper as a bump', () => {
+it('does not count contact at queue speed as a bump', () => {
   const { rides, car } = setup()
   rides.update(0, car, true, 0, false, perks)
-  for (let i = 0; i < 40; i++) rides.update(.05, car, false, 1.5, false, perks)
+  for (let i = 0; i < 40; i++) rides.update(.05, car, false, 4.5, false, perks)
   Object.assign(car, { x: 500 })
   expect(rides.update(8, car, false, 0, false, perks)).toEqual({ kind: 'finish', pay: settle(100, 40, 50, 0, 0).total })
 })
@@ -160,4 +160,14 @@ it('keeps the fare, tip and bumps on screen at the drop-off', () => {
   expect(rides.objective(car, false)!.detail).toBeUndefined()
   Object.assign(car, { x: 470 })
   expect(rides.objective(car, false)!.goal).toMatch(/^Stop near the marker · \$\d+ \+ \$\d+ tip · 1 bump$/)
+})
+
+it('reports each counted bump with the tip that is left', () => {
+  const { rides, car } = setup()
+  rides.update(0, car, true, 0, false, perks)
+  expect(rides.update(.05, car, false, 4, false, perks)).toBeUndefined()
+  rides.update(2, car, false, 0, false, perks)
+  const bump = rides.update(0, car, false, 8, false, perks)
+  expect(bump).toEqual({ kind: 'bump', tip: settle(100, 47.95, 50, 1, 0).tip })
+  expect(rides.update(.05, car, false, 8, false, perks)).toBeUndefined()
 })

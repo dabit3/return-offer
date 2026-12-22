@@ -120,6 +120,8 @@ export function streetSet(city: City, center: Point, radius: number) {
 export class Traffic {
   closedStreet?: string
   dropoff?: Point
+  // Fewer moving cars, so a timed ride isn't spent in a queue.
+  light = false
   parked: Vehicle[] = []
   private moving: Driver[] = []
   private crossing: readonly Crossing[] = []
@@ -310,8 +312,9 @@ export class Traffic {
   private populate(center: Point, initial: boolean, opening: boolean) {
     this.park(center, initial)
     let count = 0
+    let room = (this.light ? 12 : this.moving.length) - this.moving.filter(d => d.car.root.visible).length
     for (const driver of this.moving) {
-      if (driver.car.root.visible) continue
+      if (driver.car.root.visible || room-- <= 0) continue
       const road = this.pickRoad(count++)
       if (road && !road.reserved && road.id !== this.closedStreet) this.spawn(driver, center, road, initial, opening)
     }
@@ -323,7 +326,9 @@ export class Traffic {
       && (street.name !== 'The Embarcadero' || d.street.name === street.name)
       && street.length > 9 && (d.car.kind !== 'bus' || street.halfWidth >= 5.5)
       && street.id !== this.closedStreet && (!opening || street.id !== '19507000'))
-    if (!choices.length) return
+    // Turn around at a dead end rather than blocking everyone behind.
+    if (!choices.length) return opening || d.street.oneWay || d.street.name === 'The Embarcadero' || d.street.halfWidth < 3.25 || d.car.kind === 'bus'
+      ? undefined : { street: d.street, sign: -d.sign }
     if (d.street.name === 'The Embarcadero') {
       const junction = d.street.sample(end(d))
       const from = d.street.sample(end(d) - d.sign * 48)
@@ -550,7 +555,7 @@ export class Traffic {
       target = Math.min(target, Math.sqrt(5 * gap), 1.7 * gap)
     } else if (!d.next && left < (median ? 70 : 28) && (median || this.city.nearTracks(d.street.sample(end(d)), 11))) {
       target *= clamp((left - (median ? 36 : 17)) / 11, 0, 1)
-    } else if (left < 23 && (!d.next || d.next.street.name !== d.street.name)) {
+    } else if (left < 23 && (!d.next || d.next.street === d.street || d.next.street.name !== d.street.name)) {
       target = mix(d.next ? 4.4 : 0, target, clamp((left - 7) / 16, 0, 1))
     }
     const limit = this.approachSpeed(d, left, time, target)

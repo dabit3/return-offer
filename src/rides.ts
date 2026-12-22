@@ -14,7 +14,7 @@ import { streetSet } from './traffic'
 const stopReach = 9
 const dropReach = 18
 const bumpGap = 1.2
-const bumpSpeed = 3
+const bumpSpeed = 5
 const maxStreak = 5
 const round = (value: number) => Math.round(value / 5) * 5
 
@@ -165,6 +165,10 @@ export class Rides {
     return { rider, pickup: pickup.side, place, dropoff: dropoff.side, fare, limit: seconds }
   }
 
+  private tip(trip: Trip, { left, bumps, tips }: NonNullable<Rides['aboard']>) {
+    return settle(trip.fare, left, trip.limit, bumps, 0, tips).tip
+  }
+
   // Returns the payout on the tick when a ride is completed.
   update(dt: number, car: Vehicle | undefined, accept: boolean, impact: number, busy: boolean, perks: Perks) {
     if (this.result && (this.result.remaining -= dt) <= 0) this.result = undefined
@@ -218,12 +222,15 @@ export class Rides {
     seat.update(car, dt, true)
     aboard.left = Math.max(0, aboard.left - dt)
     // Leaning on the same bumper is one bump, not a new one every second, and
-    // nudging out of a tight spot is free.
+    // contact at queue or parking speed is free.
+    const bumped = impact >= bumpSpeed && aboard.since >= bumpGap
     if (impact) {
-      if (impact >= bumpSpeed && aboard.since >= bumpGap && !aboard.bumps++) this.speak(trip.rider, trip.rider.bump)
+      if (bumped && !aboard.bumps++) this.speak(trip.rider, trip.rider.bump)
       aboard.since = 0
     } else aboard.since += dt
-    if (distance(car, trip.dropoff) >= dropReach || !stopped) return
+    if (distance(car, trip.dropoff) >= dropReach || !stopped) {
+      return bumped ? { kind: 'bump', tip: this.tip(trip, aboard) } as const : undefined
+    }
     const { left, bumps } = aboard
     const clean = left > 0 && !bumps
     const pay = settle(trip.fare, left, trip.limit, bumps, this.streak, perks.tips)
@@ -246,7 +253,7 @@ export class Rides {
     if (!trip) return this.engaged ? { title: 'Founder Rides', goal: 'Finding a rider nearby…' } : undefined
     const offer = dollars(trip.fare) + ' + tip'
     if (aboard) {
-      const { tip } = settle(trip.fare, aboard.left, trip.limit, aboard.bumps, 0, aboard.tips)
+      const tip = this.tip(trip, aboard)
       const near = distance(car, trip.dropoff) < 40
       return {
         title: trip.rider.name,

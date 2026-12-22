@@ -1,5 +1,8 @@
+import { readFile } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { overlaps } from '../src/collision'
+import { City } from '../src/city'
+import { Collision, overlaps } from '../src/collision'
+import { Directions } from '../src/directions'
 import { approach } from '../src/math'
 import { Traffic } from '../src/traffic'
 import { lidarDistance, pathGap, robotaxiYieldSpeed, updateLidarYield } from '../src/vehicle-motion'
@@ -83,4 +86,40 @@ it('detects a turning car swinging its side into another car', () => {
   const player = { x: 0, z: 0, yaw: 0, ...car }
   expect(overlaps(player, { x: 1.5, z: 1.8, yaw: Math.PI / 2, ...car })).toBe(true)
   expect(overlaps(player, { x: 2.2, z: 0, yaw: 0, ...car })).toBe(false)
+})
+
+it('turns traffic around at the Fort Point dead end instead of blocking the road', async () => {
+  const city = await City.load(async path => new Response(await readFile(`public/${path}`)))
+  const street = city.streets.get('19507000')!
+  const car = {
+    kind: 'sedan', radius: .9, halfLength: 2.2, speed: 6, root: { visible: true }, brake() {}, roll() {},
+    place(_: City, p: { x: number, z: number }, yaw: number) { Object.assign(this, { x: p.x, z: p.z, yaw }) },
+  }
+  const start = street.sample(street.length - 60)
+  car.place(city, start, start.yaw)
+  const driver = { car, street, sign: 1, s: street.length - 60, cruise: 10, wait: 0, passed: false, cleared: false }
+  const traffic = Object.assign(Object.create(Traffic.prototype), {
+    city, collision: new Collision(city), directions: new Directions(city), crossing: [], traversing: new Map(), seed: () => .5,
+  })
+  let longest = 0
+  for (let i = 0; i < 60 * 30; i++) {
+    traffic.drive(driver, undefined, 1 / 60, i / 60, false)
+    longest = Math.max(longest, driver.wait)
+  }
+  expect(driver).toMatchObject({ street, sign: -1 })
+  expect(driver.s).toBeLessThan(street.length - 60)
+  expect(longest).toBeLessThan(1)
+})
+
+it('keeps fewer moving cars around the player during rides', () => {
+  const count = (light: boolean) => {
+    const moving = Array.from({ length: 21 }, (_, i) => ({ car: { root: { visible: i < 8 } } }))
+    const traffic = Object.assign(Object.create(Traffic.prototype), {
+      moving, light, park() {}, pickRoad: () => ({ id: 'open' }),
+      spawn(driver: typeof moving[number]) { driver.car.root.visible = true },
+    })
+    traffic.populate({ x: 0, z: 0 }, false, false)
+    return moving.filter(d => d.car.root.visible).length
+  }
+  expect([count(false), count(true)]).toEqual([21, 12])
 })
