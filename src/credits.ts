@@ -90,7 +90,7 @@ function autoRoll(roll: HTMLElement) {
   let last = performance.now()
   const step = (now: number) => {
     if (!roll.isConnected || Math.abs(roll.scrollTop - at) > 2) return
-    at = Math.min(at + rollSpeed * Math.max(0, now - last) / 1000, roll.scrollHeight - roll.clientHeight)
+    at = Math.min(at + rollSpeed * Math.min(Math.max(0, now - last), 100) / 1000, roll.scrollHeight - roll.clientHeight)
     last = now
     roll.scrollTop = at
     requestAnimationFrame(step)
