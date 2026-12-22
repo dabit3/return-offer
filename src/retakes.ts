@@ -180,7 +180,7 @@ export const retakes: Record<string, readonly [string, string]> = {
 
   // boardbudget
   'vo-529s2t': ['Right now, you’re the whole company. Serve the first line, then we’ll talk about a budget.', 'I brought you three credits. Two are for hiring. Save the third for when a tour bus shows up at lunch.'],
-  'vo-1tm6scu': ['No notes. I’ve been on nine boards and I’ve never had to say that.', 'You served everybody. I prepared forty minutes of criticism, and I’m still going to read it.'],
+  'vo-1tm6scu': ['No notes. I’ve been on nine boards and I’ve never had to say that.', 'You served everybody. I had forty minutes of criticism ready. Now I have to say something nice.'],
   'vo-m75ftf': ['Some of them left. Next time, put the hire where the line is. That’s the whole board meeting.', 'You lost a few. The good news is they were in the refunds line. I choose to believe that.'],
 
   // incidentreview
