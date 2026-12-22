@@ -49,13 +49,13 @@ export class ShowYourWork extends FounderStation {
   protected reset() {
     this.review = undefined
     const yaw = this.job.yaw!
-    const { objects } = this.streets
+    const { objects, railStops } = this.streets
     for (const car of objects) {
       if (!(car instanceof Railcar) || distance(car, this.job) > 40) continue
       car.root.visible = false
       objects.delete(car)
     }
-    for (const stop of this.railStops) objects.add(stop)
+    for (const stop of this.railStops) railStops.add(stop)
     const mount = offset(this.job, yaw, -0.22, -0.6)
     this.projector.position.set(mount.x, this.crew.city.ground(mount) + 2.15, mount.z)
     this.projector.rotation.y = -yaw
@@ -63,7 +63,7 @@ export class ShowYourWork extends FounderStation {
   }
 
   override leave() {
-    for (const stop of this.railStops) this.streets.objects.delete(stop)
+    for (const stop of this.railStops) this.streets.railStops.delete(stop)
     super.leave()
   }
 

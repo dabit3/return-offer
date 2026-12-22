@@ -47,7 +47,7 @@ function station(Mission: new (crew: Crew) => Assignment) {
   const controls = { choice: undefined as number | undefined, pressed: vi.fn(() => false), down: vi.fn(() => false), forward: 0, steering: 0, lookX: 0 }
   const obstacles = new Set()
   const crew = {
-    sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles },
+    sound, runner, controls, scene: new Group(), city: { ground: () => 2 }, collision: { objects: obstacles, railStops: new Set() },
   } as unknown as Crew
   const mission = new Mission(crew)
   const start = (failed: string[] = []) => mission.start({ completed: [], discovered: [], failed })
@@ -466,13 +466,17 @@ it('walks Miles up beside the review screen, never in front of its title', () =>
   }
 })
 
-it('holds streetcars clear of the review desk when a verified run swaps collisions', () => {
+it('holds streetcars clear of the review desk without blocking anyone on foot', () => {
   const { mission, crew, start } = station(ShowYourWork)
   mission.leave()
-  const streets = crew.collision.objects
-  crew.collision = { objects: new Set() } as unknown as Crew['collision']
+  const streets = crew.collision.railStops
+  // A verified run hands the crew its own collisions, while the streetcars keep the city's.
+  const course = { objects: new Set(), railStops: new Set() }
+  crew.collision = course as unknown as Crew['collision']
   start()
   expect(streets.size).toBe(2)
+  expect(course.railStops.size).toBe(0)
+  for (const stop of streets) expect(course.objects.has(stop)).toBe(false)
   mission.leave()
   expect(streets.size).toBe(0)
 })
