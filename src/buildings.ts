@@ -17,7 +17,7 @@ import { Hardware } from './hardware'
 import { roofLayer } from './skylight'
 import { ShopSigns, shopStreet } from './shop-signs'
 import { theatreLot } from './castro-block'
-import { claddingCell, duplicateOutline, namedTower, planRing } from './named-towers'
+import { claddingCell, namedTower, planRing } from './named-towers'
 import type { Crown, NamedTower } from './named-towers'
 
 // Each shop has a single room spanning both windows and the recessed door.
@@ -1297,7 +1297,7 @@ export function buildings(city: City, material: ReturnType<typeof facadeMaterial
       builder.lobby(city, building, building.lobby, !!collision)
       continue
     }
-    if (distance(building, { x: -2402, z: -5644 }) < 61 || duplicateOutline(building)) continue
+    if (distance(building, { x: -2402, z: -5644 }) < 61) continue
     builder.add(city, building, collision)
   }
   return builder.build(material, !!collision)

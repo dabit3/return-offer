@@ -629,6 +629,8 @@ export class City {
       const z = (z0 + z1) / 8
       // The Dragon Gate's four old surveyed supports were replaced by new scenery at Bush Street.
       if (code === 4 && x >= 3885 && x <= 3900 && z >= -3541 && z <= -3537) continue
+      // Keep the same footprint for rendering and collision at 100 Van Ness and Fox Plaza.
+      if (code === 1 && ((x === 2715.875 && z === -1857) || (x === 2849.625 && z === -1899.75))) continue
       if (museumFootprint(code, x, z) || cathedralFootprint(code, x, z)) continue
       const radius = Math.hypot(x1 - x0, z1 - z0) / 8
       const building: Building = { polygon, height, code, x, z, radius }

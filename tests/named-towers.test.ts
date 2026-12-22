@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { City } from '../src/city'
-import { duplicateOutline, namedTower, namedTowers, planRing } from '../src/named-towers'
+import { Collision } from '../src/collision'
+import { namedTower, namedTowers, planRing } from '../src/named-towers'
 
 let city: City
 
@@ -34,10 +35,16 @@ it('keeps each profile within its surveyed height and contiguous from the ground
   }
 })
 
+it('keeps the recessed wall at Fox Plaza and the roof at 100 Van Ness clear of duplicate footprints', () => {
+  const collision = new Collision(city)
+  expect(collision.building({ x: 2847.625, z: -1936.25 }, .32)).toBeUndefined()
+  expect(collision.building({ x: 2847, z: -1936.25 }, .32)).toMatchObject({ x: 2848.5, z: -1900.375 })
+  expect(collision.building({ x: 2714.75, z: -1857.5 }, .32, 117)).toBeUndefined()
+})
+
 it('draws a sized plan around its centre and scales a mapped one', () => {
   const square = planRing({ size: [10, 4] }, [], { x: 5, z: 5 })
   expect(square.map(p => [p.x, p.z])).toEqual([[10, 7], [10, 3], [0, 3], [0, 7]])
   const shrunk = planRing({}, [{ x: 0, z: 0 }, { x: 4, z: 0 }], { x: 2, z: 0 }, .5)
   expect(shrunk).toEqual([{ x: 1, z: 0 }, { x: 3, z: 0 }])
-  expect(duplicateOutline({ x: 2715.875, z: -1857 })).toBe(true)
 })

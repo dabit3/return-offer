@@ -228,11 +228,6 @@ const byPosition = new Map(namedTowers.map(t => [`${t.x},${t.z}`, t]))
 export const namedTower = (p: Point) => byPosition.get(`${p.x},${p.z}`)
 export const claddingCell = (name: Cladding) => cladding[name]
 
-// The survey holds a second, slightly smaller outline inside two towers.
-// The larger one is drawn because it is what players bump into.
-const duplicates = new Set(['2715.875,-1857', '2849.625,-1899.75'])
-export const duplicateOutline = (p: Point) => duplicates.has(`${p.x},${p.z}`)
-
 // Clockwise like the city's building contours.
 export function planRing(plan: Plan, footprint: Point[], center: Point, scale = 1, twist = 0): Point[] {
   const [dx, dz] = plan.at ?? [0, 0]
