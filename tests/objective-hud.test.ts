@@ -22,7 +22,8 @@ function setup(task: Objective, width: number, height: number) {
     measureText: (s: string) => ({ width: s.length * (c.font.startsWith('700') ? 11 : 9) }),
   }
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    c, box, controls, arrow: vi.fn(), marker: vi.fn(), touchButton: vi.fn(), soundButton: { dataset: { state: 'on' } },
+    c, box, controls, arrow: vi.fn(), marker: vi.fn(), touchButton: vi.fn(),
+    soundButton: { dataset: { state: 'on' }, getBoundingClientRect: () => ({ left: width, bottom: 0 }) },
     canvas: { parentElement: { style: { setProperty: vi.fn() } } },
   })
   const text = vi.fn<Hud['text']>()
@@ -209,14 +210,35 @@ it.each(['completion', 'failure'] as const)('hides scene text behind the %s card
   expect(box.mock.calls[0][4]).toMatch(/^#[0-9a-f]{6}$/)
 })
 
+it.each([[320, 568, 266, 104], [390, 660, 336, 104], [568, 320, 514, 104], [667, 340, 563, 54], [740, 360, 636, 54]])(
+  'keeps result cards clear of the sound button at %i×%i', (width, height, soundLeft, soundBottom) => {
+    const scorecard = { heading: '+40,938 pts   /   +$11,867 bonus', detail: '33.28s active   ·   1 error   ·   695,478 pts total',
+      better: [{ label: 'No errors', gain: '+6,469 pts   /   +$841' }, { label: 'No errors, 10s faster', gain: '+15,366 pts   /   +$1,998' }],
+      outlook: 'Worth +$3,842 by mission 25' }
+    for (const touch of [true, false]) {
+      for (const result of [{ completion: 'Service restored  ·  Feed stopped  ·  This\u00a0try\u00a09.3\u00a0s', scorecard, actComplete: 'Act II complete' },
+        { failure: 'The outage spread. Stop the feed or pull left between bursts.' }]) {
+        const { hud, controls, box, text, scale } = setup({ title: '', goal: '' }, width, height)
+        controls.touch = touch
+        hud.soundButton.getBoundingClientRect = () => ({ left: soundLeft, bottom: soundBottom }) as DOMRect
+        hud.draw({ title: '', sound: 'on', ...result } as Display)
+        const [left, top, w] = box.mock.calls[0]
+        expect(left).toBeGreaterThan(0)
+        expect((left + w) * scale < soundLeft || top * scale > soundBottom).toBe(true)
+        expect(text.mock.calls.filter(([s]) => s.startsWith('MISSION'))).toHaveLength(1)
+      }
+    }
+  },
+)
+
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
-  const goal = '36 crews walked. Boost before the queue fills.'
-  const task = { title: 'Runway Weather', goal, prompt: 'Retry mission' }
+  const goal = '3 crews walked out. Run to the red countdown first, and use a cloud burst when two lines wait.'
+  const task = { title: 'Runway Weather', goal, prompt: 'Retry quarter' }
   const { hud, text, controls, box, scale } = setup(task, 430, 260)
   hud.draw({ title: task.title, objective: task, failure: goal, sound: 'on' } as Display)
   const labels = text.mock.calls.map(([label]) => label)
   expect(labels).toContain('MISSION FAILED')
-  expect(labels).toContain('Retry mission')
+  expect(labels).toContain('Retry quarter')
   expect(labels.join(' ').split(goal)).toHaveLength(2)
   const [, top, , h] = box.mock.calls[0]
   expect(controls.panel!.y).toBeGreaterThan((top + h) * scale)
@@ -225,12 +247,26 @@ it('leaves the walkout reason to the failure banner and keeps retry at 430×260'
   expect(other.text.mock.calls.map(([label]) => label).join(' ')).toContain(goal)
 })
 
+it.each([[390, 844], [430, 932], [360, 740], [320, 568]])('keeps a failure caption full width below Retry at %i×%i', (width, height) => {
+  const task = { title: 'The Renewal', goal: 'Both crews hung up.', prompt: 'Retry second crew' }
+  const line = { speaker: 'Pilot support line', text: 'I’ve been on hold so long I know the flute part. Cancel the renewal.' }
+  const { hud, controls, box, text, scale } = setup(task, width, height)
+  hud.draw({ title: task.title, objective: task, failure: 'Customer lost. Average handle time improved.', line, sound: 'on' } as Display)
+  const [x, y, w, h] = box.mock.calls.at(-1)!
+  const { panel } = controls
+  expect(y * scale).toBeGreaterThanOrEqual(panel!.y + panel!.step)
+  expect((y + h) * scale).toBeLessThanOrEqual(height)
+  expect(w * scale).toBeGreaterThan(width * .75)
+  const words = text.mock.calls.filter(([, left, top]) => left > x && left < x + w && top > y).map(([value]) => value)
+  expect(words.join(' ')).toContain(line.text)
+})
+
 it('fits the drone briefing, forecast and next route between radar, turn and buttons at 480×176', () => {
   const destination = { x: 170, z: 0 }
   const turn = { at: 36, name: 'Marine Dr', angle: 1 }
   const tasks: Objective[] = [
     { title: 'Not a Feature', goal: 'Pilot Mei’s drone. Test two fixes or sell a slot for $120k.', destination, direct: true },
-    { title: 'Runway Weather', goal: 'Run a quarter of live demand with Mei.', destination, direct: true },
+    { title: 'Runway Weather', goal: 'Keep Mei’s crews served for a quarter.', destination, direct: true },
     { title: 'The Second Shift', goal: 'Follow the route to Torpedo Wharf.', destination },
   ]
   for (const task of tasks) {
@@ -666,12 +702,12 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
       progress: 0.1, cue: { text: 'LEFT  /  RELEASE NOW' } },
     { title: 'Acqui-Hire Rumor', goal: 'Dev stayed  ·  Toni +6s', detail: '1 / 3 safe   ·   Kim leaves next',
       seconds: 13, progress: 1 / 3, cue: { text: 'CATCH KIM NEXT' } },
-    { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Stop the feed on the left to play safe.',
+    { title: 'Everything Is Fine', goal: 'Jammed! Let go and try again.', detail: 'Or go left and stop the feed.',
       seconds: 20, actionOnly: true },
-    { title: 'Everything Is Fine', goal: 'Stop the printer to prevent jams.', detail: 'Or go right for a faster rollback.',
+    { title: 'Everything Is Fine', goal: '← Stop the feed first, then roll back.', detail: 'Or roll back now: faster, but it can jam.',
       seconds: 19, actionOnly: true, prompt: 'Hold to stop feed', progress: 0 },
-    { title: 'Everything Is Fine', goal: 'Drag the switch to LAST GOOD.', detail: 'Feed stopped  ·  No more jams',
-      seconds: 15, actionOnly: true, prompt: 'Keep holding and move left', progress: 0.7 },
+    { title: 'Everything Is Fine', goal: 'Hold the switch while you move left.', detail: 'Feed stopped  ·  No more jams',
+      seconds: 15, actionOnly: true, prompt: 'Hold and move left', progress: 0.7 },
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
