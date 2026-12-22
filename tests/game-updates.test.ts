@@ -458,6 +458,21 @@ function dialogGame(career: unknown, travel: () => void) {
   return { game, shown, press: (name: string) => buttons.find(button => button.textContent === name)!.onclick!() }
 }
 
+it.each([false, true])('only offers a reload for a verified finish when the campaign was saved (stored: %s)', stored => {
+  const notice = { kind: 'restart', completed: 25, forgiven: false, finished: true }
+  const { game, shown, press } = dialogGame({ stored, campaign: { notice } }, vi.fn())
+  game.checkVerification()
+  expect(shown.text).toContain('Your finish is verified')
+  expect(shown.text.includes('Reload now')).toBe(stored)
+  if (!stored) {
+    expect(shown.text).toContain('Keep this tab open')
+    expect(shown.text).not.toMatch(/reload/i)
+  }
+  press('Keep playing')
+  expect(game.busy).toBe(false)
+  expect(game.notify).not.toHaveBeenCalled()
+})
+
 it('shows the notice before the mission restarts', () => {
   const travel = vi.fn()
   const career = { campaign: { notice: { kind: 'replay', completed: 2, forgiven: true }, needsRestart: true }, next: first }

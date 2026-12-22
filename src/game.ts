@@ -575,7 +575,8 @@ export class Game {
     this.controls.reset()
     this.sound.pause(true)
     const finished = this.inOpening ? this.opening.stage === 'done' : !!this.active?.settled
-    this.updateNotice = showInterruption(notice, finished, () => location.reload(), () => {
+    const reload = notice.finished && !this.career.stored ? undefined : () => location.reload()
+    this.updateNotice = showInterruption(notice, finished, reload, () => {
       this.updateNotice = undefined
       this.busy = false
       this.last = 0

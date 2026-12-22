@@ -196,10 +196,12 @@ describe('Career saves', () => {
   it.each([
     { event: 'every last reply is lost', reload: true },
     { event: 'the server comes back with the finish', reload: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
+    { event: 'the server verified a run the browser could not save', reload: false, unsaved: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
     { event: 'the server comes back without the finish', reload: false, back: { completed: 1, link: null } },
     { event: 'an earlier upload fails with the last one queued', reload: true, gap: true },
     { event: 'the connection drops before the last upload', reload: false, early: true },
-  ])('offers a reload to check for a score link only if the server can have it: $event', async ({ reload, back, gap, early }) => {
+  ])('offers a reload to check for a score link only if the server can have it: $event', async ({ reload, back, gap, early, unsaved }) => {
+    if (unsaved) vi.stubGlobal('localStorage', undefined)
     vi.stubGlobal('window', new EventTarget())
     vi.stubGlobal('document', { createElement: (tag: string) => ({
       tag, textContent: '', children: [] as unknown[], classList: { add() {} }, setAttribute() {}, append(...nodes: unknown[]) { this.children.push(...nodes) },
@@ -235,11 +237,16 @@ describe('Career saves', () => {
     if (back) {
       fetch.mockResolvedValue(Response.json({ ...status, ...back }))
       await vi.advanceTimersByTimeAsync(40_000)
-      expect(career.campaign.notice).toEqual({ kind: 'restart', completed: back.completed, forgiven: false, ...(reload && { finished: true }) })
+      expect(career.campaign.notice).toEqual({ kind: 'restart', completed: back.completed, forgiven: false, ...(back.link && { finished: true }) })
     }
     const panel = career.campaign.panel(career) as unknown as { children: { textContent: string, children: { textContent: string }[] }[] }
     await vi.advanceTimersByTimeAsync(0)
     const [notice, row] = panel.children
+    if (unsaved) {
+      expect(career.stored).toBe(false)
+      expect(notice.textContent).not.toMatch(/reload/i)
+      expect(notice.textContent).toContain('Keep this tab open')
+    }
     expect(notice.textContent === offer).toBe(reload)
     expect(row?.children.map(button => button.textContent)).toEqual(reload ? ['Reload to check'] : undefined)
   })

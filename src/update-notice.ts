@@ -8,8 +8,10 @@ export interface Interruption {
   finished?: boolean
 }
 
-export function interruptionText({ kind, completed, forgiven, finished: verified }: Interruption, finished: boolean) {
-  if (verified) return { title: 'Your finish is verified', body: 'Reload, then open Career to get your score link.' }
+export const unsavedFinish = 'This device couldn’t save your progress. Keep this tab open.'
+
+export function interruptionText({ kind, completed, forgiven, finished: verified }: Interruption, finished: boolean, canReload = true) {
+  if (verified) return { title: 'Your finish is verified', body: canReload ? 'Reload, then open Career to get your score link.' : unsavedFinish }
   const missions = completed === 1 ? '1 verified mission is' : completed + ' verified missions are'
   const safe = completed ? 'Your ' + missions + ' safe. ' : ''
   const again = 'start this mission again with the time already on its clock.' +
@@ -29,8 +31,8 @@ export function interruptionText({ kind, completed, forgiven, finished: verified
   }
 }
 
-export function showInterruption(notice: Interruption, finished: boolean, reload: () => void, later: () => void) {
-  const text = interruptionText(notice, finished)
+export function showInterruption(notice: Interruption, finished: boolean, reload: (() => void) | undefined, later: () => void) {
+  const text = interruptionText(notice, finished, !!reload)
   const dialog = document.createElement('dialog')
   dialog.className = 'update-notice'
   dialog.setAttribute('aria-labelledby', 'update-title')
@@ -47,20 +49,22 @@ export function showInterruption(notice: Interruption, finished: boolean, reload
   stay.onclick = () => dialog.close()
   const go = document.createElement('button')
   go.className = 'primary'
-  go.textContent = 'Reload now'
-  go.onclick = () => {
-    stay.disabled = go.disabled = true
-    reload()
-  }
   dialog.onclose = () => {
     dialog.remove()
     later()
   }
-  if (notice.kind === 'replay') {
-    go.textContent = 'Start again'
-    go.onclick = () => dialog.close()
+  if (notice.kind === 'replay' || !reload) {
+    go.textContent = notice.kind === 'replay' ? 'Start again' : stay.textContent
+    go.onclick = stay.onclick
     actions.append(go)
-  } else actions.append(stay, go)
+  } else {
+    go.textContent = 'Reload now'
+    go.onclick = () => {
+      stay.disabled = go.disabled = true
+      reload()
+    }
+    actions.append(stay, go)
+  }
   dialog.append(title, body)
   if (text.later) {
     const hint = document.createElement('p')

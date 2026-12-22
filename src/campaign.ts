@@ -5,7 +5,7 @@ import { shareActions } from './fundraiser'
 import { reconnectMessage } from './reconnect-notice'
 import type { Sound } from './sound'
 import { batchSize, capture } from './story-input'
-import type { Interruption } from './update-notice'
+import { type Interruption, unsavedFinish } from './update-notice'
 
 declare const __REPLAY_BUILD__: string
 const build = typeof __REPLAY_BUILD__ === 'undefined' ? '' : __REPLAY_BUILD__
@@ -291,6 +291,10 @@ export class Campaign {
       const score = career.performance
       if (!status?.link || status.performance.score !== score.score ||
           status.performance.activeMs !== score.activeMs || status.performance.errors !== score.errors) {
+        if (!status && !career.stored && career.state.campaign) {
+          notice.textContent = unsavedFinish
+          return
+        }
         if (this.awaitsLink(career)) {
           section.classList.add('unconfirmed')
           notice.textContent = 'The score server didn’t confirm this finish. Reload, then check Career for a score link.'
