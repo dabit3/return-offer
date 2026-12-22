@@ -45,7 +45,7 @@ import { FounderMode } from './matcha-carts'
 import { follow, nearFade } from './near-fade'
 import { splashKayak } from './mccovey-cove'
 import { Opening } from './opening'
-import { Flyover, flyoverSeen } from './flyover'
+import { Flyover, flyoverWatched } from './flyover'
 import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
 import { playaArtCar } from './playa-art-car'
@@ -282,7 +282,7 @@ export class Game {
     }
     await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career, onWait)])
     if (this.inOpening && this.career.done(this.firstJob)) this.roam()
-    if (this.inOpening && !localStorage.getItem(flyoverSeen)) {
+    if (this.inOpening && !flyoverWatched()) {
       this.flyover.begin()
       this.notify(this.controls.touch ? 'Tap to skip' : 'Press any key to skip', this.flyover.duration)
     }
@@ -1211,8 +1211,9 @@ export class Game {
     this.time += dt
     this.tipTime -= dt
     if (this.flyover.active) {
-      // The first key, tap or step skips the shot and still counts as that input.
+      // The first key, tap, stick or step only skips the shot; held movement carries on.
       if (!this.inOpening || opening.stage !== 'ready' || controls.anyInput) {
+        controls.consume()
         this.flyover.end()
         this.tipTime = 0
       } else this.flyover.update(dt)
