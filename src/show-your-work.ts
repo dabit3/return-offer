@@ -218,12 +218,12 @@ export class ShowYourWork extends FounderStation {
     const ground = this.crew.city.ground(middle)
     const reach = halfWidth + 2.8
     // Fit the whole floor where the screen is wide enough; otherwise follow Miles along it.
-    // The near edge sits about 12 m from the lens, so fit the width there.
-    const fov = clamp(Math.atan(reach / 12 / cam.aspect) * 360 / Math.PI, 40, 62)
-    const seen = Math.tan(fov * Math.PI / 360) * cam.aspect * 12
+    // Fit the width about 13.5 m from the lens, the middle of the floor.
+    const fov = clamp(Math.atan(reach / 13.5 / cam.aspect) * 360 / Math.PI, 40, 60)
+    const seen = Math.tan(fov * Math.PI / 360) * cam.aspect * 13.5
     const span = Math.max(0, reach - seen)
     const x = clamp(chase.position.x, -span, span)
-    frameShot(cam, onFloor(x, 11.6), ground + 10, onFloor(x, -0.9), ground, fov)
+    frameShot(cam, onFloor(x, 10.6), ground + 9.4, onFloor(x, -2.2), ground, fov)
     return true
   }
 }
