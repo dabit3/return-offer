@@ -191,7 +191,11 @@ try {
   await steer(1)
   const missed = (await run('turn')).cue
   assert.equal(missed.target, 'Miles')
+  await steer(missed.direction)
+  await run('live')
+  await p.keyboard.down('ArrowRight')
   const retry = (await run('miss')).cue
+  await p.keyboard.up('ArrowRight')
   assert.match(retry.hint, /Missed Miles/)
   assert.equal(retry.caption, missed.caption)
   assert.equal(retry.number, 2)
@@ -241,10 +245,9 @@ try {
   await shot('grinder')
   await size(740, 360)
   await shot('grinder-horizontal')
-  const late = (await run('miss')).cue
-  assert.equal(late.number, 7)
-  assert.match(late.hint, /Missed Toni/)
-  await steer(late.direction, 'pad')
+  const reply = (await run('turn')).cue
+  assert.equal(reply.target, 'Toni')
+  await steer(reply.direction, 'pad')
   await run('playback')
   assert.equal(await p.evaluate(() => game.sound.line.audio), 'podcast-cut')
   await shot('playback')

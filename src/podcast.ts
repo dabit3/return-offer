@@ -210,7 +210,8 @@ export class Podcast extends Assignment {
     if (this.phase === 'cue') {
       this.pointMic()
       const delay = this.hint ? 1.35 : this.line.audio === 'podcast21' ? .2 : .72
-      if (this.clock < delay || ((!this.index || this.customer || this.hint) && this.direction)) return
+      // No line goes live, so none can be missed, until the mic is on its speaker.
+      if (this.clock < delay || this.direction) return
       this.phase = 'live'
       this.hint = ''
       sound.sayTakes(this.script[this.index])

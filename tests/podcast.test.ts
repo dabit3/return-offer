@@ -129,6 +129,31 @@ it('practices all three moves without a clock or a miss before recording line si
   expect(mission.attempt.errors).toBe(errors)
 })
 
+it.each([15, 60])('never records or charges a line before the mic reaches its speaker at %i fps', fps => {
+  const { mission, sound, tick } = recording(fps)
+  const waited: number[] = []
+  while (mission.objective?.boom) {
+    const { number, direction, target, live, rehearsal } = mission.objective.boom
+    if (direction && !live && !rehearsal && waited.at(-1) !== number) {
+      waited.push(number)
+      for (let i = 0; i < 5 * fps; i++) tick()
+      expect(mission.objective.boom).toMatchObject({ number, target, direction, live: false, hint: '' })
+      expect(sound.speaking).toBe(false)
+    }
+    tick(mission.objective.boom.direction)
+  }
+  expect(waited).toEqual([1, 2, 3, 4, 5, 6, 7])
+  expect(mission.attempt.errors).toBe(0)
+})
+
+it('still retakes a line when the mic leaves its speaker', () => {
+  const { mission, tick } = recording(30)
+  while (mission.objective!.boom!.number < 2 || !mission.objective!.boom!.live) tick(mission.objective!.boom!.direction)
+  while (!mission.objective!.boom!.hint) tick(1)
+  expect(mission.objective?.boom).toMatchObject({ number: 2, hint: expect.stringContaining('Missed Miles') })
+  expect(mission.attempt.errors).toBe(1)
+})
+
 it('asks for Miles again when the mic drifts back to Toni during the lead-in', () => {
   const { mission, sound, tick } = recording(30)
   for (let i = 0; i < 30 * 40; i++) {
