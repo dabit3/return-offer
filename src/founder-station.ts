@@ -17,8 +17,9 @@ export abstract class FounderStation extends Assignment {
   private company = ''
   protected hint = ''
 
-  constructor(crew: Crew, job: Job, private host: Character, music: Music, private ink: string, private banner: string) {
-    super(crew, job, host, [], music, ['click', 'ding', 'decline'])
+  constructor(crew: Crew, job: Job, private host: Character, music: Music, private ink: string, private banner: string,
+    sounds: string[] = []) {
+    super(crew, job, host, [], music, ['click', 'ding', 'decline', ...sounds])
     const target = this.consolePoint
     this.display.width = 768
     this.display.height = 384
