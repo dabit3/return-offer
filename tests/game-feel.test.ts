@@ -68,7 +68,7 @@ function driver() {
   driving.enter(car)
   const controls = input()
   const step = () => driving.update(1 / 60, controls as unknown as Controls)
-  return { driving, car, controls, collision, step }
+  return { driving, car, controls, collision, runner, step }
 }
 
 it('keeps full steering lock near the grip limit so fast turns build instead of snapping', () => {
@@ -208,4 +208,20 @@ it('bursts sparks from a hit and reuses a fixed pool', () => {
   for (let i = 0; i < 60; i++) sparks.update(1 / 60)
   expect(sparks.activeCount).toBe(0)
   expect(sparks.mesh.visible).toBe(false)
+})
+
+it.each([-1, 1])('never gets out through a railing beside the car (side %i)', side => {
+  const { driving, car, collision, runner } = driver()
+  const rail = { x: side * (car.radius + .12), z: 0, yaw: 0, radius: .05, halfLength: 20, height: 1 }
+  collision.objects.add(rail)
+  driving.disembark(car)
+  const [out] = vi.mocked(runner.travel).mock.lastCall!
+  expect(Math.sign(out.x)).toBe(-side)
+  // With the other side shut in too, he gets out at the back.
+  collision.objects.add({ ...rail, x: -rail.x })
+  driving.enter(car)
+  driving.disembark(car)
+  const [back] = vi.mocked(runner.travel).mock.lastCall!
+  expect(Math.abs(back.x)).toBeLessThan(.1)
+  expect(back.z).toBeGreaterThan(car.halfLength)
 })
