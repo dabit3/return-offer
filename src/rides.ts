@@ -19,7 +19,7 @@ const round = (value: number) => Math.round(value / 5) * 5
 export interface Perks { tips: boolean, black: boolean }
 
 export function quote(meters: number, black = false) {
-  return { fare: round((40 + meters * .18) * (black ? 1.5 : 1)), seconds: Math.round(14 + meters / 12) }
+  return { fare: round((40 + meters * .18) * (black ? 1.5 : 1)), seconds: Math.round(20 + meters / 9) }
 }
 
 // Every second saved and every clean corner raises the tip. Running out of

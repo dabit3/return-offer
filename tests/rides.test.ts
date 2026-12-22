@@ -42,6 +42,10 @@ it('pays more for time saved and for a clean ride', () => {
   expect(settle(100, 40, 50, 0, 0, true).tip).toBeGreaterThan(fast.tip)
 })
 
+it('gives city traffic room on the clock', () => {
+  expect(quote(1100).seconds).toBe(142)
+})
+
 it('raises the fare with distance and the black car permit', () => {
   expect(quote(1000).fare).toBeGreaterThan(quote(400).fare)
   expect(quote(1000, true).fare).toBeGreaterThan(quote(1000).fare)
