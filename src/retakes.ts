@@ -6,7 +6,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   cab03: ['Your résumé says you like a fast-paced environment.', 'They already have equity. They’re not going to run.'],
   cab04: ['Before I unlock, are you human?', 'Human verification required. Are you a person?'],
   cab05: ['You’re asking me that?', 'Yes! Give me the laptop!'],
-  cab06: ['I’ll put you down as unsure.', 'Everyone says that. Please dance.'],
+  cab06: ['I’ll put you down as unsure.', 'That’s what the last robot said.'],
   cab07: ['Back to the Warming Hut. The investors beat you there.', 'The investors are at the Warming Hut. Bring the laptop!'],
   cab08: ['The demo worked. Twelve million, wired.', 'Twelve million dollars. They loved the demo.'],
   cab09: ['Does that mean I’m hired?', 'Can I have a badge now?'],
