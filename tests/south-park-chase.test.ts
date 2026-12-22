@@ -22,6 +22,7 @@ it('can catch all First Check pages by holding forward', () => {
   })
   const mission = Object.assign(Object.create(Angel.prototype), {
     clock: 0, elapsed: 0, phase: 'gust', caught: 0, status: 'running',
+    attempt: { activeMs: 0, errors: 0 },
     crew: { runner, controls, city, sound }, pages: Array.from({ length: 3 }, () => new T.Object3D()),
     stand: { y: 8.87 }, lines: [], contact: { position: parkPoint(7.76, 4.84), pose: vi.fn(), yaw: 0 },
   })
