@@ -63,22 +63,26 @@ export function installMissionInput() {
           up('KeyW')
           action = muted
           verified = i
-          if (muted < 3) down('KeyS')
+          if (muted === 3) up('KeyD')
+          else down(muted === 1 ? 'KeyS' : 'KeyD')
         } else if (muted === 0) {
           if (!approached) approached = i
           if (i - approached === Math.round(0.45 * fps)) down('KeyW')
-        } else if (muted < 3) {
-          // Double back behind the next cart: center, left, then right.
-          const across = muted === 1 ? 'KeyA' : 'KeyD'
+        } else if (muted === 1) {
+          // Double back behind the next cart: center, then left.
           const back = Math.round(2 * fps)
           if (i - verified === back) {
             up('KeyS')
-            down(across)
+            down('KeyA')
           }
-          if (i - verified === back + Math.round(0.59 * muted * fps)) {
-            up(across)
+          if (i - verified === back + Math.round(0.59 * fps)) {
+            up('KeyA')
             down('KeyW')
           }
+        } else if (muted === 2) {
+          // Stand in the doorway, then sidestep once the last cart locks on.
+          if (labels.includes('STEP ASIDE')) down('KeyD')
+          else if (i - verified === Math.round(0.55 * fps)) up('KeyD')
         }
       }
     } else if (site === 'publicbeta') {
@@ -533,9 +537,24 @@ export function installMissionInput() {
       } else if (action === 2 && time - approached > 0.33) {
         press('KeyE')
         action++
+      } else if (action === 3 && labels.includes('Warm-up: seat both bots')) {
+        if (!taken) approached = time
+        if (!taken || taken < 3 && time - approached > 1.2) {
+          if (taken) press(taken === 1 ? 'KeyD' : 'KeyS')
+          approached = time
+          taken++
+        }
       } else if (action === 3 && labels.includes('Seat both bots')) {
+        taken = 0
         approached = time
         action++
+      } else if (action === 4 && cut.includes('hint')) {
+        // Solve the board from its own hints alone.
+        const key = labels.map(label => /^Stuck\? Next, press (\w)/.exec(label)?.[1]).find(Boolean)
+        if (key && time - approached > 1) {
+          press('Key' + key)
+          approached = time
+        } else if (labels.includes('Meeting in progress')) action = 11
       } else if (action === 4 && time - approached > .92 && !cut.includes('late')) {
         const slides = ['KeyA', 'KeyE', 'ArrowUp', 'KeyD', 'ArrowDown', 'ArrowLeft', 'KeyS', 'KeyA']
         if (taken < (cut.startsWith('miss-') || cut === 'miss' ? 5 : slides.length)) {
