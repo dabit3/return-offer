@@ -113,7 +113,7 @@ export function conferenceRoom(city: City) {
       lane.visible = !!bot && !!target
       if (!bot) return
       invite.position.set(bot.side, 2.12, -bot.forward)
-      pad.material.opacity = standing ? 0.7 : 0.45
+      pad.material.opacity = standing ? 0.75 : 0.3 + 0.35 * pulse
       if (!target) return
       const forward = target.forward - bot.forward
       const side = target.side - bot.side

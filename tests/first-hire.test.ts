@@ -76,6 +76,16 @@ function until(mission: FirstHire, move: (seconds: number) => void, cue: string)
   expect(mission.objective?.cue?.text).toBe(cue)
 }
 
+type Move = (seconds: number, forward?: number, side?: number) => void
+
+// Sidestep a charge, then walk back into the doorway once it bounces.
+function dodge(mission: FirstHire, move: Move, dir = -1) {
+  until(mission, move, 'STEP ASIDE')
+  move(0.4, 0, dir)
+  for (let i = 0; i < 40 && /^(STEP ASIDE|DODGED)/.test(mission.objective?.cue?.text ?? ''); i++) move(0.1)
+  for (let i = 0; i < 80 && mission.objective?.progress !== 1 && mission.objective?.cue?.text === 'STAND IN THE DOORWAY'; i++) move(0.05, 0, -dir)
+}
+
 function finale(input = 'keyboard', fps = 30) {
   const run = setup(input, fps)
   const { move, mission } = run
@@ -94,29 +104,49 @@ it('catches Miles if he stands still, counts one mistake and lets him try again'
   expect(mission['attempt'].errors).toBe(1)
   expect(mission.status).toBe('running')
   expect(mission.objective?.feedback).toMatch(/lane turns red/)
-  until(mission, move, 'STEP ASIDE')
-  expect(mission['attempt'].errors).toBe(1)
-  move(0.4, 0, -1)
-  move(1)
+  for (let i = 0; i < 3; i++) dodge(mission, move)
   expect(mission.objective?.progress).toBe(1)
+  expect(mission['attempt'].errors).toBe(1)
 })
 
-it.each([[0.2, 0, undefined], [0.4, 0, 'CLOSE ONE'], [0.7, 1, 'CAUGHT']])('gives Miles half a second to react to red (%s s late)', (delay, errors, cue) => {
+it('bounces the first two charges off the door, then rolls the third into the room', () => {
   const { mission, move } = finale()
   move(2.4 / 4.32, 0, 1)
+  for (const left of [2, 1]) {
+    until(mission, move, 'STEP ASIDE')
+    move(0.4, 0, -1)
+    until(mission, move, 'DODGED · ' + left + ' MORE')
+    expect(mission.objective).toMatchObject({ progress: 2 / 3, detail: '2 / 3 muted  ·  ' + (3 - left) + ' / 3 dodged' })
+    move(0.9)
+    expect(mission.objective?.cue?.text).toBe('STAND IN THE DOORWAY')
+    for (let i = 0; i < 80 && mission.objective?.cue?.text === 'STAND IN THE DOORWAY'; i++) move(0.05, 0, 1)
+    expect(mission.objective?.cue?.text).toBe('GET READY')
+  }
+  dodge(mission, move)
+  move(0.2)
+  expect(mission.objective).toMatchObject({ progress: 1, goal: 'All quiet. Kim is rolling back.' })
+  expect(mission['attempt'].errors).toBe(0)
+})
+
+it.each([[0, 0.6, 0], [0, 0.7, 1], [2, 0.37, 0], [2, 0.47, 1]])('gives Miles less time on each charge (charge %s, %s s late)', (level, delay, errors) => {
+  const { mission, move } = finale()
+  move(2.4 / 4.32, 0, 1)
+  for (let i = 0; i < level; i++) dodge(mission, move)
   for (let i = 0; i < 400 && mission.objective?.cue?.text !== 'STEP ASIDE'; i++) move(1 / 30)
   move(delay)
   move(0.6, 0, 1)
   move(0.2)
   expect(mission['attempt'].errors).toBe(errors)
-  expect(mission.objective?.cue?.text).toBe(cue)
+  expect(mission['dodges'] + mission['muted'] - 2).toBe(level + 1 - errors)
 })
 
 it.each([15, 60])('catches the same late dodge at %s fps', fps => {
   const { mission, move } = finale('keyboard', fps)
   move(2.4 / 4.32, 0, 1)
+  dodge(mission, move)
+  dodge(mission, move)
   for (let i = 0; i < 100 && mission.objective?.cue?.text !== 'STEP ASIDE'; i++) move(1 / 15)
-  move(7 / 15)
+  move(6 / 15)
   move(0.8, -1, -1)
   expect(mission['attempt'].errors).toBe(1)
 })
@@ -173,10 +203,10 @@ it.each([['keyboard', 15], ['arrows', 30], ['controller', 30], ['touch', 60]] as
     expect(mission.objective?.progress).toBe(2 / 3)
     expect(mission.objective?.cue?.text).toBe('STAND IN THE DOORWAY')
     move(2.4 / pace, 0, 1)
-    until(mission, move, 'STEP ASIDE')
-    move(0.4, 0, 1)
+    for (let i = 0; i < 3; i++) dodge(mission, move)
     move(1)
     expect(mission.objective?.progress).toBe(1)
+    expect(mission['clock']).toBeLessThan(30)
     expect(mission['attempt'].errors).toBe(0)
     expect(sound.say).toHaveBeenCalledTimes(1)
     move(1.5)

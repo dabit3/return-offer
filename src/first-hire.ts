@@ -18,8 +18,10 @@ const post = { forward: 1.9, side: 0 }
 const reach = 1.4
 // The lane locks after a different wait each try, so Miles has to watch for red instead of counting.
 const aimTimes = [1.3, 0.8, 1.7]
-const lockTime = 0.4
-const rush = 14
+// Three charges, each locking sooner and rolling faster. The first two bounce off the door.
+const charges = 3
+const lockTimes = [0.45, 0.4, 0.35]
+const rushes = [12, 14, 16]
 const interview = plaza(-6, 1.6)
 
 function local(point: Point) {
@@ -55,6 +57,9 @@ export class FirstHire extends Assignment {
   private beep?: ReturnType<Crew['sound']['play']>
   private closest = Infinity
   private was?: Spot
+  private dodges = 0
+  private recoil = 0
+  private detour?: Spot
 
   constructor(crew: Crew) {
     super(crew, firstHire, 'kim', firstHireLines, 'valley', ['relay', 'ding', 'gate'])
@@ -87,6 +92,9 @@ export class FirstHire extends Assignment {
     this.tries = 0
     this.closest = Infinity
     this.was = undefined
+    this.dodges = 0
+    this.recoil = 0
+    this.detour = undefined
     this.next = undefined
     this.room.guide()
     this.room.lure()
@@ -105,11 +113,12 @@ export class FirstHire extends Assignment {
     const finale = this.phase === 'herd' && this.muted === 2
     return {
       title, goal: this.phase === 'quiet' ? 'All quiet. Kim is rolling back.'
-        : finale ? 'Last bot charges at you. Dodge so it rolls into the room.' : 'Walk behind the bots to herd them in.',
+        : finale ? 'Last bot charges 3 times. Dodge every charge.' : 'Walk behind the bots to herd them in.',
       feedback: finale && this.bumped ? 'It caught you. Move left or right when the lane turns red.' : undefined,
       cue: finale ? this.warning : this.phase === 'herd' ? this.lead
         : this.phase === 'quiet' && this.closest < 1.5 ? { text: 'CLOSE ONE' } : undefined,
-      detail: this.muted + ' / 3 muted' + (this.phase === 'quiet' ? '' : '  ·  Rollback paused'),
+      detail: this.muted + ' / 3 muted' + (finale ? '  ·  ' + this.dodges + ' / ' + charges + ' dodged'
+        : this.phase === 'quiet' ? '' : '  ·  Rollback paused'),
       seconds: this.phase === 'herd' ? limit - this.clock : undefined, progress: this.muted / this.bots.length,
     }
   }
@@ -123,7 +132,8 @@ export class FirstHire extends Assignment {
   }
 
   private get warning() {
-    if (this.last === 'wait') return { text: 'STAND IN THE DOORWAY' }
+    if (this.recoil > 0) return { text: 'DODGED · ' + (charges - this.dodges) + ' MORE' }
+    if (this.last === 'wait') return { text: this.standing(local(this.crew.runner.position)) ? 'GET READY' : 'STAND IN THE DOORWAY' }
     if (this.last === 'aim') return { text: 'WAIT FOR RED' }
     return { text: this.last === 'caught' ? 'CAUGHT' : 'STEP ASIDE', warning: true }
   }
@@ -132,6 +142,10 @@ export class FirstHire extends Assignment {
     this.muted++
     this.room.update(this.muted, i)
     this.crew.sound.play('gate', 0.8, 0.9 + 0.18 * this.muted)
+  }
+
+  private standing(player: Spot) {
+    return player.forward > decoy.forward && Math.abs(player.side) < decoy.side
   }
 
   // Small slices with Miles moving too, so a dodge counts the same at any frame rate once the lane is red.
@@ -155,19 +169,25 @@ export class FirstHire extends Assignment {
       this.beep = undefined
     }
     this.timer += dt
+    this.recoil -= dt
     const ahead = player.forward - bot.forward
     const across = player.side - bot.side
-    const standing = player.forward > decoy.forward && Math.abs(player.side) < decoy.side
+    const standing = this.standing(player)
+    const level = Math.min(this.dodges, charges - 1)
     if (this.last === 'wait' || this.last === 'caught') {
-      const left = Math.hypot(post.forward - bot.forward, post.side - bot.side)
-      const step = Math.min(left, dt * 5)
-      const next = left ? {
-        forward: bot.forward + (post.forward - bot.forward) * step / left,
-        side: bot.side + (post.side - bot.side) * step / left,
-      } : post
+      // After a bounce, roll back around the side away from Miles.
+      const goal = this.detour ?? post
+      const away = Math.hypot(goal.forward - bot.forward, goal.side - bot.side)
+      const step = Math.min(away, dt * (this.detour ? 7 : 5))
+      const next = away ? {
+        forward: bot.forward + (goal.forward - bot.forward) * step / away,
+        side: bot.side + (goal.side - bot.side) * step / away,
+      } : goal
       const gap = Math.hypot(ahead, across)
       const clear = Math.hypot(player.forward - next.forward, player.side - next.side)
       if (clear > 0.95 || clear > gap) Object.assign(bot, next)
+      if (this.detour && away - step < 0.05) this.detour = undefined
+      const left = Math.hypot(post.forward - bot.forward, post.side - bot.side)
       if (this.last === 'caught') {
         if (this.timer > 0.8) enter('wait')
       } else if (standing && left < 0.05 && this.timer > 0.6) {
@@ -179,7 +199,8 @@ export class FirstHire extends Assignment {
     } else if (this.last === 'aim') {
       // Follow Miles until the lane locks, but always finish inside the doorway.
       const slope = across / Math.max(1, ahead)
-      this.target = { forward: doorway, side: clamp(bot.side + (doorway - bot.forward) * slope, -2.5, 2.5) }
+      const end = this.dodges < charges - 1 ? doorway - 0.3 : doorway
+      this.target = { forward: end, side: clamp(bot.side + (end - bot.forward) * slope, -2.5, 2.5) }
       const aim = aimTimes[(this.tries - 1) % aimTimes.length]
       // Beeps come faster as the lock nears. Each cuts off the last, so the horn is never buried.
       while (this.beeps < 6 && this.timer >= aim * Math.sqrt((this.beeps + 1) / 7)) {
@@ -193,7 +214,7 @@ export class FirstHire extends Assignment {
         sound.play('horn', 0.6, 1.5)
       }
     } else {
-      if (this.last === 'lock' && this.timer >= lockTime) {
+      if (this.last === 'lock' && this.timer >= lockTimes[level]) {
         enter('charge')
         this.closest = Infinity
         sound.play('whoosh', 0.7)
@@ -202,10 +223,17 @@ export class FirstHire extends Assignment {
         const forward = this.target.forward - bot.forward
         const side = this.target.side - bot.side
         const left = Math.hypot(forward, side)
-        const step = Math.min(1, dt * rush / left)
+        const step = Math.min(1, dt * rushes[level] / left)
         bot.forward += forward * step
         bot.side += side * step
-        if (step === 1) return this.mute(i)
+        if (step === 1 && this.dodges === charges - 1) return this.mute(i)
+        if (step === 1) {
+          this.dodges++
+          this.recoil = 0.8
+          this.detour = { forward: 5.2, side: player.side < bot.side ? 3.2 : -3.2 }
+          sound.play('bump', 0.7, 0.6)
+          return enter('wait')
+        }
       }
       const near = Math.hypot(player.forward - bot.forward, player.side - bot.side)
       if (this.last === 'charge') this.closest = Math.min(this.closest, near)
@@ -263,7 +291,8 @@ export class FirstHire extends Assignment {
     const last = this.muted === 2 ? this.bots.find(bot => bot.forward < doorway) : undefined
     this.room.lure(last, player.forward > decoy.forward && Math.abs(player.side) < decoy.side,
       this.last === 'wait' || this.last === 'caught' ? undefined : this.target, this.last !== 'aim',
-      this.last === 'aim' ? 0.5 + 0.5 * Math.sin(this.timer * (6 + 3.5 * this.timer)) : 1)
+      this.last === 'aim' ? 0.5 + 0.5 * Math.sin(this.timer * (6 + 3.5 * this.timer))
+        : this.last === 'wait' ? 0.5 + 0.5 * Math.sin(this.elapsed * 5) : 1)
   }
 
   protected play(dt: number) {
