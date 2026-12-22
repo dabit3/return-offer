@@ -138,6 +138,7 @@
   border: 1px solid #89f5c760;
 }
 #stops {
+  container-type: size;
   overflow-y: auto;
   overscroll-behavior: contain;
   border-top: var(--rule);
@@ -159,9 +160,6 @@
 }
 #search::placeholder { color: var(--dim); }
 #stops summary {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   min-height: max(44px, 3.4em);
   padding: 0.6em 1.25em;
   display: grid;
@@ -192,7 +190,6 @@
   width: 100%;
   min-height: max(44px, 3.5em);
   padding: 0.7em 1.25em 0.7em 3.25em;
-  scroll-margin-top: max(44px, 3.4em);
   display: grid;
   grid-template-columns: minmax(0,1fr) auto;
   justify-items: start;
@@ -200,6 +197,10 @@
   white-space: normal;
   gap: 0.75em;
   border-bottom: var(--rule);
+}
+@container (height >= 150px) {
+  #stops summary { position: sticky; top: 0; z-index: 1; }
+  #stops button { scroll-margin-top: max(44px, 3.4em); }
 }
 #stops small { font: var(--mono); color: var(--dim); white-space: nowrap; text-align: right; }
 #stops span { line-height: 1.35; color: var(--cream); overflow-wrap: anywhere; }
@@ -589,7 +590,6 @@
   #destination h3 { font-size: 1.2em; }
   #county { font-size: 10px; }
   #stops :is(summary,button) { min-height: 36px; padding-block: 0.25em; }
-  #stops button { scroll-margin-top: 36px; }
 }
 @media (max-width: 299px) and (height < 260px) {
   #menu header [data-action] { min-width: 30px; }
