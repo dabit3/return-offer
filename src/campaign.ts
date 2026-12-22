@@ -63,14 +63,14 @@ export class Campaign {
   private action: 'begin' | 'retry' | 'play' = 'begin'
   private ended = 0
   private pitch?: string
-  // Missions verified before the last one the page uploaded in full.
+  // Missions verified before the last one that ended with its upload under way.
   private sentAfter?: number
   message = 'This is a local score. Only a new, verified playthrough can be shared.'
   recording = false
   notice?: Interruption | { kind: 'message' }
   get online() { return !!this.status }
   get needsRestart() { return !!this.status?.restart }
-  // Every input of the finale was sent, but no reply said it was verified.
+  // The finale was on its way to the server, but no reply says whether it arrived.
   private awaitsLink(career: Career) {
     return !this.status && career.stored && this.sentAfter === career.jobs.filter(job => job.type === 'story').length - 1
   }
@@ -292,11 +292,12 @@ export class Campaign {
       if (!status?.link || status.performance.score !== score.score ||
           status.performance.activeMs !== score.activeMs || status.performance.errors !== score.errors) {
         if (this.awaitsLink(career)) {
-          notice.textContent = 'Lost touch with the score server. Reload, then check Career for your score link.'
+          section.classList.add('unconfirmed')
+          notice.textContent = 'The score server didn’t confirm this finish. Reload, then check Career for a score link.'
           const row = document.createElement('div')
           const reload = document.createElement('button')
           reload.className = 'primary'
-          reload.textContent = 'Reload for score link'
+          reload.textContent = 'Reload to check'
           reload.onclick = () => location.reload()
           row.append(reload)
           section.append(row)

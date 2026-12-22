@@ -192,16 +192,17 @@ describe('Career saves', () => {
     expect(saved.completed).toContain(finale.id)
   })
 
-  const offer = 'Lost touch with the score server. Reload, then check Career for your score link.'
+  const offer = 'The score server didn’t confirm this finish. Reload, then check Career for a score link.'
   it.each([
     { event: 'every last reply is lost', reload: true },
     { event: 'the server comes back with the finish', reload: true, back: { completed: 2, link: 'https://scores.example/score/1' } },
     { event: 'the server comes back without the finish', reload: false, back: { completed: 1, link: null } },
+    { event: 'an earlier upload fails with the last one queued', reload: true, gap: true },
     { event: 'the connection drops before the last upload', reload: false, early: true },
-  ])('offers a reload for the score link only if the server can have it: $event', async ({ reload, back, early }) => {
+  ])('offers a reload to check for a score link only if the server can have it: $event', async ({ reload, back, gap, early }) => {
     vi.stubGlobal('window', new EventTarget())
     vi.stubGlobal('document', { createElement: (tag: string) => ({
-      tag, textContent: '', children: [] as unknown[], setAttribute() {}, append(...nodes: unknown[]) { this.children.push(...nodes) },
+      tag, textContent: '', children: [] as unknown[], classList: { add() {} }, setAttribute() {}, append(...nodes: unknown[]) { this.children.push(...nodes) },
     }) })
     const deal: Job = { ...lab, id: 'termsheetwar', alternative: undefined, payout: 0 }
     const finale: Job = { ...deal, id: 'returnoffer' }
@@ -213,6 +214,11 @@ describe('Career saves', () => {
     const fetch = vi.fn().mockResolvedValueOnce(Response.json(status)).mockRejectedValue(new TypeError())
     vi.stubGlobal('fetch', fetch)
     await career.campaign.connect(career)
+    // The server turns the last upload away while the one before it is missing.
+    if (gap) fetch.mockImplementation(async (_, options?: { body?: string }) => {
+      if (options?.body && JSON.parse(options.body).sequence === 2) return new Response(null, { status: 409 })
+      throw new TypeError()
+    })
     vi.useFakeTimers()
     const sound = { endedCues: 0 } as unknown as Sound
     const controls = { pressed: () => false, down: () => false } as unknown as Controls
@@ -224,6 +230,7 @@ describe('Career saves', () => {
       if (early) await vi.advanceTimersByTimeAsync(20_000)
     }
     await vi.advanceTimersByTimeAsync(20_000)
+    if (gap) expect(fetch.mock.calls.filter(([, options]) => options?.body && JSON.parse(options.body).sequence === 2)).toHaveLength(1)
     career.complete(finale, position, 0)
     if (back) {
       fetch.mockResolvedValue(Response.json({ ...status, ...back }))
@@ -234,7 +241,7 @@ describe('Career saves', () => {
     await vi.advanceTimersByTimeAsync(0)
     const [notice, row] = panel.children
     expect(notice.textContent === offer).toBe(reload)
-    expect(row?.children.map(button => button.textContent)).toEqual(reload ? ['Reload for score link'] : undefined)
+    expect(row?.children.map(button => button.textContent)).toEqual(reload ? ['Reload to check'] : undefined)
   })
 
   it('keeps the local deal when the finale is not verified', () => {
