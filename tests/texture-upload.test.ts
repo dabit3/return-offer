@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Texture } from 'three'
+import { Group, LOD, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Texture } from 'three'
 import type { WebGLRenderer } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -100,4 +100,13 @@ it('collects maps and shader uniforms only from meshes in view', () => {
   const textures = visibleTextures(root, new PerspectiveCamera(), material =>
     material === front.item.material ? { atlas: { value: atlas } } : undefined)
   expect(textures).toEqual(new Set([front.map, atlas, always.map]))
+})
+
+it('skips detail the camera is too far away to draw', () => {
+  const near = new Texture({}), far = new Texture({})
+  const level = (map: Texture) => new Mesh(new PlaneGeometry(), new MeshStandardMaterial({ map }))
+  const lod = new LOD().addLevel(level(near), 0).addLevel(level(far), 100)
+  lod.position.z = -200
+  lod.updateMatrixWorld()
+  expect(visibleTextures(new Group().add(lod), new PerspectiveCamera(), () => undefined)).toEqual(new Set([far]))
 })

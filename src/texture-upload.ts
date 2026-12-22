@@ -1,4 +1,4 @@
-import { Frustum, Matrix4, Texture } from 'three'
+import { Frustum, LOD, Matrix4, Texture } from 'three'
 import type { Camera, Material, Object3D, WebGLRenderer } from 'three'
 import { runPool } from './pool'
 
@@ -28,6 +28,8 @@ export function visibleTextures(root: Object3D, camera: Camera,
     new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     camera.coordinateSystem, camera.reversedDepth)
   root.traverseVisible(node => {
+    // The renderer picks the level of detail as it draws, so pick it here first.
+    if (node instanceof LOD && node.autoUpdate) node.update(camera)
     if (!('material' in node) || (node.frustumCulled && !frustum.intersectsObject(node))) return
     for (const material of [node.material as Material | Material[]].flat()) materials.add(material)
   })
