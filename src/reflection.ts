@@ -67,7 +67,7 @@ class PlanarMirror {
     this.target = new T.WebGLRenderTarget(width, height)
   }
 
-  private project(eye: T.Camera, normal: T.Vector3, level: number) {
+  protected project(eye: T.Camera, normal: T.Vector3, level: number) {
     const mirror = this.camera
     eye.getWorldDirection(this.focus).reflect(normal)
     mirror.position.copy(eye.position).reflect(normal).addScaledVector(normal, 2 * level)
@@ -95,7 +95,7 @@ class PlanarMirror {
     return true
   }
 
-  protected capture(gl: T.WebGLRenderer, scene: T.Scene, eye: T.Camera, normal: T.Vector3, level: number) {
+  protected capture(gl: T.WebGLRenderer, scene: T.Object3D, eye: T.Camera, normal: T.Vector3, level: number) {
     if (!this.project(eye, normal, level)) return false
     const frame = gl.getRenderTarget()
     const shadows = gl.shadowMap.autoUpdate
@@ -363,14 +363,26 @@ export class WindowReflection extends PlanarMirror {
     return true
   }
 
-  // Draw one part of the scene as windows ahead and to either side would reflect it.
-  prepare(gl: T.WebGLRenderer, scene: T.Scene, eye: T.PerspectiveCamera, part: T.Object3D, turn: number) {
+  // Aim at a window one metre away, straight ahead or turned to one side.
+  private face(eye: T.PerspectiveCamera, turn: number) {
+    eye.getWorldDirection(this.normal).setY(0).normalize().negate().applyAxisAngle(up, turn)
+    return this.normal.dot(eye.position) - 1
+  }
+
+  view(eye: T.PerspectiveCamera, turn: number) {
+    this.project(eye, this.normal, this.face(eye, turn))
+    const { projectionMatrix, matrixWorldInverse, coordinateSystem, reversedDepth } = this.camera
+    return new T.Frustum().setFromProjectionMatrix(
+      new T.Matrix4().multiplyMatrices(projectionMatrix, matrixWorldInverse), coordinateSystem, reversedDepth)
+  }
+
+  // Draw one part of the scene the way that window would reflect it.
+  prepare(gl: T.WebGLRenderer, scene: T.Object3D, eye: T.PerspectiveCamera, part: T.Object3D, turn: number) {
     const others = scene.children.filter(node => node.visible && node !== part && !(node instanceof T.Light))
     for (const node of others) node.visible = false
     this.image.value = null
-    eye.getWorldDirection(this.normal).setY(0).normalize().negate().applyAxisAngle(up, turn)
     try {
-      this.capture(gl, scene, eye, this.normal, this.normal.dot(eye.position) - 1)
+      this.capture(gl, scene, eye, this.normal, this.face(eye, turn))
     } finally {
       for (const node of others) node.visible = true
       this.plane.set(0, 0, 0, 0)

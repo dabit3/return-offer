@@ -1,5 +1,6 @@
 import { Texture } from 'three'
-import type { Material, Object3D, WebGLRenderer } from 'three'
+import type { Material, Object3D, PerspectiveCamera, WebGLRenderer } from 'three'
+import type { WindowReflection } from './reflection'
 
 type Uniforms = Record<string, { value: unknown }>
 
@@ -10,10 +11,18 @@ export class Surroundings {
 
   get ready() { return !this.steps.length }
 
-  collect(gl: WebGLRenderer, scene: Object3D, draw: (part: Object3D, turn: number) => void) {
+  // Wait for the first frame, when the renderer has picked each level of detail.
+  start(gl: WebGLRenderer, scene: Object3D, windows: Pick<WindowReflection, 'prepare' | 'view'>, eye: PerspectiveCamera) {
+    this.steps = [() => { this.steps = this.plan(gl, scene, windows, eye) }]
+  }
+
+  private plan(gl: WebGLRenderer, scene: Object3D, windows: Pick<WindowReflection, 'prepare' | 'view'>, eye: PerspectiveCamera) {
+    const turns = [0, Math.PI / 4, -Math.PI / 4]
+    const views = turns.map(turn => windows.view(eye, turn))
     const materials = new Set<Material>(), textures = new Set<Texture>()
     scene.traverseVisible(node => {
-      if ('material' in node) for (const material of [node.material as Material | Material[]].flat()) materials.add(material)
+      if (!('material' in node) || node.frustumCulled && !views.some(view => view.intersectsObject(node))) return
+      for (const material of [node.material as Material | Material[]].flat()) materials.add(material)
     })
     for (const material of materials) {
       // Texture atlases reach the city's shaders through onBeforeCompile uniforms.
@@ -22,13 +31,13 @@ export class Surroundings {
         if (value instanceof Texture && value.image instanceof HTMLImageElement) textures.add(value)
       }
     }
-    this.steps = [
+    return [
       ...[...textures].map(texture => () => gl.initTexture(texture)),
       ...[...gl.info.programs ?? []].map(program => () => {
         if (gl.info.programs?.includes(program)) program.getUniforms()
       }),
-      ...[0, Math.PI / 4, -Math.PI / 4].flatMap(turn => scene.children.map(part => () => {
-        if (part.visible && part.parent === scene) draw(part, turn)
+      ...turns.flatMap(turn => scene.children.map(part => () => {
+        if (part.visible && part.parent === scene) windows.prepare(gl, scene, eye, part, turn)
       })),
     ].reverse()
   }
