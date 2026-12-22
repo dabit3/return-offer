@@ -116,7 +116,7 @@ export class FogRun {
           }))
           glow.rotation.x = -Math.PI / 2
           glow.position.y = 0.05
-          const joint = { ...puffs(10, '#fff1e4'), x: p.x, z: p.z, phase: n * 1.35, hit: 0, glow }
+          const joint = { ...puffs(10, '#ff8a4a'), x: p.x, z: p.z, phase: n * 1.35, hit: 0, glow }
           joint.root.position.set(x, y, z)
           joint.root.add(glow)
           this.root.add(joint.root)
