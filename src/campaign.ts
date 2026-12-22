@@ -7,6 +7,8 @@ import { batchSize, capture } from './story-input'
 
 const api = './api/campaigns'
 const maxSends = 20
+// One for a full keepalive budget, one for a timeout, one for the network.
+const maxLosses = 3
 
 class Refused extends Error {
   readonly status: number
@@ -23,10 +25,10 @@ interface Status {
   link: string | null
 }
 
-async function request(path: string, body?: object, patience = body ? 20_000 : 5000): Promise<Status> {
+async function request(path: string, body?: object, patience = body ? 20_000 : 5000, keepalive = true): Promise<Status> {
   const response = await fetch(api + path, body ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), keepalive: true, signal: AbortSignal.timeout(patience),
+    body: JSON.stringify(body), keepalive, signal: AbortSignal.timeout(patience),
   } : { signal: AbortSignal.timeout(patience) })
   if (!response.ok) throw new Refused(response.status)
   return response.json()
@@ -139,19 +141,20 @@ export class Campaign {
       return current?.id === id && current.sequence > sequence + 1
     }
     const send = async () => {
-      let lost = false
+      let losses = 0
       for (let sends = 1; this.status === cursor; sends++) {
         try {
-          return await request('/' + id, { sequence, action, frames, pitch })
+          // Browsers refuse keepalive bodies beyond 64 KiB in flight.
+          return await request('/' + id, { sequence, action, frames, pitch }, undefined, !losses)
         } catch (error) {
           // 409: out of order, or still replaying. 429: ahead of real time.
           // Both can clear once earlier batches settle. Resend a lost upload
           // without waiting, because later batches can't queue until it lands.
           const early = error instanceof Refused && (error.status === 409 || error.status === 429)
           if (early) await earlier
-          if (this.status !== cursor || ((early || lost) && await superseded())) return
-          if (sends === maxSends || (!early && lost)) throw error
-          lost ||= !early
+          else losses++
+          if (this.status !== cursor || ((early || losses > 1) && await superseded())) return
+          if (sends === maxSends || losses === maxLosses) throw error
           await new Promise(resolve => setTimeout(resolve, 1000))
         }
       }

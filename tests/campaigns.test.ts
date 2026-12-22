@@ -273,7 +273,7 @@ describe('campaign verification', () => {
 
   // Play in real time against a slow first replay, with the client's own request timeouts.
   async function slowStart(count: number, deliver: (sequence: number, attempt: number) => 'lost' | 'unanswered' | number,
-    firstReplay = 14_000, end?: 'running') {
+    firstReplay = 14_000, end?: 'running', frame = idle) {
     vi.useFakeTimers({ now })
     vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
       const controller = new AbortController()
@@ -315,15 +315,24 @@ describe('campaign verification', () => {
         return new Response(null, { status: error.status })
       }
     }
-    // A timeout ends the client's wait, not the server's work.
-    vi.stubGlobal('fetch', (url: string, init: RequestInit) => Promise.race([serve(url, init),
-      new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))]))
+    // A timeout ends the client's wait, not the server's work. Browsers
+    // refuse keepalive bodies beyond 64 KiB in flight.
+    let inFlight = 0
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      const size = init.keepalive ? String(init.body).length : 0
+      if (inFlight + size > 65_536) throw new TypeError('Failed to fetch')
+      inFlight += size
+      try {
+        return await Promise.race([serve(url, init), new Promise((_, reject) =>
+          init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))])
+      } finally { inFlight -= size }
+    })
     try {
       await campaign.connect(career)
       campaign.begin(job, career, sound)
       for (let i = 0; i < count; i++) {
         await vi.advanceTimersByTimeAsync(3000)
-        campaign['frames'] = Array(batchSize).fill(idle)
+        campaign['frames'] = Array(batchSize).fill(frame)
         campaign.flush(sound, i === count - 1 ? end : undefined)
       }
       const reloaded = new Career([job], [])
@@ -369,6 +378,18 @@ describe('campaign verification', () => {
     expect(replayed).toEqual(Array.from({ length: count }, (_, i) => i))
     expect(reloaded.campaign.online).toBe(true)
     expect(reloaded.campaign['status']?.sequence).toBe(count)
+  })
+
+  it('keeps verification when touch input fills the browser keepalive budget', async () => {
+    const analog = 0.12345678901234568
+    const touch = [analog, analog, 0, analog, analog, 0, 0, -1, 0, 0, 0, analog, analog, analog, analog, 0, 390, 844]
+    const { campaign, replayed } = await slowStart(12, () => 0, 29_000, undefined, touch)
+    expect(campaign.recording).toBe(true)
+    expect(replayed).toEqual(Array.from({ length: 12 }, (_, i) => i))
+    // Without room for the closing batch, a reload resumes from the one before it.
+    const { reloaded, row } = await slowStart(6, () => 0, 29_000, 'running', touch)
+    expect(reloaded.campaign.online).toBe(true)
+    expect(row.sequence).toBe(5)
   })
 
   it('resends a lost upload before later batches need to wait for it', async () => {
