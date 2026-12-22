@@ -38,7 +38,6 @@ export class Opening {
   private drop
   private corner
   private approach: Route
-  private danceAngle = 0
   private collision: Collision
   private props = new T.Group()
 
@@ -214,7 +213,6 @@ export class Opening {
         this.enter('verify')
         break
       case 'verify':
-        this.danceAngle = runner.yawView
         runner.pose('dance', 0.16)
         this.sound.play('whoosh', 0.5)
         this.enter('dance')
@@ -275,9 +273,6 @@ export class Opening {
       case 'dance': {
         runner.freeze(bearing(runner.position, this.taxi), dt)
         const q = this.clock / 3.36
-        const angle = 1.46 * smoothstep(0, 0.37, q) * (1 - smoothstep(0.69, 1, q))
-        runner.focusAhead = 1.94 * smoothstep(0, 0.35, q) * (1 - smoothstep(0.69, 1, q))
-        runner.yawView = this.danceAngle + angle
         this.scanner.position.copy(runner.position)
         this.scanner.position.y += 0.08 + 1.62 * Math.sin(q * Math.PI) ** 2
         if (q >= 1) {
@@ -349,6 +344,19 @@ export class Opening {
   }
 
   camera(cam: T.PerspectiveCamera) {
+    if (this.stage === 'dance') {
+      // Watch from the open lane, or from up the curb when the taxi would stand between.
+      const { taxi, runner: { position } } = this
+      const angle = bearing(taxi, position) - taxi.yaw
+      const beside = Math.sin(angle) > 0 && Math.cos(angle) * distance(taxi, position) > .25 - taxi.halfLength
+      const move = smoothstep(0, 3.36, this.clock)
+      const eye = beside
+        ? offset(position, taxi.yaw, 3.2 - move * .3, 2 - move * .4)
+        : offset(position, taxi.yaw, -1.5 + move * .8, -3.5 + move * .3)
+      const focus = offset(position, taxi.yaw, beside ? 0 : .45)
+      return frameShot(cam, eye, position.y + 1.38, focus, position.y + 1.02,
+        38 * clamp(1.3 / cam.aspect, 1, 1.6))
+    }
     if (this.stage === 'take' || (this.stage === 'unlocked' && this.locked)) {
       const taking = this.stage === 'take'
       const move = smoothstep(0, taking ? 1.54 : 1.15, this.clock)
