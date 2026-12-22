@@ -5,11 +5,14 @@ export const launch = { x: 0, z: 5 }
 export const receipt = { x: -9, z: 3 }
 export const buyer = { x: 0, z: -6 }
 export const radius = 2.3
+// How far past a ring's edge the drone still counts, so an overlap on screen is a hit.
+const overlap = 1
 const departure = -4
 const handoff = -6
 const relaySpeed = 3.6
 const feedSeconds = 1.4
 const chaseSeconds = 5
+const undoDelay = 1.25
 const fixes = ['dispatch', 'shift'] as const
 export type Trial = typeof fixes[number] | 'buyer'
 
@@ -24,6 +27,7 @@ export class SprintFlight {
   feed = 0
   private notice = ''
   private timer = 0
+  private settled = 0
 
   constructor(renewal?: RenewalDeal) {
     this.demand = sprintDemand(renewal)
@@ -56,7 +60,9 @@ export class SprintFlight {
     return target === 'buyer' ? buyer : this[target]
   }
 
-  near(point: Point) { return distance(this.drone, point) <= radius }
+  near(point: Point) { return distance(this.drone, point) <= radius + overlap }
+
+  get undoable() { return !!this.target && this.slots.has(this.target) && !this.settled }
 
   get target(): Trial | undefined {
     if (this.near(this.dispatch)) return 'dispatch'
@@ -86,6 +92,7 @@ export class SprintFlight {
   advance(dt: number, right: number, forward: number, held: boolean, pressed: boolean) {
     const { drone, velocity, slots } = this
     this.timer = Math.max(0, this.timer - dt)
+    this.settled = Math.max(0, this.settled - dt)
     const chasing = this.chase > 0
     if (chasing) {
       this.duplicate.z -= 1.2 * dt
@@ -117,9 +124,15 @@ export class SprintFlight {
     }
     if (slots.has(target)) {
       if (!pressed) return
+      // A repeated tap right after a test must not throw it away.
+      if (this.settled) {
+        this.settled = undoDelay
+        this.timer = Math.max(this.timer, undoDelay)
+        return
+      }
       slots.delete(target)
       if (target === 'shift') this.shift.z = receipt.z
-      this.notify('Slot freed. Fly to another boat.')
+      this.notify('Test undone. Its slot is free again.', 3)
       return 'undo'
     }
     if (this.full) {
@@ -144,6 +157,7 @@ export class SprintFlight {
       if (this.feed < 1) return
     }
     slots.add(target)
+    this.settled = undoDelay
     const abandoned = this.full && target !== 'dispatch' && this.chase > 0
     if (target === 'dispatch' || this.full) this.chase = 0
     if (abandoned) {

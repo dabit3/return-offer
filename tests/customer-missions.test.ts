@@ -118,12 +118,13 @@ function station(fps: number, renewal?: RenewalDeal) {
 }
 
 it.each([15, 30, 60])('flies both fixes by gamepad, undoes the demo and resets at %i fps', fps => {
-  const { mission, run, start, tap, dispatch, shift, demo, ship } = station(fps)
+  const { mission, run, start, fly, tap, dispatch, shift, demo, ship } = station(fps)
   tap()
   expect(run.slots.size).toBe(0)
   dispatch()
   demo()
   expect(run.result).toEqual({ buyer: true, deferred: 'shift', crews: 16 })
+  fly(0, 0, 1.3)
   tap()
   expect(run.full).toBe(false)
   shift()
@@ -209,7 +210,7 @@ it.each(['buyer', 'shift'] as const)('counts a loose duplicate when %s fills the
 
 it('warns about the chase, flags a press out of range and leaves the miss on screen', () => {
   const { mission, run, fly, tap } = station(30)
-  Object.assign(run.drone, { x: receipt.x + 3, z: receipt.z })
+  Object.assign(run.drone, { x: receipt.x + 3.5, z: receipt.z })
   tap()
   expect(run.hint).toMatch(/^Out of range/)
   expect([run.chase, mission.attempt.errors]).toEqual([0, 0])
@@ -221,6 +222,33 @@ it('warns about the chase, flags a press out of range and leaves the miss on scr
   expect(run.hint).toMatch(/^Duplicate shipped: \+1 error/)
   tap()
   expect(run.hint).toBe('Catch the second #204 before it ships')
+})
+
+it('keeps a caught duplicate through repeated taps, then undoes it on purpose', () => {
+  const { run, fly, tap, dispatch } = station(30)
+  dispatch()
+  for (let i = 0; i < 12; i++) {
+    tap()
+    fly(0, 0, .2)
+  }
+  expect([...run.slots]).toEqual(['dispatch'])
+  expect(run.undoable).toBe(false)
+  expect(run.hint).toMatch(/^Duplicate stopped/)
+  fly(0, 0, 1.3)
+  expect(run.undoable).toBe(true)
+  tap()
+  expect(run.slots.size).toBe(0)
+  expect(run.hint).toMatch(/^Test undone/)
+})
+
+it('counts the drone as in range just past the ring, but never from the first boat to the copy', () => {
+  const { run, tap } = station(30)
+  Object.assign(run.drone, { x: launch.x + 3.2, z: launch.z })
+  expect(run.near(launch)).toBe(true)
+  Object.assign(run.drone, { x: receipt.x, z: receipt.z - 3.2 })
+  tap()
+  expect(run.chase).toBeGreaterThan(0)
+  expect(run.target).toBeUndefined()
 })
 
 it('settles over the boat in range and lets go when the stick moves', () => {

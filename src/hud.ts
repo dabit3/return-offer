@@ -923,9 +923,11 @@ export class Hud {
       c.lineTo(x, y)
       c.lineTo(x, y - sy * corner)
     }
+    c.moveTo(cursor.x + 2, cursor.y)
+    c.ellipse(cursor.x, cursor.y, 2, 2, 0, 0, circle)
     outlined(4, run.locked ? lock : white)
 
-    const action = run.full && run.near(launch) ? 'Ship' : run.target && run.slots.has(run.target) ? 'Undo' : 'Test'
+    const action = run.full && run.near(launch) ? 'Ship' : run.undoable ? 'Undo' : 'Test'
     const slots = run.slots.size + ' / 2 SLOTS'
     const fly = touch || gamepad ? 'LEFT STICK' : 'WASD / Arrows'
     if (compact) {
