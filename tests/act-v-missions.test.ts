@@ -273,6 +273,8 @@ it.each([
   expect(mission.objective?.cue?.text).toContain('TURN LEFT TO KIM: ')
   face('kim', .3)
   mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe('CATCH KIM NEXT')
+  mission.step(1.5, 0)
   expect(mission.objective?.cue).toBeUndefined()
   face('kim', 2.2)
   mission.step(.1, 0)
@@ -328,6 +330,71 @@ it('names the turn and its key again for Toni once the player has already turned
     Object.assign(runner, { yawView: bearing(runner.position, position('toni')) - angle })
     expect(mission.objective?.cue?.text).toBe(cue + ' OR DRAG MOUSE')
   }
+})
+
+function rescue() {
+  const { mission, runner, controls, clearDialogue, start } = station(AcquiHireRumor)
+  Object.assign(controls, { touch: true, sprint: true })
+  const position = (name: string) => mission.site.getObjectByName(name)!.position
+  const catchNext = () => {
+    runner.position = { ...mission.objective!.destination! }
+    mission.step(1 / 60, 0)
+  }
+  const begin = () => {
+    clearDialogue()
+    mission.step(1 / 60, 0)
+    catchNext()
+  }
+  // Holds a view, in radians off the marker, and counts the frames each cue is drawn for.
+  const look = (name: string, angle: number, seconds: number) => {
+    const shown: Record<string, number> = {}
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      Object.assign(runner, { yawView: bearing(runner.position, position(name)) - angle })
+      mission.step(1 / 60, 0)
+      const text = mission.objective?.cue?.text ?? 'none'
+      shown[text] = (shown[text] ?? 0) + 1
+    }
+    return shown
+  }
+  begin()
+  return { mission, look, catchNext, start, begin }
+}
+const turnTo = (name: string) => `TURN RIGHT TO ${name}: USE RIGHT THUMB`
+
+it.each([0, .5, 1.9, 2.1, 2.19, 2.3, 4])('gives time to read who to catch when the player turns %d seconds after a save', wait => {
+  const { look } = rescue()
+  if (wait) expect(look('kim', 1.5, wait)).toEqual({ [turnTo('KIM')]: Math.round(wait * 60) })
+  const shown = look('kim', .5, 4)
+  expect(Object.keys(shown)).toEqual(['CATCH KIM NEXT', 'none'])
+  expect(shown['CATCH KIM NEXT'] / 60).toBeGreaterThan(1.4)
+  expect(shown['CATCH KIM NEXT'] / 60).toBeLessThan(2.3)
+})
+
+it('shows the turn again whenever the player looks away before reading who to catch', () => {
+  const { look } = rescue()
+  look('kim', 1.5, 2.5)
+  expect(look('kim', .5, .5)).toEqual({ 'CATCH KIM NEXT': 30 })
+  expect(look('kim', 1.5, 1)).toEqual({ [turnTo('KIM')]: 60 })
+  const shown = look('kim', .5, 2)
+  expect(shown['CATCH KIM NEXT'] / 60).toBeCloseTo(1, 1)
+  expect(shown.none).toBeGreaterThan(0)
+  expect(look('kim', .5, 1)).toEqual({ none: 60 })
+})
+
+it('starts over for each new teammate and each retry', () => {
+  const { mission, look, catchNext, start, begin } = rescue()
+  look('kim', .5, 3)
+  catchNext()
+  expect(look('toni', 1.5, 3)).toEqual({ [turnTo('TONI')]: 180 })
+  const shown = look('toni', .5, 2)
+  expect(Object.keys(shown)).toEqual(['CATCH TONI NEXT', 'none'])
+  expect(shown['CATCH TONI NEXT'] / 60).toBeGreaterThan(1.4)
+
+  mission.leave()
+  start()
+  begin()
+  expect(look('kim', 1.5, 3)).toEqual({ [turnTo('KIM')]: 180 })
+  expect(look('kim', .5, 1)).toEqual({ 'CATCH KIM NEXT': 60 })
 })
 
 it('keeps the next name clear of saved teammates', () => {
