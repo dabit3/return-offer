@@ -99,6 +99,7 @@ export class Hud {
   private missionBounds?: Bounds
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
+  private cueBounds?: Bounds
   private stuntBounds?: Bounds
   private reconnectNotice = new ReconnectNotice()
 
@@ -1054,13 +1055,25 @@ export class Hud {
       const panel = this.missionBounds
       const font = 'italic 800 ' + (compact ? 24 : 29) * unit + 'px ' + condensed
       this.c.font = font
-      const w = Math.min(lane.w, 420 * unit, this.c.measureText(task.cue.text).width + 40 * unit)
+      const natural = Math.min(420 * unit, this.c.measureText(task.cue.text).width + 40 * unit)
+      let w = Math.min(lane.w, natural)
       const h = this.cueHeight
       const center = this.width / 2
       const beside = !compact && (!panel || center - w / 2 > panel.x + panel.w + 14)
-      const x = beside ? center : lane.x + lane.w / 2
+      let x = beside ? center : lane.x + lane.w / 2
       const y = this.portraitPager(task) ? this.missionBottom + bannerGap + h / 2 :
         beside ? 77 : promptTop - h / 2 - (task.prompt ? 9 * unit : 0)
+      const { stick } = this.controls
+      const reach = (stickTravel + thumbRadius + 3) / this.scale
+      if (stick && task.cue.footer === undefined && Math.abs(stick.y / this.scale - y) < reach + h / 2 &&
+        Math.abs(stick.x / this.scale - x) < reach + w / 2) {
+        const before = stick.x / this.scale - reach, after = stick.x / this.scale + reach
+        const end = lane.x + lane.w
+        const [left, right] = end - after >= Math.min(natural, before - lane.x) ? [after, end] : [lane.x, before]
+        w = Math.min(natural, right - left)
+        x = clamp(x, left + w / 2, right - w / 2)
+      }
+      this.cueBounds = { x: x - w / 2, y: y - h / 2, w, h }
       this.box(x - w / 2, y - h / 2, w, h, task.cue.warning ? coral : mint, 5)
       this.text(task.cue.text, x, y, font, ink, 'center', w - 20)
     }
@@ -1586,8 +1599,10 @@ export class Hud {
           bottom = Math.min(bottom, (stick.y - 60) / this.scale - 10)
         }
       }
-      if (bubble && x + w > bubble.x - 10 && x < bubble.x + bubble.w + 10 &&
-        bottom > bubble.y - 10 && bottom - h < bubble.y + bubble.h + 10) bottom = bubble.y - 10
+      for (const b of [bubble, this.cueBounds]) {
+        if (b && x + w > b.x - 10 && x < b.x + b.w + 10 &&
+          bottom > b.y - 10 && bottom - h < b.y + b.h + 10) bottom = b.y - 10
+      }
       if (data.objective && x < 458) top = Math.max(top, 205)
       if (data.objective?.cue && x < this.width / 2 + 203) top = Math.max(top, this.width < 1200 ? 214 : 107)
       if (bottom - h >= top) return { x, y: bottom - h, w, h }
@@ -1801,7 +1816,7 @@ export class Hud {
     if (data.reconnecting) this.reconnectNotice.watch(c, Math.min(devicePixelRatio, 2))
     this.bannerBounds = undefined
     this.stuntBounds = undefined
-    this.missionBounds = undefined
+    this.missionBounds = this.cueBounds = undefined
     this.controls.panel = undefined
     const result = !!(data.failure || data.completion)
     const { edge, short, unit } = this.layout
