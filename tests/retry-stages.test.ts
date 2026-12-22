@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { PerspectiveCamera } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Objective } from '../src/assignment'
 import type { Controls } from '../src/controls'
@@ -249,6 +250,26 @@ describe('later stages', () => {
     run.until(run.at('Yield'), act)
     run.fail()
     finishes(run, 'Retry second stop', act)
+  })
+
+  it.each([
+    ['The investor called another car.', {}],
+    ['You missed the stop. Brake at the signal.', { forward: 1 }],
+    ['Stay on the test route.', { forward: 1, side: 1 }],
+  ])('puts Miles beside the robotaxi: %s', (reason, input) => {
+    const run = mission(3)
+    run.until(run.at('W to drive'), () => ({ press: run.assignment.objective!.prompt ? 'KeyE' : '' }))
+    run.fail(() => input)
+    expect(run.assignment.failure).toBe(reason)
+
+    const { runner, collision } = run.crew
+    expect(collision.blocked(runner.position)).toBe(false)
+    const crowded = runner.camera(new PerspectiveCamera(), 1 / 60, false)
+    expect(crowded).toBe(false)
+
+    run.retry()
+    expect(run.crew.driving.active).toBeDefined()
+    expect(run.goal()).toContain('W to drive')
   })
 
   it('connects the third relay after timing out there', () => {
