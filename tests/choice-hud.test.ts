@@ -169,7 +169,7 @@ it.each([320, 1280])('switches the boom prompt by input without hiding the line-
   expect(draw()).toContain('Stick or drag on the right to aim')
   vi.stubGlobal('HTMLButtonElement', class {})
   window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'ArrowLeft' }))
-  expect(draw()).toContain(width === 320 ? 'Hold ←/→ or A/D · Drag to aim' : 'Hold ←/→ or A/D to swing · Drag to aim')
+  expect(draw()).toContain(width === 320 ? 'Hold ←/→ or A/D · Drag to aim' : 'Hold ←/→ or A/D, release on green · Drag to aim')
   window.dispatchEvent(Object.assign(new Event('keyup'), { code: 'ArrowLeft' }))
   vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [-1, 0], buttons: [] }] })
   controls.pollGamepad(.016)

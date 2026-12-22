@@ -243,7 +243,7 @@ export class Podcast extends Assignment {
     if (missed || (this.customer && !this.masked)) {
       this.mistake()
       sound.play('decline', .56)
-      if (!this.customer) this.prepareLine('Missed ' + speaker + '. Keep the cone on the speaker.')
+      if (!this.customer) this.prepareLine('Missed ' + speaker + '. Let go when the ring turns green.')
       else if (!missed) this.prepareLine('Name leaked. Grind through both words.')
       else if (this.leftMilesEarly) this.prepareLine('Too early. Keep “Our first customer is”.')
       else this.prepareLine('Missed Miles. Aim at him first.')
