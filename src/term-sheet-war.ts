@@ -198,8 +198,10 @@ export class TermSheetWar extends Assignment {
     if (running) {
       const step = Math.min(lawyer.run, charge.pace * dt)
       lawyer.run -= step
-      lawyer.side = clamp(lawyer.side + aim.side * step, -seat, seat)
-      lawyer.depth = clamp(lawyer.depth + aim.depth * step, near, far)
+      const side = lawyer.side + aim.side * step, depth = lawyer.depth + aim.depth * step
+      lawyer.side = clamp(side, -seat, seat)
+      lawyer.depth = clamp(depth, near, far)
+      if (side !== lawyer.side || depth !== lawyer.depth) lawyer.run = 0
       const spot = lawn(lawyer.side, lawyer.depth)
       if (this.bidders.some(bidder => distance(spot, this.at(bidder)) < .8)) lawyer.run = 0
       if (lawyer.run <= 0) lawyer.rest = charge.rest
@@ -483,8 +485,8 @@ export class TermSheetWar extends Assignment {
     const miles = local(this.crew.runner.position)
     const room = (miles.depth + back) * spread * .7
     const follow = miles.side * clamp(1.25 - (back + 1) * spread / 7, .3, .8)
-    // Wide shots stop short of a tree on the left and a street sign on the right.
-    const side = clamp(clamp(follow, miles.side - room, miles.side + room), -clear, clear)
+    // Stop short of a tree on the left and a street sign on the right, unless Miles would leave the frame.
+    const side = clamp(clamp(follow, -clear, clear), miles.side - room, miles.side + room)
     return frameShot(cam, lawn(side, -back), ground + height, lawn(side, 2), ground + target, fov)
   }
 }

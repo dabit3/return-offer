@@ -1,4 +1,4 @@
-import { Group, PerspectiveCamera } from 'three'
+import { Group, PerspectiveCamera, Vector3 } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
@@ -520,6 +520,23 @@ it('sends the lawyers charging down a straight line on the way back', () => {
   dodge(-1)
   expect(mission.attempt.errors).toBe(errors + 1)
   expect(lawn(runner.position).side).toBeLessThan(0)
+})
+
+it.each([4 / 3, 16 / 9, 9 / 16])('keeps Miles in frame along the whole chase at aspect %f', aspect => {
+  const { mission, runner, pick, bid, leg, go } = negotiation(7.92)
+  pick('team')
+  bid()
+  leg(1)
+  const camera = new PerspectiveCamera(50, aspect)
+  for (const sign of [-1, 1]) {
+    go(0, -1, () => lawn(runner.position).depth < -3)
+    go(sign, 0, () => lawn(runner.position).side * sign > 8.8)
+    mission.camera(camera)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    const { x, z } = runner.position
+    expect(Math.abs(new Vector3(x, 3, z).project(camera).x)).toBeLessThan(.95)
+  }
 })
 
 it('lets the bidders leave if Miles does not chase either one', () => {
