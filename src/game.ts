@@ -533,7 +533,7 @@ export class Game {
       this.active = undefined
     }
     if (leaving) {
-      this.traffic.closedStreet = undefined
+      this.traffic.closeRoad()
       this.course.objects.delete(this.opening.taxi)
       this.storyCrew.collision = this.runner.collision = this.driving.collision = this.collision
     }
