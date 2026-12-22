@@ -417,7 +417,12 @@ export class Controls {
   }
 
   get anyInput() {
-    return this.presses.size > 0 || this.tapped || !!this.forward || !!this.side
+    return this.presses.size > 0 || this.tapped || !!this.forward || !!this.side || this.padAnalog.some(v => v !== 0)
+  }
+
+  // Drop this frame's presses, so a skip tap on a hidden button does nothing else.
+  consume() {
+    this.presses.clear()
   }
 
   private get thumb() {
