@@ -65,6 +65,7 @@ export const heatDecayPerSecond = 6.25
 export const heatToastDuration = 5.6
 export const heatGuideDuration = 12
 export const heatGuide = 'Stars show press buzz from stunts and close calls. Lie low and they fade. They don’t change your pay or score.'
+export const heatGuideShort = 'Stars are press buzz. Lie low and they fade.'
 
 export interface HeatToast {
   readonly stars: 1 | 2 | 3 | 4 | 5

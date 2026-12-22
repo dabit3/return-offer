@@ -140,6 +140,8 @@ it('never lets a mission replace a ride without a warning', async () => {
   const game = Object.assign(Object.create(Game.prototype), {
     career: { state: {}, checkpoint: noop }, rides, target, roam, notify: noop, atlas: { close: noop },
     controls: { reset: noop }, sound: { pause: noop, start: noop }, runner: {},
+    slalom: {}, deckDrop: {}, coffee: {},
+    world: { ferryDash: {}, twinPeaksDrift: {}, zeroDisengagement: {}, lombardTrial: {} },
   })
   expect(game.fastTravelTarget).toBeUndefined()
   game.menuAction('roam', target)

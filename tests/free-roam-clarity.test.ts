@@ -16,21 +16,24 @@ it.each(['coffee', 'deck'])('keeps the %s timer and goal beside another start po
   const coffee = new CoffeeRun(), deckDrop = new DeckDrop()
   const idle = { objective: () => undefined }
   const position = kind === 'coffee' ? coffeePickup : deckPickup
+  const tip = { ...position, name: 'Tip of the Cap Table', area: 'Pier' }
   const game = Object.assign(Object.create(Game.prototype), {
     coffee, deckDrop, slalom: idle, rides: idle, founderMode: idle, driving: {}, inOpening: false,
     railway: { nearby: { line: { name: 'Hyde', towards: 'Powell' } } }, sound: {}, runner: { position },
-    career: { state: {}, done: () => false, available: [{ ...position, name: 'Tip of the Cap Table', area: 'Pier' }] },
+    career: { state: {}, done: () => false, available: [tip] },
     controls: { label: () => 'F' },
     world: { ferryDash: idle, twinPeaksDrift: idle, zeroDisengagement: idle, lombardTrial: idle, optionalEncounters: {} },
   })
-  Object.defineProperties(game, { missionTarget: { value: undefined }, placePay: { value: () => '' } })
+  Object.defineProperties(game, { missionTarget: { value: tip }, placePay: { value: () => '' } })
   expect(game.objective.prompt).toBe('Start Tip of the Cap Table')
   const run = kind === 'coffee' ? coffee : deckDrop
   run.interact(position)
   expect(game.nearJob()).toBeUndefined()
+  expect(game.fastTravelTarget).toBeUndefined()
   expect(game.objective).toMatchObject({ seconds: run.seconds, destination: expect.anything() })
   expect(game.objective.prompt).toBeUndefined()
   run.cancel()
+  expect(game.fastTravelTarget).toBe(tip)
   expect(game.objective.prompt).toBe('Start Tip of the Cap Table')
 })
 

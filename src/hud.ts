@@ -17,7 +17,7 @@ import type { StreetLine } from './street-banter'
 import type { Point } from './math'
 import { bearing, clamp, distance } from './math'
 import { moodNames, type Mood } from './weather'
-import type { HeatDisplay } from './virality-heat'
+import { heatGuideShort, type HeatDisplay } from './virality-heat'
 import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
@@ -1869,10 +1869,32 @@ export class Hud {
     }
   }
 
+  private viralityPlace(driving: boolean) {
+    const { edge } = this.layout
+    if (!this.controls.touch) return { right: this.width - 38, top: 94 }
+    // Portrait phones stack buttons down the right side and travel and radio under the card.
+    if (innerWidth <= 492) return {
+      right: this.width - edge, top: Math.max(214 / this.scale, this.missionBottom + 112 / this.scale),
+    }
+    return { right: driving && this.speedBounds ? this.speedBounds.x - 10 : this.width - edge, top: 62 / this.scale }
+  }
+
   private virality(heat: HeatDisplay, time: number, driving: boolean) {
     const c = this.c
-    const right = this.width - 38
-    const top = this.controls.touch ? (driving ? 132 : 90) : 94
+    const { unit } = this.layout
+    const place = this.viralityPlace(driving)
+    c.save()
+    c.translate(place.right, place.top)
+    c.scale(unit, unit)
+    const height = this.viralityCard(heat, time, driving, (this.width - 2 * this.layout.edge) / unit)
+    c.restore()
+    return place.top + height * unit
+  }
+
+  // Draws leftward from the origin and returns the height used.
+  private viralityCard(heat: HeatDisplay, time: number, driving: boolean, available: number) {
+    const c = this.c
+    const right = 0, top = 0
     const w = 236
     const h = 56
     const x = right - w
@@ -1895,15 +1917,20 @@ export class Hud {
     const fillW = Math.max(0, (w - 3) * clamp(heat.heat / 100, 0, 1))
     this.box(x, top + h - 3, fillW, 3, heat.cooling ? 'rgba(255,195,79,0.52)' : accent, 1)
 
-    const { toast, guide } = heat
+    const { toast } = heat
+    const { touch } = this.controls
+    const rail = touch && this.layout.compact && innerWidth > 492
+    const guide = heat.guide && (rail ? heatGuideShort : heat.guide)
+    const headline = !touch || !guide && (!rail || driving) ? toast?.headline : undefined
+    if (!guide && !headline) return top + h
     const alpha = guide ? 1 : toast?.alpha ?? 0
     if (alpha <= 0.01) return top + h
-    const toastW = Math.min(368, this.width - 76)
+    const toastW = rail ? w : Math.min(368, available)
     const toastX = right - toastW
     const toastY = top + h + 10
     const bodyFont = '600 15px ' + sans
     const maxLineW = toastW - 28
-    const news = toast ? this.lines(toast.headline, bodyFont, maxLineW) : []
+    const news = headline ? this.lines(headline, bodyFont, maxLineW) : []
     const tips = guide ? this.lines(guide, bodyFont, maxLineW) : []
     const newsH = news.length && 34 + news.length * 21
     const toastH = newsH + tips.length * 21 + (tips.length && !newsH ? 16 : 8)
@@ -1911,7 +1938,7 @@ export class Hud {
     c.globalAlpha = alpha
     this.box(toastX, toastY, toastW, toastH, 'rgba(13,17,18,0.92)', 4)
     this.box(toastX, toastY, 3, toastH, accent, 1.5)
-    if (toast) {
+    if (toast && headline) {
       this.box(toastX + 14, toastY + 12, 7, 7, '#ff6951', 4)
       const kicker = 'BREAKING  ·  ' + '★'.repeat(toast.stars) + '  ' + toast.label.toUpperCase()
       this.text(kicker, toastX + 27, toastY + 16, '700 11px ' + mono, hot ? '#ff9d8a' : yellow, 'left', toastW - 38)

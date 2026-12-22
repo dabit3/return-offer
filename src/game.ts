@@ -621,8 +621,8 @@ export class Game {
       if (this.active.status === 'done' && this.active.job.type === 'story') return this.career.next
       return
     }
-    // Beside a ride card this looks like a trip to the rider, but it drops the ride.
-    if (!this.rides.engaged) return this.missionTarget
+    // During a ride or a timed run, a trip elsewhere would silently end it.
+    if (!this.rides.engaged && !this.hustling) return this.missionTarget
   }
 
   private get missionTarget() {
