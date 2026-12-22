@@ -26,10 +26,12 @@ export class TireSmoke {
   readonly dusk = { value: 0 }
   private readonly slots = new Float32Array(TireSmoke.capacity * 4)
   private readonly fades = new Float32Array(TireSmoke.capacity)
+  private readonly floors = new Float32Array(TireSmoke.capacity)
   private readonly ages = new Float32Array(TireSmoke.capacity).fill(1)
   private readonly speeds = new Float32Array(TireSmoke.capacity * 2)
   private readonly positions = new T.InstancedBufferAttribute(this.slots, 4).setUsage(T.DynamicDrawUsage)
   private readonly opacity = new T.InstancedBufferAttribute(this.fades, 1).setUsage(T.DynamicDrawUsage)
+  private readonly ground = new T.InstancedBufferAttribute(this.floors, 1).setUsage(T.DynamicDrawUsage)
   private cursor = 0
   private cooldown = 0
 
@@ -41,36 +43,49 @@ export class TireSmoke {
     geometry.setAttribute('uv', quad.attributes.uv)
     geometry.setAttribute('puff', this.positions)
     geometry.setAttribute('fade', this.opacity)
+    geometry.setAttribute('ground', this.ground)
     geometry.instanceCount = TireSmoke.capacity
     this.mesh = new T.Mesh(geometry, new T.ShaderMaterial({
       transparent: true, depthWrite: false,
       uniforms: { dusk: this.dusk },
       vertexShader: `
         attribute vec4 puff;
-        attribute float fade;
+        attribute float fade, ground;
         varying vec2 vUv;
         flat varying vec2 swirl;
-        varying float vFade;
+        varying float vFade, vHeight;
         void main() {
           vUv = uv * 2. - 1.;
           swirl = vec2(float(gl_InstanceID)*2.4,puff.w);
           vFade = fade;
           vec4 center = modelViewMatrix * vec4(puff.xyz, 1.);
-          center.xy += position.xy * puff.w * vec2(1., .72);
+          vec2 spread = position.xy * puff.w * vec2(1., .72);
+          center.xy += spread;
+          vHeight = puff.y - ground + dot(spread, vec2(viewMatrix[1][0],viewMatrix[1][1]));
           gl_Position = fade > .001 ? projectionMatrix * center : vec4(2.,2.,2.,1.);
         }`,
       fragmentShader: `
         uniform float dusk;
         varying vec2 vUv;
         flat varying vec2 swirl;
-        varying float vFade;
+        varying float vFade, vHeight;
+        float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f *= f * (3. - 2.*f);
+          return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+            mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+        }
         void main() {
-          vec2 p = vUv + .17*sin(vUv.yx*5. + swirl.x + swirl.y*vec2(1.,-2.));
-          p += .067*sin(p.yx*13. + swirl.x - swirl.y);
-          float eddies = .75 + .25*sin(17.*p.x + 4.*cos(7.*p.y + swirl.x) + swirl.y);
-          float density = exp(-4.3*dot(p,p)) * eddies * (1.-smoothstep(.58,1.,length(vUv)));
+          vec2 p = vUv * 1.7 + swirl.x * vec2(3.1,1.7);
+          p += .6 * noise(p + swirl.y * .35);
+          float cloud = .55*noise(p*1.3) + .3*noise(p*2.9 - swirl.y*.3) + .15*noise(p*6.1);
+          float r = length(vUv);
+          float density = smoothstep(1.,.1,r + .75*(.5-cloud)) * (1.-smoothstep(.7,1.,r));
+          // Thin the puff before its quad reaches the road.
+          density *= smoothstep(0.,.38,vHeight) * (.7 + .5*cloud);
           vec3 haze = mix(vec3(.63,.58,.51),vec3(.118,.128,.16),dusk);
-          gl_FragColor = vec4(haze, .67*density*vFade);
+          gl_FragColor = vec4(haze * (.86 + .28*cloud), .5*density*vFade);
           #include <colorspace_fragment>
         }`,
     }))
@@ -124,7 +139,7 @@ export class TireSmoke {
       this.puff(right, backX * .9 + sideX * spread, backZ * .9 + sideZ * spread, strength, i)
     }
     this.mesh.visible = true
-    this.positions.needsUpdate = this.opacity.needsUpdate = true
+    this.positions.needsUpdate = this.opacity.needsUpdate = this.ground.needsUpdate = true
   }
 
   private puff(point: T.Vector3, vx: number, vz: number, strength: number, spread: number) {
@@ -134,6 +149,7 @@ export class TireSmoke {
     this.ages[i] = 0
     this.slots[p] = point.x + vx * spread * .11
     this.slots[p + 1] = point.y + .12 + spread * .06
+    this.floors[i] = point.y - .1
     this.slots[p + 2] = point.z + vz * spread * .11
     this.slots[p + 3] = 1.05 + .61 * strength + spread * .13
     this.speeds[i * 2] = vx
@@ -253,9 +269,9 @@ export class DrivingEffects {
         varying vec3 vPoint, vNormal, vEye;
         void main() {
           float reach = clamp(-vPoint.z / 13., 0., 1.);
-          float edge = smoothstep(.02, .48, abs(dot(normalize(vNormal), normalize(vEye))));
-          float fade = smoothstep(0., .055, reach) * pow(1. - reach, 1.8);
-          float scatter = mix(.032,.64,mist);
+          float edge = pow(abs(dot(normalize(vNormal), normalize(vEye))), 1.6);
+          float fade = smoothstep(0., .055, reach) * pow(1. - reach, 2.);
+          float scatter = mix(.032,.8,mist);
           gl_FragColor = vec4(1., .89, .65, intensity * scatter * fade * edge);
           #include <colorspace_fragment>
         }`,
