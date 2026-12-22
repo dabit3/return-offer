@@ -455,6 +455,17 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   expect(mission.objective?.cue?.footer).toBe(false)
 })
 
+it('walks Miles up beside the review screen, never in front of its title', () => {
+  const { mission } = station(ShowYourWork)
+  const { spawn, objective, job } = mission
+  const screen = offset(job, job.yaw!, 0, -1.3)
+  const desk = objective!.destination!
+  for (const point of [spawn, desk]) {
+    const side = (point.x - screen.x) * Math.cos(job.yaw!) + (point.z - screen.z) * Math.sin(job.yaw!)
+    expect(side).toBeLessThan(-1.1)
+  }
+})
+
 it('counts each blocked receipt drag once, not every preview frame', () => {
   const { mission, open, crew } = station(ShowYourWork)
   open()

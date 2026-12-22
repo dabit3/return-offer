@@ -34,6 +34,9 @@ export class ShowYourWork extends FounderStation {
     this.set.add(this.projector)
   }
 
+  // Stand left of centre, so Miles's head doesn't cover the title on the way in.
+  protected override get approach() { return offset(super.approach, this.job.yaw!, 0, -1.15) }
+
   protected reset() {
     this.review = undefined
     const yaw = this.job.yaw!
