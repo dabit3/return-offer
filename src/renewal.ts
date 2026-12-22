@@ -380,9 +380,9 @@ export class Renewal extends FounderStation {
         break
       case 'lost':
         this.updateScreen('AVG HANDLE TIME  /  DOWN')
-        this.fail('Customer lost. Average handle time improved.')
+        this.fail('Customer lost. Complaints are down.')
         sound.say(spoken('Pilot support line', 'We’re done waiting. Cancel the renewal. We’re going back to paper.'),
-          spoken('Toni', 'Good news. Our average handle time just went down.'))
+          spoken('Toni', 'Good news. We’ve never had fewer complaints.'))
     }
   }
 }

@@ -14,7 +14,7 @@ export const paidPilotJob: Job = {
 
 const dialogue = [
   spoken('Carmen', 'Five hundred bucks for the pilot. That’s more than my chef makes in a shift, so don’t tell him. Get Kim’s signature before my order ships twice.'),
-  spoken('Kim', 'Keep up and I’ll sign. Sitting is for people with managers.'),
+  spoken('Kim', 'Keep up and I’ll sign. I gave up chairs in March. I have a newsletter about it.'),
   spoken('Kim', 'Signed! Beat that robot back to Carmen!'),
   spoken('Carmen', 'So I paid five hundred dollars, and you ran it over here yourself. Your automation sounds out of breath.'),
   spoken('Carmen', 'You sent two robots. Great. You automated the mistake.'),

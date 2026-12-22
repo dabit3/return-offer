@@ -2,24 +2,24 @@
 // exchange so setups, replies and punchlines stay together.
 export const retakes: Record<string, readonly [string, string]> = {
   cab01: ['Miles! Our laptop just left in the robotaxi. Catch it!', 'Miles, run! The demo laptop’s taking a cab without us!'],
-  cab02: ['Can’t we just use the backup?', 'What about the cloud?'],
-  cab03: ['That’s in the trunk too.', 'You’re chasing it.'],
+  cab02: ['You want me to chase a car?', 'Shouldn’t an employee do this?'],
+  cab03: ['Your résumé says you like a fast-paced environment.', 'They already have equity. They’re not going to run.'],
   cab04: ['Before I unlock, are you human?', 'Human verification required. Are you a person?'],
-  cab05: ['You’re asking me that?', 'Are you?'],
-  cab06: ['I’ll put you down as unsure.', 'I ask the questions.'],
+  cab05: ['You’re asking me that?', 'Yes! Give me the laptop!'],
+  cab06: ['I’ll put you down as unsure.', 'Everyone says that. Please dance.'],
   cab07: ['Back to the Warming Hut. The investors beat you there.', 'The investors are at the Warming Hut. Bring the laptop!'],
   cab08: ['The demo worked. Twelve million, wired.', 'Twelve million dollars. They loved the demo.'],
   cab09: ['Does that mean I’m hired?', 'Can I have a badge now?'],
-  cab10: ['It means you made round two.', 'You can have a visitor sticker. It expires at five.'],
+  cab10: ['It means you made round two. There are six.', 'You can have a visitor sticker. It expires at five.'],
 
   driver01: ['The investors want a driverless tour of the waterfront. You’re up.', 'We sold the board a waterfront ride with nobody behind the wheel.'],
   driver02: ['Where do I sit?', 'Then who’s steering?'],
-  driver03: ['Behind the wheel. Try to look surprised.', 'You. Keep your hands at six o’clock.'],
+  driver03: ['Behind the wheel. Try to look surprised.', 'You are. Keep your hands low and look bored.'],
   driver04: ['Does this record the steering wheel too?', 'We’ll have the footage for the board, right?'],
-  driver05: ['Should I start an intervention report?', 'Do I log every turn?'],
-  driver06: ['Leave it open till we park.', 'One entry. Make it a long one.'],
-  driver07: ['How long was the human intervention?', 'At what point did you take control?'],
-  driver08: ['How long was the ride?', 'I pulled out of the parking spot.'],
+  driver05: ['How’d they get that one to drive itself?', 'Should I let the robot go first?'],
+  driver06: ['They hired engineers. We hired a branding agency.', 'Yes. It’s the only one here that can drive.'],
+  driver07: ['How much of that did a human have to drive?', 'At what point did you take control?'],
+  driver08: ['All of it.', 'I pulled out of the parking spot.'],
   driver09: ['We round down.', 'He’s been very consistent.'],
   driver10: ['He saw your hands. Back to the curb.', 'He asked for your license. Let’s reset.'],
 
@@ -32,7 +32,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   invert02: ['Is there a time limit?', 'Do I get a hint?'],
   invert03: ['Two blocks, give or take.', 'It’s picking up speed.'],
   invert04: ['You turned the whole whiteboard over.', 'That’s just an upside-down whiteboard.'],
-  invert05: ['I did it in place, so it takes no extra memory.', 'Show me one test it fails.'],
+  invert05: ['I just chased a whiteboard down a hill. I’m not doing math, too.', 'My way took ten seconds. Your way usually ends with somebody crying.'],
   invert06: ['Good enough. Welcome to the on-call rotation.', 'You’re in. Here’s the pager.'],
   invert07: ['When’s my first shift?', 'When do I take over?'],
   invert08: ['You just missed it.', 'Check your missed calls.'],
@@ -45,20 +45,20 @@ export const retakes: Record<string, readonly [string, string]> = {
   thermal05: ['One rack online! Watch the steam on the next cable. Jump it!', 'That’s one! Steam ahead. Jump it, or go around!'],
   thermal06: ['Two down! Last one’s under the tent!', 'One left! Check under the tent!'],
   thermal07: ['What’s the model do?', 'What did all that compute buy us?'],
-  thermal08: ['Tells us when the fog will lift.', 'It says fog by three. It’s been saying that since March.'],
+  thermal08: ['Tells us when the fog will lift.', 'A fog forecast. It’s said “fog by three” every day since March.'],
   thermal09: ['You kept it alive. Welcome to the AI team.', 'We could use you on AI. You’re in.'],
-  thermal10: ['That was the spare. Let’s try this again.', 'We’re out of power strips. Reset it.'],
+  thermal10: ['If the investors ask about the smell, it isn’t their money. Let’s try again.', 'We melted all of it. On the bright side, the tent’s finally warm. Try again.'],
 
   labels01: ['The classifier keeps tagging sea lions as venture capitalists.', 'The model put every investor at Pier 39 in the sea lion category.'],
   labels02: ['How bad is it?', 'Did anyone notice?'],
-  labels03: ['One of them just joined our board.', 'Not until the new director ate a herring.'],
+  labels03: ['One of them just joined our board.', 'Not until our new board member ate a live herring.'],
   labels04: ['Label three photos. Look at the faces.', 'I need three labeled shots. Check the faces.'],
-  labels05: ['Our fund takes the long view.', 'We like to get in before there’s a product.'],
+  labels05: ['Get my left side. That’s the one that believes in founders.', 'We like to get in before there’s a product.'],
   labels06: ['I thought what set these guys apart was taste.', 'He said you can’t teach taste.'],
   labels07: ['They’re both independent thinkers. They just happened to buy the same vest.', 'Then how’d the sea lion know which vest to buy?'],
   labels08: ['Ninety-nine percent. You’re an AI engineer now.', 'We hit ninety-nine percent. Welcome to the team.'],
   labels09: ['Who’d we miss?', 'And the other one percent?'],
-  labels10: ['Our newest director.', 'He chairs the audit committee.'],
+  labels10: ['The sea lion. He has voting rights now.', 'He chairs the audit committee.'],
   labels11: ['Take another look at the whiskers.', 'Check the snout before you shoot.'],
 
   alignment01: ['The board asked the model to cut our priciest role.', 'We let the model pick one salary to cut. The biggest.'],
@@ -71,7 +71,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   alignment08: ['My badge just stopped working.', 'Is anyone else locked out?'],
   alignment09: ['Miles, the AI team reports to you now.', 'Miles, you’re our new Head of AI.'],
   alignment10: ['Did I just fire my boss?', 'Do we tell him?'],
-  alignment11: ['He gets to keep the laptop.', 'His badge just did.'],
+  alignment11: ['It’s fine. He’ll call it a sabbatical.', 'His badge just did.'],
   alignment12: ['Decision reversed. Restoring executive privileges.', 'Override accepted. Reinstating the previous CEO.'],
   alignment13: ['Thank you, Miles. AI safety is yours.', 'I owe you one. You’re in charge of AI safety.'],
   alignment14: ['What happened to the last one?', 'How do we measure that?'],
@@ -109,21 +109,21 @@ export const retakes: Record<string, readonly [string, string]> = {
 
   found13: ['Someone just paid us. That’s customer number one.', 'We’ve got a paying customer.'],
   found14: ['How much did we make?', 'We’re profitable?'],
-  found15: ['Thirty bucks. The model cost forty.', 'We made thirty dollars. Inference was forty.'],
+  found15: ['Thirty bucks, if you don’t count the forty we spent on the AI.', 'Oh, no. We lose ten dollars on every customer. Investors are going to love it.'],
   found16: ['I’ve got to jump. Let’s reconnect.', 'Another standup’s starting. Call me back.'],
 
   podcast01: ['Mei won’t take the meeting without a podcast link.', 'Mei replied. She wants to hear you on a podcast first.'],
   podcast02: ['Did she get the pitch deck?', 'I already sent the slides.'],
-  podcast03: ['Yep. There’s a separate box for podcasts.', 'Different field. Scroll down.'],
+  podcast03: ['She did. She said it had a lot of words in it.', 'She wants to hear you sound confident for an hour.'],
   podcast04: ['You’re listening to In Residence. Across the table, my roommate Miles Chen.', 'This is In Residence, with Miles Chen. We split the rent.'],
   podcast05: ['Miles, what’s the product?', 'Tell us what you’re building.'],
   podcast24: ['Mei got back to us. Pitch her at Pier thirty-nine.', 'Mei’s in. She wants a pitch at Pier thirty-nine.'],
   podcast25: ['She finished the episode already?', 'How’d she listen that fast?'],
-  podcast26: ['She searched the transcript.', 'She read the transcript.'],
+  podcast26: ['At triple speed. She thinks you’re very high energy.', 'She heard the intro. Investors call that due diligence.'],
 
   pitch01: ['Sixty seconds. What does it do?', 'I’ve got a minute. Give me the short version.'],
   pitch02: ['My agent sits through meetings while you work.', 'An agent goes to your meetings. You get your day back.'],
-  pitch03: ['Another agent. Let’s see it work.', 'I’ve met a lot of agents. Give me a demo.'],
+  pitch03: ['My agent told me to skip this one. Show me yours.', 'And do what with it? Fine. Show me the agent.'],
   pitch04: ['Is my screen coming through?', 'Can you all see the slides?'],
   pitch05: ['It is.', 'We can.'],
   pitch06: ['Perfect. Let’s wait a minute for people to trickle in.', 'Excellent. We’ll start in another minute.'],
@@ -138,13 +138,13 @@ export const retakes: Record<string, readonly [string, string]> = {
   pitch15: ['Negative ten dollars a customer.', 'Every customer costs us ten dollars more than we make.'],
   pitch16: ['Why would I want more customers?', 'What happens when you scale?'],
   pitch17: ['The agents meet each other. We charge both of them.', 'Put two agents on a call and we get paid twice.'],
-  pitch18: ['You’ve built a marketplace.', 'Oh. It’s a two-sided market.'],
+  pitch18: ['So nobody’s in the meeting, and everybody’s paying for it. I love it.', 'Nobody’s on the call, and we still bill for it. My law firm does that.'],
   pitch19: ['We’ll fix it with volume.', 'We just need more users.'],
   pitch20: ['You’re scaling the loss. Again.', 'That’s a much bigger hole. Try again.'],
   pitch21: ['Two term sheets. Choose one.', 'You have two offers. Which one?'],
   pitch22: ['Our lead investor will need a seat on the board.', 'One condition. A board seat for our lead.'],
   pitch23: ['Your lead is a sea lion?', 'Is that a sea lion?'],
-  pitch24: ['Six unicorns. The wire’s on its way.', 'He’s backed six unicorns. Check your balance.'],
+  pitch24: ['He’s backed six unicorns. What have you done?', 'He’s backed six unicorns. Check your balance.'],
   pitch25: ['Funds received. The seed round has closed.', 'Wire confirmed. Seed round complete.'],
   pitch26: ['We’re funded. Who do we hire first?', 'So who’s employee number one?'],
   pitch27: ['An intern. That laptop isn’t getting itself back.', 'An intern who can outrun a robotaxi.'],
@@ -171,17 +171,17 @@ export const retakes: Record<string, readonly [string, string]> = {
   courier05: ['Identity verified by your burrito.', 'Your burrito says it’s you.'],
 
   // firsthire
-  'vo-nt10ci': ['HR says I can’t call this work, so it’s a culture-fit exercise. Herd those meeting bots into the conference room so I can roll this back.', 'The take-home should take an hour. It’s taken everyone nine. Get those meeting bots into the conference room so I can finish this rollback.'],
-  'vo-qnszhj': ['Rollback complete, and June took the job. Her first commit deletes the daily stand-up.', 'We’re back online, and June signed. She turned down Google for our equity. I haven’t explained our equity.'],
+  'vo-1uq146h': ['Those bots just scheduled a meeting about why I’m behind. Herd them into the conference room so I can finish this rollback.', 'I could’ve finished this rollback an hour ago. The bots keep asking me for a status update. Herd them into the conference room.'],
+  'vo-asfee': ['The rollback’s done, and June took the job. The first thing she did was cancel the daily stand-up.', 'We’re back online, and June signed. She turned down Google for our equity. I haven’t explained our equity.'],
 
   // publicbeta
   'vo-y8pa3i': ['Cart one isn’t going anywhere. Pull back to reach it, then launch. After that, they drive.', 'Start with the parked cart. Pull back for distance and launch. The other two won’t wait for you.'],
-  'vo-lyrxuk': ['The invites are out. Somebody already sent our bot to the launch meeting.', 'We’re live. Our first five-star review just says, “Got an hour back.”'],
+  'vo-lyrxuk': ['The invites are out. Somebody already sent our bot to the launch meeting.', 'We’re live. Our first review gives us five stars and asks what we do.'],
 
   // boardbudget
-  'vo-1ik3viy': ['Right now, you’re the whole company. Serve the first line, then we’ll talk about a budget.', 'I brought you three credits. Two are for hiring. Save the third for when a tour bus shows up at lunch.'],
-  'vo-1tm6scu': ['No notes. I’ve been on nine boards and I’ve never had to say that.', 'Every line, clear. I had criticism prepared. Now I just have a sandwich.'],
-  'vo-7492si': ['Some of them left. Next time, put the hire where the line is. That’s the whole board meeting.', 'You lost a few. The good news is they were in the refunds line. I choose to believe that.'],
+  'vo-529s2t': ['Right now, you’re the whole company. Serve the first line, then we’ll talk about a budget.', 'I brought you three credits. Two are for hiring. Save the third for when a tour bus shows up at lunch.'],
+  'vo-1tm6scu': ['No notes. I’ve been on nine boards and I’ve never had to say that.', 'You served everybody. I prepared forty minutes of criticism, and I’m still going to read it.'],
+  'vo-m75ftf': ['Some of them left. Next time, put the hire where the line is. That’s the whole board meeting.', 'You lost a few. The good news is they were in the refunds line. I choose to believe that.'],
 
   // incidentreview
   'vo-6gtysb': ['The status page says “degraded performance.” That’s what we call it when there isn’t any. Get our customers back online.', 'Fifty customers can’t log in. One of them has a podcast, so now it’s urgent. Get us back up.'],
@@ -193,7 +193,7 @@ export const retakes: Record<string, readonly [string, string]> = {
 
   // paidpilot
   'vo-1xf8xwb': ['So it’s fully automated, and you need me to hand you a piece of paper. Sure. Five hundred bucks. Get Kim to sign it and bring it back.', 'Your robots keep sending every order twice. My husband thinks I have a problem. Get Kim to sign this and bring it back. Five hundred dollars.'],
-  'vo-1c7vtg4': ['Walk with me. I’ve got the pen. Four thousand more steps and my ring stops judging me.', 'Keep walking. I’ll sign. I haven’t sat down since I joined this company.'],
+  'vo-1hpdszw': ['Walk with me. I’ve got the pen. Four thousand more steps and my watch says I’m a good person.', 'Keep walking. I’ll sign. I haven’t sat down since I joined this company.'],
   'vo-1sjonzx': ['Go! That robot’s got the same order!', 'All yours. Get to Carmen before the robot does!'],
   'vo-1f77bop': ['Five hundred bucks, as promised. Should I get the software a glass of water?', 'That’s five hundred for the pilot. Does your software always wear sneakers?'],
   'vo-yie0hc': ['I ordered one burrito. Why is there a parade?', 'Great. My lunch has a backup lunch.'],
@@ -201,14 +201,14 @@ export const retakes: Record<string, readonly [string, string]> = {
   // renewal
   'vo-10tohnp': ['The chatbot told them to try breathing, so now both crews want to cancel. Stay on one crew’s phone until they calm down, and we keep them for a month. The invoice phone buys you time.', 'They asked for a human. You’re close enough. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.'],
   'vo-1ivesty': ['I’ve been on hold so long I know the flute part. Cancel the renewal.', 'The recording said my call was important. One of you is lying. Cancel the renewal.'],
-  'vo-fgoo27': ['We lost the customer. But look, zero open tickets.', 'They hung up. I’m marking it resolved.'],
+  'vo-1gu2nnj': ['We lost the customer. But look, zero open tickets.', 'They hung up. I’m marking it resolved.'],
 
-  'vo-qfb7fh': ['Renewed. There’s also a bigger check, if we build one thing for one man named Doug.', 'They’re staying. A bigger buyer called, too. He wants everything we have, except what we have.'],
+  'vo-qfb7fh': ['Renewed. There’s also a bigger check, if we build one thing for one man named Doug.', 'They’re staying. A bigger buyer called, too. He hasn’t tried the product, but he has eleven changes.'],
 
   // notafeature
   'vo-1emr6st': ['The buyer wants a dashboard. He won’t look at it. He just wants to know it’s there. He’ll pay a hundred and twenty grand, but then we can only fix dispatch or the night shift, not both.', 'We’ve got two slots this sprint. Fix dispatch and the night shift, and sleep at night. Or build the buyer’s dashboard for a hundred and twenty grand, and sleep in a nicer bed.'],
   'vo-8ssx0t': ['Both queues are clear. The night shift sent a thank-you note. I checked. There’s no money in it.', 'The deal’s dead, but the backlog’s gone too. The buyer said we lack vision. He took that call on the toilet. I could hear it.'],
-  'vo-9vi0f7': ['We sold the dashboard, so we never fixed the double orders. Two drivers just showed up for one burrito.', 'The dashboard’s live, and it’s gorgeous. We still send two drivers for every order. Now the buyer can watch them race.'],
+  'vo-2qdj6c': ['We sold the dashboard, so we never fixed the double orders. Two drivers just showed up with the same lunch, and they both want a tip.', 'The dashboard’s live, and it’s gorgeous. We still send two drivers for every order. Now the buyer can watch them race.'],
   'vo-1p3iu7e': ['The dashboard’s live. The night shift just asked who’s on call. So did the person on call.', 'We got the check. Nobody’s covering the night shift. The dashboard shows that beautifully.'],
 
   // runwayweather
@@ -219,7 +219,7 @@ export const retakes: Record<string, readonly [string, string]> = {
 
   // secondshift
   'vo-ll1jny': ['The clock starts when you pull a plug. Follow the red pulse and wire that box to a different post. You’ve got forty-five seconds to back up all three. Dev’s wife is counting on you.', 'Every alert goes to one guy, and he’s at Burning Man. Pull a plug, trace the red pulse, and patch in a different post. You’ve got forty-five seconds for all three.'],
-  'vo-143buxm': ['Everyone has a backup. Dev slept last night. He woke up rested and asked about his equity. Now go show the buyer we’re compliant.', 'Now if somebody quits, the pager still rings. That’s what we call culture. Next, the buyer wants proof we’re compliant.'],
+  'vo-1eltavn': ['Everyone has a backup. Dev slept last night. He woke up rested and asked about his equity. Now go show the buyer we’re compliant.', 'Now if somebody quits, the pager just rings somebody else. That’s our whole retention plan. Next, the buyer wants proof we’re compliant.'],
 
   // showyourwork
   'vo-2l8pj9': ['They picked order H-204 to audit. I told them we’re fully compliant. Please go make that true.', 'Our website says “bank-grade security.” The buyer asked which bank. Take order H-204 and show them we actually protect it.'],
@@ -227,11 +227,11 @@ export const retakes: Record<string, readonly [string, string]> = {
 
   // seriesaroom
   'vo-1o2mbqv': ['These people manage a billion dollars and can’t look at a slide for ten seconds. Hold the beam on a table to get a bid, then get both paddles up at once.', 'Neither table wants to go first. Neither wants to miss out. That’s the whole industry. Swing the projector between them until both paddles are up.'],
-  'vo-1sep9lk': ['Signed. Eight million. One of them called you a generational founder. He also said that to the waiter.', 'Eight million for twenty percent. They want you to know they’re very hands-on. They’ve already left.'],
+  'vo-1dymomp': ['Signed. Eight million. One of them called you a generational founder. He also said that to the waiter.', 'Eight million for twenty percent. They want you to know they’re very hands-on. They’ve already left.'],
 
   // acquihirerumor
   'vo-px4txn': ['Parallax says they bought us. I already updated my LinkedIn. If it’s not true, catch us before those shuttles leave. Whoever you reach can stall the next driver.', 'They sent a van for each of us. It’s an acqui-hire. They buy the company for the people, then fire the people. Catch us! We’ll stall the other drivers.'],
-  'vo-10wo5o6': ['We’re all staying. It’s mostly loyalty. Also, the vans smelled like a hackathon. Civic Center, ten minutes to showtime.', 'We turned them down. They offered Dev four million and a nap pod. He’s been very quiet. Get to Civic Center. We’re on in ten.'],
+  'vo-xekrd1': ['We’re all staying. It’s mostly loyalty. Also, the vans smelled like a hackathon. Civic Center, ten minutes to showtime.', 'We turned them down. They offered Dev four million and a nap pod. He’s been very quiet. Get to Civic Center. We’re on in ten.'],
 
   // thekeynote
   'vo-12h7ay2': ['Forty thousand people are here to watch a robot carry a box. Show them the gold robot, never its twin. We’ve got one backup tape. Same as the moon landing.', 'Keep the gold robot on the air and the other one off it. If the other one gets in, we’re calling it multi-agent. There’s one backup tape. It’s from yesterday, but nobody here knows what day it is.'],

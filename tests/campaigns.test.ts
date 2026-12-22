@@ -33,7 +33,7 @@ const dispose: (() => void)[] = []
 
 // Recorded opening: sprint out, verify, dance, collect, return, deliver.
 const use = new Set([721, 853, 1125, 2889])
-const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 3249, 3357, 3489])
+const cues = new Set([381, 495, 701, 889, 997, 1145, 1553, 3249, 3357, 3489])
 const sprinting = (i: number) => i < 721 || (i >= 1221 && i < 2889)
 
 function setup() {
