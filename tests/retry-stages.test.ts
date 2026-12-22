@@ -21,6 +21,8 @@ function mission(index: number, failed: string[] = []) {
   const progress = (): Progress => ({ completed: [...completed], discovered: [], failed: [...failed], company: 'SyncHole' })
   const run = worker.start(progress())
   const { crew, attempt, voice, input: controls } = run
+  // Replays never draw the HUD, so only these tests need button names.
+  Object.assign(controls, { label: (code: string) => code })
   const assignment = run.assignment!
   const batches: { action: 'begin' | 'play' | 'retry', frames: number[][] }[] = [{ action: 'begin', frames: [] }]
   let spoken = 0
