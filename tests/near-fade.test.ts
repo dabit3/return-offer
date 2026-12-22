@@ -2,7 +2,7 @@ import * as T from 'three'
 import { expect, it } from 'vitest'
 import type { Assets } from '../src/assets'
 import { Hand } from '../src/hands'
-import { nearFade } from '../src/near-fade'
+import { fadeNear, fadeWhole, nearFade } from '../src/near-fade'
 
 function hand(player: boolean) {
   const model = new T.Group(), wrist = new T.Group(), palm = new T.Mesh(new T.BufferGeometry(), new T.MeshStandardMaterial())
@@ -29,4 +29,16 @@ it('cuts a pedestrian\'s hands away with the rest of him', () => {
 
 it('never cuts the player\'s hands away', () => {
   expect(hand(true).shader.uniforms.nearFade).not.toBe(nearFade)
+})
+
+it('fades a passing tree with blending rather than dots', () => {
+  const material = new T.MeshLambertMaterial({ alphaTest: .32 })
+  fadeWhole(material)
+  expect(material.transparent).toBe(true)
+  const { vertexShader, fragmentShader } = T.ShaderLib.lambert
+  const shader = { uniforms: {}, vertexShader, fragmentShader } as unknown as T.WebGLProgramParametersWithUniforms
+  fadeNear(shader)
+  // Three.js defines USE_INSTANCING in vertex shaders only.
+  expect(shader.fragmentShader).not.toContain('USE_INSTANCING')
+  expect(shader.fragmentShader.indexOf('gl_FragColor.a *= fadeAlpha')).toBeGreaterThan(shader.fragmentShader.indexOf('#include <opaque_fragment>'))
 })

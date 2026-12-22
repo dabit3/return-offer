@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { fetchAsset } from './city'
 import type { Sound } from './sound'
-import { fadeNear } from './near-fade'
+import { fadeNear, fadeWhole } from './near-fade'
 import { materialScan, relief } from './patina'
 
 const formats = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser => {
@@ -270,6 +270,7 @@ export class Assets {
         } else if (node.material.map) node.material.map.anisotropy = 4
         if (name === 'olivetree' || name === 'lagoonwillow') {
           node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => fadeNear(shader)
+          fadeWhole(node.material)
         }
       })
       this.models[name] = { scene: model.scene, animations: model.animations }

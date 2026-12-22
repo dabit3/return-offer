@@ -45,6 +45,7 @@ function instances(template: T.Object3D, matrices: T.Matrix4[], shadow: boolean)
     mesh.castShadow = shadow
     mesh.customDepthMaterial = part.material.userData.depthMaterial
     mesh.receiveShadow = true
+    if (part.material.userData.fadesWhole) mesh.renderOrder = -1
     group.add(mesh)
   })
   return group

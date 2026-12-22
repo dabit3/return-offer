@@ -2,7 +2,7 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import type { City, Tree } from './city'
 import { clamp, offset, randomSource } from './math'
-import { fadeNear } from './near-fade'
+import { fadeNear, fadeWhole } from './near-fade'
 import { ModelBatch } from './scenery'
 
 const trees = ['cypress', 'hillcedar', 'eucalyptus', 'palmtree', 'sycamore', 'laurel'] as const
@@ -64,6 +64,7 @@ export function prepareTrees(assets: Assets, time: { value: number }) {
       if (!(node instanceof T.Mesh)) return
       if (node.material.name === 'Canopy') node.material = leaves
       else node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => fadeNear(shader)
+      fadeWhole(node.material)
     })
   }
   return new T.MeshLambertMaterial({ map: assets.textures.mulch, vertexColors: true })
