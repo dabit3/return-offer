@@ -49,6 +49,7 @@ export interface Objective {
     warning?: boolean
     footer?: boolean
     stickHint?: boolean
+    keys?: { caps: string[], label: string, active: boolean }[]
     caption?: { heading: string, text: string, progress: number }
   }
   choices?: {

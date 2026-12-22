@@ -177,15 +177,20 @@ it.each(['Badges', 'Wi-Fi devices'])('keeps the %s car count and clock through V
   expect(updated).not.toContain(verified.cue.text)
 })
 
-it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844], [1280, 720]])(
+it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844], [568, 320], [667, 340], [667, 375], [740, 360], [844, 390], [932, 430], [1024, 500], [1024, 600], [1280, 720]])(
   'reserves room for Fast travel and Share fundraise below a scored act at %i×%i', (width, height) => {
     const { hud, controls, box, text, scale } = setup({ title: 'Pitch', goal: '' }, width, height)
     const completion = '$3,500,000 raised   ·   New personal best'
-    const scorecard = { heading: '+56,821 pts   /   +$8,400 bonus', detail: '22.80s active   ·   0 errors   ·   522,000 pts total' }
+    const scorecard = { heading: '+56,821 pts   /   +$8,400 bonus', detail: '22.80s active   ·   2 errors   ·   522,000 pts total',
+      better: [{ label: 'No errors', gain: '+18,182 pts   /   +$4,545' }, { label: 'No errors, 10s faster', gain: '+30,682 pts   /   +$7,670' }],
+      outlook: 'Worth +$7,670 by mission 25' }
     hud.draw({ title: '', sound: 'on', completion, scorecard, actComplete: 'Act I complete' } as Display)
     const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +/g, ' ')
-    expect(labels).toBe(['MISSION COMPLETE', completion, scorecard.heading.toUpperCase(), scorecard.detail, 'ACT I COMPLETE']
-      .join(' ').replace(/ +/g, ' '))
+    const summary = ['MISSION COMPLETE', completion, scorecard.heading.toUpperCase(), scorecard.detail, 'ACT I COMPLETE']
+      .join(' ').replace(/ +/g, ' ')
+    expect(labels.startsWith(summary)).toBe(true)
+    expect(labels).toContain('No errors, 10s faster')
+    expect(labels).toContain('+30,682 pts / +$7,670')
     const [left, top, w, h] = box.mock.calls[0]
     const map = controls.touchLayout().get('KeyM')!
     expect((left + w) * scale < map.x - map.radius || top * scale > map.y + map.radius).toBe(true)
@@ -711,5 +716,43 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
           task.title + ' overlaps ' + [left, top, span, depth]).toBe(true)
       }
     }
+  }
+})
+
+it.each([[480, 400], [844, 390], [1280, 720], [2560, 1080]])('draws the launcher keys at a readable size at %i×%i', (width, height) => {
+  const keys = [
+    { caps: ['A', 'D'], label: 'Aim', active: false }, { caps: ['S'], label: 'Pull back', active: true },
+    { caps: ['W'], label: 'Ease', active: false }, { caps: ['E'], label: 'Launch', active: false },
+  ]
+  const task = { title: 'Controlled Launch', goal: 'Pull back to reach cart 01.', monitor: true, actionOnly: true,
+    cue: { text: '', footer: true, keys } }
+  const { hud, controls, box, text, scale } = setup(task, width, height)
+  controls.touch = false
+  hud['challenge'](task, 0)
+  expect(text.mock.calls.map(([s]) => s)).toEqual(['A', 'D', 'Aim', 'S', 'Pull back', 'W', 'Ease', 'E', 'Launch'])
+  const [x, y, w, h] = box.mock.calls[0]
+  expect(h * scale).toBeGreaterThan(32)
+  expect(x).toBeGreaterThanOrEqual(0)
+  expect((x + w) * scale).toBeLessThanOrEqual(width)
+  expect((y + h) * scale).toBeLessThan(height)
+  expect(box.mock.calls.filter(([, , , , color]) => color === '#89f5c7')).toHaveLength(1)
+})
+
+it.each([[320, 568], [390, 844]])('keeps the launcher instruction readable under the mission panel at %i×%i', (width, height) => {
+  for (const cue of ['Pull the stick back', 'Steer onto the outline']) {
+    const task = { title: 'Controlled Launch', goal: 'Pull back to reach cart 01.', monitor: true, actionOnly: true,
+      cue: { text: cue, footer: true } }
+    const { hud, controls, box, text, scale } = setup(task, width, height)
+    controls.stick = { id: 1, x: 90, y: height * .6, dx: 0, dy: 50 }
+    hud['missionBounds'] = { x: 12, y: 12, w: 300, h: 110 }
+    hud['challenge'](task, 0)
+    const [x, y, w, h] = box.mock.calls[0]
+    expect(y).toBeGreaterThan(122)
+    expect((y + h) * scale).toBeLessThan(height * .35)
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect((x + w) * scale).toBeLessThanOrEqual(width)
+    const [value, , , font] = text.mock.calls[0]
+    expect(value).toBe(cue)
+    expect(parseFloat(font.slice(4)) * scale).toBeGreaterThan(12)
   }
 })
