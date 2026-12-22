@@ -1638,7 +1638,8 @@ export class Game {
       } else if (this.controls.gamepadAtlasInput) this.atlas.gamepadInput(this.controls.gamepadAtlasInput)
     }
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
-      if (this.controls.pressed('KeyP')) this.openPhoto()
+      // P skips the flyover like any other key instead of opening the camera.
+      if (!this.flyover.active && this.controls.pressed('KeyP')) this.openPhoto()
       else if (this.finish.visible) {
         this.finish.frame(this.controls, dt)
         this.controls.endFrame()
