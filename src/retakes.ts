@@ -198,11 +198,11 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1hbxt66': ['I ordered one burrito. Why is there a parade?', 'Great. My lunch has a backup lunch.'],
 
   // renewal
-  'vo-fu5tbp': ['Two crews and a billing call. Get to one crew for a month. Send the invoice if you need more time.', 'One intern, three phones. Stay on the line with a crew to save the deal. Clear the invoice to buy a few seconds.'],
-  'vo-7ugt6q': ['You know what? We’ll go back to paper.', 'My shift’s over. Find another customer.'],
-  'vo-fgoo27': ['That’s one way to improve average handle time.', 'Lost a customer. Set a new record for shortest call.'],
+  'vo-172n4ji': ['The chatbot told them to try breathing. Stay on either crew’s line to earn a month. The invoice phone buys you time.', 'They asked for a human. You’re close enough. Stay on either crew’s line to earn a month. The invoice phone buys you time.'],
+  'vo-1ivesty': ['I’ve been on hold so long I know the flute part. Cancel the renewal.', 'The recording said my call was important. One of you is lying. Cancel the renewal.'],
+  'vo-fgoo27': ['We lost the customer. But look, zero open tickets.', 'They hung up. I’m marking it resolved.'],
 
-  'vo-11v3n94': ['They’re staying. Now somebody wants to buy our entire roadmap.', 'Renewed. There’s a bigger check waiting, with one very expensive condition.'],
+  'vo-qfb7fh': ['Renewed. There’s also a bigger check, if we build one thing for one man named Doug.', 'They’re staying. A bigger buyer called, too. He wants everything we have, except what we have.'],
 
   // notafeature
   'vo-1swtqpo': ['The buyer wants a dashboard. He won’t look at it. He just wants to know it’s there. A hundred and twenty grand, but it takes a slot from dispatch or shift coverage.', 'Two slots. Fix both queues and sleep at night. Or sell one for a hundred and twenty grand and sleep in a nicer bed.'],

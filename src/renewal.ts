@@ -120,7 +120,7 @@ function local(p: Point) {
 export class Renewal extends FounderStation {
   private board = new SupportLine()
   private phones?: ReturnType<Renewal['buildPhones']>
-  protected get intro() { return 'Three phones, one of you. Stay on the line with either crew to earn a month. Billing buys you time.' }
+  protected get intro() { return 'You’re our dedicated support team. Stay on either crew’s line to earn a month. The invoice phone buys you time.' }
   override get result() {
     if (!this.venture.renewal) return super.result
     return this.venture.renewal.days === 90 ? 'Quarterly renewal agreed' : '30-day bridge agreed'
@@ -321,7 +321,7 @@ export class Renewal extends FounderStation {
   private sign(days: 30 | 90) {
     this.venture.renewal = { days, first: this.board.first! }
     this.succeed(days === 90 ? 'RENEWED  /  ONE QUARTER' : '30-DAY BRIDGE AGREED',
-      'They signed. Now a much bigger check is on the table, if we build exactly what one buyer wants.')
+      'They signed. Now a much bigger buyer wants in. He loves the product. He’d just like it to be a different product.')
   }
 
   // Walking up to the phones is enough to pick them up. No need to find the workstation first.
@@ -381,7 +381,7 @@ export class Renewal extends FounderStation {
       case 'lost':
         this.updateScreen('AVG HANDLE TIME  /  DOWN')
         this.fail('Customer lost. Average handle time improved.')
-        sound.say(spoken('Pilot support line', 'We’re done waiting. Cancel the renewal.'),
+        sound.say(spoken('Pilot support line', 'We’re done waiting. Cancel the renewal. We’re going back to paper.'),
           spoken('Toni', 'Good news. Our average handle time just went down.'))
     }
   }
