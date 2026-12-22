@@ -203,6 +203,12 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
   },
 )
 
+it.each(['completion', 'failure'] as const)('hides scene text behind the %s card', key => {
+  const { hud, box } = setup({ title: 'Whiteboard Interview', goal: '' }, 1280, 720)
+  hud.draw({ title: '', sound: 'on', [key]: 'Software engineer' } as Partial<Display> as Display)
+  expect(box.mock.calls[0][4]).toMatch(/^#[0-9a-f]{6}$/)
+})
+
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
   const goal = '3 crews walked out. Run to the red countdown first, and use a cloud burst when two lines wait.'
   const task = { title: 'Runway Weather', goal, prompt: 'Retry quarter' }
