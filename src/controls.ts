@@ -38,7 +38,6 @@ export class Controls {
   riding = false
   seat?: 'SEAT' | 'RAIL'
   choosing = false
-  switchboard = false
   actionOnly = false
   result = false
   footerCue?: 'pager' | 'standard'
@@ -349,12 +348,6 @@ export class Controls {
         buttons.set('Space', !short && fits ? { ...action, text: 'TAPE' }
           : { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' })
       } else buttons.delete('Space')
-    } else if (this.switchboard) {
-      buttons.delete('KeyF')
-      buttons.delete('KeyB')
-      const action = buttons.get('KeyE')!
-      action.text = 'RAISE'
-      buttons.set('Space', { ...action, x: x - action.x, text: 'FREEZE' })
     } else if (this.result || this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {

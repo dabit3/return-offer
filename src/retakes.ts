@@ -198,7 +198,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1hbxt66': ['I ordered one burrito. Why is there a parade?', 'Great. My lunch has a backup lunch.'],
 
   // renewal
-  'vo-1hwlwu2': ['Two crews and a billing call. Tune in to one crew for a month. Send the invoice if you need more time.', 'One line, three calls. Stay on a crew to save the deal. Clear the invoice to buy a few seconds.'],
+  'vo-fu5tbp': ['Two crews and a billing call. Get to one crew for a month. Send the invoice if you need more time.', 'One intern, three phones. Stay on the line with a crew to save the deal. Clear the invoice to buy a few seconds.'],
   'vo-7ugt6q': ['You know what? We’ll go back to paper.', 'My shift’s over. Find another customer.'],
   'vo-fgoo27': ['That’s one way to improve average handle time.', 'Lost a customer. Set a new record for shortest call.'],
 
