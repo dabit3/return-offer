@@ -199,7 +199,7 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
 )
 
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
-  const goal = '36 crews walked. Boost before the queue fills.'
+  const goal = '3 crews walked out. Run to the line with the red sign first.'
   const task = { title: 'Runway Weather', goal, prompt: 'Retry mission' }
   const { hud, text, controls, box, scale } = setup(task, 430, 260)
   hud.draw({ title: task.title, objective: task, failure: goal, sound: 'on' } as Display)
@@ -219,7 +219,7 @@ it('fits the drone briefing, forecast and next route between radar, turn and but
   const turn = { at: 36, name: 'Marine Dr', angle: 1 }
   const tasks: Objective[] = [
     { title: 'Not a Feature', goal: 'Pilot Mei’s drone. Test two fixes or sell a slot for $120k.', destination, direct: true },
-    { title: 'Runway Weather', goal: 'Run a quarter of live demand with Mei.', destination, direct: true },
+    { title: 'Runway Weather', goal: 'Keep Mei’s crews served for a quarter.', destination, direct: true },
     { title: 'The Second Shift', goal: 'Follow the route to Torpedo Wharf.', destination },
   ]
   for (const task of tasks) {

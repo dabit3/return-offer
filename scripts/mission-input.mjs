@@ -32,7 +32,6 @@ export function installMissionInput() {
     const apex = cut.includes('acquired')
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
-      runwayweather: [['Start quarter', cut.includes('buyer') ? 'KeyD' : undefined]],
       termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
     }
     if (site === 'returnoffer') {
@@ -310,19 +309,6 @@ export function installMissionInput() {
           taken = 0
         }
       } else {
-        if (site === 'runwayweather' && action === 2 && cut !== 'miss') {
-          const queue = labels.find(label => /^\d+ \/ \d+ waiting$/.test(label))
-          const waiting = parseInt(queue, 10)
-          const closing = labels.includes('ROLLOUT STALLS')
-          const outage = labels.includes('Boost now') || labels.includes('Keep holding')
-          if ((outage || waiting >= (closing ? 8 : 14)) && !taken) {
-            down('KeyE')
-            taken = 1
-          } else if (!outage && (!queue || waiting <= (closing ? 0 : 4)) && taken) {
-            up('KeyE')
-            taken = 0
-          }
-        }
         const choice = founderChoices[site][action - 1]
         if (choice && (instruction(choice[0]) || instruction('E   ' + choice[0]))) {
           if (!verified) verified = time
@@ -331,7 +317,7 @@ export function installMissionInput() {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
-              if (site === 'termsheetwar' || site === 'runwayweather') verified = time
+              if (site === 'termsheetwar') verified = time
             } else {
               press('KeyE')
               action++
@@ -339,6 +325,30 @@ export function installMissionInput() {
             }
           }
         }
+      }
+    } else if (site === 'runwayweather') {
+      // Play from the cue alone, using arrows on the buyer route and A/D otherwise.
+      const [left, right] = cut.includes('buyer') ? ['ArrowLeft', 'ArrowRight'] : ['KeyA', 'KeyD']
+      const plan = instruction('Pick how to cover the quarter.')
+      const cue = !plan && labels.find(label => /^(LEFT|RIGHT) TO /.test(label))
+      const want = !cue || cut === 'miss' && action ? 0 : cue.startsWith('LEFT') ? -1 : 1
+      if (want !== taken) {
+        if (taken) up(taken < 0 ? left : right)
+        if (want) down(want < 0 ? left : right)
+        taken = want
+      }
+      if (plan) {
+        if (!verified) verified = time
+        if (cut.includes('buyer') && !approached && time - verified > 1) {
+          press(right)
+          approached = 1
+        } else if (time - verified > 2 && !action) {
+          press('KeyE')
+          action = 1
+        }
+      } else if (action && labels.some(label => label.includes('Cloud burst · ')) && time - verified > 6) {
+        press('KeyE')
+        verified = time
       }
     } else if (site === 'paidpilot') {
       const running = instruction('Sprint to Carmen before #204 ships twice.')
