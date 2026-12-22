@@ -6,6 +6,7 @@ import { dealReceipt, dealSplit, type DealOutcome, type DealTerms } from './deal
 import { companies, dollars, maxExtra, offers, seriesA, termSheet } from './fundraising'
 import { fundingPanel } from './fundraiser'
 import { Campaign, replayPrompt } from './campaign'
+import type { Choices } from './campaign'
 import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
 import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
@@ -214,6 +215,8 @@ export class Career {
   // Bind writes once. pagehide can still checkpoint this game after a switch.
   private readonly saveKey?: string
   private readonly version: string | null = null
+  // The choices the current mission started from. A lost connection clears the campaign's copy.
+  private verified?: Choices
   private lastSave: string | null = null
   private stale = false
   private detached?: Progress['attempt']
@@ -355,7 +358,8 @@ export class Career {
   // A recorded mission must start from what the verifier has seen, not from an
   // unrecorded replay or a clear it is missing.
   missionState(): Progress {
-    return this.campaign.recording ? { ...this.state, ...this.campaign.choices } : this.state
+    this.verified = this.campaign.recording ? this.campaign.choices : undefined
+    return this.verified ? { ...this.state, ...this.verified } : this.state
   }
 
   canRetryClear(id: string, completed: number, verified: ReturnType<typeof campaignScore>) {
@@ -503,7 +507,7 @@ export class Career {
     })
   }
 
-  private mergeCheckpoint(base: Progress, current: Progress, keepCheckpoint: boolean) {
+  private mergeCheckpoint(base: Progress, current: Progress, keepCheckpoint: boolean, completion?: Completion) {
     if (!this.sameStory(base, current)) return
     const clear = !keepCheckpoint && this.campaign.online && this.story.find(job =>
       this.state.runs?.[job.id] && !base.completed.includes(job.id))
@@ -513,6 +517,8 @@ export class Career {
     const finished = base.assignment && !current.assignment && current.completed.includes(base.assignment)
     if (!clear && ((!finished && base.assignment !== current.assignment) || !same(base.position, current.position))) return
     Object.assign(this.state, resultChanges(base, current))
+    // Another tab's replayed deal must not replace the one this ending was played with.
+    if (completion?.job.id === 'returnoffer') Object.assign(this.state, completion.result)
     if (current.failed) this.state.failed = [...new Set([...current.failed, ...(this.state.failed ?? [])])]
     this.state.discovered = [...new Set([...current.discovered, ...this.state.discovered])]
     if (keepCheckpoint) return current
@@ -532,7 +538,7 @@ export class Career {
       if (raw !== this.lastSave) {
         const base = readProgress(this.lastSave)
         const compatible = current && base.campaign === current.campaign
-        const merged = compatible && this.mergeCheckpoint(base, current, keepCheckpoint)
+        const merged = compatible && this.mergeCheckpoint(base, current, keepCheckpoint, completion)
         if (!merged) {
           this.stale = true
           this.stored = false
@@ -597,9 +603,9 @@ export class Career {
       result.outcome = alternate ? 'acquired' : 'independent'
       result.terms = venture.terms
     }
-    // The ending just played used the verified deal, so the credits must too.
-    if (job.id === 'returnoffer' && scored && this.campaign.choices?.outcome) {
-      const { outcome, terms } = this.campaign.choices
+    // The ending just played used the verified deal, or none if the server has none, so the credits must too.
+    if (job.id === 'returnoffer' && scored && this.verified) {
+      const { outcome, terms } = this.verified
       Object.assign(result, { outcome, terms })
     }
     if (job.id === 'notafeature' && venture.sprint) result.sprint = venture.sprint
