@@ -33,18 +33,22 @@ varying vec3 slope;
 // Bilinear samples between two cover codes pass through the codes in between
 // and trace each texel's corner. Classify whole texels, then blend the classes.
 // Returns parking, footpath, sand and planting; the remainder is pavement.
-vec4 coverAreas(vec2 uv, out float planting) {
+// The incline is the gradient of their sum, per texel.
+vec4 coverAreas(vec2 uv, out float planting, out vec2 incline) {
   ivec2 size = textureSize(groundBase,0);
   vec2 st = uv * vec2(size);
   ivec2 cell = ivec2(floor(st));
   vec2 f = fract(st) - .5;
   vec3 wx = vec3(.5*(.5-f.x)*(.5-f.x), .75-f.x*f.x, .5*(.5+f.x)*(.5+f.x));
   vec3 wy = vec3(.5*(.5-f.y)*(.5-f.y), .75-f.y*f.y, .5*(.5+f.y)*(.5+f.y));
+  vec3 dx = vec3(f.x-.5,-2.*f.x,f.x+.5), dy = vec3(f.y-.5,-2.*f.y,f.y+.5);
   vec4 areas = vec4(0.);
   planting = 0.;
+  incline = vec2(0.);
   for (int j=0; j<3; j++) for (int i=0; i<3; i++) {
     float code = texelFetch(groundBase,clamp(cell+ivec2(i-1,j-1),ivec2(0),size-1),0).g * 255.;
     float w = wx[i] * wy[j];
+    if (code >= 36.) incline += vec2(dx[i]*wy[j],wx[i]*dy[j]);
     if (code >= 145.) { areas.w += w; planting += w*code; }
     else if (code >= 105.) areas.y += w;
     else if (code >= 60.) areas.z += w;
@@ -102,17 +106,23 @@ float sandy = smoothstep(52.,77.,cover) * (1.-smoothstep(93.,117.,cover));
 float tidal = 1.-smoothstep(0.08,1.8,world.y+variation);
 sandy = max(sandy, tidal * (1.-rockMix));
 float walkZone = 1.-smoothstep(24.,48.,cover);
+// Derivatives are only defined outside the branch below.
+float coverWidth = fwidth(cover);
+vec2 across = dFdx(p), down = dFdy(p);
 float crisp = detail ? 1.-smoothstep(55.,85.,dist) : 0.;
 // Away from an edge the filtered sample is the texel's own code.
-ivec2 texel = ivec2(vec2(tile.x,1.-tile.y) * vec2(textureSize(groundBase,0)));
-float own = texelFetch(groundBase,texel,0).g * 255.;
-if (crisp > 0. && fwidth(cover) + abs(cover-own) > .5) {
+ivec2 landSize = textureSize(groundBase,0);
+ivec2 texel = clamp(ivec2(vec2(tile.x,1.-tile.y) * vec2(landSize)),ivec2(0),landSize-1);
+float own = crisp > 0. ? texelFetch(groundBase,texel,0).g * 255. : cover;
+if (crisp > 0. && coverWidth + abs(cover-own) > .5) {
   float planting;
-  vec4 areas = coverAreas(vec2(tile.x,1.-tile.y),planting);
+  vec2 incline;
+  vec4 areas = coverAreas(vec2(tile.x,1.-tile.y),planting,incline);
+  incline *= vec2(landSize) * vec2(1.,-1.) / 1028.;
   float open = dot(areas,vec4(1.));
   areas /= max(open,.001);
   if (open > .01 && open < .99 && data.r > .02) open = sidewalkEdge(vec2(tile.x,1.-tile.y),streetDist,open);
-  float rim = min(.5,.035 + fwidth(open));
+  float rim = min(.5,.035 + .58*(abs(dot(incline,across)) + abs(dot(incline,down))));
   float hard = 1.-smoothstep(.5-rim,.5+rim,open + variation*.16);
   vec4 zones = smoothstep(vec4(.32),vec4(.68),areas + variation*vec4(0.,.4,0.,.7));
   zones.xz *= 1.-hard;
