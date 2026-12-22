@@ -1400,7 +1400,8 @@ export class Hud {
       return { x, y, w, h, lines }
     }
     let box = place(this.bottomLane(), prompt ? this.promptLayout(prompt, promptY).top - bannerGap : bottom)
-    if (driving && this.tightTouch && box.y < this.missionBottom) {
+    const tucked = this.speedBounds && this.speedometerBox().tucked
+    if (driving && this.tightTouch && (tucked || box.y < this.missionBottom)) {
       const beside = place(this.besideButtons, this.height)
       if (!this.crowded || beside.y >= this.crowded.y + this.crowded.h) box = beside
     }

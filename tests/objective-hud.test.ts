@@ -972,6 +972,23 @@ it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 
     expect(pin[0] - half >= 157 || pin[1] <= radioTop || pin[1] - 52 * scale >= radioTop + 44).toBe(true)
   })
 
+it.each([[320, 440], [320, 430], [360, 480], [480, 440]])('keeps the exit warning off the speed, route distance and buttons after the caption on a %i×%i touch screen', (width, height) => {
+  const { hud, controls, scale, show } = passengerHud(width, height)
+  const { boxes: [[x, y, w, h]], pin } = show(undefined)
+  const speed = hud['speedBounds']!, half = ('90 m'.length * 9.5 + 19) / 2 * scale
+  const radio = hud['missionBottom'] * scale + 60
+  for (const [left, top, right, bottom] of [
+    [speed.x * scale, speed.y * scale, (speed.x + speed.w) * scale, (speed.y + speed.h) * scale],
+    [pin[0] - half, pin[1] - 52 * scale, pin[0] + half, pin[1]],
+    [10, radio, 157, radio + 44],
+    [width - 54, 160, width - 10, 204],
+  ]) expect(x + w <= left || x >= right || y + h <= top || y >= bottom).toBe(true)
+  for (const button of controls.touchLayout().values()) {
+    const dx = button.x - Math.min(Math.max(button.x, x), x + w), dy = button.y - Math.min(Math.max(button.y, y), y + h)
+    expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+  }
+})
+
 it.each([[320, 440], [360, 480]])('shows the neighborhood name clear of the speed and buttons on a %i×%i touch screen', (width, height) => {
   const { hud, controls, scale } = passengerHud(width, height)
   const camera = new PerspectiveCamera(50, width / height)
