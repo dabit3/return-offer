@@ -69,9 +69,8 @@ export class IncidentReview extends Assignment {
     } : { ...task, goal: 'Move right to the rollback switch →', detail: 'Feed stopped  ·  No more jams' }
     if (r.jammed) return { ...task, goal: 'Jammed! Let go and try again.', detail: 'Or go left and stop the feed.' }
     if (r.gripping || r.atSwitch) return {
-      ...task, goal,
-      detail: r.printing ? 'Printing! Wait for a gap.' : r.clearRun ? 'Enough time before the burst. Go!'
-        : r.gripping ? 'Too late. Let go!' : 'Too late. Wait for the next gap.',
+      ...task, goal: r.clearRun ? goal : r.gripping ? 'Too late. Let go!' : 'Wait for the next gap.',
+      detail: r.clearRun ? 'Enough time before the burst. Go!' : r.printing ? 'Printing! Hands off.' : 'Not enough time before the burst.',
       progress: r.pull, prompt: r.clearRun ? pull : undefined,
     }
     if (r.atBrake) return {
