@@ -821,9 +821,14 @@ export class Career {
       return panel
     }
 
-    const hint = 'Start a separate run with online verification for a shareable score.'
+    const verified = this.campaign.online && !this.unverified
+    const unfinished = this.next || this.sideJobsLeft
+    const hint = !verified ? 'Start a separate run with online verification for a shareable score.'
+      : 'This career is already verified.' + (unfinished ? ' Keep playing it to raise your score.' : '') +
+        ' A separate run starts at Mission 1.'
     notice.textContent = hint
-    button.textContent = 'Start verified run'
+    button.className = verified ? '' : 'primary'
+    button.textContent = verified ? 'Start separate run' : 'Start verified run'
     button.onclick = async () => {
       panel.disabled = restart.disabled = true
       notice.textContent = 'Connecting to verification…'

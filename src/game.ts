@@ -219,7 +219,7 @@ export class Game {
       ...story.map(create => create(this.storyCrew, this.marina, this.house)),
       ...Object.entries(sideJobs).map(([id, create]) => this.sideJob(id, create)),
     ]
-    const cityPlaces = neighborhoods(city).filter(place => !isTimedRun(place.id))
+    const cityPlaces = neighborhoods(city)
     const localEncounters = [
       ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
       this.world.palaceLongevity.place, ...Object.values(this.world.optionalEncounters).map(encounter => encounter.place),
@@ -234,7 +234,9 @@ export class Game {
       this.career.places.filter(place => place.type === 'place' && !place.platform && !place.id.startsWith('stunt-')))
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
-    this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
+    // The map already lists timed runs as side jobs.
+    const landmarks = this.career.places.filter(place => !isTimedRun(place.id))
+    this.atlas = new Atlas(city, assets.map, directions, landmarks, (action, place) => this.menuAction(action, place))
     this.photo = new PhotoMode(view, p => city.ground(p),
       (p, height, subject) => !!this.collision.cameraBlocked(p, height, subject), () => this.closePhoto())
     this.phone = new FounderPhone(canvas, () => this.phoneContext, open => {
@@ -449,7 +451,7 @@ export class Game {
           this.active?.status === 'running',
       }),
       tracker: travel => {
-        const places = new Map(career.places.map(place => [place.id, place]))
+        const places = new Map(neighborhoods(this.city).map(place => [place.id, place]))
         const trials = this.world.lombardTrial
         const demo = this.world.zeroDisengagement
         const drift = this.world.twinPeaksDrift
