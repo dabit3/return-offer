@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
-import { copies, CopyCourse, backup, dayWidth, deadline, pace, type Copy } from './copy-course'
+import { copies, CopyCourse, backup, dayWidth, deadline, halfDepth, pace, type Copy } from './copy-course'
 import { CopyFloor } from './copy-floor'
 import { bearing, clamp, mix, offset, type Point } from './math'
 import { ReceiptReview } from './receipt-review'
@@ -19,6 +19,7 @@ const fromFloor = (p: Point) => {
   }
 }
 const replaySeconds = 3.2
+const probe = new T.Vector3()
 
 export class ShowYourWork extends FounderStation {
   private review?: ReceiptReview
@@ -26,6 +27,7 @@ export class ShowYourWork extends FounderStation {
   private floor?: CopyFloor
   private projector = new T.Group()
   private lens = new T.Vector3()
+  private framed?: { aspect: number, span: number }
 
   protected get intro() {
     return 'The buyer pulled sample H-204 at random. No slide deck. Trace the record and show them the controls doing their job.'
@@ -219,10 +221,22 @@ export class ShowYourWork extends FounderStation {
   private timelineCamera(cam: T.PerspectiveCamera, course: CopyCourse) {
     const ground = this.crew.city.ground(middle)
     const fov = clamp(Math.atan(0.62 / cam.aspect) * 360 / Math.PI, 42, 62)
-    // Keep the floor filling the frame at either end of the timeline.
-    const span = Math.min(deadline * dayWidth / 2, 13 * Math.tan(fov * Math.PI / 360) * cam.aspect - 1.4)
     const end = deadline * dayWidth
-    const x = clamp(course.stage === 'verify' ? 24 * dayWidth : course.position.x, span, end - span)
-    return frameShot(cam, onFloor(x, 10.2), ground + 8.6, onFloor(x, -0.6), ground, fov)
+    const shot = (x: number) => frameShot(cam, onFloor(x, 10.2), ground + 8.6, onFloor(x, -0.6), ground, fov)
+    if (this.framed?.aspect !== cam.aspect) {
+      // Widest centre offset that still keeps the DAY 0 label on screen.
+      let lo = 0, hi = end / 2
+      for (let i = 0; i < 14; i++) {
+        const mid = (lo + hi) / 2
+        shot(mid)
+        cam.updateMatrixWorld()
+        const label = onFloor(-0.85, halfDepth + 0.55)
+        if (probe.set(label.x, ground, label.z).project(cam).x < -0.97) hi = mid
+        else lo = mid
+      }
+      this.framed = { aspect: cam.aspect, span: lo }
+    }
+    const { span } = this.framed
+    return shot(clamp(course.stage === 'verify' ? course.day * dayWidth : course.position.x, span, end - span))
   }
 }

@@ -95,7 +95,7 @@ export class CopyCourse {
   }
 
   constrain(px: number, py: number) {
-    return { x: clamp(px, -0.5, x(deadline) + 0.5), y: clamp(py, 0.3 - halfDepth, halfDepth - 0.3) }
+    return { x: clamp(px, -0.5, x(deadline) + 0.3), y: clamp(py, 0.3 - halfDepth, halfDepth - 0.3) }
   }
 
   // The mission moves Miles between begin and settle.
