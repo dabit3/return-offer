@@ -32,7 +32,6 @@ export function installMissionInput() {
     const apex = cut.includes('acquired')
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
-      termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
     }
     if (site === 'returnoffer') {
       if (action === 0 && time > .55 && cut !== 'miss') {
@@ -54,6 +53,38 @@ export function installMissionInput() {
           press('KeyE')
         } else down('KeyW')
       }
+    } else if (site === 'termsheetwar') {
+      // [goal, direction, lawn width to cross]. A lawyer on the way costs an error and a second.
+      const legs = [
+        ['Pick one extension. It goes in both deals.', premium ? 'A' : 'D', 0],
+        ['Show your extension to either side.', 'A', premium ? 3.7 : 8.3],
+        ['Run the Series B bid to Apex.', 'D', 12],
+        ['Run the Apex bid to Series B.', 'A', 12],
+        ['Compare both deals, then meet Mei.', 'D', 4],
+        ['Sign one before they both leave.', apex ? 'D' : 'A', 14],
+      ]
+      const leg = cut === 'miss' ? 0 : legs.findIndex(([goal]) => instruction(goal)) + 1
+      if (action !== leg) {
+        action = leg
+        verified = time
+      }
+      const prompts = ['Take the bigger cut', 'Pay the team today', 'Show Series B your terms', 'Ask Apex for more',
+        'Ask Series B for more', 'Take final papers', 'Sign Series B', 'Sell to Apex', 'Call them back']
+      let keys = ''
+      if (labels.some(label => prompts.includes(label))) {
+        if (time - taken > .4) {
+          press('KeyE')
+          taken = time
+        }
+      } else if (leg) {
+        const [goal, side, width] = legs[leg - 1]
+        const t = time - verified
+        const across = width / 7.92 + .3
+        keys = leg === 1 ? 'W' + side : t < across ? side :
+          goal.includes('Mei') ? 'W' : 'W' + side
+      }
+      for (const key of 'WASD') (keys.includes(key) ? down : up)('Key' + key)
+      ;(keys ? down : up)('ShiftLeft')
     } else if (site === 'firsthire') {
       const count = labels.find(label => /^\d \/ 3 muted/.test(label))
       if (count && cut !== 'miss') {
@@ -253,18 +284,6 @@ export function installMissionInput() {
           if (hiring) action++
           if (mistaken) taken = 1
         }
-      } else if (site === 'termsheetwar' && action >= 3) {
-        if (labels.includes('WIRE 1 / 2') || labels.includes('WIRE 2 / 2')) {
-          const founder = apex ? 'DDWDSDDW' : 'DSDDWDD'
-          const team = apex ? (premium ? 'SSDDWDDSD' : 'SSDDWDDDS') : (premium ? 'WDDSDWDDS' : 'WDDDDDS')
-          const moves = premium ? founder + team : team + founder
-          if (!verified) verified = time
-          if (time - verified >= (action === 3 ? .85 : .3) && moves[action - 3]) {
-            press('Key' + moves[action - 3])
-            action++
-            verified = time
-          }
-        }
       } else if (site === 'thekeynote') {
         // Shots: turn the tripod, body-block the copy, circle gold, then hold the live cut.
         const goal = labels.find(label => /^Shot \d\/4/.test(label)) ?? ''
@@ -357,12 +376,10 @@ export function installMissionInput() {
         const choice = founderChoices[site][action - 1]
         if (choice && (instruction(choice[0]) || instruction('E   ' + choice[0]))) {
           if (!verified) verified = time
-          const delay = site === 'termsheetwar' ? 1.8 : 0.75
-          if (time - verified >= delay) {
+          if (time - verified >= .75) {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
-              if (site === 'termsheetwar') verified = time
             } else {
               press('KeyE')
               action++

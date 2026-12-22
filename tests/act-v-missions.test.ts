@@ -1,4 +1,4 @@
-import { Group, PerspectiveCamera } from 'three'
+import { Group, Mesh, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
@@ -39,6 +39,8 @@ vi.mock('../src/courier', () => ({
     animate() {}
   },
 }))
+
+vi.mock('../src/budget-windows', () => ({ HandProp: class { carry() {} remove() {} } }))
 
 beforeEach(() => {
   vi.stubGlobal('document', {
@@ -517,126 +519,308 @@ it.each([1, 2, 3, 4])('scores a taped shot %i below filming it cleanly', count =
   expect(filmed).toBeLessThan(taped)
 })
 
-function dealStation() {
-  const station24 = station(TermSheetWar)
-  const trace = (keys: string) => {
-    for (const key of keys) station24.input(undefined, .04, 'Key' + key)
+const lawn = (p: Point) => {
+  const { x, z, yaw = 0 } = { x: 256.2, z: -4807.5, yaw: -1.44 }
+  const dx = p.x - x + Math.sin(yaw) * 2.3, dz = p.z - z - Math.cos(yaw) * 2.3
+  return { side: dx * Math.cos(yaw) + dz * Math.sin(yaw), depth: dx * Math.sin(yaw) - dz * Math.cos(yaw), yaw }
+}
+
+function negotiation(pace: number) {
+  const talks = station(TermSheetWar)
+  const { mission, runner, input } = talks
+  let heading = { side: 0, depth: 0 }
+  runner.move.mockImplementation((dt: number, _: unknown, view: { constrain: (x: number, z: number) => Point }) => {
+    const { yaw } = lawn(runner.position)
+    const step = pace * dt / (Math.hypot(heading.side, heading.depth) || 1)
+    const side = heading.side * step, depth = heading.depth * step
+    runner.position = view.constrain(
+      runner.position.x + Math.cos(yaw) * side + Math.sin(yaw) * depth,
+      runner.position.z + Math.sin(yaw) * side - Math.cos(yaw) * depth,
+    )
+  })
+  const go = (side: number, depth: number, until: () => boolean, limit = 20) => {
+    heading = { side, depth }
+    for (let t = 0; t < limit && !until(); t += 1 / 60) mission.step(1 / 60, 0)
+    heading = { side: 0, depth: 0 }
+    expect(until()).toBe(true)
   }
-  const settle = () => {
-    expect(station24.mission.objective?.wires?.active).toBeUndefined()
-    station24.mission.step(1.3, 0)
-    station24.finish()
+  const ready = () => !!mission.objective?.prompt
+  const lawyers = ['otto', 'nik'].map(name => mission.site.getObjectByName(name)!.position)
+  // Stop short of each lawyer, then cross on whichever side he has left open.
+  const leg = (sign: number) => {
+    const at = () => lawn(runner.position)
+    const past = (side: number) => () => ready() || at().side * sign > side
+    for (const side of [-3.6, 3.6]) {
+      if (at().side * sign > side + 1.1 || /papers|Sign/.test(mission.objective!.goal)) continue
+      const lawyer = () => lawn(lawyers[side * sign < 0 ? 0 : 1]).depth
+      go(sign, 0, past(side - 1.5))
+      if (ready()) break
+      const open = lawyer() > -1 ? -3.3 : 1.4
+      go(0, open - at().depth, () => Math.abs(at().depth - open) < .15)
+      go(0, 0, () => Math.abs(lawyer() - open) > 3)
+      go(sign, 0, past(side + 1.1))
+    }
+    go(sign, at().depth < 0 ? 1 : 0, ready)
+    input()
   }
-  return { ...station24, trace, settle }
+  const pick = (terms: 'founder' | 'team') => {
+    go(terms === 'founder' ? -1 : 1, 1, ready)
+    input()
+  }
+  // On the way back, step out of each red strip and carry on.
+  const dodge = (sign: number) => {
+    const strips = ['otto', 'nik'].map((_, i) => (mission as unknown as { lawyers: { windup: number, run: number }[] }).lawyers[i])
+    let down = false
+    for (let t = 0; t < 16 && !ready(); t += 1 / 60) {
+      const live = strips.some(lawyer => lawyer.windup > 0 || lawyer.run > 0)
+      const { side, depth } = lawn(runner.position)
+      if (side * sign > 5) break
+      if (!live) down = depth > -1
+      heading = live ? { side: 0, depth: down ? -1 : 1 } : { side: sign, depth: 0 }
+      mission.step(1 / 60, 0)
+    }
+    heading = { side: 0, depth: 0 }
+    go(sign, lawn(runner.position).depth < 0 ? 1 : 0, ready)
+    input()
+  }
+  const papers = () => {
+    go(-Math.sign(lawn(runner.position).side), 0, ready)
+    input()
+  }
+  const bid = () => { leg(-1); leg(1); dodge(-1) }
+  return { ...talks, go, leg, pick, bid, papers, dodge, ready }
 }
 
 it.each([
-  [0, 0, 'founder', 'DSDDWDD', 'WDDSDWDDS', 'Independent Series B  ·  You $800,000  ·  Team $1,200,000 in 90 days'],
-  [1, 0, 'team', 'WDDDDDS', 'DSDDWDD', 'Independent Series B  ·  You $500,000  ·  Team $1,500,000 today'],
-  [0, 1, 'founder', 'DDWDSDDW', 'SSDDWDDSD', 'Apex acquisition  ·  You $3,000,000  ·  Team $7,000,000 in 90 days'],
-  [1, 1, 'team', 'SSDDWDDDS', 'DDWDSDDW', 'Apex acquisition  ·  You $2,000,000  ·  Team $8,000,000 today'],
-] as const)('routes both wires after extension %i and ending %i', (extension, ending, terms, first, second, receipt) => {
-  const { mission, open, input, trace, settle } = dealStation()
-  open()
-  expect(mission.objective?.choices?.deal).toEqual({ terms: 'founder', locked: false })
-  input(extension)
-  expect(mission.objective?.choices).toMatchObject({ selected: 0, deal: { terms, locked: true } })
-  expect(mission.objective?.prompt).toBe('Sign final deal')
-  expect(mission.venture.terms).toBeUndefined()
-  input(ending)
-  const wires = mission.objective!.wires!
-  expect(wires.active?.payee).toBe(extension ? 'Team' : 'You')
-  const founder = wires.routes.find(route => route.payee === 'You')!
-  const team = wires.routes.find(route => route.payee === 'Team')!
-  expect([founder.bank, team.bank]).toEqual(ending ? ['Apex', 'Apex'] : ['Redwood', 'Harbor'])
-  expect(founder.via >= 0).toBe(ending === 1)
-  expect(team.via >= 0).toBe(terms === 'founder')
-  mission.step(30, 0)
-  input()
-  expect(mission.status).toBe('running')
-  expect(wires.active?.path).toHaveLength(1)
-  trace(first)
-  expect(wires.active?.payee).toBe(extension ? 'You' : 'Team')
+  ['independent', 'founder', 'Independent Series B  ·  You $800,000  ·  Team $1,200,000 in 90 days'],
+  ['independent', 'team', 'Independent Series B  ·  You $500,000  ·  Team $1,500,000 today'],
+  ['acquired', 'founder', 'Apex acquisition  ·  You $3,000,000  ·  Team $7,000,000 in 90 days'],
+  ['acquired', 'team', 'Apex acquisition  ·  You $2,000,000  ·  Team $8,000,000 today'],
+] as const)('negotiates the %s deal on %s terms at a walk without a mistake', (outcome, terms, receipt) => {
+  const { mission, pick, bid, papers, dodge, finish, obstacles } = negotiation(4.32)
+  pick(terms)
+  bid()
+  expect(mission.objective?.goal).toBe('Compare both deals, then meet Mei.')
   expect(mission.venture).toEqual({})
-  expect(mission.result).toBe(mission.job.result)
-  trace(second)
-  expect(wires.routes[0].path.slice(1).some(cell => wires.routes[1].path.includes(cell))).toBe(false)
-  settle()
-  expect(mission.alternate).toBe(ending === 1)
+  papers()
+  expect(mission.objective?.seconds).toBeGreaterThan(0)
+  dodge(outcome === 'acquired' ? 1 : -1)
+  expect(mission.attempt.errors).toBe(0)
+  finish()
+  expect(mission.alternate).toBe(outcome === 'acquired')
   expect(mission.venture).toEqual({ terms })
   expect(mission.result).toBe(receipt)
+  mission.leave()
+  expect(obstacles.size).toBe(0)
 })
 
-it('rejects direct payroll on premium terms and lets Miles backtrack into escrow', () => {
-  const { mission, open, input, trace, settle } = dealStation()
-  open()
-  input(0)
-  input(0)
-  trace('DSDDWDD')
-  trace('WDDDDDS')
-  expect(mission.objective?.feedback).toBe('Route through Escrow first')
-  trace('S')
-  expect(mission.attempt.errors).toBe(2)
-  expect(mission.venture).toEqual({})
-  trace('AAASDWDDS')
-  settle()
+it('costs one mistake and a second to hit a lawyer, then lets Miles past', () => {
+  const { mission, runner, pick, go } = negotiation(7.92)
+  pick('founder')
+  go(-1, 0, () => lawn(runner.position).side < -3.5)
+  go(0, 0, () => !!mission.attempt.errors)
+  expect(mission.objective).toMatchObject({ goal: 'A lawyer stopped you.', detail: 'He has billed you. Now run right past him.' })
+  go(-1, 0, () => mission.objective?.prompt === 'Show Series B your terms')
+  expect(mission.attempt.errors).toBe(1)
 })
 
-it('prevents an Apex exit without handing over the keys, even on team terms', () => {
-  const { mission, open, input, trace, settle } = dealStation()
-  open()
-  input(1)
-  input(1)
-  trace('SSDDWDDDS')
-  trace('DDDDDW')
-  expect(mission.objective?.feedback).toBe('Route through Keys first')
-  expect(mission.venture).toEqual({})
-  trace('AAAWDSDDW')
-  settle()
+it('gives Miles a break while Mei brings the papers, then sends both lawyers at once', () => {
+  const { mission, runner, pick, bid, papers, go } = negotiation(7.92)
+  pick('team')
+  bid()
+  const { errors } = mission.attempt
+  const { side } = lawn(runner.position)
+  for (let t = 0; t < 6; t += .1) mission.step(.1, 0)
+  expect(mission.attempt.errors).toBe(errors)
+  papers()
+  expect(lawn(runner.position).side * side).toBeGreaterThan(0)
+  mission.step(.3, 0)
+  expect(mission.objective?.detail).toContain('Both lawyers charge at once.')
+  go(0, 0, () => mission.attempt.errors > errors)
+  expect(mission.objective?.goal).toBe('A lawyer stopped you.')
+  go(0, 0, () => mission.objective?.goal === 'Both bidders walked out.')
+  expect(mission.attempt.errors).toBe(errors + 2)
 })
 
-it('blocks crossing an earlier wire and can reopen it without renegotiating', () => {
-  const { mission, open, input, trace, settle } = dealStation()
-  open()
-  input(1)
-  input(0)
-  trace('WWDDDSDDS')
-  expect(mission.objective?.wires?.active?.bank).toBe('Redwood')
-  trace('DS')
-  expect(mission.objective?.feedback).toMatch(/cannot cross/)
-  trace('EE')
-  expect(mission.objective?.wires?.active?.bank).toBe('Harbor')
-  trace('EEEEEEE')
-  trace('DDDDDS')
-  trace('DSDDWDD')
-  settle()
+it.each([['isaac', -1], ['kyle', 1]] as const)('makes %s run from Miles until he is caught', (name, sign) => {
+  const { mission, pick, bid, papers, dodge } = negotiation(7.92)
+  const at = () => lawn(mission.site.getObjectByName(name)!.position).side * sign
+  pick('team')
+  bid()
+  papers()
+  const from = at()
+  const seen: number[] = []
+  const step = mission.step.bind(mission)
+  mission.step = (dt, time) => {
+    step(dt, time)
+    seen.push(at())
+  }
+  dodge(sign)
+  expect(Math.max(...seen)).toBeGreaterThan(from + 1)
+  expect(mission.attempt.errors).toBe(0)
+  expect(mission.objective?.dialogue).toBe(true)
+})
+
+it.each([4 / 3, 16 / 9, 844 / 390, 9 / 16])('fits the boards in frame while Miles compares the deals at aspect %f', aspect => {
+  for (const first of [-1, 1]) {
+    const { mission, runner, pick, leg, dodge } = negotiation(7.92)
+    pick('team')
+    leg(first)
+    leg(-first)
+    dodge(first)
+    expect(mission.objective?.goal).toBe('Compare both deals, then meet Mei.')
+    for (let t = 0; t < 1; t += .1) mission.step(.1, 0)
+    const camera = new PerspectiveCamera(50, aspect)
+    mission.camera(camera)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    const miles = lawn(runner.position).side
+    const middle = offset({ x: 256.2, z: -4807.5 }, -1.44, -2.3)
+    for (const sign of aspect < 1 ? [Math.sign(miles)] : [-1, 1]) for (const edge of [-1.83, 1.83]) for (const y of [1.28, 3.63]) {
+      const p = offset(middle, -1.44, 2.9, sign * 7.4 + edge)
+      const view = new Vector3(p.x, y, p.z).project(camera)
+      expect(Math.abs(view.x)).toBeLessThan(1)
+      expect(Math.abs(view.y)).toBeLessThan(1)
+    }
+    const { x, z } = runner.position
+    expect(Math.abs(new Vector3(x, 1, z).project(camera).x)).toBeLessThan(1)
+  }
+})
+
+it.each([320 / 720, 360 / 800, 390 / 844, 9 / 16])('fits every corner of the nearer board on a narrow screen at aspect %f', aspect => {
+  const { mission, runner, pick, bid } = negotiation(7.92)
+  const { bidders } = mission as unknown as { bidders: { board: { root: Object3D } }[] }
+  pick('team')
+  bid()
+  for (const sign of [-1, 1]) for (const side of [5, 5.8, 6.6]) {
+    runner.position = offset(offset({ x: 256.2, z: -4807.5 }, -1.44, -2.3), -1.44, -.6, sign * side)
+    for (let t = 0; t < 1; t += .1) mission.step(.1, 0)
+    const camera = new PerspectiveCamera(50, aspect)
+    mission.camera(camera)
+    camera.updateMatrixWorld()
+    const { root } = bidders[sign < 0 ? 0 : 1].board
+    root.updateWorldMatrix(true, true)
+    let edge = 0
+    root.traverse(mesh => {
+      if (!(mesh instanceof Mesh)) return
+      const { position } = mesh.geometry.attributes
+      for (let i = 0; i < position.count; i++) {
+        const corner = new Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).project(camera)
+        edge = Math.max(edge, Math.abs(corner.x), Math.abs(corner.y))
+      }
+    })
+    expect(edge, 'side ' + sign * side).toBeLessThan(.97)
+    const { x, z } = runner.position
+    expect(Math.abs(new Vector3(x, 1, z).project(camera).x)).toBeLessThan(1)
+  }
+})
+
+it.each([0, .5, -1.1])('keeps the lawyers apart after they both charge at %f', side => {
+  const { mission, runner, pick, bid, papers, go } = negotiation(7.92)
+  const { lawyers } = mission as unknown as { lawyers: { windup: number, run: number, actor: { position: Point } }[] }
+  pick('team')
+  bid()
+  papers()
+  go(Math.sign(side - lawn(runner.position).side), 0, () => Math.abs(lawn(runner.position).side - side) < .15)
+  for (let t = 0; t < 1; t += 1 / 60) mission.step(1 / 60, 0)
+  go(0, -1, () => lawn(runner.position).depth < -3)
+  go(0, 0, () => lawyers.every(lawyer => lawyer.windup <= 0 && lawyer.run <= 0))
+  const [a, b] = lawyers.map(lawyer => lawyer.actor.position)
+  expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(.9)
+})
+
+it('says what to do after a lawyer has stopped Miles on the way back', () => {
+  const { mission, runner, pick, leg, go } = negotiation(7.92)
+  pick('team')
+  leg(-1)
+  leg(1)
+  const { errors } = mission.attempt
+  expect(mission.objective?.detail).toContain('The lawyers charge now.')
+  go(0, 0, () => mission.attempt.errors > errors)
+  go(0, 0, () => mission.objective?.goal !== 'A lawyer stopped you.')
+  expect(mission.objective?.detail).toBe('He has billed you. Now run right past him.')
+  go(-1, -1, () => lawn(runner.position).side < -5)
+  expect(mission.objective?.detail).toBe('You are past the lawyers. Get to Series B.')
+})
+
+it('sends the lawyers charging down a straight line on the way back', () => {
+  const { mission, runner, pick, leg, go, dodge } = negotiation(7.92)
+  pick('team')
+  leg(-1)
+  leg(1)
+  const { errors } = mission.attempt
+  go(0, 0, () => mission.attempt.errors > errors)
+  expect(mission.objective?.goal).toBe('A lawyer stopped you.')
+  dodge(-1)
+  expect(mission.attempt.errors).toBe(errors + 1)
+  expect(lawn(runner.position).side).toBeLessThan(0)
+})
+
+it.each([4 / 3, 16 / 9, 9 / 16])('keeps Miles in frame along the whole chase at aspect %f', aspect => {
+  const { mission, runner, pick, bid, papers, go } = negotiation(7.92)
+  pick('team')
+  bid()
+  papers()
+  const camera = new PerspectiveCamera(50, aspect)
+  for (const sign of [-1, 1]) {
+    go(0, -1, () => lawn(runner.position).depth < -3)
+    go(sign, 0, () => lawn(runner.position).side * sign > 10)
+    mission.camera(camera)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    const { x, z } = runner.position
+    expect(Math.abs(new Vector3(x, 3, z).project(camera).x)).toBeLessThan(.95)
+  }
+})
+
+it('lets the bidders leave if Miles does not chase either one', () => {
+  const { mission, pick, bid, papers, dodge, input, finish } = negotiation(7.92)
+  pick('team')
+  bid()
+  papers()
+  for (let t = 0; t < 11.2; t += .1) mission.step(.1, 0)
+  expect(mission.objective).toMatchObject({ goal: 'Both bidders walked out.', prompt: 'Call them back' })
+  input()
+  dodge(1)
+  finish()
+  expect(mission.alternate).toBe(true)
   expect(mission.venture.terms).toBe('team')
 })
 
-it('restores the extension on abort and replay without carrying over a signature', () => {
-  const { mission, start, open, input, trace, settle } = dealStation()
-  open()
-  input(1)
-  input(0)
-  trace('WDDDDDS')
+it('keeps earlier bids when a bidder walks out', () => {
+  const { mission, pick, leg, input } = negotiation(7.92)
+  pick('team')
+  leg(-1)
+  expect(mission.objective).toMatchObject({ goal: 'Run the Series B bid to Apex.', progress: .25 })
+  mission.step(21, 0)
+  mission.step(.1, 0)
+  expect(mission.objective).toMatchObject({ goal: 'Apex walked out.', prompt: 'Call them back' })
+  expect(mission.attempt.errors).toBe(1)
+  input()
+  expect(mission.objective).toMatchObject({ goal: 'Run the Series B bid to Apex.', progress: .25 })
+  expect(mission.status).toBe('running')
+})
+
+it('starts a replay with no extension, bids or signature', () => {
+  const { mission, start, pick, bid, leg, papers, dodge, finish } = negotiation(7.92)
+  const play = (terms: 'founder' | 'team', sign: number) => {
+    pick(terms)
+    bid()
+    papers()
+    dodge(sign)
+    finish()
+  }
+  pick('team')
+  leg(-1)
   mission.leave()
   start()
-  open()
-  expect(mission.objective?.wires).toBeUndefined()
-  expect(mission.objective?.prompt).toBe('Spend extension')
-  input(0)
-  input(1)
-  trace('DDWDSDDWSSDDWDDSD')
-  settle()
+  expect(mission.objective?.goal).toBe('Pick one extension. It goes in both deals.')
+  play('founder', 1)
   mission.leave()
   start({ completed: [mission.job.id], discovered: [], outcome: 'acquired', terms: 'founder' })
-  open()
-  expect(mission.objective?.choices?.deal?.locked).toBe(false)
   expect(mission.venture).toEqual({})
-  input(1)
-  input(0)
-  trace('WDDDDDSDSDDWDD')
-  settle()
+  expect(mission.alternate).toBe(false)
+  play('team', -1)
   expect(mission.venture.terms).toBe('team')
   expect(mission.alternate).toBe(false)
 })

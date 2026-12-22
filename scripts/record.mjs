@@ -2890,7 +2890,7 @@ await p.addInitScript(
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :
           site === 'thekeynote' ? labels.some(label => /^LIVE  .* \/ 4s$/.test(label)) :
-          site === 'termsheetwar' ? labels.includes('WIRE 2 / 2') :
+          site === 'termsheetwar' ? window.hasHudLabel(labels, 'Run the Apex bid to Series B.') :
           action === 1 && labels.includes('E')
         if ((herding || launching || projecting || (reel && (captureChoice || shuttleChase))) && !reelScreens.has(site)) {
           await window.storeData(site + '.png', canvas.toDataURL().split(',')[1])
@@ -2983,7 +2983,7 @@ await p.addInitScript(
         const premium = cut.includes('founder') || (apex && !cut.includes('team'))
         if (!saved.completed.includes('termsheetwar') || saved.outcome !== (apex ? 'acquired' : 'independent') ||
             saved.terms !== (premium ? 'founder' : 'team'))
-          throw Error('Wire capture did not save the selected deal')
+          throw Error('Negotiation did not save the selected deal')
       }
       if (cut.endsWith('-runwayweather') && duration >= 38) {
         const saved = JSON.parse(localStorage.getItem('return-offer.progress.v1'))

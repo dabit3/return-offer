@@ -4,10 +4,8 @@ import type { Vehicle } from './actors'
 import type { Assets, Character } from './assets'
 import type { Job, Progress, Venture } from './career'
 import type { City } from './city'
-import type { ClosingWires } from './closing-wires'
 import type { Collision, Obstacle } from './collision'
 import type { Controls } from './controls'
-import type { DealTerms } from './deal'
 import type { DevinSession } from './devin'
 import type { Driving } from './driving'
 import { bearing, distance, offset, turn } from './math'
@@ -35,7 +33,6 @@ export interface Objective {
   seconds?: number
   boom?: BoomCue
   meeting?: MeetingDemo
-  wires?: ClosingWires
   phones?: {
     point: Point
     label: string
@@ -58,7 +55,6 @@ export interface Objective {
     items: string[]
     selected: number
     keyboardHint?: string
-    deal?: { terms: DealTerms, locked: boolean }
     sheet?: { question: string, rows?: [string, string, string][], shared?: boolean }
     meetup?: { screen: 'books' | 'wire' | 'post', question: string }
     devin?: { repo: string, message: [string, string], patch?: string[] }
@@ -74,6 +70,8 @@ export interface Objective {
   actionOnly?: boolean
   flash?: number
   direct?: boolean
+  // The camera faces the stage, not the way Miles is facing. Keep the marker on the ground, clear of signs.
+  staged?: boolean
 }
 
 export interface Crew {

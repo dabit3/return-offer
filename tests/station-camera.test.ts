@@ -5,14 +5,12 @@ import { screenAt } from '../src/keynote-shot'
 import { offset } from '../src/math'
 import { NotAFeature } from '../src/not-a-feature'
 import { PublicBeta } from '../src/public-beta'
-import { TermSheetWar } from '../src/term-sheet-war'
 import { TheKeynote } from '../src/the-keynote'
 
 const job = { x: 40, z: -60, yaw: .7 }
 
 it.each([
   ['Public Beta', PublicBeta], ['Board Budget', BoardBudget], ['Not a Feature', NotAFeature],
-  ['Term Sheet War', TermSheetWar],
 ] as const)('frames the %s screen without Miles in front of it', (_name, Mission) => {
   const station = new Group()
   station.position.y = 3
