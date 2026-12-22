@@ -74,7 +74,7 @@ export function tapedDemo(ctx: Screen, date: string, progress: number) {
   rect(ctx, '#e32c46', 0, 0, 106, 42)
   label(ctx, 'LIVE', 20, 31, 27)
   label(ctx, '40K WATCHING', 124, 30, 24)
-  label(ctx, 'ONE ORDER. ONE ROBOT.', 359, 31, 30, white)
+  label(ctx, 'JUST THE ONE ROBOT', 359, 31, 30, white)
   ctx.save()
   ctx.translate(0, 44)
   ctx.scale(2.6, 2.6)

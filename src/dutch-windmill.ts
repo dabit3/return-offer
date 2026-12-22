@@ -17,8 +17,8 @@ export function windTokenFounder() {
     id: 'ggp-dutch-windmill', name: title, area: 'Golden Gate Park',
     keywords: 'Dutch Windmill Tulip Garden Ocean Beach DePIN',
   }, title, 'Golden Gate Park · Dutch Windmill & Tulip Garden', [
-    'We put a smart contract on a 1903 windmill — minting 0.002 kilowatt-tokens per gust at a $120M FDV',
-    'Our governance votes are wind-weighted. The fog has veto power and the Parks Department is on read.',
+    'We put a 1903 windmill on the blockchain. Every gust mints you a token. On paper it’s worth $120M. It can’t charge my phone.',
+    'The windier it gets, the more your vote counts. Nobody’s told the Parks Department there’s a vote.',
     'We’re decentralizing energy production by putting one antique windmill on six different chains.',
   ])
 }

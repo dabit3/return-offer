@@ -19,9 +19,9 @@ export function spatialFounder() {
     keywords: 'Dewey granite column plaza palms AR goggles spatial commerce visionary founder',
     pitch: .02,
   }, 'Spatial-Commerce Visionary Founder', 'Union Square · The passthrough flagship', [
-    'Nobody needs physical storefronts when you can browse a $480 hoodie in 120Hz passthrough.',
-    'Our fitting rooms use spatial anchors. The hoodie fits every body except the one you’re wearing.',
-    'We replaced the checkout queue with an immersive queue. It’s the same wait, but now we can charge for depth.',
+    'Why go to a store? Put on these goggles, and you can look at a $480 hoodie from your own couch.',
+    'Our fitting room’s virtual. The hoodie looks great on you until it arrives.',
+    'We got rid of the checkout line. Now you wait in a virtual one. It’s just as long, but we can run ads in it.',
   ])
 }
 

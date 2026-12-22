@@ -78,7 +78,7 @@ export function beatPoetFounder() {
     id: 'north-beach-literary-corner', name: poetTitle, area: 'North Beach',
     keywords: 'North Beach Neon Bookstore Espresso Row City Lights Columbus Broadway Beat poetry',
   }, poetTitle, 'North Beach · Bookstore & Espresso Row', [
-    'I fine-tuned a 70B model on Kerouac and Sequoia memos — 40,000 paid subscribers for lowercase angst',
+    'I trained a model on Kerouac and Sequoia memos. 40,000 people pay me to be sad in lowercase.',
     'the entire beat generation fit in the context window. the espresso machine still refused to converge.',
     'our free verse is free tier. enjambment is a paid feature.',
   ])

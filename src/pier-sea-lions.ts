@@ -10,7 +10,7 @@ export function marineFounder() {
     keywords: 'K-Dock sea lions boardwalk marine consensus pinniped AI founder',
     pitch: -.13,
   }, 'Marine-Consensus AI Founder', 'Pier 39 · Pinniped Consensus Protocol', [
-    'We replaced Raft with a 400-pound Pinniped Consensus Protocol — 99.9% uptime, zero fish burned.',
+    'We replaced our consensus algorithm with sea lions. We’ve had 99.9% uptime. The rest of the time, somebody brought fish.',
     'When a node barks twice, it wins the election. When it barks three times, we call that an all-hands.',
     'Our moat is literal. The first investor to swim across gets a board seat. The second gets the wet board.',
   ])

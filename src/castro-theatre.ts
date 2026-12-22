@@ -36,7 +36,7 @@ export class CastroPremiere {
   interact(point: Point): Line[] {
     if (!this.near(point)) return []
     return [
-      spoken(speaker, 'Four hours. Fully generative. It’s about an intern waiting for their stock options to vest.'),
+      spoken(speaker, 'The whole film is AI, and it runs four hours. It’s about an intern waiting for his stock options to vest.'),
       spoken(speaker, 'The first three hours are just a loading bar. We call it slow cinema.'),
       spoken(speaker, 'There’s no post-credits scene. The options expire when you leave.'),
     ]

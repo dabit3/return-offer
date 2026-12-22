@@ -14,7 +14,7 @@ export function hydrofoilFounder() {
     keywords: 'Crissy Field beach Bay Golden Gate Bridge animated kites kiteboarding hydrofoil edge compute founder',
     pitch: .035,
   }, 'Hydrofoil Edge-Compute Founder', 'Crissy Field · Wind-Powered Inference', [
-    'We strapped liquid-cooled H100s to a kiteboard — zero data-center rent, unlimited Bay breeze.',
+    'We bolted a rack of H100s to a kiteboard. The Bay cools them for free, and nobody can evict you from the ocean.',
     'Our uptime guarantee is 99.9%, excluding slack tide, wind shadows, and anything Karl does after four.',
     'We lost a rack on the first jibe. Finance booked it as an off-site backup.',
   ])

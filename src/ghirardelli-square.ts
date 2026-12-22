@@ -18,8 +18,8 @@ export function dessertFounder() {
     keywords: 'rooftop neon marquee chocolate sundae hot fudge Artisanal Burn-Rate Dessert-Tech Founder',
     pitch: -.02,
   }, 'Artisanal Burn-Rate Dessert-Tech Founder', pitch, [
-    `${pitch}. We own the entire stack, right down to the spoon.`,
-    'The fudge is artisanal. The burn rate is industrial. That’s how we keep the margins warm.',
+    'The hot fudge is $19 because we own the entire stack, right down to the spoon.',
+    'We make the fudge by hand. We burn the money by hand, too.',
     'We tried a free tier, but everyone churned after the sample. Now the napkin is a subscription.',
   ])
 }
