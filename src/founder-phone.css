@@ -6,7 +6,7 @@
   inset: auto var(--phone-right) var(--phone-bottom) auto;
 }
 :is(#founder-phone, #phone-launch, #phone-toast).phone-driving {
-  --phone-bottom: max(calc(146px * var(--hud-scale)), calc(var(--hud-edge) + 90px), env(safe-area-inset-bottom));
+  --phone-bottom: max(calc(146px * var(--hud-scale)), calc(var(--hud-edge) + 90px), var(--banner-lift, 0px), env(safe-area-inset-bottom));
 }
 :is(#founder-phone, #phone-launch, #phone-toast).phone-touch {
   --phone-bottom: max(229px, calc(env(safe-area-inset-bottom) + 212px));

@@ -816,24 +816,32 @@ it.each([[844, 390], [390, 844], [667, 375]])('shows alerts, but not key hints, 
 })
 
 it.each([
-  [390, 844, true], [390, 844, false], [360, 640, true], [360, 640, false],
+  [390, 844, true], [390, 844, false], [360, 640, true], [360, 640, false], [320, 440, true],
   [667, 375, true], [667, 375, false], [844, 390, true], [844, 390, false],
-])('keeps a passenger’s caption, and a portrait alert above it, off the speedometer at %i×%i (touch %s)', (width, height, touch) => {
+])('keeps a passenger’s caption, the speedometer and the phone button apart at %i×%i (touch %s)', (width, height, touch) => {
   const { hud, controls, box, scale } = setup({ title: 'Series B Founder', goal: '' }, width, height)
   Object.assign(controls, { onFootMission: false, driving: true, touch })
   hud['radar'] = vi.fn()
-  hud.draw({ tip: 'Passenger aboard · EXIT again to cancel the ride with no fare', alert: true, sound: 'on',
-    line: { speaker: 'Series B Founder', text: 'I’m late to fire my co-founder. He’s also my husband. Drive.' },
-    drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
-  const speed = hud['speedBounds']!
-  const [caption, alert] = box.mock.calls.filter(call => call[5] === 8).map(call => call.slice(0, 4).map(Number))
-  const portrait = width < height
-  if (portrait) expect(alert[1] + alert[3]).toBeLessThanOrEqual(caption[1])
-  for (const [x, y, w, h] of portrait ? [caption, alert] : [caption]) {
-    expect(x).toBeGreaterThanOrEqual(0)
-    expect((x + w) * scale).toBeLessThanOrEqual(width)
-    expect(x + w <= speed.x || y + h <= speed.y || y >= speed.y + speed.h).toBe(true)
+  const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
+  const text = 'This starter’s older than my company, and it’s the only one that’s growing. Take the corners gently.'
+  const show = (line?: { speaker: string, text: string }) => {
+    box.mockClear()
+    hud.draw({ tip: 'Passenger aboard · EXIT again to cancel the ride with no fare', alert: true, sound: 'on', line,
+      drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+    const lift = parseFloat(setProperty.mock.calls.findLast(([name]) => name === '--banner-lift')![1]!)
+    return { lift, boxes: box.mock.calls.filter(call => call[5] === 8).map(call => call.slice(0, 4).map(Number)) }
   }
+  show()
+  expect(hud['speedBounds']).toBeDefined()
+  const { lift, boxes: [caption, alert] } = show({ speaker: 'Sourdough Founder', text })
+  const speed = hud['speedBounds']
+  const [x, y, w, h] = caption
+  expect(!speed || x + w <= speed.x || y + h <= speed.y || y >= speed.y + speed.h).toBe(true)
+  if (width < height) {
+    expect(speed).toBeUndefined()
+    expect(alert[1] + alert[3]).toBeLessThanOrEqual(y)
+    expect(height - lift).toBeLessThan(alert[1] * scale)
+  } else expect(lift).toBe(0)
 })
 
 it.each([

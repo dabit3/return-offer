@@ -1355,19 +1355,10 @@ export class Hud {
     if (speed && x + w > speed.x && y + h > speed.y && y < speed.y + speed.h) y = speed.y - bannerGap - h
     this.box(x, y, w, h, black, 8)
     lines.forEach((s, i) => this.text(s, x + w / 2, y + pad / 2 + row * (i + .5), font, white, 'center'))
+    return y
   }
 
   private subtitleLayout(line: Subtitle) {
-    const box = this.subtitleAboveActions(line)
-    const speed = this.speedBounds
-    if (!speed || this.layout.tiny || box.x + box.width <= speed.x || box.y + box.h <= speed.y ||
-      box.y >= speed.y + speed.h) return box
-    if (this.layout.narrow) return { ...box, y: speed.y - bannerGap - box.h }
-    const lane = this.bottomLane()
-    return this.subtitleBox(line, { ...lane, w: speed.x - bannerGap - lane.x })
-  }
-
-  private subtitleAboveActions(line: Subtitle) {
     const { panel } = this.controls
     const full = this.subtitleBox(line, this.bottomLane(0, false))
     // Make room for an action button only when the full-width caption would reach it.
@@ -1695,7 +1686,7 @@ export class Hud {
     c.restore()
   }
 
-  private speedometer(drive: NonNullable<Display['drive']>) {
+  private speedometer(drive: NonNullable<Display['drive']>, line?: Subtitle) {
     const { compact, narrow, short, edge, unit } = this.layout
     const speed = Math.round(Math.abs(drive.speed) * 2.23694)
     const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
@@ -1706,6 +1697,11 @@ export class Hud {
     const y = !this.controls.touch ? this.height - h - edge :
       narrow && !short ? this.height - h - (innerHeight < 430 ? 114 : 210) / this.scale :
         (this.layout.thumb ? this.layout.thumb + 12 : 60) / this.scale
+    if (line) {
+      // Phones have no room for both, so the gauge gives way until the caption ends.
+      const caption = this.subtitleLayout(line)
+      if (caption.x + caption.width > x && caption.y + caption.h > y && caption.y < y + h) return
+    }
     const mid = y + (short ? 25 : 37) * u
     this.speedBounds = { x, y, w, h }
     this.box(x, y, w, h, black, 10)
@@ -1928,7 +1924,8 @@ export class Hud {
       this.box(edge, edge, 182 * unit, 40 * unit, black, 7)
       this.routeLabel(data.missionLabel.toUpperCase(), edge + 15 * unit, edge + 20 * unit, unit)
     }
-    if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
+    const line = !captioned && !task?.cue?.caption && !task?.boom && !(result && short) ? data.line : undefined
+    if (data.drive && !data.drive.cockpit) this.speedometer(data.drive, line)
     this.heatBounds = undefined
     let bannerTop = 0
     if (data.heat && !data.telescope && !data.obscura && !data.objective?.dialogue) {
@@ -1953,10 +1950,10 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line && !captioned && !task?.cue?.caption && !task?.boom && !(result && short)) {
+    if (line) {
       // When a route cue and dialogue displace the card, the deadline is already running.
       const deadline = !this.missionBounds && task?.cue && !result ? task.seconds : undefined
-      bannerBottom = this.subtitle(data.line, deadline) - bannerGap
+      bannerBottom = this.subtitle(line, deadline) - bannerGap
     }
     const promptY = this.promptY(bannerBottom)
     if (result || inline) {
@@ -1986,7 +1983,9 @@ export class Hud {
     if (tip && data.reconnecting && !this.tipFits(tip)) tip = undefined
     if (tip) this.tip(tip)
     const notice = !result && data.alert && !data.reconnecting && !wide ? data.tip : undefined
-    if (notice) this.notice(notice, data.objective?.prompt, promptY, bannerBottom)
+    const bannersTop = notice ? this.notice(notice, data.objective?.prompt, promptY, bannerBottom) : bannerBottom + bannerGap
+    const lift = data.drive && this.layout.narrow && (line || notice) ? this.height - bannersTop + bannerGap : 0
+    this.canvas.parentElement!.style.setProperty('--banner-lift', lift * this.scale + 'px')
     this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + (tip?.h ?? tipHeight)) * this.scale + 'px')
     const touchButtons = touch ? this.controls.touchLayout() : undefined
     if (touchButtons) {
