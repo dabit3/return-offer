@@ -76,8 +76,8 @@ function until(mission: FirstHire, move: (seconds: number) => void, cue: string)
   expect(mission.objective?.cue?.text).toBe(cue)
 }
 
-function finale(input = 'keyboard') {
-  const run = setup(input)
+function finale(input = 'keyboard', fps = 30) {
+  const run = setup(input, fps)
   const { move, mission } = run
   move(10.9 / 4.32, 1)
   move(8.8 / 4.32, -1)
@@ -110,6 +110,15 @@ it.each([[0.2, 0, undefined], [0.4, 0, 'CLOSE ONE'], [0.7, 1, 'CAUGHT']])('gives
   move(0.2)
   expect(mission['attempt'].errors).toBe(errors)
   expect(mission.objective?.cue?.text).toBe(cue)
+})
+
+it.each([15, 60])('catches the same late dodge at %s fps', fps => {
+  const { mission, move } = finale('keyboard', fps)
+  move(2.4 / 4.32, 0, 1)
+  for (let i = 0; i < 100 && mission.objective?.cue?.text !== 'STEP ASIDE'; i++) move(1 / 15)
+  move(7 / 15)
+  move(0.8, -1, -1)
+  expect(mission['attempt'].errors).toBe(1)
 })
 
 it('points Miles behind the next bot, including after he runs past it', () => {

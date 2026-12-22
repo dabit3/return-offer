@@ -53,6 +53,7 @@ export class FirstHire extends Assignment {
   private tries = 0
   private beeps = 0
   private closest = Infinity
+  private was?: Spot
 
   constructor(crew: Crew) {
     super(crew, firstHire, 'kim', firstHireLines, 'valley', ['relay', 'ding', 'gate'])
@@ -84,6 +85,7 @@ export class FirstHire extends Assignment {
     this.bumped = false
     this.tries = 0
     this.closest = Infinity
+    this.was = undefined
     this.next = undefined
     this.room.guide()
     this.room.lure()
@@ -129,6 +131,18 @@ export class FirstHire extends Assignment {
     this.muted++
     this.room.update(this.muted, i)
     this.crew.sound.play('gate', 0.8, 0.9 + 0.18 * this.muted)
+  }
+
+  // Small slices with Miles moving too, so a dodge counts the same at any frame rate once the lane is red.
+  private race(dt: number, bot: Bot, i: number, player: Spot) {
+    const slices = this.last === 'lock' || this.last === 'charge' ? Math.ceil(dt * 60 - 1e-6) : 1
+    const from = this.was ?? player
+    for (let n = 1; n <= slices && bot.forward < doorway; n++) {
+      this.charge(dt / slices, bot, i, {
+        forward: from.forward + (player.forward - from.forward) * n / slices,
+        side: from.side + (player.side - from.side) * n / slices,
+      })
+    }
   }
 
   private charge(dt: number, bot: Bot, i: number, player: Spot) {
@@ -217,7 +231,7 @@ export class FirstHire extends Assignment {
         bot.forward = approach(bot.forward, doorway + 1.25, dt * 2.8)
         bot.side = approach(bot.side, lane * 1.92, dt * 3)
       } else if (last) {
-        this.charge(dt, bot, i, player)
+        this.race(dt, bot, i, player)
       } else if (push) {
         if (!bot.pushed) sound.play('relay', 0.36, 1 + lane * 0.12)
         // The closer Miles gets, the faster they retreat. Funnel into separate seats at the door.
@@ -234,6 +248,7 @@ export class FirstHire extends Assignment {
       this.carts[i].update(city, bot.body, this.elapsed + i, push, bot.forward >= doorway,
         last && bot.forward < doorway ? this.heading : undefined)
     }
+    this.was = player
     const loose = this.muted < 2 ? this.bots.filter(bot => bot.forward < doorway) : []
     const away = (bot: Bot) => Math.hypot(bot.forward - player.forward, bot.side - player.side)
     // Keep pointing at one bot unless Miles starts pushing another.
