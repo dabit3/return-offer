@@ -6,7 +6,7 @@ import type { Controls } from '../src/controls'
 import { Game } from '../src/game'
 import { Pitch } from '../src/pitch'
 import type { Sound } from '../src/sound'
-import { errorPenaltyMs } from '../src/scoring'
+import { errorPenaltyMs, missionPoints } from '../src/scoring'
 import { batchSize } from '../src/story-input'
 
 vi.mock('../src/world', () => ({ World: vi.fn() }))
@@ -478,6 +478,23 @@ describe('Career saves', () => {
     expect(saved.performance.score).toBe(score)
     expect(saved.state.side).toBeUndefined()
   })
+
+  it.each([[13, 'Finish the last side job for +3,900,000 pts'], [14, '+3,900,000 pts for finishing all 15 side jobs']])(
+    'shows the bonus for every side job on the card with %i already done', (done, outlook) => {
+      const career = resume()
+      const runs = Object.fromEntries(Array.from({ length: done as number }, (_, i) => ['side' + i, { activeMs: 30_000, errors: 0 }]))
+      career.adoptSide({ runs, attempts: {} })
+      const before = career.performance.score
+      career.startAttempt(gig).activeMs = 30_000
+      expect(career.complete(gig, position, 0)).toBe(true)
+      expect(career.scorecard(gig, { activeMs: 30_000, errors: 0 }, true, 0)?.outlook).toBe(outlook)
+      const { score } = career.performance
+      expect(score - before).toBe(missionPoints({ activeMs: 30_000, errors: 0 }) + (done === 14 ? 3_900_000 : 0))
+      career.startAttempt(gig).activeMs = 1000
+      expect(career.complete(gig, position, 0)).toBe(false)
+      expect(career.scorecard(gig, { activeMs: 1000, errors: 0 }, false, 0)?.outlook).toBeUndefined()
+      expect(resume().performance.score).toBe(score)
+    })
 
   it('does not invent clears for old saves or credit malformed or unearned times', () => {
     const old = resume()

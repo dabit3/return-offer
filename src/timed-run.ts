@@ -87,7 +87,7 @@ function course(id: TimedRunId, city: City, runs: Partial<TimedRuns>): Course {
       return {
         timer: run, start: deckStart(city), car: true, goal: 'Drive the deck to the bottom of the hill.',
         begin: () => run.interact(deckPickup),
-        step: (dt, _, crew) => run.deliver(position(crew)) ? 'done' : run.tick(dt, silent) ? 'failed' : undefined,
+        step: (dt, _, crew) => run.tick(dt, silent) ? 'failed' : run.deliver(position(crew)) ? 'done' : undefined,
         objective: at => run.seconds === undefined ? undefined : run.objective(at, false),
       }
     }
@@ -96,7 +96,7 @@ function course(id: TimedRunId, city: City, runs: Partial<TimedRuns>): Course {
       return {
         timer: run, start: { ...lombardStart, yaw: lombardStartYaw }, car: true, goal: 'Drive every ring down the hairpins.',
         begin: at => run.interact(at),
-        step: (dt, _, crew) => passed(run.advance(position(crew))) ?? (run.tick(dt, silent) ? 'failed' : undefined),
+        step: (dt, _, crew) => run.tick(dt, silent) ? 'failed' : passed(run.advance(position(crew))),
         objective: at => run.objective(at, true),
       }
     }
@@ -106,7 +106,7 @@ function course(id: TimedRunId, city: City, runs: Partial<TimedRuns>): Course {
         timer: run, start: demoStart, car: true, goal: 'Drive through all six gates.',
         begin: at => run.start(at),
         step: (dt, from, { driving }) =>
-          passed(run.advance(from, driving.active!, driving.bumped)) ?? (run.tick(dt) ? 'failed' : undefined),
+          run.tick(dt) ? 'failed' : passed(run.advance(from, driving.active!, driving.bumped)),
         objective: at => run.objective(at, true, false),
       }
     }
@@ -117,8 +117,9 @@ function course(id: TimedRunId, city: City, runs: Partial<TimedRuns>): Course {
         timer: run, start: twinPeaksDriftStart, car: true, goal: 'Drive through all six rings.',
         begin: at => run.start(at),
         step: (dt, from, { driving }) => {
+          // The drift counts only the part of the last frame before the ring.
           const gate = run.advance(from, driving.active!, driving.slip, slid(driving), dt)
-          return passed(gate) ?? (run.tick(dt) ? 'failed' : undefined)
+          return run.tick(dt) ? 'failed' : passed(gate)
         },
         objective: at => run.objective(at, true, false),
       }
@@ -129,7 +130,7 @@ function course(id: TimedRunId, city: City, runs: Partial<TimedRuns>): Course {
         timer: run, start: ferryDashStart, car: true, goal: 'Drive through all seven arches.',
         begin: at => run.start(at),
         step: (dt, from, { driving }) =>
-          passed(run.advance(from, driving.active!, driving.bumped)) ?? (run.tick(dt) ? 'failed' : undefined),
+          run.tick(dt) ? 'failed' : passed(run.advance(from, driving.active!, driving.bumped)),
         objective: at => run.objective(at, true, false),
       }
     }

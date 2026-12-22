@@ -454,7 +454,8 @@ export class Career {
     const run = scored && this.sideRun(job) || { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
     const earned = points(missionPoints(run))
     if (!scored) return { heading: 'Practice   /   ' + earned, detail: runStats(run) + '   ·   Score unchanged', better: [] }
-    return { heading: '+' + earned, detail: runStats(run) + '   ·   ' + points(this.performance.score) + ' total', better: [], outlook: this.sideGoal }
+    const outlook = this.sideJobsLeft ? this.sideGoal : '+' + points(allSideJobsPoints) + ' for finishing all ' + sideJobCount + ' side jobs'
+    return { heading: '+' + earned, detail: runStats(run) + '   ·   ' + points(this.performance.score) + ' total', better: [], outlook }
   }
 
   // Only the next story mission owns the saved attempt. A side job keeps its own. Practice is detached.

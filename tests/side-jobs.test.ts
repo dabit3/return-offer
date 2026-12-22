@@ -47,7 +47,7 @@ function setup() {
   return { scores, ledger, id, save, saved, clock, send, finish }
 }
 
-const recorded = new Map<string, { frames: number[][], attempt: MissionRun }>()
+const recorded = new Map<string, { frames: number[][], attempt: MissionRun, text: string }>()
 function record(job: string, progress: Progress) {
   const known = recorded.get(job)
   if (known) return known
@@ -63,7 +63,7 @@ function record(job: string, progress: Progress) {
     assignment!.step(tick, 0)
     voice.tick(tick)
   }
-  const result = { frames, attempt: run.attempt }
+  const result = { frames, attempt: run.attempt, text: assignment!.result }
   recorded.set(job, result)
   return result
 }
@@ -108,6 +108,65 @@ describe('side jobs in the verified score', () => {
     expect(missionPoints(side!.runs[job])).toBeGreaterThan(0)
     expect(kept).toEqual(attempt)
     expect(scores.read('owner', id)).toMatchObject({ completed: 1, phase: 'ready', side })
+  }, 60_000)
+
+  it.each(ids.slice(8))('shows the scored time as the course time of %s', job => {
+    const { attempt, text } = record(job, { completed: ['localhost'], discovered: [] })
+    const [, minutes, seconds] = text.match(/(?:(\d+):)?(\d+\.\d+)/)!
+    const styled = text.includes('Style Bonus') ? 2 : 0
+    const shown = Number(minutes ?? 0) * 60 + Number(seconds) + styled
+    expect(Math.abs(shown - attempt.activeMs / 1000), text).toBeLessThan(.07)
+  }, 60_000)
+
+  // Plays the recorded inputs. Before the frame that crosses the given gate, it leaves that much time on the clock.
+  function rerun(job: string, left?: number, last = false) {
+    const { frames } = record(job, { completed: ['localhost'], discovered: [] })
+    const begin = () => {
+      const run = start({ completed: ['localhost'], discovered: [] }, job)
+      const { timer } = (run.assignment as unknown as { course: { timer: { seconds?: number, checkpoint?: number, best?: number } } }).course
+      const step = (frame: number[]) => {
+        run.voice.sync(run.input.read(frame).cue)
+        run.assignment!.step(tick, 0)
+        run.voice.tick(tick)
+      }
+      return { run, timer, step }
+    }
+    const first = begin()
+    let gate = frames.length - 1
+    if (!last) for (gate = 0; !first.timer.checkpoint; gate++) first.step(frames[gate])
+    if (!last) gate--
+    const { run, timer, step } = begin()
+    for (const frame of frames.slice(0, gate)) step(frame)
+    timer.seconds = left
+    step(frames[gate])
+    return { status: run.assignment!.status, settled: run.assignment!.settled, checkpoint: timer.checkpoint }
+  }
+
+  it.each(['lombard-trial', 'zero-disengagement', 'twin-peaks-drift', 'ferry-dash'])('ends %s when time runs out at a gate', job => {
+    expect(rerun(job, tick / 2).status).toBe('failed')
+    expect(rerun(job, tick * 1.5)).toMatchObject({ settled: false, checkpoint: 1 })
+  }, 60_000)
+
+  it.each(['deck-drop', 'lombard-trial', 'zero-disengagement', 'ferry-dash'])('needs time left on the clock to finish %s', job => {
+    expect(rerun(job, tick / 2, true).status).toBe('failed')
+    expect(rerun(job, tick * 1.5, true).settled).toBe(true)
+  }, 60_000)
+
+  it('keeps an earlier best and counts earlier tries in the score, not in the course time', () => {
+    const { frames, attempt: clean, text } = record('ferry-dash', { completed: ['localhost'], discovered: [] })
+    const run = start({ completed: ['localhost'], discovered: [],
+      side: { runs: {}, attempts: { 'ferry-dash': { activeMs: 5000, errors: 1 } } } }, 'ferry-dash')
+    const { timer } = (run.assignment as unknown as { course: { timer: { best?: number } } }).course
+    timer.best = 1
+    for (const frame of frames) {
+      run.voice.sync(run.input.read(frame).cue)
+      run.assignment!.step(tick, 0)
+      run.voice.tick(tick)
+    }
+    expect(timer.best).toBe(1)
+    expect(run.assignment!.result.split(' · ')[1]).toBe(text.split(' · ')[1])
+    expect(run.attempt.activeMs).toBeCloseTo(clean.activeMs + 5000)
+    expect(run.attempt.errors).toBe(1)
   }, 60_000)
 
   it('signs a higher score under the same run ID when side jobs follow the finale', async () => {
