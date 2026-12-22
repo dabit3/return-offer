@@ -87,10 +87,11 @@ export function ghostOf(mesh: InstancedMesh, material: Material) {
   ghost.receiveShadow = true
   ghost.renderOrder = 3 // After glass and water, so they still show through the tree.
   ghost.visible = false
-  mesh.onBeforeRender = () => {
+  mesh.onBeforeRender = (_gl, _scene, camera) => {
+    // Mirrors and other passes leave the ghost as the follow camera set it.
+    if (camera !== follow.value) return
     ghost.visible = false
-    const camera = follow.value
-    if (!camera || !nearFade.value) return
+    if (!nearFade.value) return
     eye.setFromMatrixPosition(camera.matrixWorld)
     camera.getWorldDirection(level).setY(0).normalize()
     for (let i = 0; i < mesh.count && !ghost.visible; i++) {
