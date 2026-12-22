@@ -43,6 +43,7 @@ def pronunciation(text):
         "$10,000": "ten thousand dollars", "$3.65M ARR": "three point six five million A R R",
         "$6,000": "six thousand dollars", "$8,000": "eight thousand dollars",
         "$400,000": "four hundred thousand dollars", "CMO": "C M O", "L.A.": "L A.",
+        "HR ": "H R ", "p(doom)": "P doom", "$22 Pre": "twenty-two dollar Pre", ".412": "four twelve",
     }.items():
         text = text.replace(word, reading)
     text = re.sub(r"^(\d+)s · ", r"\1 seconds. ", text)

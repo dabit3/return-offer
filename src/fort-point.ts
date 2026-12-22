@@ -29,7 +29,7 @@ export function defenseTechFounder() {
   }, title, pitch, [
     pitch + ' — our latency is classified, and our moat is the actual bay.',
     'The data never leaves the premises. Neither does the intern carrying it up three flights of stairs.',
-    'We pivoted to brick as a service. Each additional nine of uptime is another foot of wall.',
+    'We pivoted to brick as a service. If you want better uptime, we build you a thicker wall.',
   ])
 }
 

@@ -26,7 +26,7 @@ it('has distinctive discovery stops with clear arrivals, nearby founders and thr
       expect(collision.blocked(at(1.75))).toBe(false)
     }
     for (const [founder, landmark, quote] of [
-      [vertical, conservatory, '$19 per arugula leaf, zero sun'],
+      [vertical, conservatory, '$19 a leaf'],
       [cold, oceanBonfire, '52-degree Pacific swells, 110 supplements, and an LLM-optimized sleep mask'],
     ] as const) {
       expect(founder.near(landmark)).toBeUndefined()

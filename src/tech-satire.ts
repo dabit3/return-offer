@@ -33,7 +33,7 @@ const scenes = [
   {
     id: 'fractional-cto', name: 'The Fractional CTO', area: 'Financial District',
     x: 4778, z: -3928, yaw: 1.52, range: 130,
-    ad: ['SEED ROUND', 'No product. Two oversubscribed rounds.', 'THE NEXT ROUND IS ALREADY FULL'],
+    ad: ['SEED ROUND', 'We’ll build it once we stop raising.', 'THE NEXT ROUND IS ALREADY FULL'],
     colors: ['#f7d341', '#23171b', '#342524'],
     encounter: {
       character: 'isaac', pose: 'explain', speaker: 'Fractional CTO', prompt: 'Hear the equity-only pitch',

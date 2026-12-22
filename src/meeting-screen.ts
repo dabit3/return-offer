@@ -118,7 +118,7 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
     const act = controls.touch ? 'swipe ' + way : controls.gamepad ? 'push the left stick ' + way : 'press ' + keys
     advice = warmup ? act[0].toUpperCase() + act.slice(1) : 'Stuck? Next, ' + act
   }
-  const done = warmup ? 'Both seated. Now the real meeting.' : 'Meeting in progress'
+  const done = warmup ? 'Both seated. Now for the actual meeting.' : 'Meeting in progress'
   text(solved ? done : advice || guide, boardX + boardWidth / 2, 606, 24, advice || warmup ? gold : muted, 'center')
 
   const rx = stacked ? 24 : 722, ry = stacked ? 638 : 96, rw = w - rx - 24
@@ -126,7 +126,7 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
   box(rx, ry, rw, stacked ? 148 : 300, light, 13)
   if (warmup) {
     text('PRACTICE', rx + 20, ry + 36, 27, ink, 'left', mono)
-    const lessons = ['One move slides both.', 'Walls stop a bot.', 'So park one, move one.']
+    const lessons = ['Both bots slide together.', 'A wall stops a bot.', 'So park one at a wall.']
     lessons.forEach((lesson, i) => text(lesson, rx + 20, ry + (stacked ? 68 + i * 28 : 101 + i * 69), stacked ? 22 : 26, ink))
   } else {
     text('INVOICE', rx + 20, ry + 36, 27, ink, 'left', mono)
@@ -142,7 +142,7 @@ export function drawMeeting(c: CanvasRenderingContext2D, controls: Controls, sca
     if (!stacked) for (let i = 0; i < 3; i++) box(rx + 20, ry + 65 + i * 69, rw - 40, 2, '#d1d6d3')
   }
   const clock = !warmup && !game.moves && 'Clock starts when you move.'
-  const tip = warmup ? 'No clock. No score.' : stacked && clock || (seated ? 'Keep one bot parked.' : 'Walls & bots stop slides.')
+  const tip = warmup ? 'This part isn’t scored.' : stacked && clock || (seated ? 'Keep one bot parked.' : 'Walls & bots stop slides.')
   const buttonY = h - 96
   if (!solved) {
     text(tip, rx + rw / 2, stacked ? 816 : 452, 26, mint, 'center')

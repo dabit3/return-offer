@@ -16,8 +16,8 @@ const dialogue = [
   spoken('Carmen', 'Five hundred bucks for the pilot. That’s more than my chef makes in a shift, so don’t tell him. Get Kim’s signature before my order ships twice.'),
   spoken('Kim', 'Keep up and I’ll sign. Sitting is for people with managers.'),
   spoken('Kim', 'Signed! Beat that robot back to Carmen!'),
-  spoken('Carmen', 'One delivery. Five hundred dollars. Your automation sounds out of breath.'),
-  spoken('Carmen', 'Two robots. You automated the mistake.'),
+  spoken('Carmen', 'So I paid five hundred dollars, and you ran it over here yourself. Your automation sounds out of breath.'),
+  spoken('Carmen', 'You sent two robots. Great. You automated the mistake.'),
 ]
 
 const pace = 1.65
@@ -114,7 +114,7 @@ export class PaidPilot extends Assignment {
     const carmen = this.contact.position
     switch (this.phase) {
       case 'pickup': return {
-        title, goal: 'Catch Carmen for the dispatch slip.', detail: 'Two walking meetings. One delivery.',
+        title, goal: 'Catch Carmen for the dispatch slip.', detail: 'Carmen first, then Kim. They won’t stop walking.',
         destination: carmen, direct: true,
         prompt: distance(this.crew.runner.position, carmen) < 2.3 ? 'Take dispatch slip' : undefined,
       }

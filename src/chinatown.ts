@@ -18,7 +18,7 @@ export const dimSumFounder = () => new LandmarkFounder(at(-8.98, 2.98), at(-8.20
   id: 'dragon-gate-dim-sum', name: 'Dragon Gate · Dim-Sum Logistics', area: 'Chinatown · Grant Ave & Bush St',
   keywords: 'Dragon Gate Grant Bush Chinatown Vertical-AI Dim-Sum Logistics Founder',
 }, 'Vertical-AI Dim-Sum Logistics Founder', 'Chinatown · Dragon Gate', [
-  "We're building Palantir for soup dumplings — sub-millisecond bamboo-steamer telemetry.",
+  'We’re Palantir for soup dumplings. There’s a sensor in every steamer. If yours goes cold, I know before you do.',
   'Every xiao long bao gets a digital twin. The twins have better margins; nobody can send them back for going cold.',
   'We call it a Series A basket. Investors each get one dumpling, but the lead gets the chili crisp rights.',
 ])

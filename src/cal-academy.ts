@@ -26,7 +26,7 @@ export const biotechLongevityFounder = () => new LandmarkFounder(point(9, front 
 }, 'Biotech Longevity Founder', pitch, [
   `${pitch}. The GPUs are carbon-neutral if you count every fern as a cofounder.`,
   'Our moss is in a double-blind trial. So far it has outlived two CTOs and a seed extension.',
-  'We hit net zero on cloudy days by moving all the inference to the compost pile.',
+  'On cloudy days the solar panels quit, so we burn compost. The servers smell terrible, but we’re net zero.',
 ])
 
 export function calAcademyObstacles(collision: Collision) {

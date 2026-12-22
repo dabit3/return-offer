@@ -23,8 +23,8 @@ export const stealthDemo: Site = { name: title, ...center, range: 80, models: []
 
 const pitches = [
   {
-    topic: 'TRACTION', metric: '0 DAU / $80M', caption: 'Pre-user, not pre-revenue.',
-    pitch: 'Zero daily users, eighty million post. Every user we don’t have is a churn event we prevented.',
+    topic: 'TRACTION', metric: '0 DAU / $80M', caption: 'We’ll have revenue once we have a user.',
+    pitch: 'We’re worth eighty million, and we don’t have a single user. That’s why nobody’s ever churned.',
     investor: 'Maya · Seed VC', roast: 'So the retention chart is flat because the denominator is zero. That’s one way to avoid a down round.',
   },
   {

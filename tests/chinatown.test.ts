@@ -88,7 +88,7 @@ it('keeps Grant Avenue, Bush Street and the sidewalks clear at the Dragon Gate',
     expect(founder.place.id).toBe('dragon-gate-dim-sum')
     expect(founder.interact({ x: founder.spot.x + 3.1, z: founder.spot.z })).toEqual([])
     const lines = Array.from({ length: 3 }, () => founder.interact(founder.place)[0].text)
-    expect(lines[0]).toContain('sub-millisecond bamboo-steamer telemetry')
+    expect(lines[0]).toContain('a sensor in every steamer')
     expect(new Set(lines).size).toBe(3)
     expect(founder.interact(founder.place)[0].text).not.toBe(lines[2])
   } finally {

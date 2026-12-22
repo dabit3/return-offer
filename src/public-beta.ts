@@ -127,6 +127,6 @@ export class PublicBeta extends FounderStation {
     if (run.failed) return this.showFailure('Three misses. The queue fell over.')
     if (!run.complete) return
     this.stage!.root.visible = false
-    this.succeed('BETA LIVE', 'Three carts loaded. The server’s still up. I just lost twenty bucks.')
+    this.succeed('BETA LIVE', 'All three carts are loaded, and the server’s still up. I had twenty bucks on it crashing.')
   }
 }

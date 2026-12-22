@@ -24,7 +24,7 @@ export class IncidentReview extends Assignment {
     super(crew, {
       id: 'incidentreview', name: 'Everything Is Fine', area: 'Crissy Field', type: 'story',
       ...hut, payout: 0, result: 'Service restored',
-      brief: 'Cut the ticket feed at the Warming Hut or risk a faster live rollback.',
+      brief: 'Get support back online. Stop the ticket feed first, or roll back now and risk a jam.',
     }, 'priya', [briefing, restored], 'incident', ['motor', 'looseleaf', 'page', 'breaker', 'relay', 'decline', 'ding'])
   }
 

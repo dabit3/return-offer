@@ -63,7 +63,7 @@ export class BoardBudget extends FounderStation {
   private walkedOut = 0
   private windows?: ReturnType<BoardBudget['buildWindows']>
   private kit = new BudgetKit()
-  protected get intro() { return 'Three windows, three credits and no staff. I also brought an opinion. That one’s free.' }
+  protected get intro() { return 'You’ve got three windows and nobody to run them. I brought you three credits and an opinion. The opinion’s free.' }
 
   constructor(crew: Crew) {
     super(crew, {
@@ -366,7 +366,7 @@ export class BoardBudget extends FounderStation {
     const { runner, controls, sound } = this.crew
     if (this.stage === 'report') {
       if (this.clock < reportSeconds) return
-      if (this.lost) this.succeed('BUDGET APPROVED', 'A few walked out. The board calls that churn. I call it the address of your next hire.')
+      if (this.lost) this.succeed('BUDGET APPROVED', 'A few walked out. The board calls that churn. I call it hiring for the wrong window.')
       else this.succeed('NO NOTES', 'Everyone got served. I’ll tell the board it was the strategy, and not the running.')
       return
     }
