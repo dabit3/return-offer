@@ -3,8 +3,8 @@ import { Assignment, frameShot, type Crew, type Objective } from './assignment'
 import type { Job } from './career'
 import type { Obstacle } from './collision'
 import { firstHireLines } from './dialogue'
-import { approach, bearing, clamp, type Point } from './math'
-import { conferenceRoom, meetingBot, doorway, plaza, plazaYaw } from './conference-room'
+import { approach, bearing, clamp, turn, type Point } from './math'
+import { conferenceRoom, decoy, meetingBot, doorway, plaza, plazaYaw, type Spot } from './conference-room'
 
 export const firstHire: Job = {
   id: 'firsthire', name: 'Headcount of One', area: 'Ferry Plaza', type: 'story',
@@ -14,6 +14,10 @@ export const firstHire: Job = {
 
 const limit = 45
 const starts = [3.5, 1.3, 4.8]
+const post = { forward: 1.9, side: 0 }
+const reach = 1.4
+const aimTime = 0.9
+const lockTime = 0.65
 const interview = plaza(-6, 1.6)
 
 function local(point: Point) {
@@ -26,9 +30,7 @@ function local(point: Point) {
   }
 }
 
-interface Bot {
-  forward: number
-  side: number
+interface Bot extends Spot {
   pushed: boolean
   body: Obstacle
 }
@@ -39,6 +41,13 @@ export class FirstHire extends Assignment {
   private carts
   private bots: Bot[] = []
   private muted = 0
+  private next?: Bot
+  // With two muted, the last bot stops running away and charges at Miles.
+  private last: 'wait' | 'aim' | 'lock' | 'charge' | 'caught' = 'wait'
+  private timer = 0
+  private heading = Math.PI
+  private target: Spot = { forward: doorway, side: 0 }
+  private bumped = false
 
   constructor(crew: Crew) {
     super(crew, firstHire, 'kim', firstHireLines, 'valley', ['relay', 'ding', 'gate'])
@@ -72,6 +81,13 @@ export class FirstHire extends Assignment {
 
   private lineUp() {
     this.muted = 0
+    this.last = 'wait'
+    this.timer = 0
+    this.heading = Math.PI
+    this.bumped = false
+    this.next = undefined
+    this.room.guide()
+    this.room.lure()
     for (const [i, bot] of this.bots.entries()) {
       Object.assign(bot, { forward: starts[i], side: (i - 1) * 2.55, pushed: false })
       Object.assign(bot.body, plaza(bot.forward, bot.side))
@@ -87,11 +103,96 @@ export class FirstHire extends Assignment {
     const title = this.job.name
     if (this.phase === 'intro') return { title, goal: this.job.brief, dialogue: true, prompt: this.introPrompt }
     if (this.phase === 'offer') return { title, goal: 'Rollback complete · June signed', dialogue: true }
+    const finale = this.phase === 'herd' && this.muted === 2
     return {
-      title, goal: this.phase === 'quiet' ? 'All quiet. Kim is rolling back.' : 'Walk behind the bots to herd them in.',
+      title, goal: this.phase === 'quiet' ? 'All quiet. Kim is rolling back.'
+        : finale ? 'Last bot charges at you. Dodge so it rolls into the room.' : 'Walk behind the bots to herd them in.',
+      feedback: finale && this.bumped ? 'It caught you. Move left or right when the lane turns red.' : undefined,
+      cue: finale ? this.warning : this.phase === 'herd' ? this.lead : undefined,
       detail: this.muted + ' / 3 muted' + (this.phase === 'quiet' ? '' : '  ·  Rollback paused'),
       seconds: this.phase === 'herd' ? limit - this.clock : undefined, progress: this.muted / this.bots.length,
     }
+  }
+
+  private get lead() {
+    const bot = this.next
+    if (!bot) return
+    const player = local(this.crew.runner.position)
+    const behind = bot.forward - player.forward > 0.6 && Math.abs(bot.side - player.side) < reach
+    return { text: bot.pushed ? 'KEEP WALKING' : behind ? 'WALK FORWARD' : 'GET BEHIND THE BOT' }
+  }
+
+  private get warning() {
+    if (this.last === 'wait') return { text: 'STAND IN THE DOORWAY' }
+    if (this.last === 'aim') return { text: 'WAIT FOR RED' }
+    return { text: this.last === 'caught' ? 'CAUGHT' : 'STEP ASIDE', warning: true }
+  }
+
+  private mute(i: number) {
+    this.muted++
+    this.room.update(this.muted, i)
+    this.crew.sound.play('gate', 0.8, 0.9 + 0.18 * this.muted)
+  }
+
+  private charge(dt: number, bot: Bot, i: number, player: Spot) {
+    const { sound } = this.crew
+    const enter = (state: typeof this.last) => {
+      this.last = state
+      this.timer = 0
+    }
+    this.timer += dt
+    const ahead = player.forward - bot.forward
+    const across = player.side - bot.side
+    const standing = player.forward > decoy.forward && Math.abs(player.side) < decoy.side
+    if (this.last === 'wait' || this.last === 'caught') {
+      const left = Math.hypot(post.forward - bot.forward, post.side - bot.side)
+      const step = Math.min(left, dt * 5)
+      const next = left ? {
+        forward: bot.forward + (post.forward - bot.forward) * step / left,
+        side: bot.side + (post.side - bot.side) * step / left,
+      } : post
+      const gap = Math.hypot(ahead, across)
+      const clear = Math.hypot(player.forward - next.forward, player.side - next.side)
+      if (clear > 0.95 || clear > gap) Object.assign(bot, next)
+      if (this.last === 'caught') {
+        if (this.timer > 0.8) enter('wait')
+      } else if (standing && left < 0.05 && this.timer > 0.6) {
+        enter('aim')
+        sound.play('relay', 0.6, 0.8)
+      }
+    } else if (this.last === 'aim') {
+      // Follow Miles until the lane locks, but always finish inside the doorway.
+      const slope = across / Math.max(1, ahead)
+      this.target = { forward: doorway, side: clamp(bot.side + (doorway - bot.forward) * slope, -2.5, 2.5) }
+      if (!standing) enter('wait')
+      else if (this.timer >= aimTime) {
+        enter('lock')
+        sound.play('horn', 0.4, 1.5)
+      }
+    } else {
+      if (this.last === 'lock' && this.timer >= lockTime) {
+        enter('charge')
+        sound.play('whoosh', 0.7)
+      }
+      if (this.last === 'charge') {
+        const forward = this.target.forward - bot.forward
+        const side = this.target.side - bot.side
+        const left = Math.hypot(forward, side)
+        const step = Math.min(1, dt * 9 / left)
+        bot.forward += forward * step
+        bot.side += side * step
+        if (step === 1) return this.mute(i)
+      }
+      if (Math.hypot(player.forward - bot.forward, player.side - bot.side) < 0.85) {
+        this.bumped = true
+        this.mistake()
+        sound.play('bump', 0.8)
+        enter('caught')
+      }
+    }
+    const facing = this.last === 'wait' || this.last === 'aim' || this.last === 'caught'
+      ? Math.atan2(across, ahead) : Math.atan2(this.target.side - bot.side, this.target.forward - bot.forward)
+    this.heading = turn(this.heading, facing, 9, dt)
   }
 
   private herd(dt: number) {
@@ -102,20 +203,19 @@ export class FirstHire extends Assignment {
       const gap = bot.forward - player.forward
       const across = bot.side - player.side
       const inside = bot.forward >= doorway
-      const push = !inside && gap > 0 && gap < 2.1 && Math.abs(across) < 1.3
+      const last = !inside && this.muted === 2
+      const push = !inside && !last && gap > 0 && gap < 2.1 && Math.abs(across) < reach
       if (inside) {
         bot.forward = approach(bot.forward, doorway + 1.25, dt * 2.8)
         bot.side = approach(bot.side, lane * 1.92, dt * 3)
+      } else if (last) {
+        this.charge(dt, bot, i, player)
       } else if (push) {
         if (!bot.pushed) sound.play('relay', 0.36, 1 + lane * 0.12)
         // The closer Miles gets, the faster they retreat. Funnel into separate seats at the door.
         bot.forward += dt * Math.min(8.6, (2.1 - gap) * 8)
         bot.side = approach(bot.side, lane * 2.15 + across * 0.4, dt * 1.5)
-        if (bot.forward >= doorway) {
-          this.muted++
-          this.room.update(this.muted, i)
-          sound.play('gate', 0.8, 0.9 + 0.18 * this.muted)
-        }
+        if (bot.forward >= doorway) this.mute(i)
       } else if (Math.hypot(gap, across) > 0.95) {
         // Unattended bots drift back to Kim, but never out of reach.
         bot.forward = approach(bot.forward, 0.45 * lane, dt * (0.69 + lane * 0.13))
@@ -123,8 +223,19 @@ export class FirstHire extends Assignment {
       }
       bot.pushed = push
       Object.assign(bot.body, plaza(bot.forward, bot.side))
-      this.carts[i].update(city, bot.body, this.elapsed + i, push, bot.forward >= doorway)
+      this.carts[i].update(city, bot.body, this.elapsed + i, push, bot.forward >= doorway,
+        last && bot.forward < doorway ? this.heading : undefined)
     }
+    const loose = this.muted < 2 ? this.bots.filter(bot => bot.forward < doorway) : []
+    const away = (bot: Bot) => Math.hypot(bot.forward - player.forward, bot.side - player.side)
+    // Keep pointing at one bot unless Miles starts pushing another.
+    if (!this.next || !loose.includes(this.next) || loose.some(bot => bot.pushed) && !this.next.pushed) {
+      this.next = loose.find(bot => bot.pushed) ?? loose.sort((a, b) => away(a) - away(b))[0]
+    }
+    this.room.guide(this.next && !this.next.pushed ? { forward: this.next.forward - 1.7, side: this.next.side } : undefined)
+    const last = this.muted === 2 ? this.bots.find(bot => bot.forward < doorway) : undefined
+    this.room.lure(last, player.forward > decoy.forward && Math.abs(player.side) < decoy.side,
+      this.last === 'wait' || this.last === 'caught' ? undefined : this.target, this.last !== 'aim')
   }
 
   protected play(dt: number) {
@@ -140,7 +251,10 @@ export class FirstHire extends Assignment {
       this.clock = 0
     } else if (this.phase === 'herd') {
       runner.yawView = plazaYaw
-      runner.move(dt, controls)
+      if (this.last === 'caught') {
+        runner.freeze(plazaYaw, dt)
+        runner.pose('scratch')
+      } else runner.move(dt, controls)
       this.herd(dt)
       if (this.muted === this.bots.length) {
         this.phase = 'quiet'
