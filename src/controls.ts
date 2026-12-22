@@ -9,7 +9,9 @@ const padButtons = [
 ] as const
 
 type InputDevice = 'keyboard' | 'gamepad' | 'touch'
-const atlasButtons = [[14, 'previousTab'], [15, 'nextTab'], [0, 'travel'], [12, 'previous'], [13, 'next']] as const
+const atlasButtons = [
+  [14, 'previousTab'], [15, 'nextTab'], [3, 'restart-game'], [0, 'travel'], [12, 'previous'], [13, 'next'],
+] as const
 export type AtlasInput = typeof atlasButtons[number][1]
 
 export function isTyping(target: EventTarget | null) {
@@ -38,7 +40,6 @@ export class Controls {
   riding = false
   seat?: 'SEAT' | 'RAIL'
   choosing = false
-  switchboard = false
   actionOnly = false
   result = false
   footerCue?: 'pager' | 'standard'
@@ -49,7 +50,7 @@ export class Controls {
   panel?: {
     x: number, y: number, width: number, step: number, count: number
     horizontal?: boolean, direct?: boolean, hold?: boolean, embeddedActions?: boolean
-    stackedActions?: boolean, confirm?: { y: number, h: number }
+    confirm?: { y: number, h: number }
   }
   dragArea?: { x: number, y: number, width: number, height: number, top?: number }
   swipe?: { id: number, startX: number, startY: number, x: number, y: number, ended?: boolean }
@@ -93,7 +94,7 @@ export class Controls {
       this.onBlur?.()
     })
     canvas.addEventListener('contextmenu', e => e.preventDefault())
-    // MAP can open between touchstart and the browser's synthetic click.
+    // MENU can open between touchstart and the browser's synthetic click.
     // Keep a tap on the HUD from also pressing Resume underneath it.
     canvas.addEventListener('touchend', e => {
       if (e.cancelable) e.preventDefault()
@@ -130,7 +131,7 @@ export class Controls {
         }
       }
       const area = this.dragArea
-      // The keynote strip slides edge to edge, except under the TAPE and MAP buttons.
+      // The keynote strip slides edge to edge, except under the TAPE and MENU buttons.
       const sliding = area && y >= area.y && y <= area.y + area.height &&
         (this.tape || x >= area.x && x <= area.x + area.width)
       if (touchButtonsVisible && e.pointerType !== 'mouse' && (!sliding || this.tape)) {
@@ -295,7 +296,7 @@ export class Controls {
 
   get actionLabel() { return this.label('KeyE', this.driving ? 'HORN' : 'ACT') }
 
-  get choiceLabel() { return this.gamepad || this.touch ? this.label('Space', 'NEXT') : 'A / D' }
+  get choiceLabel() { return this.gamepad || this.touch ? this.label('Space', 'NEXT') : 'A/D ←/→' }
 
   get shortScreen() { return innerHeight <= 320 }
 
@@ -304,7 +305,7 @@ export class Controls {
   get pagerDock() {
     if (this.footerCue !== 'pager' || !this.shortScreen) return
     if (this.compactTouchLayout) {
-      // Use the gap between rows, at least one button pitch below MAP.
+      // Use the gap between rows, at least one button pitch below MENU.
       const thumb = thumbSize(innerWidth, innerHeight)
       const pitch = thumb + 10
       if (!thumb || innerHeight < 3 * pitch) return
@@ -321,7 +322,7 @@ export class Controls {
       const radius = clamp((y - 88) / 2, 16, 32)
       return new Map([
         ['KeyE', { x: x - radius - 16, y: y - radius - 20, radius, text: 'ACT' }],
-        ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MAP' }],
+        ['KeyM', { x: x - 42, y: 39, radius: 23, text: 'MENU' }],
       ])
     }
     const thumb = thumbSize(x, y)
@@ -331,7 +332,7 @@ export class Controls {
       [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? Math.min(52, y * .28) : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
       ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP' }],
       ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
-      ['KeyM', { x: x - 32, y: 32, radius: 22, text: 'MAP' }],
+      ['KeyM', { x: x - 32, y: 32, radius: 22, text: 'MENU' }],
       ['KeyB', { x: x - (stackedView ? 32 : 132), y: stackedView ? 132 : 32, radius: 22, text: 'VIEW' }],
     ])
     if (this.riding) buttons.set('KeyH', {
@@ -349,23 +350,13 @@ export class Controls {
         buttons.set('Space', !short && fits ? { ...action, text: 'TAPE' }
           : { x: x - 27, y: y - 28, radius: 24, text: 'TAPE' })
       } else buttons.delete('Space')
-    } else if (this.switchboard) {
-      buttons.delete('KeyF')
-      buttons.delete('KeyB')
-      const action = buttons.get('KeyE')!
-      action.text = 'RAISE'
-      buttons.set('Space', { ...action, x: x - action.x, text: 'FREEZE' })
     } else if (this.result || this.panel?.embeddedActions || (this.dialogue && !this.actionOnly)) {
       for (const key of buttons.keys()) if (key !== 'KeyM') buttons.delete(key)
     } else if (this.choosing || this.actionOnly) {
       buttons.delete('KeyF')
       buttons.delete('KeyB')
       if (!this.choosing) buttons.delete('Space')
-      else if (this.panel?.stackedActions) {
-        const radius = clamp((y - 56) / 5.4, 22, 31)
-        buttons.set('KeyE', { x: x - 54, y: y - radius - 8, radius, text: 'ACT' })
-        buttons.set('Space', { x: x - 54, y: y - radius * 3.6 - 8, radius, text: 'NEXT' })
-      } else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
+      else if (x <= 550) buttons.set('Space', { x: 61, y: y - 73, radius: 37, text: 'NEXT' })
     } else if (this.passenger) {
       buttons.delete('KeyF')
       buttons.delete('Space')

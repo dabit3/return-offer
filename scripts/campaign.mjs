@@ -52,7 +52,6 @@ const list = acts.flat()
 const actEnds = {
   pitch: 'ACT I COMPLETE', incidentreview: 'ACT II COMPLETE',
   notafeature: 'ACT III COMPLETE', seriesaroom: 'ACT IV COMPLETE',
-  returnoffer: 'ACT V COMPLETE',
 }
 let errors = 0
 p.on('response', (r) => {
@@ -87,6 +86,50 @@ const openCareer = async () => {
   await press('j')
   await p.locator('#tracker').waitFor()
   await p.locator('[data-page="career"]').click()
+}
+// The finish screen must outlast the 4.4 s result card, then leave only when asked.
+const checkFinish = async (name, ending, link) => {
+  const finish = p.locator('#finish')
+  await tick(6 * +fpsArg)
+  const text = await finish.innerText()
+  const { runs } = await get()
+  const totals = campaignScore(Object.values(runs))
+  for (const part of [ending, totals.score.toLocaleString('en-US'), 'Active time', 'Errors', 'Earned']) {
+    assert.ok(text.toLowerCase().includes(part.toLowerCase()), 'Finish screen is missing ' + part + ': ' + text)
+  }
+  assert.equal(await finish.locator('dd').nth(1).textContent(), String(totals.errors))
+  if (link) assert.equal(await finish.locator('a').getAttribute('href'), link)
+  else assert.equal(await finish.locator('a').count(), 0)
+  await shot(name)
+  const focused = () => p.evaluate(() => document.activeElement.textContent)
+  const first = await focused()
+  for (const [left, right] of [['a', 'd'], ['ArrowLeft', 'ArrowRight']]) {
+    await press(right)
+    assert.notEqual(await focused(), first)
+    await press(left)
+    assert.equal(await focused(), first)
+  }
+  if (!link) {
+    await finish.getByRole('button', { name: 'Start a verified run' }).click()
+    assert.match(await p.locator('#career').innerText(), /Series A\s+·\s+\$8,000,000 raised\s+·\s+20% sold/)
+    await p.keyboard.press('Tab')
+    assert.ok(await p.evaluate(() => !document.activeElement.closest('#finish')), 'Focus reached the covered finish screen')
+    await press('Escape')
+    assert.ok(await finish.isVisible())
+    await tick()
+    assert.equal(await focused(), 'Start a verified run')
+  }
+  while (await focused() !== 'Roll credits') await press('d')
+  await press('e')
+  await tick(5 * +fpsArg)
+  assert.match(await finish.innerText(), /Nader Dabit/)
+  assert.ok(await finish.locator('.finish-roll').evaluate(roll => roll.scrollTop > 100))
+  await shot(name + '-credits')
+  await press('Escape')
+  assert.ok(await finish.locator('.finish-title').isVisible())
+  await press('Escape')
+  assert.ok(await finish.isHidden())
+  assert.match(await tick(9 * +fpsArg), ending.includes('Apex') ? /EXITED FOUNDER/ : /SERIES B FOUNDER/)
 }
 const run = (site, cut = 'ok', frames = []) =>
   p.evaluate(({ site, cut, frames }) => window.run(site, cut, frames), { site, cut, frames })
@@ -147,8 +190,8 @@ try {
      prompt:'Pull back to reach cart 01.', goal:'Pull back',
      detail:'0 / 3 landed', feedback:'Short. Pull farther back.'
    } : site==='boardbudget' ? {
-     prompt:'Already staffed', goal:'Wave 1/2 · Deliver the headset',
-     detail:'1 in reserve', feedback:'Staffed. Follow the gold rings.'
+     prompt:'Already staffed', goal:'Rush 2/3 · Serve every line',
+     detail:'customers waiting', feedback:'Staffed. Follow the gold rings.'
    } : undefined
    let guidanceShots=0
    let bidding, wire
@@ -196,6 +239,11 @@ try {
        await window.captureFrame(site+(guidanceShots===0?'-normal':'-rejected'))
        guidanceShots++
      }
+     if(site==='returnoffer'&&!document.getElementById('finish').hidden){
+       if(cut==='miss')throw Error('unexpected success')
+       if(frames.length)throw Error('Missing '+site+' frame: '+frames[0].labels.join(' / '))
+       return screen
+     }
      if(labels.includes('MISSION FAILED')){
        if(frames.length)throw Error('Failed before '+frames[0].name+': '+labels.join(' '))
        if(guidance&&guidanceShots!==2)throw Error('missing rejection capture '+site)
@@ -214,7 +262,7 @@ try {
           if(!wire || wire.receipt!==saved.receipt || wire.raised!==saved.raised || wire.best!==saved.best)
             throw Error('Pitch changed between wire and completion')
         }
-        if(site==='boardbudget'&&!window.hasHudLabel(labels,'1 credit saved · Waiting: Fog Cabs & Surf Club'))
+        if(site==='boardbudget'&&!window.hasHudLabel(labels,'No notes · 41/41 served'))
           throw Error('Wrong budget outcome: '+labels.join(' '))
         if(site==='incidentreview'){
           if(cut==='jam'&&!taken)throw Error('Missed the live rollback jam')
@@ -231,11 +279,7 @@ try {
           throw Error('Completing Not a Feature did not offer travel to Mission 18')
         if(site==='seriesaroom'&&!document.getElementById('fast-travel').textContent.includes('Fast travel to Acqui-Hire Rumor'))
           throw Error('Completing Series A Room did not offer travel to Mission 22')
-        if(site==='returnoffer'&&!labels.includes('25/25 CAMPAIGN COMPLETE'))
-          throw Error('Missing campaign completion banner: 25/25 CAMPAIGN COMPLETE')
      }
-     if(done>=0 && site==='returnoffer' && ${!!verification} &&
-        document.querySelector('#fundraise:not([hidden]) span')?.textContent==='Share score')return screen
      if(done>=0 && time>done+5.4)return labels.join(' ')
    }
    throw Error('timeout '+site+' '+action+' '+labels.join(' '))
@@ -271,9 +315,9 @@ async function checkBranches() {
   for (const [days, crews] of [[90, 16], [30, 28]]) {
     await resume('renewal', true)
     await run('renewal', days === 90 ? 'ok' : 'bridge', days === 90 ? [
-      { name: 'renewal-before', labels: ['30 DAYS AVAILABLE', 'When this bar fills: 90 days or nothing'] },
-      { name: 'renewal-after', labels: ['90 DAYS OR NOTHING', 'The 30-day offer is gone.'] },
-    ] : [{ name: 'renewal-bridge', labels: ['30 DAYS AVAILABLE', 'Banking 30 days…'] }])
+      { name: 'renewal-before', labels: ['BANK 30 DAYS', 'Risk it for 90 days'] },
+      { name: 'renewal-after', labels: ['ON THE LINE · STAY IN THE RING', 'The 30-day offer is gone.'] },
+    ] : [{ name: 'renewal-bridge', labels: ['BANK 30 DAYS', 'Bank 30 days'] }])
     assert.deepEqual((await get()).renewal, { days, first: 'dispatch' })
     await press('Enter')
     const result = 'Buyer +$120k · ' + crews + ' crews waiting on shift coverage'
@@ -283,9 +327,9 @@ async function checkBranches() {
     await resume('runwayweather')
     assert.deepEqual((await get()).sprint, sprint)
     await run('runwayweather', 'buyer', [
-      { name: 'opening-' + days, labels: ['QUARTER FORECAST', '$840k', result] },
-      { name: 'outage-' + days, labels: ['Shift gap · covered', 'Keep holding'] },
-      { name: 'closing-' + days, labels: ['Flex cloud · ' + (210 + crews) + ' crews served · $' + (days === 90 ? 591 : 579) + 'k left'] },
+      { name: 'plan-' + days, labels: ['Pick how to cover the quarter.', 'Flex cloud · 6 bursts'] },
+      { name: 'backlog-' + days, labels: ['Month 1 of 3 · 0/3 walkouts'] },
+      { name: 'closing-' + days, labels: ['MISSION COMPLETE'] },
     ])
   }
   await resume('notafeature', true)
@@ -293,8 +337,8 @@ async function checkBranches() {
   assert.deepEqual((await get()).sprint, { buyer: true, deferred: 'dispatch', crews: 8 })
   await press('Enter')
   await run('runwayweather', 'buyer', [
-    { name: 'relay-opening', labels: ['QUARTER FORECAST', 'Buyer +$120k · 8 crews waiting on dispatch'] },
-    { name: 'relay-outage', labels: ['Dispatch jam · covered', 'Keep holding'] },
+    { name: 'relay-plan', labels: ['Pick how to cover the quarter.', 'Flex cloud · 6 bursts'] },
+    { name: 'relay-jam', labels: ['Month 2 of 3 · 0/3 walkouts'] },
   ])
   for (const [outcome, terms, ending, payout] of [
     ['independent', 'team', 'Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],
@@ -309,9 +353,9 @@ async function checkBranches() {
     assert.equal(saved.terms, terms)
     await run('returnoffer', outcome, [
       { name: outcome, labels: [ending, payout] },
-      { name: outcome + '-complete', labels: ['25/25 CAMPAIGN COMPLETE'] },
     ])
     assert.deepEqual((await get()).completed, list)
+    await checkFinish(outcome + '-complete', outcome === 'acquired' ? 'Acquired by Apex' : 'Still independent')
   }
 }
 
@@ -319,10 +363,10 @@ async function playCampaign() {
   await sampleMemory('initial')
   const evidence = {
     publicbeta: ['Invites away to cart 03.', 'INVITES IN FLIGHT'],
-    boardbudget: ['Wave 1/2 · Deliver the headset', 'Help Bay Bikes'],
-    morningafter: ['Get both job numbers in frame.', 'Take photo', 'AF-C   IN FRAME'],
+    boardbudget: ['Rush 1/3 · Serve every line', 'Serve Support'],
+    morningafter: ['Is this a cause? If not, back away.', 'Take photo', 'AF-C   IN FRAME'],
     paidpilot: ['INVOICE #204', '$500', 'PAID'],
-    renewal: ['30 DAYS AVAILABLE'],
+    renewal: ['BANK 30 DAYS', 'RISK 90 DAYS'],
     notafeature: ['SHIFT BACKUP', 'Hold Test and fly forward with the shift boat'],
     secondshift: ['Patch Jobs to Toni'],
     showyourwork: ['H-204', 'Project proof'],
@@ -330,7 +374,7 @@ async function playCampaign() {
     acquihirerumor: ['Dev stayed  ·  Toni +6s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
     thekeynote: ['SHOT 4/4 · ON TARGET'],
     termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
-    returnoffer: ['25/25 CAMPAIGN COMPLETE'],
+    returnoffer: ['Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],
   }
   let beforeActTwo, beforeActThree, beforeActFour, beforeActFive, beforeFinale
   for (const [i, site] of list.entries()) {
@@ -402,7 +446,7 @@ async function playCampaign() {
       assert.match(await run(site, 'miss'), /Customer lost/)
       assert.equal((await get()).renewal, undefined)
       assert.deepEqual((await get()).completed, list.slice(0, i))
-      assert.match(await press('e'), /30 DAYS AVAILABLE/)
+      assert.match(await press('e'), /BANK 30 DAYS/)
       assert.match(await press('r'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }
@@ -440,7 +484,7 @@ async function playCampaign() {
     assert.deepEqual(Object.keys(progress.runs), progress.completed)
     assert.ok(progress.runs[site].activeMs > 0, 'No active time for ' + site)
     assert.equal(progress.attempt, undefined)
-    if (['whiteboard', 'found', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'paidpilot', 'renewal', 'thekeynote'].includes(site)) {
+    if (['whiteboard', 'found', 'pitch', 'publicbeta', 'boardbudget', 'incidentreview', 'morningafter', 'paidpilot', 'renewal', 'thekeynote'].includes(site)) {
       assert.ok(progress.runs[site].errors > 0, 'Missed error in ' + site)
     }
     if (site === 'pitch') beforeActTwo = await get()
@@ -482,6 +526,7 @@ async function playCampaign() {
     assert.equal(result.status(), 200)
     verifiedLink = (await result.json()).link
     assert.ok(verifiedLink, 'The verifier did not accept the complete campaign')
+    await checkFinish('finish', 'Still independent', verifiedLink)
     const viewport = p.viewportSize()
     await p.setViewportSize({ width: 384, height: 140 })
     await tick(2)
@@ -489,15 +534,17 @@ async function playCampaign() {
     await p.locator('.history button').last().evaluate(button => button.scrollIntoView())
     await p.locator('[data-action="close"]').click()
     await tick(2)
-    await p.locator('#fundraise').click()
-    assert.equal(await p.locator('.campaign a').getAttribute('href'), verifiedLink)
-    for (const selector of ['.campaign a', '.campaign button']) {
+    await press('m')
+    await p.locator('[data-page="career"]').click()
+    await p.locator('#career .campaign').scrollIntoViewIfNeeded()
+    assert.equal(await p.locator('#career .campaign a').getAttribute('href'), verifiedLink)
+    for (const selector of ['#career .campaign a', '#career .campaign button']) {
       assert.ok(await p.locator(selector).evaluate(control => {
         const rect = control.getBoundingClientRect()
         const panel = document.querySelector('#career').getBoundingClientRect()
         return rect.top >= panel.top && rect.bottom <= panel.bottom &&
           control.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
-      }), selector + ' not visible after Share score from scrolled history')
+      }), selector + ' not visible after scrolled history')
     }
     await shot('share-score')
     await p.locator('[data-action="close"]').click()
@@ -511,8 +558,8 @@ async function playCampaign() {
   await openCareer()
   await sampleMemory('reload:funded')
   if (verification) {
-    assert.equal(await p.locator('.campaign a').getAttribute('href'), verifiedLink)
-    assert.equal(await p.locator('.campaign button').textContent(), 'Copy link')
+    assert.equal(await p.locator('#career .campaign a').getAttribute('href'), verifiedLink)
+    assert.equal(await p.locator('#career .campaign button').textContent(), 'Copy link')
   }
   await p.waitForSelector('.fundraising a', { timeout: 5000 })
   const profile = await p.locator('.profile').innerText()
@@ -546,7 +593,7 @@ async function playCampaign() {
   assert.deepEqual(saved.runs, firstRuns)
   assert.deepEqual(saved.completed, list)
   await openCareer()
-  if (verification) assert.equal(await p.locator('.campaign a').getAttribute('href'), verifiedLink)
+  if (verification) assert.equal(await p.locator('#career .campaign a').getAttribute('href'), verifiedLink)
   await p.waitForSelector('.fundraising a', { timeout: 5000 })
   const replay = await p.locator('.profile').innerText()
   assert.ok(replay.includes(saved.raised.toLocaleString('en-US')))
@@ -601,7 +648,8 @@ async function playCampaign() {
   await press('Enter')
   assert.match(await run('returnoffer', 'miss'), /Retry mission/)
   await press('e')
-  await run('returnoffer', 'ok', [{ name: 'returnoffer-retry', labels: ['25/25 CAMPAIGN COMPLETE'] }])
+  await run('returnoffer', 'ok')
+  await checkFinish('returnoffer-retry', 'Still independent')
   const retried = await get()
   const retryScore = campaignScore(Object.values(retried.runs))
   assert.equal(retried.runs.returnoffer.errors, firstRuns.returnoffer.errors + 1)
@@ -609,7 +657,7 @@ async function playCampaign() {
   assert.ok(retryScore.score < score && retryScore.bonus < bonus)
   if (verification) {
     await openCareer()
-    assert.equal(await p.locator('.campaign a').count(), 0)
+    assert.equal(await p.locator('#career .campaign a').count(), 0)
     const original = await p.request.get('http://localhost:' + port + '/api/campaigns/' + saved.campaign)
     assert.equal((await original.json()).link, verifiedLink)
   }

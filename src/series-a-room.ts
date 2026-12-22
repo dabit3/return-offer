@@ -20,13 +20,14 @@ export class SeriesARoom extends FounderStation {
   ]
 
   protected get intro() {
-    return 'Two tables, one projector. Hold the beam on a table to get a bid. We need both paddles up before somebody checks their email.'
+    return 'Two funds, one projector, no attention span. Hold the beam on a table to get a bid. We need both paddles up before somebody finds their phone.'
   }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'seriesaroom', name: 'Series A Room', area: 'Union Square', type: 'story',
-      x: 3759, z: -3091, yaw, payout: 0, result: 'Series A term sheet signed',
+      x: 3759, z: -3091, yaw, payout: 0, title: 'Series A founder',
+      result: 'Series A term sheet signed',
       brief: 'Aim the projector. Get both paddles up at once.',
     }, 'casey', 'equity', '#ffd798', 'SERIES A ROOM')
   }
@@ -99,7 +100,7 @@ export class SeriesARoom extends FounderStation {
     if (this.tables.every(table => table.raised)) {
       this.clock = 0
       this.succeed('$8M  /  TERM SHEET SIGNED',
-        'Eight million for twenty percent. The term sheet is signed, and the roadmap is still yours. Tell the team before you tell the press.')
+        'Eight million for twenty percent. They didn’t ask one question about the product. The roadmap’s still ours.')
     }
   }
 

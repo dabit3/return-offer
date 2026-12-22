@@ -39,7 +39,7 @@ it('follows the last deliberate input and labels the corresponding bindings', ()
   handlers.get('keydown')!({ code: 'KeyW' })
   controls.pollGamepad(0.016)
   expect(controls.actionLabel).toBe('E')
-  expect(controls.choiceLabel).toBe('A / D')
+  expect(controls.choiceLabel).toBe('A/D ←/→')
   axes[0] = 0.7
   controls.pollGamepad(0.016)
   expect(controls.actionLabel).toBe('A')
@@ -50,6 +50,18 @@ it('follows the last deliberate input and labels the corresponding bindings', ()
   controls.driving = true
   expect(controls.actionLabel).toBe('HORN')
   expect(controls.label('KeyF')).toBe('EXIT')
+})
+
+it.each([false, true])('opens the pause map from MENU on touch (compact flight: %s)', compactFlight => {
+  const handlers = new Map<string, (event: object) => void>()
+  const controls = input(handlers, true)
+  vi.stubGlobal('innerWidth', compactFlight ? 480 : 390)
+  vi.stubGlobal('innerHeight', compactFlight ? 270 : 844)
+  controls.compactFlight = compactFlight
+  const { x, y, text } = controls.touchLayout().get('KeyM')!
+  expect(text).toBe('MENU')
+  handlers.get('pointerdown')!({ pointerType: 'touch', clientX: x, clientY: y, pointerId: 1 })
+  expect(controls.pressed('KeyM')).toBe(true)
 })
 
 it('pans from a hidden EXIT button after gamepad use and can tap EXIT once touch is active', () => {
@@ -232,6 +244,26 @@ it('routes fresh A and D-pad edges to the map without leaking gameplay actions',
   expect(controls.pressed('KeyE')).toBe(false)
   expect(controls.down('KeyE')).toBe(false)
   expect(onAction).toHaveBeenCalledExactlyOnceWith('KeyE')
+})
+
+it('only uses a fresh Y press for restart options while paused, never the drive action', () => {
+  const controls = input()
+  const buttons = Array.from({ length: 16 }, () => ({ pressed: false }))
+  vi.stubGlobal('navigator', { getGamepads: () => [{ mapping: 'standard', connected: true, axes: [], buttons }] })
+  buttons[3].pressed = true
+  controls.pollGamepad(0.016)
+  expect(controls.pressed('KeyF')).toBe(true)
+  controls.reset()
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBeUndefined()
+  buttons[3].pressed = false
+  controls.pollGamepad(0.016, true, true)
+  buttons[3].pressed = buttons[0].pressed = true
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBe('restart-game')
+  expect(controls.pressed('KeyF', 'KeyE')).toBe(false)
+  controls.pollGamepad(0.016, true, true)
+  expect(controls.gamepadAtlasInput).toBeUndefined()
 })
 
 it('requires release when action was held through a gameplay reset', () => {

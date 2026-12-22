@@ -3,16 +3,22 @@ import { fetchAsset } from './city'
 import { redwoodBirdMix, redwoodPark } from './redwood-park'
 import { seaLionRaft } from './pier-sea-lions'
 import type { Point } from './math'
+import { ambienceMix, beds, streetEvent } from './soundscape'
+import loopPoints from './loop-points.json'
 import { mouthTracks, shortestCue, spoken, type Take, VoiceDirector } from './voice'
 
 const voiceGain = 1.05
-const tracks = ['chase', 'cruise', 'mission', 'incident', 'valley', 'launch', 'supper', 'equity', 'steiner'] as const
-export type Music = typeof tracks[number]
-const effects = ['rubber0', 'rubber1', 'rubber2', 'gravel0', 'gravel1', 'gravel2', 'surf', 'city', 'park',
+const tracks = ['chase', 'cruise', 'mission', 'incident', 'valley', 'launch', 'supper', 'equity', 'steiner',
+  'cruise2', 'cruise3'] as const
+export type Music = Exclude<typeof tracks[number], 'cruise2' | 'cruise3'>
+const cruising = ['cruise', 'cruise2', 'cruise3'] as const
+const missionSongs = new Set<string>(tracks.filter(track => !(cruising as readonly string[]).includes(track)))
+const points: Partial<Record<string, number[]>> = loopPoints
+const effects = ['rubber0', 'rubber1', 'rubber2', 'gravel0', 'gravel1', 'gravel2', 'surf',
   'sand0', 'sand1', 'sand2', 'splash0', 'splash1', 'splash2',
   'wind', 'take', 'unlock', 'bell', 'horn', 'screech', 'bump', 'sting', 'pager', 'passby', 'whoosh', 'gull', 'fail',
   'door', 'ignition', 'engine', 'motor', 'shift', 'turn', 'crosswalk', 'foley', 'map', 'cafe',
-  'streetcar', 'grip', 'brakes']
+  'streetcar', 'grip', 'brakes', 'inverter', 'crash']
 
 export interface Line {
   speaker: string
@@ -25,9 +31,24 @@ interface Channel {
   source: AudioBufferSourceNode
   gain: GainNode
   panner: StereoPannerNode
+  tone?: BiquadFilterNode
 }
 
-const loopSamples: Record<string, string> = { coastalWind: 'wind', trafficEngine: 'engine', roadTires: 'tire' }
+const loopSamples: Record<string, string> = {
+  coastalWind: 'wind', roadTires: 'tire', drivingEngine: 'engine',
+  trafficEngine0: 'engine', trafficEngine1: 'engine', trafficEngine2: 'engine',
+  trafficTire0: 'tire', trafficTire1: 'tire', trafficTire2: 'tire',
+}
+type Bus = 'voice' | 'music' | 'world' | 'effects'
+const worldSounds = new Set<string>([...beds, 'surf', 'coastalWind', 'foghorn', 'passby', 'cafe', 'siren', 'dogs', 'trolley', 'cablebell',
+  'redwoodBirds', 'songbird', 'seaLionBark', 'playaThump', 'bayLap', 'bonfire',
+  ...Object.keys(loopSamples).filter(name => name.startsWith('traffic'))])
+
+export function busFor(name: string): Bus {
+  if ((tracks as readonly string[]).includes(name)) return 'music'
+  if (mouthTracks[name]) return 'voice'
+  return worldSounds.has(name) ? 'world' : 'effects'
+}
 const foghorns: Point[] = [{ x: -2100, z: -6020 }, { x: 3600, z: -5840 }, { x: -6150, z: -1850 }]
 
 export function coastalMix(point: Point) {
@@ -58,6 +79,8 @@ export function seaLionMix(point: Point, indoors: boolean) {
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
+  private buses?: Record<Bus, GainNode>
+  private walls?: BiquadFilterNode
   private buffers = new Map<string, AudioBuffer>()
   private loading = new Map<string, Promise<void>>()
   private sharedSamples = new Set<string>()
@@ -66,6 +89,13 @@ export class Sound {
   private voice?: Channel
   private radio?: Channel
   private music: Music = 'chase'
+  private cruise = 0
+  private cruiseTime = 0
+  private scoreClock = 0
+  private silence = new Map<string, number>()
+  private eventIn = 9
+  private lastEvent?: string
+  private lastStep = -1
   private nextStep = 0
   private director = new VoiceDirector()
   private queue: Take[] = []
@@ -99,6 +129,17 @@ export class Sound {
       limiter.ratio.value = 10
       limiter.knee.value = 6
       this.master.connect(limiter).connect(this.context.destination)
+      const bus = () => {
+        const gain = this.context!.createGain()
+        gain.gain.value = 1
+        return gain
+      }
+      this.buses = { voice: bus(), music: bus(), world: bus(), effects: bus() }
+      this.walls = this.context.createBiquadFilter()
+      this.walls.type = 'lowpass'
+      this.walls.frequency.value = 18000
+      this.buses.world.connect(this.walls).connect(this.master)
+      for (const name of ['voice', 'music', 'effects'] as const) this.buses[name].connect(this.master)
       this.makeStreetSounds(this.context)
     } catch {
       // Subtitles and the mission clock can still run without a sound device.
@@ -470,15 +511,96 @@ export class Sound {
     return this.muted
   }
 
-  score(track: Music) {
-    this.music = track
-    void this.load([track])
+  private get track() {
+    return this.music === 'cruise' ? cruising[this.cruise] : this.music
   }
 
-  play(name: string, gain = 0.6, rate = 1, loop = false, pan = 0): Channel | undefined {
+  private playScore(dt: number) {
+    // Songs keep playing at full speed when frames are slow, so time them on the audio clock.
+    const now = this.context?.currentTime ?? 0
+    const elapsed = now - this.scoreClock
+    this.scoreClock = now
+    if (this.music === 'cruise' && this.playing && this.context?.state === 'running') {
+      // Let the city speak for a while between songs.
+      const { track } = this
+      const starting = !this.loops.has(track) && (this.loading.has(track) || this.buffers.has(track))
+      if (!starting) this.cruiseTime += elapsed
+      const end = points[this.track]![1]
+      if (this.cruiseTime > end + 16) {
+        this.cruise = (this.cruise + 1) % cruising.length
+        this.cruiseTime = 0
+        void this.load([this.track])
+      }
+    }
+    const resting = this.music === 'cruise' && this.cruiseTime > points[this.track]![1] - 4
+    for (const track of tracks) {
+      const on = track === this.track && !resting
+      this.loop(track, on ? .42 : 0, 1, 0, on ? .35 : .9)
+      this.rest(track, on, dt, 6)
+    }
+  }
+
+  // Stop long loops once they have faded out, and free the decoded audio even if it never played.
+  // Missions preload songs for later cues and retries, so those stay loaded until the player leaves.
+  private rest(name: string, on: boolean, dt: number, after: number) {
+    const quiet = on || !this.buffers.has(name) ? 0 : (this.silence.get(name) ?? 0) + dt
+    this.silence.set(name, quiet)
+    if (quiet < after) return
+    this.loops.get(name)?.source.stop()
+    this.loops.delete(name)
+    if (!missionSongs.has(name) || !this.missionDialogue.size) this.buffers.delete(name)
+  }
+
+  private duck(dt: number) {
+    if (!this.buses || !this.context || !dt) return
+    const aside = !!this.aside?.channel
+    const levels = {
+      music: this.line ? .55 : this.radio ? .23 : aside ? .7 : 1,
+      world: this.line ? .62 : aside || this.radio ? .8 : 1,
+      effects: this.line ? .85 : 1,
+    }
+    for (const name of ['music', 'world', 'effects'] as const) {
+      const gain = this.buses[name].gain
+      gain.setTargetAtTime(levels[name], this.context.currentTime, levels[name] < 1 ? .09 : .45)
+    }
+  }
+
+  private ambience(dt: number, district: string, coast: number, dusk: number, indoors: boolean) {
+    if (!this.playing || !this.context) return
+    this.walls?.frequency.setTargetAtTime(indoors ? 1100 : 18000, this.context.currentTime, .2)
+    const mix = ambienceMix(district, coast, dusk, indoors)
+    for (const bed of beds) {
+      const on = mix[bed] > .003
+      if (on && !this.buffers.has(bed) && !this.loading.has(bed) && !this.sharedSamples.has(bed)) void this.load([bed])
+      this.loop(bed, mix[bed], 1, 0, 1.3)
+      this.rest(bed, on, dt, 12)
+      if (!on && !this.loops.has(bed)) this.sharedSamples.delete(bed)
+    }
+    if (this.muted || this.pauses.size || indoors || this.speaking) return
+    this.eventIn -= dt
+    if (this.eventIn > 0) return
+    this.eventIn = 13 + 17 * Math.random()
+    const event = streetEvent(district, coast, this.lastEvent)
+    this.lastEvent = event.name
+    void this.load([event.name]).then(() => {
+      if (this.speaking) return
+      this.play(event.name, event.gain * (.7 + .5 * Math.random()), event.rate, false, 1.5 * Math.random() - .75, 'world')
+    })
+  }
+
+  score(track: Music) {
+    if (track === 'cruise' && this.music !== 'cruise') {
+      this.cruise = (this.cruise + 1) % cruising.length
+      this.cruiseTime = 0
+    }
+    this.music = track
+    void this.load([this.track])
+  }
+
+  play(name: string, gain = 0.6, rate = 1, loop = false, pan = 0, bus = busFor(name)): Channel | undefined {
     const buffer = this.buffers.get(name)
     const ctx = this.context
-    if (!buffer || !this.master || !ctx || !this.playing || (this.muted && ctx.state !== 'running')) return
+    if (!buffer || !this.buses || !ctx || !this.playing || (this.muted && ctx.state !== 'running')) return
     const source = ctx.createBufferSource()
     const volume = ctx.createGain()
     const panner = ctx.createStereoPanner()
@@ -486,8 +608,10 @@ export class Sound {
     source.buffer = buffer
     source.playbackRate.value = rate
     source.loop = loop
+    const span = loop && points[name]
+    if (span) [source.loopStart, source.loopEnd] = span
     volume.gain.value = gain
-    source.connect(volume).connect(panner).connect(this.master)
+    source.connect(volume).connect(panner).connect(this.buses[bus])
     source.start()
     return { source, gain: volume, panner }
   }
@@ -539,18 +663,32 @@ export class Sound {
     if (!this.muted && !this.pauses.size && this.context?.state === 'running') this.play('pressShutter', .42)
   }
 
-  loop(name: string, volume: number, speed = 1, pan = 0) {
+  loop(name: string, volume: number, speed = 1, pan = 0, glide = .19) {
     if (!this.playing || !this.context) return
     let channel = this.loops.get(name)
     if (!channel && volume > 0.003) {
-      channel = this.play(loopSamples[name] ?? name, 0, speed, true, pan)
+      channel = this.play(loopSamples[name] ?? name, 0, speed, true, pan, busFor(name))
       if (channel) this.loops.set(name, channel)
     }
     if (channel) {
-      channel.gain.gain.setTargetAtTime(volume, this.context.currentTime, 0.19)
+      channel.gain.gain.setTargetAtTime(volume, this.context.currentTime, glide)
       channel.source.playbackRate.setTargetAtTime(speed, this.context.currentTime, 0.1)
       channel.panner.pan.setTargetAtTime(clamp(pan, -1, 1), this.context.currentTime, 0.16)
     }
+  }
+
+  // Opens a loop's top end as the engine works harder.
+  brighten(name: string, hertz: number) {
+    const channel = this.loops.get(name)
+    if (!channel || !this.context || !this.buses) return
+    if (!channel.tone) {
+      channel.tone = this.context.createBiquadFilter()
+      channel.tone.type = 'lowpass'
+      channel.tone.frequency.value = hertz
+      channel.panner.disconnect()
+      channel.panner.connect(channel.tone).connect(this.buses[busFor(name)])
+    }
+    channel.tone.frequency.setTargetAtTime(hertz, this.context.currentTime, .07)
   }
 
   say(...lines: Line[]) {
@@ -677,7 +815,8 @@ export class Sound {
     this.discard(take.sample)
   }
 
-  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point, baySource?: Point, bonfireSource?: Point) {
+  update(dt: number, point: Point, indoors = false, yaw = 0, playaSource?: Point, fog = 0, gardenSource?: Point, baySource?: Point, bonfireSource?: Point,
+    district = 'San Francisco', dusk = 0) {
     // Subtitles can advance while muted audio is still suspended.
     if (this.muted && this.context?.state !== 'running') {
       this.voice?.source.stop()
@@ -687,7 +826,6 @@ export class Sound {
     if (this.aside && this.clock >= this.aside.until) this.stopAside()
     this.advanceVoice(dt)
     const coast = coastalMix(point)
-    const park = clamp((-point.x + 520) / 1400, 0, 1)
     this.loop('surf', coast * (indoors ? .036 : .125))
     const gust = 0.78 + 0.14 * Math.sin(this.clock * 0.37) + 0.08 * Math.sin(this.clock * 0.91)
     const garden = teaGardenMix(point, gardenSource, indoors)
@@ -704,8 +842,7 @@ export class Sound {
         this.foghornIn = 31 + 7 * Math.sin(this.clock * 0.27)
       }
     }
-    this.loop('park', park * (0.114 - .092 * coast))
-    this.loop('city', (1 - park) * 0.17)
+    this.ambience(dt, district, coast, dusk, indoors)
     const birds = redwoodBirdMix(point, indoors)
     if (birds > 0.003 && this.playing && !this.muted && !this.pauses.size) {
       this.birdsIn -= dt
@@ -721,13 +858,15 @@ export class Sound {
     this.playaThump(point, playaSource, indoors, yaw)
     this.bayLap(point, baySource, indoors, yaw)
     this.bonfire(point, bonfireSource, indoors, yaw)
-    for (const track of tracks) this.loop(track, this.music === track ? this.line ? 0.23 : this.radio ? 0.095 : 0.42 : 0)
+    this.playScore(dt)
+    this.duck(dt)
   }
 
   step(sound: 'gravel' | 'rubber' | 'sand' | 'splash', speed: number) {
     if (this.nextStep > this.clock) return
     this.nextStep = this.clock + 0.124
-    const sample = sound + Math.floor(Math.random() * 3)
+    this.lastStep = (this.lastStep + 1 + Math.floor(Math.random() * 2)) % 3
+    const sample = sound + this.lastStep
     this.play(sample, clamp(0.16 + speed * 0.029, 0.16, 0.4), 0.93 + 0.17 * Math.random())
   }
 }
