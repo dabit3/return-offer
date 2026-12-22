@@ -86,6 +86,12 @@ export class Campaign {
     return true
   }
 
+  // The server already counted this interruption, or forgave it.
+  adoptRestart(career: Career) {
+    const restart = this.status?.restart
+    return !!restart && career.adoptAttempt(restart)
+  }
+
   confirms(career: Career) {
     const status = this.status
     return status?.phase === 'ready' && status.id === career.state.campaign && !status.restart &&

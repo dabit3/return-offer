@@ -361,6 +361,13 @@ export class Career {
     return this.state.attempt
   }
 
+  adoptAttempt(attempt: NonNullable<Progress['attempt']>) {
+    if (attempt.id !== this.state.attempt?.id) return false
+    this.state.attempt = { ...attempt }
+    this.save(true)
+    return true
+  }
+
   interrupt(job: Job, abandoned = true) {
     const { attempt } = this.state
     if (attempt?.id === job.id && attempt.activeMs > 0) {

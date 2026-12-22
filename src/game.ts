@@ -509,6 +509,7 @@ export class Game {
     // Reloading from the update notice isn't giving up.
     if (this.updateNotice) abandoned = false
     if (this.career.erased) return
+    if ((this.inOpening || this.active) && this.campaign.adoptRestart(this.career)) return
     if (abandoned && (this.inOpening || this.active)) this.campaign.flush(this.sound, 'running')
     if (this.active?.status === 'running' && !this.active.settled) this.career.interrupt(this.active.job, abandoned && this.active.playing)
     if (this.inOpening && this.opening.stage !== 'ready' && this.opening.stage !== 'done') {

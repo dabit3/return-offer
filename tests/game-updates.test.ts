@@ -484,7 +484,7 @@ it('waits for Start again when a restart meets the final upload, then restarts o
   await play(batchSize * 3)
   const { activeMs } = (await status(career)).restart
 
-  const travel = vi.fn(() => career.campaign.begin(first, career, sound))
+  const travel = vi.fn()
   const complete = vi.fn()
   const { game, shown, press } = dialogGame(career, travel)
   close!()
@@ -505,8 +505,15 @@ it('waits for Start again when a restart meets the final upload, then restarts o
   press('Start again')
   game.simulate(1 / 60)
   expect(travel).toHaveBeenCalledExactlyOnceWith(first)
+  const attempt = { id: first.id, activeMs, errors: 1 }
+  career.startAttempt(first).activeMs += 3000
+  Object.assign(game, { firstJob: first, inOpening: true, opening: { stage: 'ringing', locked: false } })
+  game.interruptMission()
+  // Saved before the player moves, so closing the tab here can't add an error.
+  expect(resume().state.attempt).toEqual(attempt)
+  career.campaign.begin(first, career, sound)
   expect(career.campaign.needsRestart).toBe(false)
-  expect(career.state.attempt).toEqual({ id: first.id, activeMs, errors: 1 })
+  expect(career.state.attempt).toEqual(attempt)
   expect(complete).not.toHaveBeenCalled()
 }, 30_000)
 
