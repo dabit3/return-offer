@@ -546,6 +546,10 @@ export class Game {
     this.slalom.cancel()
   }
 
+  private get hustling() {
+    return this.slalom.running || this.timedHustles.some(hustle => 'seconds' in hustle && hustle.seconds !== undefined)
+  }
+
   private get timedHustles() {
     const { ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial } = this.world
     return [ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial, this.slalom, this.deckDrop, this.coffee]
@@ -1125,8 +1129,7 @@ export class Game {
 
   private updateRides(dt: number, accept: boolean) {
     const { driving, rides, wallet } = this
-    const busy = this.slalom.running || this.timedHustles.some(hustle => 'seconds' in hustle && hustle.seconds !== undefined)
-    const ride = rides.update(dt, driving.active, accept, driving.impact, busy,
+    const ride = rides.update(dt, driving.active, accept, driving.impact, this.hustling,
       { tips: wallet.owns('water'), black: wallet.owns('black') })
     if (ride?.kind === 'pickup') {
       this.sound.play('door', .5)
@@ -1432,7 +1435,7 @@ export class Game {
       return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
     const ride = !this.railway.aboard && this.rides.objective(this.driving.active, this.controls.touch)
-    if (ride && this.rides.engaged && (this.driving.active || !this.target)) return ride
+    if (ride && this.rides.engaged && this.driving.active && !this.hustling) return ride
     const onFoot = !this.driving.active && !this.railway.aboard
     const driveLabel = this.controls.label('KeyF', 'Tap CAR')
     const ferry = !this.railway.aboard
