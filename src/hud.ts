@@ -2042,7 +2042,7 @@ export class Hud {
     }
   }
 
-  private result(data: Display, retryWithAct: boolean, actionRail: number) {
+  private result(data: Display, retryWithAct: boolean, actionRail: number, reserve = 0): void {
     const { edge, unit, compact, short } = this.layout
     const fail = !!data.failure
     const accent = fail ? coral : yellow
@@ -2052,8 +2052,9 @@ export class Hud {
     const card = !fail && data.scorecard
     const dense = card && short
     const font = '600 ' + (compact ? 19 : 22) * unit + 'px ' + sans
-    const space = dense ? (actionRail || (this.layout.thumb || 54) + 12) / this.scale : this.controls.touch && (short || this.layout.narrow) ?
+    const margin = dense ? (actionRail || (this.layout.thumb || 54) + 12) / this.scale : this.controls.touch && (short || this.layout.narrow) ?
       (this.layout.thumb ? 2 * (this.layout.thumb + 10) : short ? 112 : 66) / this.scale : edge
+    const space = Math.max(margin, reserve)
     const w = Math.min(610 * unit, this.width - edge - space)
     const left = clamp((this.width - w) / 2, edge, this.width - space - w)
     const x = left + w / 2
@@ -2091,6 +2092,13 @@ export class Hud {
     const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) : roomy
     const height = header + lines.length * row + (full ? extra * row + divider : 0) + pad
     const centered = Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
+    // Move the card left only if it would run under the sound button.
+    const sound = this.soundButton.getBoundingClientRect()
+    const clear = 8 / this.scale
+    const high = short || Math.min(centered, this.height - edge - actions - height) < sound.bottom / this.scale + clear
+    if (!reserve && high && left + w > sound.left / this.scale - clear) {
+      return this.result(data, retryWithAct, actionRail, this.width - sound.left / this.scale + clear)
+    }
     const top = short ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered
     this.box(left, top, w, height, ink, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)

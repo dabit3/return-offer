@@ -22,7 +22,8 @@ function setup(task: Objective, width: number, height: number) {
     measureText: (s: string) => ({ width: s.length * (c.font.startsWith('700') ? 11 : 9) }),
   }
   const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    c, box, controls, arrow: vi.fn(), marker: vi.fn(), touchButton: vi.fn(), soundButton: { dataset: { state: 'on' } },
+    c, box, controls, arrow: vi.fn(), marker: vi.fn(), touchButton: vi.fn(),
+    soundButton: { dataset: { state: 'on' }, getBoundingClientRect: () => ({ left: width, bottom: 0 }) },
     canvas: { parentElement: { style: { setProperty: vi.fn() } } },
   })
   const text = vi.fn<Hud['text']>()
@@ -208,6 +209,27 @@ it.each(['completion', 'failure'] as const)('hides scene text behind the %s card
   hud.draw({ title: '', sound: 'on', [key]: 'Software engineer' } as Partial<Display> as Display)
   expect(box.mock.calls[0][4]).toMatch(/^#[0-9a-f]{6}$/)
 })
+
+it.each([[320, 568, 266, 104], [390, 660, 336, 104], [568, 320, 514, 104], [667, 340, 563, 54], [740, 360, 636, 54]])(
+  'keeps result cards clear of the sound button at %i×%i', (width, height, soundLeft, soundBottom) => {
+    const scorecard = { heading: '+40,938 pts   /   +$11,867 bonus', detail: '33.28s active   ·   1 error   ·   695,478 pts total',
+      better: [{ label: 'No errors', gain: '+6,469 pts   /   +$841' }, { label: 'No errors, 10s faster', gain: '+15,366 pts   /   +$1,998' }],
+      outlook: 'Worth +$3,842 by mission 25' }
+    for (const touch of [true, false]) {
+      for (const result of [{ completion: 'Beta service restored  ·  Feed stopped in 9.3 s', scorecard, actComplete: 'Act II complete' },
+        { failure: 'The outage spread. Stop the feed or pull left between bursts.' }]) {
+        const { hud, controls, box, text, scale } = setup({ title: '', goal: '' }, width, height)
+        controls.touch = touch
+        hud.soundButton.getBoundingClientRect = () => ({ left: soundLeft, bottom: soundBottom }) as DOMRect
+        hud.draw({ title: '', sound: 'on', ...result } as Display)
+        const [left, top, w] = box.mock.calls[0]
+        expect(left).toBeGreaterThan(0)
+        expect((left + w) * scale < soundLeft || top * scale > soundBottom).toBe(true)
+        expect(text.mock.calls.filter(([s]) => s.startsWith('MISSION'))).toHaveLength(1)
+      }
+    }
+  },
+)
 
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
   const goal = '36 crews walked. Boost before the queue fills.'
