@@ -68,18 +68,21 @@ export async function uploadTextures(gl: WebGLRenderer, textures: Iterable<Textu
         imageOrientation: users[0].flipY ? 'flipY' : 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
       })
     } catch { return } // The renderer still has the image element.
-    await turn?.()
-    if (!lost() && wanted()) {
-      for (const texture of users) {
-        if (texture.flipY !== users[0].flipY || !pending(texture)) continue
-        texture.source.data = bitmap
-        try {
-          gl.initTexture(texture)
-        } finally {
-          texture.source.data = image
+    try {
+      await turn?.()
+      if (!lost() && wanted()) {
+        for (const texture of users) {
+          if (texture.flipY !== users[0].flipY || !pending(texture)) continue
+          texture.source.data = bitmap
+          try {
+            gl.initTexture(texture)
+          } finally {
+            texture.source.data = image
+          }
         }
       }
+    } finally {
+      bitmap.close()
     }
-    bitmap.close()
   })
 }

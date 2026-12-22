@@ -363,7 +363,7 @@ export class Landmarks {
   }
 
   update(p: Point, time: number) {
-    const expired = new Set<T.Object3D>()
+    let left = false
     for (const district of this.districts) {
       const { site, root } = district
       const range = distance(p, site)
@@ -375,12 +375,15 @@ export class Landmarks {
         }
       } else if (district.resident && range > site.range + 480) {
         district.resident = false
-        expired.add(root)
+        left = true
       }
       root.visible = range < site.range
       root.matrixWorldAutoUpdate = root.visible && !!district.animate
       if (root.visible) district.animate?.(time, p)
     }
-    if (expired.size) this.view.releaseTextures(expired)
+    if (!left) return
+    // Districts left earlier may share textures that this one was still using.
+    this.view.releaseTextures(new Set(this.districts
+      .filter(({ resident, root }) => !resident && !root.visible).map(({ root }) => root)))
   }
 }

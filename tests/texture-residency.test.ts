@@ -119,61 +119,111 @@ it('uploads a background decode once and keeps the image as the restorable sourc
   }
 })
 
-it('holds no scenery textures when the player leaves mid-preload, and restores them on return', async () => {
-  class Image {}
-  vi.stubGlobal('HTMLImageElement', Image)
-  vi.stubGlobal('createImageBitmap', async () => ({ close() {} }))
-  try {
-    const maps = Array.from({ length: 6 }, () => {
-      const image = new Image()
-      keepEncoded(image, async () => new Blob())
-      return new Texture(image as HTMLImageElement)
-    })
+class Image {}
+
+// Real districts, eviction and uploads over a stand-in for the GPU.
+function streaming(sites: { x: number, maps: Texture[] }[]) {
+  const uploaded = new Set<unknown>()
+  const scene = new Scene()
+  const districts = sites.map(({ x, maps }) => {
     const root = new Group()
     root.add(...maps.map(map => new Mesh(undefined, new MeshStandardMaterial({ map }))))
-    const scene = new Scene()
+    for (const map of new Set(maps)) map.addEventListener('dispose', () => uploaded.delete(map))
     scene.add(root)
-    const uploaded = new Set<unknown>()
-    for (const map of maps) map.addEventListener('dispose', () => uploaded.delete(map))
-    const gl = {
+    return { site: { x, z: 0, range: 100 }, root, built: true, resident: false, retry: 0 }
+  })
+  const turns: (() => void)[] = []
+  const view = Object.assign(Object.create(View.prototype), {
+    scene, uniformsOf: () => undefined, uploadTurn: () => new Promise<void>(resolve => turns.push(resolve)),
+    gl: {
       getContext: () => ({ isContextLost: () => false }), getRenderTarget: () => null, setRenderTarget() {},
       compileAsync: async () => {},
       properties: { has: (key: unknown) => uploaded.has(key), get: () => ({}) },
       initTexture: (texture: Texture) => { uploaded.add(texture) },
-    }
-    const turns: (() => void)[] = []
-    const view = Object.assign(Object.create(View.prototype), {
-      scene, gl, uniformsOf: () => undefined, uploadTurn: () => new Promise<void>(resolve => turns.push(resolve)),
-    })
-    const district = { site: { x: 0, z: 0, range: 100 }, root, built: true, resident: false, retry: 0 }
-    const landmarks = Object.assign(Object.create(Landmarks.prototype), { view, districts: [district], paced: () => true })
-    const settle = () => new Promise(resolve => setTimeout(resolve))
-    const finish = async () => {
+    },
+  })
+  const landmarks = Object.assign(Object.create(Landmarks.prototype), { view, districts, paced: () => true })
+  const settle = () => new Promise(resolve => setTimeout(resolve))
+  return {
+    uploaded, turns, settle,
+    move: (x: number) => landmarks.update({ x, z: 0 }, 0),
+    finish: async () => {
+      await settle()
       while (turns.length) {
         for (const turn of turns.splice(0)) turn()
         await settle()
       }
-    }
-    const near = { x: 0, z: 0 }, far = { x: 2000, z: 0 }
+    },
+  }
+}
 
-    landmarks.update(near, 0)
+function encodedTexture() {
+  const image = new Image()
+  keepEncoded(image, async () => new Blob())
+  return new Texture(image as HTMLImageElement)
+}
+
+function stubImages() {
+  vi.stubGlobal('HTMLImageElement', Image)
+  vi.stubGlobal('createImageBitmap', async () => ({ close() {} }))
+}
+
+it('holds no scenery textures when the player leaves mid-preload, and restores them on return', async () => {
+  stubImages()
+  try {
+    const maps = Array.from({ length: 6 }, encodedTexture)
+    const { uploaded, turns, settle, move, finish } = streaming([{ x: 0, maps }])
+    move(0)
     await settle()
     turns.shift()!()
     await settle()
     expect(uploaded.size).toBe(1)
-    landmarks.update(far, 0)
+    move(2000)
     await finish()
     expect(uploaded.size).toBe(0)
 
-    landmarks.update(near, 0)
+    move(0)
     await settle()
-    landmarks.update(far, 0)
-    landmarks.update(near, 0)
-    await settle()
+    move(2000)
+    move(0)
     await finish()
     expect(uploaded.size).toBe(maps.length)
-    landmarks.update(far, 0)
+    move(2000)
     expect(uploaded.size).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('releases a texture shared by two districts once the player has left both', async () => {
+  stubImages()
+  try {
+    const shared = encodedTexture()
+    const { uploaded, move, finish } = streaming([{ x: 0, maps: [shared] }, { x: 200, maps: [shared] }])
+    move(100)
+    await finish()
+    expect(uploaded.has(shared)).toBe(true)
+    move(700)
+    expect(uploaded.has(shared)).toBe(true)
+    move(900)
+    expect(uploaded.has(shared)).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('frees the decoded copy when an upload fails', async () => {
+  const bitmap = { close: vi.fn() }
+  vi.stubGlobal('createImageBitmap', async () => bitmap)
+  try {
+    const texture = encodedTexture(), image = texture.image
+    const gl = {
+      getContext: () => ({ isContextLost: () => false }), properties: { has: () => false },
+      initTexture: () => { throw new Error('upload failed') },
+    } as unknown as WebGLRenderer
+    await expect(uploadTextures(gl, [texture])).rejects.toThrow('upload failed')
+    expect(texture.image).toBe(image)
+    expect(bitmap.close).toHaveBeenCalledTimes(1)
   } finally {
     vi.unstubAllGlobals()
   }
