@@ -69,10 +69,6 @@ export class RunwayWeather extends Assignment {
         yard.leave(line, false)
         this.crew.sound.play('decline', 0.7)
       },
-      turnedAway: line => {
-        yard.turnAway(line)
-        this.crew.sound.play('decline', 0.7)
-      },
     })
     yard.reset(false)
     this.run.join(practiceLine)
@@ -96,7 +92,7 @@ export class RunwayWeather extends Assignment {
     const name = counters[target]
     const move = direction(yardX(this.crew.runner.position), counterX[target])
     if (this.at === target) return 'SERVING ' + name.toUpperCase()
-    const hint = controls.touch ? ' / drag left stick' : controls.gamepad ? ' / left stick' : ' / A D or ← →'
+    const hint = controls.touch ? ' / drag left stick' : controls.gamepad ? ' / left stick' : ' / hold A D or ← →'
     return (move ? move + ' TO ' : '') + name.toUpperCase() + (this.phase === 'practice' ? hint.toUpperCase() : '')
   }
 
@@ -128,17 +124,20 @@ export class RunwayWeather extends Assignment {
         prompt: 'Open the counters',
       }
     }
-    const target = run.busiest
+    // Finish the line at this counter unless a crew elsewhere is close to leaving.
+    const oldest = run.busiest
+    const target = this.at >= 0 && run.lines[this.at].length && !run.urgent(oldest) ? this.at : oldest
+    const hurry = target >= 0 && target !== this.at && run.urgent(target)
     const walks = run.walkouts + '/' + walkoutLimit + ' walkouts'
     const slow = run.slow && run.slowed(run.slow.line) ? run.slow.name + ' · ' + counters[run.slow.line] + ' takes longer' : ''
     return {
       title,
       goal: (run.monthName ? run.monthName + ' · ' : '') + walks,
-      detail: slow || (run.helper ? 'Your hire covers ' + counters[helperLine] + '.' : undefined),
+      detail: slow || (run.helper ? 'Your hire covers ' + counters[helperLine] + '.' : run.bursts ? 'A burst serves every counter at once.' : undefined),
       progress: run.progress, actionOnly: true,
       prompt: run.bursts && run.queued && !run.burst ? 'Cloud burst · ' + run.bursts + ' left' : undefined,
-      cue: target < 0 ? { text: 'ALL CLEAR', warning: false, footer } : {
-        text: this.cue(target), warning: run.strain(target) > 0.6 && this.at !== target, footer,
+      cue: target < 0 ? { text: 'NEXT CREWS COMING', warning: false, footer } : {
+        text: this.cue(target) + (hurry ? ' · ' + run.secondsLeft(target) + 'S' : ''), warning: hurry, footer,
       },
     }
   }
@@ -190,7 +189,8 @@ export class RunwayWeather extends Assignment {
     if (run.advance(dt, this.at)) {
       for (let i = walked; i < Math.min(run.walkouts, walkoutLimit); i++) this.mistake()
       if (run.walkouts >= walkoutLimit) {
-        return this.showFailure(walkoutLimit + ' crews walked out. Run to the line with the red sign first.')
+        return this.showFailure(walkoutLimit + ' crews walked out. Run to the red countdown first' +
+          (run.bursts ? ', and use a cloud burst when two lines wait.' : '.'))
       }
     }
     if (run.done) {

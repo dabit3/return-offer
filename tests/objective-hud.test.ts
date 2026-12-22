@@ -199,7 +199,7 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
 )
 
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
-  const goal = '3 crews walked out. Run to the line with the red sign first.'
+  const goal = '3 crews walked out. Run to the red countdown first, and use a cloud burst when two lines wait.'
   const task = { title: 'Runway Weather', goal, prompt: 'Retry mission' }
   const { hud, text, controls, box, scale } = setup(task, 430, 260)
   hud.draw({ title: task.title, objective: task, failure: goal, sound: 'on' } as Display)

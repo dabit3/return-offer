@@ -46,12 +46,12 @@ it('lets only the cloud plan rent bursts and never spends the last year of runwa
 it('walks crews out when nobody serves them and caps each line', () => {
   const run = new CrewLines()
   run.open(plans[1])
-  for (let i = 0; i < 60 * 14; i++) run.advance(1 / 60, -1)
+  for (let i = 0; i < 60 * 20; i++) run.advance(1 / 60, -1)
   expect(run.walkouts).toBeGreaterThanOrEqual(3)
   for (const line of run.lines) expect(line.length).toBeLessThanOrEqual(lineLimit)
   const helped = new CrewLines()
   helped.open(plans[0])
-  for (let i = 0; i < 60 * 14; i++) helped.advance(1 / 60, -1)
+  for (let i = 0; i < 60 * 20; i++) helped.advance(1 / 60, -1)
   expect(helped.served).toBeGreaterThan(0)
   expect(helped.lines[helperLine]).toHaveLength(0)
 })
@@ -80,4 +80,29 @@ it('plays the same quarter at any frame rate', () => {
   })
   for (const result of results) expect(result).toEqual(results[0])
   expect(quarter.every(month => month.arrivals.every(([at]) => at < patience))).toBe(true)
+})
+
+it('gives the rest of a line time after one crew walks out', () => {
+  const walked: number[] = []
+  const run = new CrewLines({ buyer: true, deferred: 'shift', crews: 28 },
+    { joined() {}, served() {}, walked: line => walked.push(line) })
+  run.open(plans[1])
+  while (!walked.length) run.advance(1 / 60, -1)
+  expect(walked).toEqual([2])
+  expect(run.urgent(2)).toBe(false)
+})
+
+// Follow the oldest line, seeing each change late, at walking distance.
+it.each([0, 1])('forgives a player who reacts two seconds late with plan %i', plan => {
+  const posts = [-4.4, 0, 4.4], seen: number[] = []
+  const run = new CrewLines({ buyer: true, deferred: 'shift', crews: 28 })
+  run.open(plans[plan])
+  let x = 0
+  while (!run.done && run.walkouts < 3) {
+    seen.push(run.busiest)
+    const target = seen[Math.max(0, seen.length - 61)]
+    if (target >= 0) x += Math.max(-0.15, Math.min(0.15, posts[target] - x))
+    run.advance(1 / 30, posts.findIndex(post => Math.abs(post - x) < 1.3))
+  }
+  expect(run.done).toBe(true)
 })

@@ -149,15 +149,6 @@ export class CrewYard {
     this.depart(walker, happy)
   }
 
-  // A full line sends the new arrival off; everyone already queued stays.
-  turnAway(line: number) {
-    const walker = this.spare
-    if (!walker) return
-    walker.actor.root.visible = true
-    walker.actor.root.position.set(counterX[line], 0, slotZ(lineLimit))
-    this.depart(walker, false)
-  }
-
   private depart(walker: Walker, happy: boolean) {
     walker.line = -1
     walker.leaving = 1.1
@@ -171,9 +162,9 @@ export class CrewYard {
       const strain = run.strain(i)
       const burst = run.burst > 0 && waiting > 0
       const slow = run.slowed(i)
-      const hurry = waiting && strain > 0.6
-      const color = burst ? sky : hurry ? coral : slow ? coral : waiting ? amber : mint
-      const status = burst ? 'Cloud burst' : slow ? run.slow!.name : i === at && waiting ? 'Serving' :
+      const hurry = run.urgent(i)
+      const color = burst ? sky : hurry ? coral : waiting ? amber : mint
+      const status = burst ? 'Cloud burst' : hurry && i !== at ? 'Leaving in ' + run.secondsLeft(i) : slow ? run.slow!.name : i === at && waiting ? 'Serving' :
         i === helperLine && run.helper && waiting ? 'Helper on it' : waiting ? waiting + ' waiting' : 'Clear'
       panel.paint(color, status, waiting ? (i === at || burst ? run.work[i] : strain) : 0,
         i === at || burst ? mint : coral, waiting)
@@ -208,7 +199,7 @@ export class CrewYard {
         } else {
           actor.yaw = Math.PI
           const front = walker.slot === 0
-          actor.pose(front && at === walker.line ? 'talk' : run.strain(walker.line) > 0.6 && front ? 'panic' : 'idle')
+          actor.pose(front && at === walker.line ? 'talk' : run.urgent(walker.line) && front ? 'panic' : 'idle')
         }
       }
       actor.animate(dt)

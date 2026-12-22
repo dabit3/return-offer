@@ -11,7 +11,7 @@ export const lineLimit = 3
 export const walkoutLimit = 3
 export const burstPrice = 40
 export const helperLine = 1
-export const patience = 8.5
+export const patience = 11
 const months = 3
 const baseBurn = 40
 export const reserve = baseBurn * 12
@@ -36,10 +36,9 @@ export interface CrewEvents {
   joined(line: number, slot: number): void
   served(line: number, by: 'miles' | 'helper' | 'burst'): void
   walked(line: number): void
-  turnedAway(line: number): void
 }
 
-const none: CrewEvents = { joined() {}, served() {}, walked() {}, turnedAway() {} }
+const none: CrewEvents = { joined() {}, served() {}, walked() {} }
 
 // The quarter in groups of crews. Miles serves the counter he stands at.
 export class CrewLines {
@@ -94,6 +93,9 @@ export class CrewLines {
   // The oldest group at the front of each line, as a fraction of its patience.
   strain(line: number) { return (this.lines[line][0] ?? 0) / patience }
 
+  urgent(line: number) { return this.strain(line) > 0.5 }
+  secondsLeft(line: number) { return Math.ceil(patience - (this.lines[line][0] ?? 0)) }
+
   get busiest() {
     let best = -1
     for (const [i, line] of this.lines.entries()) if (line.length && (best < 0 || line[0] > this.lines[best][0])) best = i
@@ -141,8 +143,10 @@ export class CrewLines {
         this.work[i] += dt / seconds
         if (this.work[i] >= 1) this.serve(i, this.burst ? 'burst' : 'miles')
       }
-      while (line.length && line[0] >= patience) {
+      if (line[0] >= patience) {
         line.shift()
+        // One walkout buys the rest of the line time, so a full line never leaves together.
+        for (let j = 0; j < line.length; j++) line[j] = Math.min(line[j], patience / 2)
         this.work[i] = 0
         this.walkouts++
         walked = true
@@ -161,12 +165,9 @@ export class CrewLines {
     this.time += dt
     const { arrivals } = quarter[this.month]
     while (this.arrived < arrivals.length && this.time >= arrivals[this.arrived][0]) {
-      const line = arrivals[this.arrived++][1]
-      if (!this.join(line)) {
-        this.walkouts++
-        walked = true
-        this.events.turnedAway(line)
-      }
+      // A full line holds the next arrival back until there is room.
+      if (!this.join(arrivals[this.arrived][1])) break
+      this.arrived++
     }
     this.rested = this.arrived === arrivals.length && !this.queued ? this.rested + dt : 0
     if (this.rested && (this.rested >= lull || this.month === quarter.length - 1)) {
