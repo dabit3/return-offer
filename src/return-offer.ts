@@ -196,7 +196,8 @@ export class ReturnOffer extends Assignment {
 
   private get sprintHint() {
     const { controls } = this.crew
-    return controls.touch ? 'Push the stick all the way to sprint' : 'Hold ' + controls.label('ShiftLeft') + ' to sprint'
+    if (controls.touch) return 'Push the stick all the way to sprint'
+    return controls.gamepad ? 'Hold RB to sprint' : 'Hold Shift to sprint'
   }
 
   private get trunk() { return offset(this.taxi, this.taxi.yaw, -this.taxi.halfLength) }

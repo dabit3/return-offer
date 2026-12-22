@@ -6,6 +6,7 @@ import { Street } from '../src/city'
 import { Controls } from '../src/controls'
 import type { Point } from '../src/math'
 import { ReturnOffer } from '../src/return-offer'
+import { Playback } from '../src/story-input'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(), label: () => new Mesh(),
@@ -285,4 +286,12 @@ it('names the sprint control for each device', () => {
   expect(mission.objective?.detail).toBe('Hold RB to sprint')
   vi.spyOn(controls, 'touch', 'get').mockReturnValue(true)
   expect(mission.objective?.detail).toBe('Push the stick all the way to sprint')
+})
+
+it('replays the chase with the recorded controls the score server uses', () => {
+  const { mission, frame } = start('independent', 'team')
+  Object.assign(mission, { crew: { ...(mission as unknown as { crew: Crew }).crew, controls: new Playback() } })
+  expect(mission.objective?.goal).toBe('Sprint past the cab to flag it down.')
+  frame(20)
+  expect(mission.status).toBe('failed')
 })
