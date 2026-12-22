@@ -63,22 +63,26 @@ export function installMissionInput() {
           up('KeyW')
           action = muted
           verified = i
-          if (muted < 3) down('KeyS')
+          if (muted === 3) up('KeyD')
+          else down(muted === 1 ? 'KeyS' : 'KeyD')
         } else if (muted === 0) {
           if (!approached) approached = i
           if (i - approached === Math.round(0.45 * fps)) down('KeyW')
-        } else if (muted < 3) {
-          // Double back behind the next cart: center, left, then right.
-          const across = muted === 1 ? 'KeyA' : 'KeyD'
+        } else if (muted === 1) {
+          // Double back behind the next cart: center, then left.
           const back = Math.round(2 * fps)
           if (i - verified === back) {
             up('KeyS')
-            down(across)
+            down('KeyA')
           }
-          if (i - verified === back + Math.round(0.59 * muted * fps)) {
-            up(across)
+          if (i - verified === back + Math.round(0.59 * fps)) {
+            up('KeyA')
             down('KeyW')
           }
+        } else if (muted === 2) {
+          // Stand in the doorway, then sidestep once the last cart locks on.
+          if (labels.includes('STEP ASIDE')) down('KeyD')
+          else if (i - verified === Math.round(0.55 * fps)) up('KeyD')
         }
       }
     } else if (site === 'publicbeta') {
