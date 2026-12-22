@@ -196,7 +196,7 @@ function skin(material: T.MeshStandardMaterial, name: Character, eyes: T.Vector3
           vec3 softness = vec3(0.042,0.021,0.015) * wrap * flesh;
           reflectedLight.directDiffuse += diffuseColor.rgb * directLight.color * softness;
           reflectedLight.directSpecular += edge*edge*edge * directLight.color * smoothstep(-0.1,0.35,angle)
-            * mix(0.042,0.013,flesh) * (1.0-0.6*behind);
+            * 0.013*flesh * (1.0-0.6*behind);
         #endif
       `)
   }
