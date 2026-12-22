@@ -309,6 +309,8 @@ export class Hud {
       const below = radio.bottom / k + 58
       if (below < this.height - 60) y = below
     }
+    const gauge = data.drive && !data.drive.cockpit && !this.crowded ? this.speedometerBox() : undefined
+    if (gauge?.tucked && x + w / 2 > gauge.x - 6 && y > gauge.y && y - 52 < gauge.y + gauge.h) x = gauge.x - w / 2 - 6
     const caption = this.crowded
     if (caption && y > caption.y && y - 52 < caption.y + caption.h) {
       const { x: start, w: free } = this.besideButtons
@@ -1727,17 +1729,28 @@ export class Hud {
     c.restore()
   }
 
-  private speedometer(drive: NonNullable<Display['drive']>, line?: Subtitle) {
-    const { compact, narrow, short, edge, unit } = this.layout
-    const speed = Math.round(Math.abs(drive.speed) * 2.23694)
-    const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
+  private speedometerBox() {
+    const { compact, narrow, edge, unit } = this.layout
+    const { touch } = this.controls
     const u = compact ? Math.max(unit * .85, .59 / this.scale) : unit
+    // On short upright phones the small gauge fits between the phone button and EXIT.
+    const phoneBottom = 206 / this.scale
+    const tucked = touch && narrow && !this.layout.short && innerWidth <= 492 && innerHeight >= 430
+      && this.height - 100 * u - 210 / this.scale < phoneBottom
+    const short = this.layout.short || tucked
     const w = (short ? 154 : 182) * u
     const h = (short ? 49 : 100) * u
     const x = this.width - edge - w - (narrow && !short && innerHeight < 430 ? 62 / this.scale : 0)
-    const y = !this.controls.touch ? this.height - h - edge :
+    const y = !touch ? this.height - h - edge : tucked ? phoneBottom :
       narrow && !short ? this.height - h - (innerHeight < 430 ? 114 : 210) / this.scale :
         (this.layout.thumb ? this.layout.thumb + 12 : 60) / this.scale
+    return { x, y, w, h, u, short, tucked }
+  }
+
+  private speedometer(drive: NonNullable<Display['drive']>, line?: Subtitle) {
+    const speed = Math.round(Math.abs(drive.speed) * 2.23694)
+    const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
+    const { x, y, w, h, u, short } = this.speedometerBox()
     if (line) {
       // Phones have no room for both, so the gauge gives way until the caption ends.
       const caption = this.subtitleLayout(line)

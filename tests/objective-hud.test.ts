@@ -955,6 +955,21 @@ it.each([[320, 440], [500, 440]])('keeps the ride card, caption, exit warning an
   expect(hud['speedBounds']).toBeDefined()
 })
 
+it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 480, 12]])(
+  'keeps the speed clear of the phone button, EXIT and route distance on a %i×%i touch screen (target x %i)', (width, height, x) => {
+    const { hud, controls, scale, show } = passengerHud(width, height)
+    const { pin } = show(undefined, false, x)
+    const speed = hud['speedBounds']!, half = ('90 m'.length * 9.5 + 19) / 2 * scale
+    const [left, top, right, bottom] = [speed.x, speed.y, speed.x + speed.w, speed.y + speed.h].map(n => n * scale)
+    expect(top).toBeGreaterThanOrEqual(204)
+    expect(right).toBeLessThanOrEqual(width)
+    for (const button of controls.touchLayout().values()) {
+      const dx = button.x - Math.min(Math.max(button.x, left), right), dy = button.y - Math.min(Math.max(button.y, top), bottom)
+      expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+    }
+    expect(pin[0] + half <= left || pin[1] <= top || pin[1] - 52 * scale >= bottom).toBe(true)
+  })
+
 it('points a marker moved beside the buttons toward the drop-off', () => {
   const { show } = passengerHud(320, 440)
   // The chevron points down at 0, so its tip is at (-sin, cos). The caption covers the drop-off, up and to the right.
