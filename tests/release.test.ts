@@ -120,7 +120,7 @@ function setup(input: Input = 'keys', dt = tick) {
   }
   const route: [number, number][] = [[0, -1.5], [0, -6.2], [-1.75, -6.2], [-1.75, -2.7], [-1.75, 0.2], [1.75, 0.2], [1.75, -3.3]]
   const cable = () => {
-    until('Grab the cable', () => [])
+    until('Walk to the yellow plug', () => [])
     follow(route)
   }
   step()
@@ -242,7 +242,7 @@ it.each([16 / 9, 9 / 19.5])('keeps every relay in frame at %f', aspect => {
   game.catchWeights()
   game.sneak()
   game.photo()
-  game.until('Grab the cable', () => [])
+  game.until('Walk to the yellow plug', () => [])
   const camera = new PerspectiveCamera(50, aspect)
   game.mission.camera(camera)
   camera.updateMatrixWorld()

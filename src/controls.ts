@@ -295,7 +295,7 @@ export class Controls {
 
   get actionLabel() { return this.label('KeyE', this.driving ? 'HORN' : 'ACT') }
 
-  get choiceLabel() { return this.gamepad || this.touch ? this.label('Space', 'NEXT') : 'A / D' }
+  get choiceLabel() { return this.gamepad || this.touch ? this.label('Space', 'NEXT') : 'A/D ←/→' }
 
   get shortScreen() { return innerHeight <= 320 }
 

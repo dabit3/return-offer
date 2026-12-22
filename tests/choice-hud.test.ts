@@ -716,7 +716,7 @@ it.each([
     const labels = fillText.mock.calls.filter(([, , y]) => y * scale < confirm.y)
     const footer = fillText.mock.calls.slice(labels.length)
     const shortcut = device === 'gamepad' ? 'A' : 'E'
-    const hint = device === 'gamepad' ? 'X   Select' : 'A / D   Select'
+    const hint = device === 'gamepad' ? 'X   Select' : 'A/D ←/→   Select'
     expect(footer.map(([text]) => text)).toEqual(touch ? [action] : [hint, shortcut, action])
     if (!touch) {
       const [, left, y] = footer[0]

@@ -663,7 +663,7 @@ export function installMissionInput() {
       const catching = instruction('Catch the blue weights. Dodge the red NaNs.')
       const stage = catching ? 1 : labels.includes('Take photo') ? 3
         : instruction('Sneak to the photo spot. Stop while the eye is open.') ? 2
-        : instruction('Grab the cable at the yellow plug.') ? 4
+        : instruction('Walk to the yellow plug to grab the cable.') ? 4
         : /^Pull the cable to relay \d\.$/.test(labels.find(label => label.startsWith('Pull the cable')) ?? '')
           ? 4 + Number(labels.find(label => label.startsWith('Pull the cable')).at(-2)) : 0
       if (stage && stage !== taken) {

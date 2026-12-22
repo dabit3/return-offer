@@ -161,7 +161,7 @@ export class Release extends Assignment {
     if (phase === 'weights') {
       const { loaded, goal, feedback } = this.drop
       task.goal = 'Catch the blue weights. Dodge the red NaNs.'
-      task.detail = (steer || 'A/D or ←/→') + ' to move   ·   ' + loaded + ' / ' + goal
+      task.detail = (steer || 'A/D or ←/→') + ' to the green ring   ·   ' + loaded + ' / ' + goal
       task.feedback = feedback
       task.progress = loaded / goal / trials.length
     } else if (phase === 'sneak') {
@@ -169,7 +169,7 @@ export class Release extends Assignment {
       task.goal = 'Sneak to the photo spot. Stop while the eye is open.'
       task.detail = (steer ? 'Stick forward' : 'W or ↑') + ' to sneak'
       if (knocked) task.feedback = 'It saw you move.'
-      task.cue = gaze === 'away' ? { text: 'GO' } : { text: gaze === 'waking' ? 'STOP' : 'FREEZE', warning: true }
+      task.cue = gaze === 'away' ? { text: 'GO' } : { text: 'STOP', warning: true }
       task.progress = (1 + 0.8 * this.sneaked) / trials.length
     } else if (phase === 'photo') {
       const cheating = this.watch.gaze === 'away'
@@ -183,8 +183,9 @@ export class Release extends Assignment {
       task.progress = 1.8 / trials.length
     } else if (phase === 'cable') {
       const { attached, linked, feedback } = this.run
-      task.goal = attached ? 'Pull the cable to relay ' + (linked + 1) + '.' : 'Grab the cable at the yellow plug.'
-      task.detail = 'Never cross your own cable. Go around it.'
+      task.goal = attached ? 'Pull the cable to relay ' + (linked + 1) + '.' : 'Walk to the yellow plug to grab the cable.'
+      task.detail = linked === 2
+        ? 'Your cable is in the way. Go around the yellow plug.' : 'Never cross your own cable.'
       task.feedback = feedback
       task.progress = (2 + linked / 3) / trials.length
     } else if (phase === 'cleared') {
