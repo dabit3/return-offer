@@ -67,7 +67,7 @@ export class WeightDrop {
     const caught = under.find(plate => !plate.bad)
     if (!caught && !this.started) {
       // Drops are free practice until the first catch.
-      this.wave = 0
+      this.wave = this.plates.length ? 1 : 0
       this.feedback = 'Get under the green ring before the weight lands.'
       return
     }

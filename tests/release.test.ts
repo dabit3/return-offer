@@ -258,6 +258,17 @@ it('never loads a weight while the cart stands still, and keeps every landing in
   }
 }, 20_000)
 
+it.each([0, 1, 4])('brings the first big weight after two small ones, however many were missed first (%i)', misses => {
+  const drop = new WeightDrop()
+  let cart = 0, time = 0
+  while (!drop.plates.some(plate => plate.size === 3) && time < 20) {
+    if (time > 0.5 + misses * 1.45 && drop.plates[0]) cart = drop.plates[0].x
+    drop.step(tick, cart)
+    time += tick
+  }
+  expect(drop.loaded).toBe(2)
+})
+
 it('knocks the top weight off when a NaN lands in the cart', () => {
   const drop = new WeightDrop()
   drop.stack = [1, 3]
