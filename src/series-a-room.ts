@@ -7,8 +7,8 @@ import { seriesAStage, tableX, type Bid } from './series-a-stage'
 // Each round adds one demand: swing, follow a moving frame, then keep both bids alive.
 const rounds = [
   { bid: 2, seconds: 25, fill: 1.4, drain: 12, reach: 0.8, drift: 0, sign: 0 },
-  { bid: 3, seconds: 30, fill: 2, drain: 9, reach: 0.6, drift: 0.7, sign: 0 },
-  { bid: 4, seconds: 40, fill: 1.5, drain: 4.8, reach: 0.8, drift: 0, sign: 5 },
+  { bid: 3, seconds: 30, fill: 2.6, drain: 9, reach: 0.6, drift: 0.7, sign: 0 },
+  { bid: 4, seconds: 40, fill: 1.5, drain: 6, reach: 0.8, drift: 0, sign: 5 },
 ]
 const raiseBeat = 1.5
 const fading = 0.45
@@ -99,7 +99,7 @@ export class SeriesARoom extends FounderStation {
     if (left.raised !== right.raised) {
       const up = left.raised ? left : right
       // Only the final ask drains fast enough for a lone bid to need saving.
-      return this.round.sign && up.interest < 0.2 ? up : left.raised ? right : left
+      return this.round.sign && up.interest < 0.3 ? up : left.raised ? right : left
     }
     if (!left.raised) {
       if (this.lit) return this.lit
@@ -150,7 +150,9 @@ export class SeriesARoom extends FounderStation {
 
   protected interact(dt: number) {
     const { controls, sound } = this.crew
-    this.aim = clamp(this.aim + controls.steering * dt * 5.4 + controls.lookX * 4.5, -3.8, 3.8)
+    // Slow the beam on the table it needs, leaving time to react to the release cue.
+    const grip = this.lit && this.lit === this.next ? 0.45 : 1
+    this.aim = clamp(this.aim + (controls.steering * dt * 5.4 + controls.lookX * 4.5) * grip, -3.8, 3.8)
     if (this.raise > 0) {
       this.raise -= dt
       if (this.raise > 0) return
@@ -169,7 +171,7 @@ export class SeriesARoom extends FounderStation {
 
     const { bid, fill, drain, drift, sign } = this.round
     this.moved += dt
-    for (const table of this.tables) table.x = table.side * tableX + Math.sin(this.moved * 1.1) * drift
+    for (const table of this.tables) table.x = table.side * tableX + Math.sin(this.moved * 1.6) * drift
     const lit = this.lit
     for (const table of this.tables) {
       table.interest = clamp(table.interest + (table === lit ? dt / fill : -dt / drain), 0, 1)

@@ -546,10 +546,10 @@ it('keeps pedestrians out of both projector sightlines without blocking the play
 
 type Pitch = ReturnType<typeof station>
 
-// Plays from the banner alone, reacting a quarter of a second late.
-function followCues({ mission, controls }: Pitch, until: () => boolean, analog = 1, drag = false) {
+// Plays from the banner alone, reacting late like a person.
+function followCues({ mission, controls }: Pitch, until: () => boolean, analog = 1, drag = false, reaction = 15) {
   const seen = new Set<string>()
-  const delayed: number[] = Array(15).fill(0)
+  const delayed: number[] = Array(reaction).fill(0)
   for (let i = 0; i < 60 * 90 && !until(); i++) {
     const text = mission.objective?.cue?.text ?? ''
     seen.add(text)
@@ -574,7 +574,7 @@ it('names each correction while aiming', () => {
   expect(mission.objective?.cue?.text).toBe('SWING LEFT OR RIGHT')
   steer(-1, 18)
   expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
-  steer(-1, 21)
+  steer(-1, 40)
   expect(mission.objective?.cue).toEqual({ text: 'TOO FAR  /  NUDGE RIGHT', warning: true })
   steer(1, 6)
   expect(mission.objective?.cue?.text).toBe('LEFT  /  RELEASE NOW')
@@ -584,16 +584,16 @@ it('names each correction while aiming', () => {
   expect(mission.objective?.cue?.text).toBe('LEFT BID  /  SWING RIGHT')
 })
 
-it.each([
-  ['full steering', 1, false], ['a half-pushed stick', 0.5, false], ['touch drags', 1, true],
-] as const)('is cleared by following the banner with %s, without an error', (_name, analog, drag) => {
+it.each([9, 18, 27].flatMap(frames => [
+  ['full steering', 1, false, frames], ['a half-pushed stick', 0.5, false, frames], ['touch drags', 1, true, frames],
+] as const))('is cleared by following the banner with %s, without an error (%#)', (_name, analog, drag, reaction) => {
   const pitch = station(SeriesARoom)
   const { mission, open, finish, obstacles } = pitch
   open()
   // The opening cue offers either table, so the player picks one.
   pitch.controls.steering = -1
   for (let i = 0; i < 6; i++) mission.step(1 / 60, 0)
-  const seen = [...followCues(pitch, () => !!mission.objective?.dialogue, analog, drag)]
+  const seen = [...followCues(pitch, () => !!mission.objective?.dialogue, analog, drag, reaction)]
   expect(seen).toEqual(expect.arrayContaining([
     'BOTH IN  /  NOW ASK FOR $6M', 'LEFT  /  STAY IN THE FRAME', 'BOTH IN  /  NOW ASK FOR $8M',
   ]))
