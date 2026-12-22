@@ -262,6 +262,7 @@ describe('later stages', () => {
     ['The investor called another car.', {}],
     ['You missed the stop. Brake at the signal.', { forward: 1 }],
     ['Stay on the test route.', { forward: 1, side: 1 }],
+    ['Stay on the test route.', { forward: 1, side: -1 }],
   ])('puts Miles beside the robotaxi: %s', (reason, input) => {
     const run = mission(3)
     run.until(run.at('W to drive'), () => ({ press: run.assignment.objective!.prompt ? 'KeyE' : '' }))
@@ -274,7 +275,7 @@ describe('later stages', () => {
     expect(crowded).toBe(false)
 
     // The result card and its button end about 53% of the way down the screen,
-    // and the button reaches 7% to the right of centre on a wide one.
+    // and the button reaches about 20% of the way from the centre to the side on a wide one.
     for (const aspect of [390 / 844, 667 / 375, 16 / 9, 844 / 390]) {
       const cam = new PerspectiveCamera(44, aspect)
       expect(run.assignment.camera(cam)).toBe(true)
@@ -282,10 +283,10 @@ describe('later stages', () => {
       const on = (p: { x: number, z: number }, y: number) => new Vector3(p.x, runner.position.y + y, p.z).project(cam)
       const head = on(runner.position, 1.85), feet = on(runner.position, 0)
       if (aspect < 1) expect(head.y).toBeLessThan(-.04)
-      else expect(head.x).toBeGreaterThan(.2)
+      else expect(Math.abs(head.x)).toBeGreaterThan(.2)
       expect(head.y).toBeLessThan(.2)
       expect(feet.y).toBeGreaterThan(-.95)
-      expect(head.x).toBeLessThan(.9)
+      expect(Math.abs(head.x)).toBeLessThan(.9)
       expect(collision.blocked(cam.position)).toBe(false)
     }
 

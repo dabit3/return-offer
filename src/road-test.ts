@@ -352,9 +352,11 @@ export class RoadTest extends Assignment {
     const open = (eye: Point) => [.35, .5, .65, .8, 1].every(t =>
       !collision.blocked({ x: mix(focus.x, eye.x, t), z: mix(focus.z, eye.z, t) }, .25))
     const eye = views.find(open) ?? views[0]
-    const pan = (eye === views[0] ? -1 : 1) * (tall ? .3 : 1.6) / Math.hypot(eye.x - focus.x, eye.z - focus.z)
+    // The left side needs more room on a wide screen, where the subtitle sits.
+    const shift = eye === views[0] ? (tall ? -.3 : -1.6) : (tall ? .3 : 1.6 * cam.aspect)
+    const pan = shift / Math.hypot(eye.x - focus.x, eye.z - focus.z)
     const aim = { x: focus.x + (eye.z - focus.z) * pan, z: focus.z - (eye.x - focus.x) * pan }
-    const floor = car.root.position.y
+    const floor = p.y
     return frameShot(cam, eye, floor + 2.5, aim, floor + (tall ? 2.3 : 2.1), tall ? 58 : 44)
   }
 }
