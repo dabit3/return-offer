@@ -256,6 +256,19 @@ export class Routine extends Assignment {
     }
   }
 
+  private waitForRide() {
+    this.go('pickup')
+    const { runner } = this.crew
+    const { x, z } = runner.position
+    this.saveStage('Call another ride', () => {
+      this.contact.root.visible = this.bag.visible = true
+      this.pickUp()
+      this.taxi.reserve()
+      runner.travel({ x, z }, runner.yaw)
+      this.go('pickup')
+    })
+  }
+
   private exitCar() {
     const { runner, city } = this.crew
     this.ride = undefined
@@ -331,7 +344,7 @@ export class Routine extends Assignment {
       case 'shoes':
         this.face(dt, joy.position, speaking === 'Miles' ? 'talk' : 'idle')
         if (this.clock > 4.37 && !runner.rightGrip) this.pickUp()
-        if (!sound.speaking) this.go('pickup')
+        if (!sound.speaking) this.waitForRide()
         break
       case 'ride':
         if (this.taxi.advance(dt, cityTime, this.use && this.clock > 4.5)) {
