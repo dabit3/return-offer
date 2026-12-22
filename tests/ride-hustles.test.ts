@@ -187,6 +187,36 @@ it('warns on the phone before ending a ride, a pickup or a timed run', async () 
   expect(rides.toggle).toHaveBeenCalledOnce()
 })
 
+it.each([[false, 'Finding a rider nearby…'], [true, 'The Castro']])(
+  'goes back to rides when Rides cancels a Deck Drop on duty (passenger aboard %s)', async (aboard, goal) => {
+    const { Game } = await import('../src/game')
+    const deckDrop = new DeckDrop(), idle = { cancel() {}, objective: () => undefined }
+    const rides = new Rides(new Group() as never, {} as never, {} as never, {} as never, { blocked: () => false }, [])
+    rides.toggle()
+    if (aboard) Object.assign(rides, {
+      trip: { rider: { name: 'Founder' }, place: { name: 'The Castro' }, dropoff: { x: 0, z: 0 }, fare: 100, limit: 60 },
+      aboard: { left: 60, bumps: 0, since: 0, tips: false },
+    })
+    const phone = { notify: vi.fn(), close: vi.fn(), sync() {} }
+    const game = Object.assign(Object.create(Game.prototype), {
+      deckDrop, rides, phone, time: 0, coffee: new CoffeeRun(), slalom: idle, railway: {}, inOpening: false,
+      driving: { active: { ...deckPickup, speed: 0 } }, career: { state: {} }, runner: { position: deckPickup },
+      sound: { start() {} }, founderMode: idle, controls: { label: () => 'F' }, updatePhone() {},
+      world: { ferryDash: idle, twinPeaksDrift: idle, zeroDisengagement: idle, lombardTrial: idle, optionalEncounters: {} },
+    })
+    Object.defineProperties(game, { nearJob: { value: () => undefined }, nearViewer: { value: null } })
+    deckDrop.interact(deckPickup)
+
+    game.phoneAction('rides')
+    expect(phone.notify.mock.lastCall![0]).toContain('Timed run in progress')
+    expect([deckDrop.seconds !== undefined, rides.onDuty]).toEqual([true, true])
+    game.phoneAction('rides')
+    expect(deckDrop.seconds).toBeUndefined()
+    expect([rides.onDuty, rides.riding]).toEqual([true, aboard])
+    expect(phone.close).toHaveBeenCalledOnce()
+    expect(game.objective.goal).toContain(goal)
+  })
+
 it('warns before leaving the car with a rider waiting, and again once they board', async () => {
   const { Game } = await import('../src/game')
   const rides = { engaged: true, riding: false, booking: {} }

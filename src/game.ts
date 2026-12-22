@@ -377,11 +377,13 @@ export class Game {
     this.sound.start()
     if (action === 'rides') {
       const { riding, engaged, booking } = this.rides
-      const loss = riding ? 'Passenger aboard. Tap Rides again to cancel with no fare.'
+      const resuming = engaged && this.hustling
+      const loss = resuming ? 'Timed run in progress. Tap Rides again to end it and go back to rides.'
+        : riding ? 'Passenger aboard. Tap Rides again to cancel with no fare.'
         : engaged && booking ? 'A rider is waiting. Tap Rides again to cancel the pickup.'
         : !engaged && this.hustling ? 'Timed run in progress. Tap Rides again to end it.' : undefined
       if (loss && !this.repeated(loss)) return this.phone.notify(loss)
-      const onDuty = this.rides.toggle()
+      const onDuty = resuming || this.rides.toggle()
       if (onDuty) this.cancelHustles()
       if (onDuty || riding) {
         this.updatePhone()
