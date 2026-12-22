@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { Scene } from 'three'
+import { PerspectiveCamera, Scene, Vector3 } from 'three'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { assets, Dialogue } from '../server/replay/headless'
 import { Replay } from '../server/replay/client'
@@ -13,7 +13,7 @@ import type { Driving } from '../src/driving'
 import { fogSeconds } from '../src/fog-run'
 import type { FogRun } from '../src/fog-run'
 import { Incident } from '../src/incident'
-import { bearing, distance } from '../src/math'
+import { bearing, distance, offset } from '../src/math'
 import type { Point } from '../src/math'
 import { Runner } from '../src/runner'
 import type { Sound } from '../src/sound'
@@ -96,7 +96,7 @@ function attempt() {
   // Someone who only follows the marker: no fog chasing, no jumps, no steering.
   const newcomer = (pace: 'walk' | 'sprint') => () =>
     mission.objective?.prompt ? step('idle', { hold: act }) : step(pace)
-  return { mission, controls, course, runner, frames, step, until, ready, racks, newcomer }
+  return { mission, collision, controls, course, runner, frames, step, until, ready, racks, newcomer }
 }
 
 async function verify(frames: number[][]) {
@@ -199,3 +199,29 @@ it('retries the leg that ran out of time with earlier breakers still thrown', ()
   expect(distance(second.runner.position, second.mission['stations'][0].rack.position)).toBeLessThan(3)
   second.until(() => second.racks() === 3, second.newcomer('walk'))
 }, 60_000)
+
+it('keeps the follow camera out of the cabinets from every side', () => {
+  const { mission, collision, runner, ready } = attempt()
+  ready()
+  const camera = new PerspectiveCamera(51.5, 16 / 9)
+  const local = new Vector3()
+  let inside = 0, looks = 0
+  for (const { rack } of mission['stations']) {
+    rack.updateMatrixWorld()
+    for (let side = 0; side < 24; side++) {
+      for (const reach of [1.15, 1.6, 2.4, 3.4]) {
+        const spot = offset(rack.position, side * Math.PI / 12, reach)
+        if (collision.blocked(spot)) continue
+        for (let view = 0; view < 24; view++) {
+          runner.travel(spot, view * Math.PI / 12)
+          runner.camera(camera, tick)
+          const { x, y, z } = rack.worldToLocal(local.copy(camera.position))
+          looks++
+          if (Math.abs(x) < 0.66 && Math.abs(z) < 0.72 && y < 2.5) inside++
+        }
+      }
+    }
+  }
+  expect(looks).toBeGreaterThan(4000)
+  expect(inside).toBe(0)
+})

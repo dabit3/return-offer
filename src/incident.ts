@@ -202,7 +202,7 @@ export class Incident extends Assignment {
     runner.pose('phone')
     for (const { rack, smoke } of this.stations) {
       smoke.reset()
-      this.block(rack.position, 0.65, 0.75, field.yaw)
+      this.block(rack.position, 0.65, 0.75, field.yaw).height = 2.5
     }
     for (const { point, radius } of this.course.bodies) this.block(point, radius)
     for (const [i, { person, spot }] of this.engineers.entries()) {
@@ -212,7 +212,7 @@ export class Incident extends Assignment {
     }
     const center = this.stations[2].rack.position
     for (const side of [-1, 1]) {
-      this.block(offset(center, field.yaw, 0.78, 1.22 * side), 0.55)
+      this.block(offset(center, field.yaw, 0.78, 1.22 * side), 0.55).height = 1.91
       for (const end of [-1, 1]) this.block(offset(center, field.yaw, end * 2.31, side * 3), 0.16)
     }
   }
