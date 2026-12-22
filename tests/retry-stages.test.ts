@@ -162,16 +162,17 @@ describe('Stealth Mode', () => {
 // Missions that time out when nobody acts. A retry skips what came before.
 describe.each([
   { index: 0 }, { index: 1 }, { index: 3 }, { index: 4 }, { index: 7, walk: true }, { index: 8 },
-  { index: 11 }, { index: 14, walk: true }, { index: 16, walk: true }, { index: 19, walk: true }, { index: 20 },
-])('story $index', ({ index, walk }) => {
+  { index: 11 }, { index: 14, walk: true, idle: { forward: -1 } }, { index: 16, walk: true }, { index: 19, walk: true }, { index: 20 },
+])('story $index', ({ index, walk, idle }) => {
   it('retries the failed stage and verifies', () => {
     const run = mission(index)
     let presses = 0, moves = 0
     run.fail(() => {
-      const { prompt, seconds, goal } = run.assignment.objective!
+      const { prompt, seconds, goal, destination } = run.assignment.objective!
       // The pitch is untimed until the first move on the real board, so clear the warm-up and move once.
       if (/seat both bots/i.test(goal)) return { press: { 60: 'KeyD', 120: 'KeyS', 300: 'KeyD' }[++moves] }
-      if (walk && !prompt) return run.toMarker()
+      // The phones stay quiet until Miles moves.
+      if (walk && !prompt) return destination ? run.toMarker() : idle ?? {}
       if (!prompt || seconds !== undefined || presses > 12) return {}
       presses++
       return { press: 'KeyE', hold: 'KeyE' }
