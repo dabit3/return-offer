@@ -684,24 +684,20 @@ export function installMissionInput() {
         if (time - verified > 1.52) press('KeyE')
       }
     } else if (site === 'driver') {
+      const shows = (...cues) => labels.some(line => cues.some(cue => line.startsWith(cue)))
       if (labels.includes('Get behind the wheel') && !action) {
         press('KeyE')
         action++
-        down('KeyW')
-      } else if (instruction('Hold Space to stop in the box.') && action % 2 === 1) {
-        down('Space')
-        up('KeyW')
-        action++
-      } else if (instruction('Yield to the other autonomous vehicle.')) {
-        approached = time
-      } else if (instruction('W to drive. Stop in the green box.') && action === 2 && approached) {
-        up('Space')
-        down('KeyW')
-        action++
-      } else if (labels.includes('Sign Parallax offer') && action === 4) {
-        up('Space')
+      } else if (labels.includes('Sign Parallax offer') && action === 1) {
         press('KeyE')
         action++
+      } else if (shows('BRAKE NOW', 'ROBOT CUTTING IN', 'IN THE BOX')) {
+        up('KeyW')
+        down('Space')
+      } else {
+        up('Space')
+        if (shows('BOX IN', 'INTERVENTION LOGGED')) down('KeyW')
+        else up('KeyW')
       }
     } else if (site === 'labels') {
       if (i === Math.round(8.8 * fps)) {

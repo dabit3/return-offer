@@ -98,7 +98,10 @@ function play(respond: (task: Objective) => Drive, device: 'keyboard' | 'touch' 
 
 const obey = (task: Objective): Drive => {
   const cue = task.cue?.text ?? ''
-  return { forward: cue.startsWith('STOP IN') ? 1 : 0, brake: cue === 'BRAKE NOW' }
+  return {
+    forward: /^(BOX IN|INTERVENTION)/.test(cue) ? 1 : 0,
+    brake: /^(BRAKE NOW|ROBOT CUTTING IN|IN THE BOX)/.test(cue),
+  }
 }
 
 async function verify(frames: number[][]) {
@@ -126,7 +129,7 @@ it('warns well before the last safe braking point, and never while creeping', ()
     expect(fast).toBeGreaterThan(1)
     expect(brake).toBeGreaterThan(speed * speed / 36)
   }
-  expect(brakingPace(5, 12)).toBe('clear')
+  for (const speed of [2, 5, 9]) expect(brakingPace(speed, 4)).toBe('clear')
   // Lifting off slows the car a little. The warning must not flicker away.
   expect(brakingPace(28, 60)).toBe('fast')
   expect(brakingPace(27, 60, 'fast')).toBe('fast')
@@ -136,7 +139,9 @@ it.each(['keyboard', 'touch', 'gamepad'] as const)('clears by following the %s c
   const run = play(obey, device)
   expect(run).toMatchObject({ status: 'done', attempt: { errors: 0 } })
   expect(run.cues.filter(cue => cue.startsWith('TOO FAST')).length).toBeGreaterThan(2)
-  expect(run.cues.filter(cue => cue === 'BRAKE NOW')).toHaveLength(2)
+  expect(run.cues).toContain('BRAKE NOW')
+  expect(run.cues).toContain('ROBOT CUTTING IN')
+  expect(run.cues).toContain('INTERVENTION LOGGED')
   expect(run.play.mock.calls.filter((args: unknown[]) => args[0] === 'turn').length).toBeGreaterThan(4)
   const { progress, phase } = await verify(run.frames)
   expect(phase).toBe('ready')
@@ -162,4 +167,23 @@ it('still fails a driver who ignores every warning, and explains the red box', (
   expect(run).toMatchObject({ status: 'failed', attempt: { errors: 1 },
     failure: 'You missed the stop. Brake when the box turns red.' })
   expect(run.cues).toContain('BRAKE NOW')
+}, 60_000)
+
+it('fails a driver who ignores the robot cutting in', () => {
+  const run = play(task => task.cue?.text === 'ROBOT CUTTING IN' ? { forward: 1 } : obey(task))
+  expect(run).toMatchObject({ status: 'failed', attempt: { errors: 1 },
+    failure: 'You hit the delivery robot. Brake or steer when it cuts in.' })
+}, 60_000)
+
+it.each([-1, 1])('rewards steering around the robot (side %i) with a faster run', async side => {
+  let time = 0
+  const run = play(task => {
+    if (task.cue?.text !== 'ROBOT CUTTING IN' && (!time || time > 1.5)) return obey(task)
+    time += tick
+    return { forward: 0, side: time < 0.75 ? side : time < 1.5 ? -side : 0 }
+  })
+  expect(run).toMatchObject({ status: 'done', attempt: { errors: 0 } })
+  expect(run.attempt.activeMs).toBeLessThan(play(obey).attempt.activeMs - 2000)
+  const { progress } = await verify(run.frames)
+  expect(progress.runs?.driver).toEqual({ activeMs: Math.round(run.attempt.activeMs), errors: 0 })
 }, 60_000)

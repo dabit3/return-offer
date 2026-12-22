@@ -4,13 +4,18 @@ import { Assignment, frameShot } from './assignment'
 import type { Crew, Objective } from './assignment'
 import type { Street } from './city'
 import { driver, offer } from './dialogue'
-import { offset, smoothstep } from './math'
+import { offset, type Point, smoothstep } from './math'
 import { label, Scenery } from './scenery'
 import { roadPose } from './streets'
 
 const title = 'Human in the Loop'
 const stops = [163, 373]
-const deadline = 34
+const deadline = 40
+// A delivery robot waits at the curb after the first stop, and another one cuts
+// in on the way to the second.
+const crossings = [stops[0] + 16, 280]
+const curb = 6.2
+const box = 11
 // Overshooting by less than this leaves room to back up while the clock runs.
 const overshoot = 24
 
@@ -21,9 +26,11 @@ type Pace = keyof typeof colors
 // warning and react; "brake" is the last moment that still stops near the middle.
 export function brakingPace(speed: number, distance: number, previous: Pace = 'clear'): Pace {
   const stopping = speed * speed / 36 + 1
+  // A car that is creeping up to the box can stop whenever it likes.
+  if (speed < 10 && distance > -box / 2) return 'clear'
   if (distance < stopping + 0.24 * speed) return 'brake'
   const notice = previous === 'clear' ? 1.4 : 1.65
-  return speed > 8 && distance < stopping + notice * speed ? 'fast' : 'clear'
+  return distance < stopping + notice * speed ? 'fast' : 'clear'
 }
 
 function laneMarkings() {
@@ -42,6 +49,16 @@ function laneMarkings() {
   const marking = bars.build(undefined, false)
   marking.add(zone)
   return { marking, material }
+}
+
+// Crossing this line is the last moment to brake for the box.
+function brakingLine() {
+  const line = new T.Mesh(new T.PlaneGeometry(8, 2), new T.MeshBasicMaterial({ color: '#ffe000', toneMapped: false }))
+  line.rotation.x = -Math.PI / 2
+  line.position.y = 0.1
+  const root = new T.Group()
+  root.add(line)
+  return root
 }
 
 function billboard() {
@@ -83,6 +100,9 @@ export class RoadTest extends Assignment {
   private pace: Pace = 'clear'
   private beep = 0
   private miss = 0
+  private line = brakingLine()
+  private cut = -1
+  private dodged = -1
 
   constructor(crew: Crew) {
     const { city, assets } = crew
@@ -97,7 +117,7 @@ export class RoadTest extends Assignment {
     this.taxi = new Vehicle(assets, 'car', true)
     this.robot = assets.object('cart', 0.91)
     this.blake = this.character('blake')
-    this.set.add(this.taxi.root, this.blake.root, this.robot)
+    this.set.add(this.taxi.root, this.blake.root, this.robot, this.line)
     for (const s of stops) {
       const p = roadPose(road, s)
       const { marking: zone, material } = laneMarkings()
@@ -125,7 +145,7 @@ export class RoadTest extends Assignment {
     this.phase = 'brief'
     this.at = 48
     this.stop = 0
-    this.resetPace()
+    this.resetLeg()
     this.remaining = deadline
     this.zones.forEach(zone => { zone.visible = true })
     const { city, collision } = this.crew
@@ -139,12 +159,11 @@ export class RoadTest extends Assignment {
     collision.objects.add(this.taxi)
     this.blake.place(city, roadPose(this.road, 49, 2.1), start.yaw + 2.41)
     this.blake.root.visible = true
-    this.robotAt(6.2)
     this.say(1, 3)
   }
 
   private robotAt(side: number) {
-    const p = roadPose(this.road, stops[0] + 16, side)
+    const p = roadPose(this.road, crossings[this.stop], side)
     this.robot.position.set(p.x, this.crew.city.ground(p), p.z)
     this.robot.rotation.y = Math.PI - p.yaw
   }
@@ -156,7 +175,10 @@ export class RoadTest extends Assignment {
     super.leave()
   }
 
-  private resetPace() {
+  private resetLeg() {
+    this.cut = this.dodged = -1
+    this.robotAt(curb)
+    this.line.visible = false
     this.warning = false
     this.pace = 'clear'
     this.beep = 0
@@ -171,7 +193,7 @@ export class RoadTest extends Assignment {
   private watchPace(dt: number, delta: number) {
     const { sound } = this.crew
     const { speed } = this.taxi
-    if (delta > 11 && speed < 1.5) this.warning = false
+    if (delta > box && speed < 1.5) this.warning = false
     const pace = brakingPace(speed, delta, this.pace)
     if (pace === 'brake' && !this.warning) {
       this.warning = true
@@ -179,6 +201,12 @@ export class RoadTest extends Assignment {
     }
     this.pace = this.warning ? 'brake' : pace
     this.tint(this.paint[this.stop])
+    this.line.visible = this.pace === 'fast'
+    if (this.line.visible) {
+      const p = roadPose(this.road, this.at + this.untilBrake)
+      this.line.position.set(p.x, this.crew.city.ground(p), p.z)
+      this.line.rotation.y = -p.yaw
+    }
     this.beep -= dt
     if (this.pace !== 'fast') this.beep = 0
     else if (this.beep <= 0) {
@@ -187,12 +215,48 @@ export class RoadTest extends Assignment {
     }
   }
 
+  private get untilBrake() {
+    const { speed } = this.taxi
+    return Math.max(0, stops[this.stop] - this.at - speed * speed / 36 - 0.24 * speed - 1)
+  }
+
+  // The robot rolls out early enough to stop for, whatever the speed. It blocks
+  // the middle of the road, so steering around it works too.
+  private cutIn(dt: number) {
+    if (this.stop !== 1) return
+    const { speed } = this.taxi
+    const gap = crossings[1] - this.at
+    if (this.dodged >= 0) this.dodged += dt
+    if (this.cut < 0) {
+      if (gap > speed * speed / 36 + 0.9 * speed + 7) return
+      this.cut = 0
+      this.crew.sound.play('pager', 0.68)
+    }
+    const before = this.cut
+    this.cut += dt
+    this.robotAt(this.cut < 2.8 ? curb * (1 - smoothstep(0, 1.1, this.cut)) : -9.8 * smoothstep(2.8, 5, this.cut))
+    if (this.dodged < 0 && (gap < -4 || (before < 4.2 && this.cut >= 4.2))) this.dodged = 0
+  }
+
+  private get blocked() {
+    return this.cut >= 0 && this.dodged < 0
+  }
+
+  private get hitRobot() {
+    const { taxi, robot } = this
+    const dx = robot.position.x - taxi.x
+    const dz = robot.position.z - taxi.z
+    const along = dx * Math.sin(taxi.yaw) - dz * Math.cos(taxi.yaw)
+    const across = dx * Math.cos(taxi.yaw) + dz * Math.sin(taxi.yaw)
+    return Math.abs(along) < taxi.halfLength + 0.4 && Math.abs(across) < taxi.radius + 0.55
+  }
+
   private get passed() {
-    return stops[this.stop] - this.at < -11 && this.taxi.speed < 3
+    return stops[this.stop] - this.at < -box && this.taxi.speed < 3
   }
 
   private get crooked() {
-    return Math.abs(stops[this.stop] - this.at) < 11 && Math.abs(this.taxi.speed) < 3 &&
+    return Math.abs(stops[this.stop] - this.at) < box && Math.abs(this.taxi.speed) < 3 &&
       this.road.closest(this.taxi).distance > 4
   }
 
@@ -205,14 +269,25 @@ export class RoadTest extends Assignment {
     switch (this.phase) {
       case 'brief': task.prompt = this.introPrompt; break
       case 'ready':
-        task.goal = 'Start the driverless demo.'
+        task.goal = 'Start the driverless demo. You have ' + deadline + ' seconds.'
         task.prompt = 'Get behind the wheel'
         break
       case 'drive': {
         const { controls } = this.crew
         const brake = controls.label('Space', 'BRAKE')
-        const meters = Math.max(0, Math.round(stops[this.stop] - this.at))
-        if (this.passed) {
+        const go = controls.touch ? 'Drag up' : controls.gamepad ? 'RT' : 'W'
+        const delta = stops[this.stop] - this.at
+        const inside = Math.abs(delta) < box
+        // Measure to the near edge: stopping anywhere inside counts.
+        let target: Point = this.road.sample(stops[this.stop] - (delta > box ? box : 0))
+        if (this.blocked) {
+          task.goal = 'Hold ' + brake + ' to stop, or steer around the robot.'
+          target = this.robot.position
+          task.cue = { text: 'ROBOT CUTTING IN', warning: true }
+        } else if (this.dodged >= 0 && this.dodged < 1.8) {
+          task.goal = go + ' to drive, ' + brake + ' to stop in the green box.'
+          task.cue = { text: 'INTERVENTION LOGGED' }
+        } else if (this.passed) {
           task.goal = (controls.touch ? 'Drag down' : 'Hold ' + (controls.gamepad ? 'LT' : 'S')) + ' to back into the box.'
           task.cue = { text: 'TOO FAR · BACK UP', warning: true }
         } else if (this.crooked) {
@@ -222,24 +297,25 @@ export class RoadTest extends Assignment {
           task.goal = 'Hold ' + brake + ' to stop in the box.'
           task.cue = { text: 'BRAKE NOW', warning: true }
         } else if (this.pace === 'fast') {
-          task.goal = (controls.touch ? 'Let go of the stick' : 'Let go of ' + (controls.gamepad ? 'RT' : 'W')) +
-            '. Get ready to hold ' + brake + '.'
-          task.cue = { text: 'TOO FAST · ' + meters + ' M', warning: true }
+          task.goal = (controls.touch ? 'Let go of the stick' : 'Let go of ' + go) + '. Hold ' + brake + ' at the yellow line.'
+          task.cue = { text: 'TOO FAST · BRAKE IN ' + Math.round(this.untilBrake) + ' M', warning: true }
+        } else if (inside) {
+          task.goal = 'Hold ' + brake + ' to stop here.'
+          task.cue = { text: 'IN THE BOX · STOP' }
         } else {
-          task.goal = controls.touch ? 'Drag up to drive. Stop in the green box.' :
-            (controls.gamepad ? 'RT' : 'W') + ' to drive. Stop in the green box.'
-          task.cue = { text: 'STOP IN ' + meters + ' M' }
+          task.goal = go + ' to drive, ' + brake + ' to stop in the green box.'
+          task.cue = { text: 'BOX IN ' + Math.round(delta - box) + ' M' }
         }
         // On phones, keep the warning under the goal, clear of the area banner.
         task.cue.footer = false
-        task.destination = this.road.sample(stops[this.stop])
+        task.destination = target
         task.direct = true
         task.seconds = this.remaining
         task.progress = (this.at - 48) / (stops[1] - 48)
         break
       }
       case 'yield':
-        task.goal = 'Yield to the other autonomous vehicle.'
+        task.goal = 'Yield to the other autonomous vehicle. The taxi is holding for you.'
         task.cue = this.verdict
         break
       case 'park':
@@ -279,13 +355,19 @@ export class RoadTest extends Assignment {
         delta < -overshoot ? 'You missed the stop. Brake when the box turns red.' : 'Stay on the test route.', 10)
       return
     }
+    this.cutIn(dt)
+    if (this.stop === 1 && this.hitRobot) {
+      driving.clear()
+      this.fail('You hit the delivery robot. Brake or steer when it cuts in.', 10)
+      return
+    }
     this.watchPace(dt, delta)
-    if (Math.abs(delta) > 11 || course.distance > 4 || Math.abs(this.taxi.speed) > 0.48) return
+    if (Math.abs(delta) > box || course.distance > 4 || Math.abs(this.taxi.speed) > 0.48) return
     this.miss = Math.abs(delta)
     this.taxi.speed = 0
     this.taxi.brake(true)
     sound.play('gate', 0.67)
-    this.zones[this.stop].visible = false
+    this.zones[this.stop].visible = this.line.visible = false
     if (this.stop === 0) {
       this.change('yield')
       this.say(5, 6)
@@ -316,10 +398,10 @@ export class RoadTest extends Assignment {
     } else if (this.phase === 'drive') {
       this.drive(dt)
     } else if (this.phase === 'yield') {
-      this.robotAt(6.2 - 16 * smoothstep(0, 3.72, this.clock))
+      this.robotAt(curb - 16 * smoothstep(0, 3.72, this.clock))
       if (this.clock > 3.8) {
         this.stop++
-        this.resetPace()
+        this.resetLeg()
         this.change('drive')
         sound.play('ding')
       }
