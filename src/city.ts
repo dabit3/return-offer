@@ -313,7 +313,7 @@ async function binaryAsset(name: string, load: typeof fetchAsset) {
 // The city elevation drops below sea level in a strip along the county line, so the bay
 // showed through it as a dark line. Bridge the strip between the rows on either side.
 function fillCountyLine(heights: Int16Array) {
-  const top = 3482, bottom = 3491
+  const top = 3478, bottom = 3494
   for (let col = 0; col < STRIDE; col++) {
     const a = heights[top * STRIDE + col], b = heights[bottom * STRIDE + col]
     for (let row = top + 1; row < bottom; row++) {
