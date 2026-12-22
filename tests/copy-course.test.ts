@@ -1,21 +1,67 @@
 import { expect, it } from 'vitest'
-import { backup, copies, CopyCourse, dayWidth, halfDepth, pace, sweepHalf, sweeps } from '../src/copy-course'
+import { backup, copies, CopyCourse, dayWidth, gates, pace } from '../src/copy-course'
 
-it('leaves every sweep a gap at one edge, but never a free straight run', () => {
+const dt = 1 / 60
+
+// Follows the on-screen direction after a reaction delay; returns the time taken and every hit.
+function play(speed = pace, reaction = 0.25) {
   const course = new CopyCourse()
-  for (const sweep of sweeps) {
-    let top = 0, bottom = 0, frames = 0
-    for (let t = 0; t < 7; t += 1 / 60, frames++) {
-      const y = course.sweepAt(sweep, t)
-      if (-1.9 < y - sweepHalf - 0.25) top++
-      if (1.9 > y + sweepHalf + 0.25) bottom++
-      expect(Math.abs(y) + sweepHalf).toBeLessThanOrEqual(halfDepth + 1e-9)
-    }
-    for (const open of [top, bottom]) {
-      expect(open / frames).toBeGreaterThan(0.4)
-      expect(open / frames).toBeLessThan(0.7)
-    }
+  const seen: string[] = []
+  const hits: string[] = []
+  for (let t = 0; t < 60; t += dt) {
+    seen.push(course.direction)
+    if (course.stage === 'rewind' && course.origin === backup) return { time: t, hits }
+    if (course.begin(dt)) continue
+    const way = seen.at(-1 - Math.round(reaction / dt)) ?? ''
+    const dx = Number(way.includes('RIGHT')) - Number(way.includes('LEFT'))
+    const dy = Number(way.includes('DOWN')) - Number(way.includes('UP'))
+    const step = speed * dt / Math.max(1, Math.hypot(dx, dy))
+    const p = course.constrain(course.position.x + dx * step, course.position.y + dy * step)
+    const event = course.settle(p.x, p.y)
+    if (event === 'gate' || event === 'purge') hits.push(event)
   }
+  return { time: Infinity, hits }
+}
+
+it('is clean for a player who follows the prompts, and still clears for a slow one', () => {
+  for (const reaction of [0, 0.1, 0.25]) expect(play(pace, reaction).hits).toEqual([])
+  const slow = play(pace * 0.5)
+  expect(slow.time).toBeLessThan(60)
+  expect(slow.hits).toContain('purge')
+})
+
+it('never lets a straight run through', () => {
+  for (const { length } of [gates.trace, gates.rewind]) expect(length).toBeGreaterThan(2)
+  for (const lane of copies.map(copy => copy.lane)) {
+    expect(gates.trace.some(gate => gate.lane !== lane)).toBe(true)
+    expect(gates.rewind.some(gate => gate.lane !== lane)).toBe(true)
+  }
+})
+
+it('keeps the prompt still while Miles stands still, and gives ground back after each catch', () => {
+  const course = new CopyCourse()
+  course.settle(2 * dayWidth, 0)
+  const { direction, gate } = course
+  let catches = 0, last = -Infinity
+  for (let t = 0; t < 12; t += dt) {
+    if (!course.begin(dt) && course.settle(course.position.x, course.position.y) === 'purge') {
+      expect(t - last).toBeGreaterThan(2)
+      last = t
+      catches++
+    }
+    expect(course.direction).toBe(direction)
+    expect(course.gate).toBe(gate)
+  }
+  expect(catches).toBeGreaterThan(1)
+})
+
+it('waits for the first steps, and stops short of the finish', () => {
+  const course = new CopyCourse()
+  for (let t = 0; t < 20; t += dt) course.begin(dt)
+  expect(course.settle(0, 0)).toBeUndefined()
+  course.settle(30 * dayWidth, 1)
+  for (let t = 0; t < 20; t += dt) course.begin(dt)
+  expect(course.settle(30 * dayWidth, 1)).toBeUndefined()
 })
 
 it('turns to the rewind only after all three endings are checked', () => {
@@ -29,23 +75,4 @@ it('turns to the rewind only after all three endings are checked', () => {
   course.verify(9)
   expect(course.day).toBe(30)
   expect(copies.every(copy => course.expiry(copy) <= 30)).toBe(true)
-})
-
-it('only calls a gap open when Miles can cross it at his own speed', () => {
-  for (const speed of [pace, pace / 2, pace / 4]) {
-    let clear = 0
-    for (let delay = 0; delay < 200; delay++) {
-      const course = new CopyCourse()
-      let at = 7 * dayWidth - 1.5
-      course.settle(at, -1.9)
-      for (let i = 0; i < delay; i++) course.begin(1 / 60)
-      if (course.hazard(speed) !== 'clear') continue
-      clear++
-      while (at < 7 * dayWidth + 0.5) {
-        course.begin(1 / 60)
-        expect(course.settle(at += speed / 60, -1.9)).not.toBe('hit')
-      }
-    }
-    expect(clear).toBeGreaterThan(0)
-  }
 })

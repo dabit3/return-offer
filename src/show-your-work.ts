@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
-import { copies, CopyCourse, backup, dayWidth, deadline, halfDepth, pace, type Copy } from './copy-course'
+import { copies, CopyCourse, backup, dayWidth, deadline, halfDepth, pace, type Copy, type Gate } from './copy-course'
 import { CopyFloor } from './copy-floor'
 import { bearing, clamp, mix, offset, type Point } from './math'
 import { ReceiptReview } from './receipt-review'
@@ -19,6 +19,7 @@ const fromFloor = (p: Point) => {
   }
 }
 const replaySeconds = 3.2
+const gapName = ({ lane }: Gate) => lane < 0 ? 'TOP' : lane > 0 ? 'BOTTOM' : 'MIDDLE'
 const probe = new T.Vector3()
 
 export class ShowYourWork extends FounderStation {
@@ -27,6 +28,8 @@ export class ShowYourWork extends FounderStation {
   private floor?: CopyFloor
   private projector = new T.Group()
   private lens = new T.Vector3()
+  private gate?: Gate
+  private hits = 0
   private framed?: { aspect: number, edge: number, span: number }
 
   protected get intro() {
@@ -49,6 +52,8 @@ export class ShowYourWork extends FounderStation {
   }
 
   protected reset() {
+    // Streetcars wait up the line, or one could stop around the camera behind Miles.
+    this.block(offset(site, yaw, -0.72, -19.5), 0.4)
     this.review = this.course = undefined
     if (this.floor) this.floor.root.visible = false
     const mount = offset(this.job, yaw, -0.22, -0.6)
@@ -81,24 +86,23 @@ export class ShowYourWork extends FounderStation {
       progress: mix(0.8, 1, (course.day - backup.start) / (deadline - backup.start)),
     }
     const { controls } = this.crew
-    const { forward, side } = controls
-    const hazard = course.hazard(side ? pace * Math.abs(side) / Math.max(1, Math.hypot(forward, side)) : pace)
     const tracing = stage === 'trace'
     const prompt = stamping ? 'Stamp expiry' : undefined
     const input = controls.gamepad ? 'STICK' : controls.touch ? 'WALK' : 'WASD / ARROWS'
     const fresh = tracing && !checked.size && course.day < 2
-    const place = tracing ? target.copy.name.replace(/[“”]/g, '') + ' end' : 'start of the red copy'
-    const ahead = direction.replace(/(UP|DOWN)( \+ )?/, '') || direction
-    const cue = course.stunned ? 'PURGED · TRY AGAIN' : hazard === 'around' ? 'RED PURGE · GO AROUND ' + course.detour
-      : hazard === 'wait' ? 'WAIT FOR THE GAP' : hazard ? ahead + ' · GAP OPEN'
+    const place = course.gate ? gapName(course.gate) + ' gap'
+      : tracing ? target.copy.name.replace(/[“”]/g, '') + ' end' : 'start of the red copy'
+    const cue = course.stunned === 'purge' ? 'CAUGHT! KEEP RUNNING'
+      : course.stunned ? 'HIT!' + (course.gate ? ' ' + gapName(course.gate) + ' GAP IS OPEN' : ' GATE CLOSED')
       : (fresh ? input + ' · ' : '') + direction + ' TO ' + place.toUpperCase()
+    const hits = this.hits ? '  ·  ' + this.hits + (this.hits > 1 ? ' hits' : ' hit') : ''
     return {
       ...base,
-      goal: tracing ? 'Run to where each copy ends. Dodge the purge.' : 'The backup never expires. Run back to its first day.',
-      detail: day + '  ·  ' + (tracing ? checked.size + ' / ' + copies.length + ' checked' : '1 copy left'),
+      goal: tracing ? 'Outrun the purge. Reach the end of each copy.' : 'The backup never expires. Run back to its first day.',
+      detail: day + '  ·  ' + (tracing ? checked.size + ' / ' + copies.length + ' checked' : '1 copy left') + hits,
       progress: 0.4 + checked.size * 0.1 + (tracing ? 0 : 0.1), prompt,
       cue: prompt ? undefined : {
-        text: cue, warning: course.stunned || hazard === 'wait' || hazard === 'around',
+        text: cue, warning: !!course.stunned,
         footer: controls.touch && controls.compactTouchLayout, stickHint: fresh && controls.touch,
       },
     }
@@ -123,6 +127,8 @@ export class ShowYourWork extends FounderStation {
     this.floor.root.visible = true
     this.set.add(this.floor.root)
     this.course = new CopyCourse()
+    this.gate = this.course.gate
+    this.hits = 0
     runner.travel(onFloor(0, 0), yaw + Math.PI / 2)
     this.floor.update(this.course, 0)
   }
@@ -156,10 +162,17 @@ export class ShowYourWork extends FounderStation {
     } }, 1, pace)
     const { x, y } = fromFloor(runner.position)
     const event = course.settle(x, y)
-    if (event === 'hit') {
-      this.reject('Hit by the purge. Cross where the lane is clear.')
+    if (event === 'gate' || event === 'purge') {
+      this.hits++
+      this.reject(event === 'gate' ? 'That gate was closed. Go through the green gap.' : 'The purge caught you. Keep ahead of it.')
+      sound.play('bump', 0.8)
       runner.pose('scratch')
     } else if (event) this.check(event, course)
+    else if (course.gate !== this.gate) {
+      this.hint = ''
+      sound.play('turn', 0.5)
+    }
+    this.gate = course.gate
     if (event || course.stage !== 'rewind' || !this.use) return
     const { origin } = course
     if (origin !== backup) return this.reject(origin ? origin.name + ' already expires. Follow the red copy.'

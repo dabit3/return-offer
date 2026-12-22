@@ -11,21 +11,19 @@ export const copies = [
 ]
 export type Copy = typeof backup
 
-export const sweepHalf = 1.45
-const travel = halfDepth - sweepHalf
-const thickness = 0.42, body = 0.25
+export const laneWidth = 1.9
 export const pace = 4.8
-const knockback = 1.15
-const warning = 1.7
+export const lead = 6.5
+const thickness = 0.35, slack = 0.85
+const stun = 0.8
 
-// The day-20 sweep guards only the way back to the backup's first day.
-export const sweeps = [
-  { day: 7, phase: 0, returning: false },
-  { day: 14, phase: 2.1, returning: false },
-  { day: 24, phase: 0.8, returning: false },
-  { day: 27, phase: 0.8 + Math.PI, returning: false },
-  { day: 20, phase: 1.7, returning: true },
-]
+export interface Gate { day: number, lane: number }
+export const gates: Record<'trace' | 'rewind', Gate[]> = {
+  trace: [[4, -1], [8, 1], [12, 0], [16, -1], [24, 1], [27, 0]].map(([day, lane]) => ({ day, lane: lane * laneWidth })),
+  rewind: [[27, 0], [24, -1], [21, 1]].map(([day, lane]) => ({ day, lane: lane * laneWidth })),
+}
+// The purge stops short of each finish so reading a prompt there is safe.
+const chase = { trace: { speed: 2.9, stop: 28 }, rewind: { speed: 2.6, stop: 20.2 } }
 
 const x = (day: number) => day * dayWidth
 
@@ -34,8 +32,9 @@ export class CopyCourse {
   stage: 'trace' | 'rewind' | 'verify' = 'trace'
   readonly checked = new Set<Copy>()
   readonly position = { x: 0, y: 0 }
-  private turn = 0
-  private knock?: { x: number }
+  front = -lead
+  private started = false
+  private hit?: { cause: 'gate' | 'purge', to: number, left: number }
   private replay = 0
 
   get day() {
@@ -43,42 +42,22 @@ export class CopyCourse {
     return clamp(this.position.x / dayWidth, 0, deadline)
   }
 
-  get stunned() { return !!this.knock }
+  get stunned() { return this.hit?.cause }
 
   expiry(copy: Copy) {
     return copy === backup && this.stage === 'verify' ? deadline : copy.expires
   }
 
-  private get rate() { return this.stage === 'trace' ? 2 : 2.6 }
+  get heading() { return this.stage === 'trace' ? 1 : -1 }
 
-  get activeSweeps() { return sweeps.filter(sweep => !sweep.returning || this.stage === 'rewind') }
+  get gates() { return this.stage === 'verify' ? [] : gates[this.stage] }
 
-  sweepAt(sweep: typeof sweeps[number], ahead = 0) {
-    return travel * Math.sin(this.turn + ahead * this.rate + sweep.phase)
-  }
+  private ahead(day: number) { return (x(day) - this.position.x) * this.heading }
 
-  private blocks(sweep: typeof sweeps[number], y: number, ahead = 0) {
-    return Math.abs(y - this.sweepAt(sweep, ahead)) < sweepHalf + body
-  }
-
-  // Only the nearest sweep on the way to the target counts. Speed is Miles's own, along the days.
-  hazard(speed = pace) {
-    const { target } = this
-    const heading = Math.sign(x(target.day) - this.position.x)
-    const ahead = (sweep: typeof sweeps[number]) => (x(sweep.day) - this.position.x) * heading
-    const [sweep] = this.activeSweeps
-      .filter(item => ahead(item) > 0 && ahead(item) < warning && (x(target.day) - x(item.day)) * heading > 0)
-      .sort((a, b) => ahead(a) - ahead(b))
-    if (!sweep) return
-    if (Math.abs(this.position.y) < 1.2) return 'around'
-    const enter = Math.max(0, (ahead(sweep) - thickness) / speed - 0.05)
-    const leave = (ahead(sweep) + thickness) / speed + 0.2
-    for (let t = enter; t <= leave; t += 0.04) if (this.blocks(sweep, this.position.y, t)) return 'wait'
-    return 'clear'
-  }
-
-  get detour() {
-    return (this.target.copy.lane || this.position.y) > 0 ? 'DOWN' : 'UP'
+  // Only position decides the next gate, so its prompt never changes while Miles stands still.
+  get gate() {
+    const goal = this.ahead(this.target.day)
+    return this.gates.find(({ day }) => this.ahead(day) > -thickness && this.ahead(day) < goal)
   }
 
   get target() {
@@ -92,9 +71,12 @@ export class CopyCourse {
   }
 
   get direction() {
-    const { copy, day } = this.target
-    const dx = x(day) - this.position.x, dy = copy.lane - this.position.y
-    return [Math.abs(dy) > 0.5 ? dy > 0 ? 'DOWN' : 'UP' : '', Math.abs(dx) > 0.5 ? dx > 0 ? 'RIGHT' : 'LEFT' : '']
+    const { gate, target } = this
+    const dx = x(gate?.day ?? target.day) - this.position.x
+    const dy = (gate?.lane ?? target.copy.lane) - this.position.y
+    const across = Math.abs(dy) > 0.5
+    const along = Math.abs(dx) > (gate && across ? thickness + Math.abs(dy) : 0.5) || (gate && !across)
+    return [across ? dy > 0 ? 'DOWN' : 'UP' : '', along ? (gate ? this.heading : dx) > 0 ? 'RIGHT' : 'LEFT' : '']
       .filter(Boolean).join(' + ')
   }
 
@@ -102,31 +84,56 @@ export class CopyCourse {
     return { x: clamp(px, -0.5, x(deadline) + 0.3), y: clamp(py, 0.3 - halfDepth, halfDepth - 0.3) }
   }
 
-  // The mission moves Miles between begin and settle.
-  begin(dt: number) {
-    this.turn += dt * this.rate
-    if (!this.knock) return false
-    this.position.x = approach(this.position.x, this.knock.x, dt * 5)
-    if (this.position.x === this.knock.x) this.knock = undefined
-    return true
+  private retreat(gap: number) {
+    const back = this.position.x - gap * this.heading
+    this.front = this.heading > 0 ? Math.min(this.front, back) : Math.max(this.front, back)
   }
 
-  settle(px: number, py: number): 'hit' | Copy | undefined {
+  // The mission moves Miles between begin and settle.
+  begin(dt: number) {
+    if (this.hit) {
+      this.hit.left -= dt
+      this.position.x = approach(this.position.x, this.hit.to, dt * 5)
+      if (this.hit.left <= 0) this.hit = undefined
+      return true
+    }
+    if (this.stage === 'verify') return false
+    const { heading, stage } = this
+    this.started ||= (this.position.x - (stage === 'trace' ? 0 : x(deadline))) * heading > 1.2
+    if (this.started) {
+      const { speed, stop } = chase[stage]
+      const reach = Math.max(this.front * heading + speed * dt, this.position.x * heading - lead)
+      this.front = heading * Math.min(reach, x(stop) * heading)
+    }
+    return false
+  }
+
+  settle(px: number, py: number): 'gate' | 'purge' | Copy | undefined {
     const from = this.position.x
     this.position.x = px
     this.position.y = py
-    for (const sweep of this.activeSweeps) {
-      const at = x(sweep.day)
-      if (Math.abs(px - at) > thickness || !this.blocks(sweep, py)) continue
-      this.knock = { x: this.constrain(at + (Math.sign(from - at) || 1) * knockback, py).x }
-      return 'hit'
+    const gate = this.gates.find(({ day, lane }) => Math.abs(px - x(day)) < thickness && Math.abs(py - lane) > slack)
+    if (gate) {
+      const side = Math.sign(from - x(gate.day)) || -this.heading
+      this.hit = { cause: 'gate', to: this.constrain(x(gate.day) + side, py).x, left: stun }
+      this.retreat(4.5)
+      return 'gate'
+    }
+    if ((px - this.front) * this.heading < 0.3) {
+      this.hit = { cause: 'purge', to: px, left: stun }
+      this.retreat(5.5)
+      return 'purge'
     }
     if (this.stage !== 'trace') return
     const copy = copies.find(item => !this.checked.has(item)
       && Math.hypot(x(Math.min(deadline, item.expires)) - px, item.lane - py) < 0.85)
     if (!copy) return
     this.checked.add(copy)
-    if (this.checked.size === copies.length) this.stage = 'rewind'
+    if (this.checked.size === copies.length) {
+      this.stage = 'rewind'
+      this.started = false
+      this.front = x(deadline) + lead
+    } else this.retreat(lead)
     return copy
   }
 

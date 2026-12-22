@@ -478,8 +478,7 @@ function walkTimeline(mission: Assignment, runner: Station['runner'], controls: 
       }
       const text = cue?.text ?? ''
       const has = (word: string) => Number(new RegExp('\\b' + word + '\\b').test(text))
-      if (text === 'WAIT FOR THE GAP') step()
-      else step(has('UP') - has('DOWN'), has('RIGHT') - has('LEFT'))
+      step(has('UP') - has('DOWN'), has('RIGHT') - has('LEFT'))
     }
   }
   return { step, run }
@@ -492,7 +491,7 @@ function solveMask({ mission, open, input }: Station) {
   expect(mission.attempt.errors).toBe(0)
 }
 
-it('makes the timeline a timing run: rushing it costs an error and ground, never the mission', () => {
+it('makes a closed gate cost an error and ground, never the mission', () => {
   const game = station(ShowYourWork)
   solveMask(game)
   const { mission, runner, controls } = game
@@ -511,7 +510,7 @@ it('makes the timeline a timing run: rushing it costs an error and ground, never
   }
   expect(hits).toBe(1)
   expect(lost).toBeGreaterThan(0.5)
-  expect(mission.objective?.feedback).toContain('Hit by the purge')
+  expect(mission.objective?.feedback).toContain('gate was closed')
   expect(mission.status).toBe('running')
 })
 
@@ -535,7 +534,7 @@ it('only accepts the expiry on the first day of the surviving copy', () => {
     course.position.y = backup.lane
     expect(mission.objective).toMatchObject({ prompt: 'Stamp expiry', detail: 'Day 18  ·  1 copy left' })
   }
-  const stunned = vi.spyOn(course, 'stunned', 'get').mockReturnValue(true)
+  const stunned = vi.spyOn(course, 'stunned', 'get').mockReturnValue('gate')
   expect(mission.objective?.prompt).toBeUndefined()
   stunned.mockRestore()
   Object.assign(course.position, { x, y })
