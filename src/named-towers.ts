@@ -124,7 +124,7 @@ export const namedTowers: NamedTower[] = [
   tower('100 Pine Center', 4495.5, -3621.375, 'bands', 0xd6d6d0),
   tower('St. Regis Museum Tower', 4231.625, -2975.375, 'punched', 0xe3e6df,
     above(.2, { scale: .74 } as Plan, { from: .93, to: 1, scale: .6, skin: 'glass' })),
-  tower('50 California', 4637.5, -3784.375, 'piers', 0x9f8a77, slab, 
+  tower('50 California', 4637.5, -3784.375, 'piers', 0x9f8a77, slab,
     { fins: { spacing: 1.9, depth: .55, color: 0xa2917e }, band: { height: 6, color: 0xe4dfd5 } }),
   tower('650 California', 3947.125, -3649.25, 'punched', 0xffffff, slab, { band: { height: 3.5, color: 0xf2f1ec } }),
   tower('Four Seasons Hotel', 4032.375, -2912.125, 'glass', 0x7e929c, steps([.14, 1], [.96, .7], [1, .62])),
