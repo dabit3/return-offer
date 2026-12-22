@@ -40,6 +40,8 @@ export class ShowYourWork extends FounderStation {
   protected reset() {
     this.review = undefined
     const yaw = this.job.yaw!
+    // Streetcars wait up the line, or one could pass in front of the camera and hide the desk.
+    this.block(offset(this.job, yaw, -0.72, -19.5), 0.4)
     const mount = offset(this.job, yaw, -0.22, -0.6)
     this.projector.position.set(mount.x, this.crew.city.ground(mount) + 2.15, mount.z)
     this.projector.rotation.y = -yaw
@@ -145,7 +147,7 @@ export class ShowYourWork extends FounderStation {
   private arrival(cam: T.PerspectiveCamera) {
     const { runner, city } = this.crew
     if (this.phase !== 'walk' || cam.aspect >= 1 || runner.firstPerson) return false
-    const near = 1 - smoothstep(0.85, 2.8, distance(runner.position, this.approach))
+    const near = (1 - smoothstep(0.85, 2.8, distance(runner.position, this.approach)))
       * (1 - smoothstep(0.1, 0.5, Math.abs(angleDelta(runner.yawView, this.job.yaw!))))
     if (!near) return false
     runner.camera(cam, 1 / 60, false)
