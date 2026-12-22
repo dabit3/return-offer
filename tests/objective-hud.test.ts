@@ -839,9 +839,54 @@ it.each([
   expect(!speed || x + w <= speed.x || y + h <= speed.y || y >= speed.y + speed.h).toBe(true)
   if (width < height) {
     expect(speed).toBeUndefined()
-    expect(alert[1] + alert[3]).toBeLessThanOrEqual(y)
-    expect(height - lift).toBeLessThan(alert[1] * scale)
+    if (height > 480) {
+      expect(alert[1] + alert[3]).toBeLessThanOrEqual(y)
+      expect(height - lift).toBeLessThan(alert[1] * scale)
+    }
   } else expect(lift).toBe(0)
+})
+
+it('keeps the ride card, caption, exit warning and route marker apart on a 320×440 touch screen', () => {
+  const { hud, controls, box, scale } = setup({ title: 'Sourdough Founder', goal: '' }, 320, 440)
+  Object.assign(controls, { onFootMission: false, driving: true })
+  const { marker } = Hud.prototype as unknown as { marker: Hud['marker'] }
+  const c = hud['c'] as unknown as Record<string, unknown>
+  const translate = vi.fn()
+  Object.assign(c, { translate, rotate: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn() })
+  Object.assign(hud, { radar: vi.fn(), marker, city: { ground: () => 0 } })
+  const camera = new PerspectiveCamera(50, 320 / 440)
+  camera.position.set(0, 2, 8)
+  camera.updateMatrixWorld()
+  const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
+  const show = (text?: string, alert = true) => {
+    box.mockClear(); translate.mockClear()
+    hud.draw({ tip: 'Passenger aboard · EXIT again to cancel the ride with no fare', alert, sound: 'on', camera, yaw: 0, time: 0, missionLabel: 'Series A Founder',
+      person: { x: 0, z: 0 }, line: text ? { speaker: 'Sourdough Founder', text } : undefined,
+      objective: { title: 'Sourdough Founder', goal: 'The Castro · $115 + $170 tip', detail: 'The tip shrinks with time and every bump.',
+        destination: { x: 0, z: -90 }, seconds: 77 },
+      drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+    const boxes = box.mock.calls.filter(call => call[5] === 8 && call[1] > hud['missionBottom'])
+      .map(call => call.slice(0, 4).map(n => Number(n) * scale))
+    return { boxes, controls: setProperty.mock.calls.findLast(([name]) => name === '--crowded-controls')![1],
+      pin: translate.mock.calls[0].map(n => Number(n) * scale) }
+  }
+  const text = 'This starter’s older than my company, and it’s the only one that’s growing. Take the corners gently.'
+  for (const alert of [true, false]) {
+    const shown = show(text, alert)
+    expect(shown.boxes).toHaveLength(alert ? 2 : 1)
+    expect(shown.controls).toBe('hidden')
+    const [caption, warning] = shown.boxes, [px, py] = shown.pin
+    expect(py - 52 * scale).toBeGreaterThanOrEqual(caption[1] + caption[3])
+    if (warning) expect(warning[1]).toBeGreaterThanOrEqual(py)
+    for (const [x, y, w, h] of [...shown.boxes, [px - 20, py - 52 * scale, 40, 52 * scale]]) {
+      for (const button of controls.touchLayout().values()) {
+        const dx = button.x - Math.min(Math.max(button.x, x), x + w), dy = button.y - Math.min(Math.max(button.y, y), y + h)
+        expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+      }
+    }
+  }
+  expect(show(undefined).controls).toBe('')
+  expect(hud['speedBounds']).toBeDefined()
 })
 
 it.each([

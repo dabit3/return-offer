@@ -100,6 +100,7 @@ export class Hud {
   private layout!: ReturnType<typeof hudLayout>
   private missionBounds?: Bounds
   private speedBounds?: Bounds
+  private crowded?: Bounds
   private heatBounds?: Bounds
   // The radio bulletin is a page element, so these are CSS pixels.
   radioBounds?: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
@@ -304,6 +305,12 @@ export class Hud {
       const below = radio.bottom / k + 58
       if (below < this.height - 60) y = below
     }
+    const caption = this.crowded
+    if (caption && y > caption.y && y - 52 < caption.y + caption.h) {
+      y = caption.y + caption.h + 58
+      const { x: left, w: free } = this.besideButtons
+      x = clamp(x, left + w / 2, left + free - w / 2)
+    }
     c.save()
     c.translate(x, y)
     this.box(-w / 2, -52, w, 26, black)
@@ -485,6 +492,7 @@ export class Hud {
       const { time, color } = missionClock(task.seconds)
       this.text(time, right, y + (compactStats ? h / 2 : 21 * unit), '500 ' + 20 * unit + 'px ' + mono, color, 'right')
     }
+    this.crowded = this.crowdedCaption(data)
     if (task.destination && !waypoint && !(tiny && data.line)) this.marker(data, task.destination, task.lift ?? 2)
     if (task.locator) {
       const { point, pulse } = task.locator
@@ -1341,18 +1349,38 @@ export class Hud {
     return top
   }
 
-  private notice(message: string, prompt: string | undefined, promptY: number, bottom: number) {
+  // On the smallest touch phones a passenger's caption fills the space between the card and the buttons.
+  private crowdedCaption(data: Display): Bounds | undefined {
+    if (!data.drive || !data.line || !this.controls.touch || !this.layout.narrow) return
+    const { x, y, width: w, h } = this.subtitleLayout(data.line)
+    return y < this.missionBottom + 104 / this.scale ? { x, y, w, h } : undefined
+  }
+
+  private get besideButtons() {
+    const { edge } = this.layout
+    let right = this.width - edge
+    for (const [code, { x, radius }] of this.controls.touchLayout()) {
+      if (code !== 'KeyM' && code !== 'KeyB') right = Math.min(right, (x - radius - 10) / this.scale)
+    }
+    return { x: edge, w: right - edge, bottom: this.height - edge }
+  }
+
+  private notice(message: string, prompt: string | undefined, promptY: number, bottom: number, driving: boolean) {
     const { unit } = this.layout
-    const lane = this.bottomLane()
     const pad = 12 * unit, row = 22 * unit
     const font = '600 ' + 18 * unit + 'px ' + sans
-    const lines = this.lines(message.replace(/ {2,}/g, ' '), font, lane.w - 2 * pad)
-    const w = Math.max(...lines.map(s => this.c.measureText(s).width)) + 2 * pad, h = lines.length * row + pad
-    const x = clamp((this.width - w) / 2, lane.x, lane.x + lane.w - w)
-    const limit = prompt ? this.promptLayout(prompt, promptY).top - bannerGap : bottom
-    let y = Math.min(limit, lane.bottom, this.height - this.layout.edge) - h
-    const speed = this.speedBounds
-    if (speed && x + w > speed.x && y + h > speed.y && y < speed.y + speed.h) y = speed.y - bannerGap - h
+    const place = (lane: { x: number, w: number, bottom: number }, limit: number) => {
+      const lines = this.lines(message.replace(/ {2,}/g, ' '), font, lane.w - 2 * pad)
+      const w = Math.max(...lines.map(s => this.c.measureText(s).width)) + 2 * pad, h = lines.length * row + pad
+      const x = clamp((this.width - w) / 2, lane.x, lane.x + lane.w - w)
+      let y = Math.min(limit, lane.bottom, this.height - this.layout.edge) - h
+      const speed = this.speedBounds
+      if (speed && x + w > speed.x && y + h > speed.y && y < speed.y + speed.h) y = speed.y - bannerGap - h
+      return { x, y, w, h, lines }
+    }
+    let box = place(this.bottomLane(), prompt ? this.promptLayout(prompt, promptY).top - bannerGap : bottom)
+    if (driving && this.controls.touch && this.layout.narrow && box.y < this.missionBottom) box = place(this.besideButtons, this.height)
+    const { x, y, w, h, lines } = box
     this.box(x, y, w, h, black, 8)
     lines.forEach((s, i) => this.text(s, x + w / 2, y + pad / 2 + row * (i + .5), font, white, 'center'))
     return y
@@ -1873,6 +1901,7 @@ export class Hud {
     this.stuntBounds = undefined
     this.missionBounds = undefined
     this.speedBounds = undefined
+    this.crowded = undefined
     this.controls.panel = undefined
     const result = !!(data.failure || data.completion)
     const { edge, short, unit } = this.layout
@@ -1983,8 +2012,9 @@ export class Hud {
     if (tip && data.reconnecting && !this.tipFits(tip)) tip = undefined
     if (tip) this.tip(tip)
     const notice = !result && data.alert && !data.reconnecting && !wide ? data.tip : undefined
-    const bannersTop = notice ? this.notice(notice, data.objective?.prompt, promptY, bannerBottom) : bannerBottom + bannerGap
+    const bannersTop = notice ? this.notice(notice, data.objective?.prompt, promptY, bannerBottom, !!data.drive) : bannerBottom + bannerGap
     const lift = data.drive && this.layout.narrow && (line || notice) ? this.height - bannersTop + bannerGap : 0
+    this.canvas.parentElement!.style.setProperty('--crowded-controls', this.crowded ? 'hidden' : '')
     this.canvas.parentElement!.style.setProperty('--banner-lift', lift * this.scale + 'px')
     this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + (tip?.h ?? tipHeight)) * this.scale + 'px')
     const touchButtons = touch ? this.controls.touchLayout() : undefined
