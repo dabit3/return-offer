@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { parentPort } from 'node:worker_threads'
 import { Scene } from 'three'
 import { assets, Dialogue, Fundraiser } from './headless'
-import { settleAttempts, type ReplayState, type Request } from './protocol'
+import { settleAttempts, type ReplayResult, type Request } from './protocol'
 import type { Crew } from '../../src/assignment'
 import type { Progress } from '../../src/career'
 import { City } from '../../src/city'
@@ -52,14 +52,22 @@ export function start(progress: Progress, side?: string) {
   return { assignment, opening, crew, voice, attempt, input, progress, sequence: 0 }
 }
 
-// Keep only live physics state in memory. The database keeps the counters,
-// so evicting an idle attempt never resets its time or its failures.
-const live = new Map<string, ReturnType<typeof start>>()
+// A new start must wait rather than interrupt a player still sending inputs.
+const capacity = 64
+const idleMs = 10 * 60_000
+const live = new Map<string, { run: ReturnType<typeof start>, updated: number }>()
+class Full extends Error {}
 
-export function replay({ id, batch, progress, phase, playing, side, funding, forgiven }: Request): ReplayState | 'restart' {
-  let run = live.get(id)
+export function replay({ id, batch, progress, phase, playing, side, funding, forgiven, now = Date.now() }: Request): ReplayResult | 'restart' {
+  let run = live.get(id)?.run
+  let evicted: ReplayResult['evicted']
   live.delete(id)
   if (batch.action === 'begin') {
+    if (live.size >= capacity) {
+      const [oldest, slot] = live.entries().next().value!
+      if (now - slot.updated < idleMs) throw new Full()
+      evicted = { id: oldest, sequence: slot.run.sequence }
+    }
     Object.assign(progress, settleAttempts({ progress, phase, playing, side }, forgiven))
     side = batch.job
     if (side ? !Object.hasOwn(sideJobs, side) || progress.side?.runs[side] : progress.completed.length > story.length) {
@@ -113,10 +121,12 @@ export function replay({ id, batch, progress, phase, playing, side, funding, for
   }
   if (phase !== 'ready') {
     run.sequence = batch.sequence + 1
-    if (live.size >= 32) live.delete(live.keys().next().value!)
-    live.set(id, run)
+    // Only reclaim an idle slot once the replacement has passed replay.
+    if (evicted) live.delete(evicted.id)
+    live.set(id, { run, updated: now })
   }
-  return { progress: state, phase, side: phase === 'ready' ? undefined : side, playing: assignment ? assignment.playing : !opening!.locked }
+  return { progress: state, phase, side: phase === 'ready' ? undefined : side, playing: assignment ? assignment.playing : !opening!.locked,
+    ...(phase !== 'ready' && evicted && { evicted }) }
 }
 
 parentPort?.on('message', (request: Request | { forget: string[] }) => {
@@ -127,6 +137,7 @@ parentPort?.on('message', (request: Request | { forget: string[] }) => {
   try {
     parentPort!.postMessage(replay(request))
   } catch (error) {
+    if (error instanceof Full) return parentPort!.postMessage('full')
     if (error instanceof Error) console.warn('Campaign replay rejected:', error.message)
     parentPort!.postMessage(null)
   }

@@ -41,8 +41,7 @@ function parseBatch(payload: Record<string, unknown>): Batch {
   return { action, sequence, frames, pitch: pitch as string | undefined, ...(job !== undefined && { job: job as string }) }
 }
 
-function summary(row: Row, restart = false, forgiven = false) {
-  const state: ReplayState = JSON.parse(row.state)
+function summary(row: Row, state: ReplayState, restart: boolean, forgiven: boolean) {
   const { progress, phase } = state
   const attempts = settleAttempts(state, forgiven)
   const performance = campaignScore(Object.values(progress.runs ?? {}))
@@ -124,12 +123,13 @@ export class Campaigns {
   }
 
   private status(row: Row, restart = false): Status {
-    return { ...summary(row, restart, this.interrupted(row)), build: this.replay.build }
+    const state: ReplayState = JSON.parse(row.state)
+    return { ...summary(row, state, restart, this.interrupted(row, state)), build: this.replay.build }
   }
 
-  // Judged from server times only, and just once: the next batch moves updated past the start.
-  private interrupted(row: Row) {
-    return row.updated < this.since && this.since - row.updated < restartGrace
+  // The next accepted batch replaces both the displacement flag and the timestamp.
+  private interrupted(row: Row, state: ReplayState) {
+    return !!state.displaced || (row.updated < this.since && this.since - row.updated < restartGrace)
   }
 
   read(owner: string, id: string) {
@@ -195,16 +195,22 @@ export class Campaigns {
     const funding = batch.pitch ? ledger.pitch(owner, batch.pitch) : undefined
     const state: ReplayState = JSON.parse(row.state)
     if (row.link && !batch.job && !state.side) throw new Invalid(409)
-    const result = await this.replay.play({ id, ...state, batch, funding, forgiven: this.interrupted(row) }, build)
-    if (result === 'update') return { ...this.status(row, true), update: true }
-    if (result === 'restart') {
+    const reply = await this.replay.play({ id, ...state, batch, funding, now, forgiven: this.interrupted(row, state) }, build)
+    if (reply === 'update') return { ...this.status(row, true), update: true }
+    if (reply === 'restart') {
       // A page from before builds were named can't be told to reload. Restarting
       // it would replay old rules in a loop, adding an error each time. Refuse, so it
       // plays on locally and its next load catches up.
       if (build === '') throw new Invalid(422)
       const { side } = state
-      const status = this.status(row, true)
+      // Another batch may have reclaimed this slot while we waited in the queue.
+      const status = this.status(this.find(owner, id), true)
       return side ? { ...status, restart: { id: side, ...status.side.attempts[side] } } : status
+    }
+    const { evicted, ...result } = reply
+    if (evicted) {
+      this.db.prepare(`UPDATE campaigns SET state = json_set(state, '$.displaced', json('true'))
+        WHERE id = ? AND sequence = ?`).run(evicted.id, evicted.sequence)
     }
     const scored = result.phase === 'ready' && (!row.link || !!state.side || !!batch.job)
     const link = scored ? this.finish(result, now, row.link) : row.link

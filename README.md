@@ -101,6 +101,8 @@ The game server needs `SCORE_PRIVATE_KEY` (Ed25519 PKCS#8 DER, base64) and `SCOR
 
 Run `npm run build` before starting the Node server. Keep the resulting `.replay/` worker beside `dist/` and the game’s `public/city/` data. Use a single long-running server with persistent SQLite storage for `SCORE_DB` (default `~/.local/share/return-offer/scores.sqlite`) and `FUNDRAISE_DB`. An interrupted server or evicted live simulation may require restarting the current mission. Committed counters and first clears survive restarts; unfinished campaigns expire after 90 days of inactivity.
 
+The worker keeps up to 64 live simulations. At capacity it asks new starts to retry (HTTP 429) rather than displacing active players. It can reclaim a slot after ten minutes without an upload. The displaced player keeps their time and errors, and that forced restart adds no error. Voluntarily restarting during play still costs an error.
+
 ### Updating the game under open tabs
 
 `npm run build` stamps the page with a hash of the replay worker and city data. Each upload names that build. If a gameplay update replaces the worker while a tab is open, the server commits nothing from the old page and the game offers a reload. Verified missions stay, and the current mission starts again with its time kept. A server restart within ten minutes of the last upload doesn’t count as an error. Changes to art, sound or menus alone keep the same build.

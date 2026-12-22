@@ -18,6 +18,12 @@ export interface ReplayState {
   playing?: boolean
   // The side job being played. Its attempt is separate from the mission's.
   side?: string
+  // Stored only on the displaced campaign until its next accepted batch.
+  displaced?: boolean
+}
+
+export interface ReplayResult extends ReplayState {
+  evicted?: { id: string, sequence: number }
 }
 
 // Leaving a mission or side job partway costs an error.
@@ -33,6 +39,7 @@ export function settleAttempts({ progress, phase, playing, side }: ReplayState, 
 
 export interface Request extends ReplayState {
   id: string
+  now?: number
   batch: Batch
   forgiven?: boolean
   funding?: ReturnType<Ledger['pitch']>
