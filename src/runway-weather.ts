@@ -69,6 +69,10 @@ export class RunwayWeather extends Assignment {
         yard.leave(line, false)
         this.crew.sound.play('decline', 0.7)
       },
+      turnedAway: line => {
+        yard.turnAway(line)
+        this.crew.sound.play('decline', 0.7)
+      },
     })
     yard.reset(false)
     this.run.join(practiceLine)

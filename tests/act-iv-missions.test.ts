@@ -7,6 +7,8 @@ import { distance, offset } from '../src/math'
 import { circuits, gate, rail } from '../src/pager-deck'
 import { Runner } from '../src/runner'
 import { RunwayWeather, yardX } from '../src/runway-weather'
+import { CrewLines, lineLimit, plans } from '../src/crew-lines'
+import { CrewYard } from '../src/crew-yard'
 import type { Sprint } from '../src/sprint'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
@@ -185,6 +187,26 @@ it('fails after three walkouts, counts each as an error and restarts with the sp
   mission.leave()
   mission.start({ completed: [], discovered: [], sprint, failed: ['runwayweather'] })
   expect(mission.objective?.prompt).toBe('Skip intro')
+})
+
+it('keeps every waiting crew in view when a full line turns one away', () => {
+  const yard = new CrewYard({} as never)
+  const turnedAway = vi.fn((line: number) => yard.turnAway(line))
+  const run = new CrewLines({ buyer: true, deferred: 'shift', crews: 28 }, {
+    joined: line => yard.join(line),
+    served: line => yard.leave(line, true),
+    walked: line => yard.leave(line, false),
+    turnedAway,
+  })
+  const inView = () => (yard as unknown as { queue: { actor: { root: Group } }[][] }).queue
+    .map(line => line.filter(({ actor }) => actor.root.visible).length)
+  run.open(plans[1])
+  while (!turnedAway.mock.calls.length) {
+    run.advance(1 / 30, -1)
+    yard.update(1 / 30, 0, run, -1)
+    expect(inView()).toEqual(run.lines.map(line => line.length))
+  }
+  expect(run.lines[turnedAway.mock.calls[0][0]]).toHaveLength(lineLimit)
 })
 
 it.each([15, 30, 60])('plays the same quarter at %i fps', fps => {

@@ -129,8 +129,10 @@ export class CrewYard {
     this.helper.pose('talk')
   }
 
+  private get spare() { return this.walkers.find(w => w.line < 0 && !w.leaving) }
+
   join(line: number) {
-    const walker = this.walkers.find(w => w.line < 0 && !w.leaving)
+    const walker = this.spare
     if (!walker) return
     const slot = this.queue[line].length
     Object.assign(walker, { line, slot, leaving: 0 })
@@ -144,6 +146,19 @@ export class CrewYard {
     const walker = this.queue[line].shift()
     if (!walker) return
     for (const [slot, w] of this.queue[line].entries()) w.slot = slot
+    this.depart(walker, happy)
+  }
+
+  // A full line sends the new arrival off; everyone already queued stays.
+  turnAway(line: number) {
+    const walker = this.spare
+    if (!walker) return
+    walker.actor.root.visible = true
+    walker.actor.root.position.set(counterX[line], 0, slotZ(lineLimit))
+    this.depart(walker, false)
+  }
+
+  private depart(walker: Walker, happy: boolean) {
     walker.line = -1
     walker.leaving = 1.1
     walker.away = happy ? 1 : -1

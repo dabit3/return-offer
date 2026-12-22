@@ -36,9 +36,10 @@ export interface CrewEvents {
   joined(line: number, slot: number): void
   served(line: number, by: 'miles' | 'helper' | 'burst'): void
   walked(line: number): void
+  turnedAway(line: number): void
 }
 
-const none: CrewEvents = { joined() {}, served() {}, walked() {} }
+const none: CrewEvents = { joined() {}, served() {}, walked() {}, turnedAway() {} }
 
 // The quarter in groups of crews. Miles serves the counter he stands at.
 export class CrewLines {
@@ -164,7 +165,7 @@ export class CrewLines {
       if (!this.join(line)) {
         this.walkouts++
         walked = true
-        this.events.walked(line)
+        this.events.turnedAway(line)
       }
     }
     this.rested = this.arrived === arrivals.length && !this.queued ? this.rested + dt : 0
