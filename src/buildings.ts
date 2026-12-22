@@ -843,6 +843,8 @@ class Shells {
         .map(p => new T.Vector3(p.x, top + slant * (.5 + (p.x - center.x) / (2 * span)), p.z))
       const feet = lower.map(p => new T.Vector3(p.x, bottom, p.z))
       if (index) this.cap(feet, 41, .6, true)
+      const hue = this.hue.clone()
+      if (tier.paint !== undefined) this.hue.set(tier.paint)
       summit = Math.max(summit, top)
       let u = 0
       for (const [i, a] of feet.entries()) {
@@ -889,6 +891,7 @@ class Shells {
           this.detail.beam(point(0, 0), point(0, 1), braces.width, braces.color)
         }
       }
+      this.hue.copy(hue)
       if (index) this.cap(upper)
       else if (slant) this.cap(upper)
     }

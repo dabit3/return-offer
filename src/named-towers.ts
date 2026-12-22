@@ -32,6 +32,7 @@ export interface Tier extends Plan {
   twist?: number
   slant?: number
   skin?: Cladding
+  paint?: number
 }
 
 export type Crown =
@@ -194,7 +195,10 @@ export const namedTowers: NamedTower[] = [
   tower('199 Fremont', 4858.625, -3329.75, 'precast', 0xd8dadb, steps([.92, 1], [.97, .86], [1, .7])),
   tower('350 Mission', 4697.625, -3430.125, 'glass', 0x96bbda),
   tower('Bank of California Building', 4248, -3695.625, 'strips', 0xd3d3ce),
-  tower('Westin St. Francis Tower', 3584.5, -3077.125, 'ribbed', 0xc6b596, [{ from: 0, to: .95 }, { from: .95, to: 1, scale: 1.03 }]),
+  tower('Westin St. Francis Tower', 3584.5, -3077.125, 'ribbed', 0xc2b8a8, [
+    { from: 0, to: .9 }, { from: .9, to: 1, scale: .98, skin: 'glass', paint: 0x4a4540 },
+    { from: .1, to: 1, size: [8, 13.6], yaw: 8.6, at: [10.2, -2.6], skin: 'glass', paint: 0x35363b },
+  ], { band: { height: 7, color: 0xbba57c } }),
   tower('Mark Hopkins Hotel', 3505.125, -3495, 'plain', 0xefd6b2, [
     { from: 0, to: .22 }, { from: .22, to: .74, size: [42, 19], yaw: 9, at: [3, -23] },
     { from: .22, to: .74, size: [19, 42], yaw: 9, at: [-16, 9] },
