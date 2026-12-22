@@ -65,7 +65,7 @@ export function fadeNear(shader: WebGLProgramParametersWithUniforms, player = fa
       // sky is ten times brighter than bark and would wash a blended trunk out.
       vec4 behind = texture2D(fadeBehind, gl_FragCoord.xy / vec2(textureSize(fadeBehind, 0)));
       vec3 lit = log(max(gl_FragColor.rgb, 0.) + .001), back = log(max(behind.rgb, 0.) + .001);
-      gl_FragColor = vec4(exp(mix(back, lit, fadeAlpha)) - .001, fadeAlpha < .5 ? behind.a : gl_FragColor.a);
+      gl_FragColor = vec4(exp(mix(back, lit, fadeAlpha)) - .001, 1.);
     #endif
   `)
 }
