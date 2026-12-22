@@ -338,10 +338,12 @@ export class TermSheetWar extends Assignment {
     }
     if (this.phase === 'papers') {
       const ready = distance(this.crew.runner.position, this.contact.position) < desk
+      // On a narrow screen this tag would cover the price on the board Miles is reading.
+      const reading = this.narrow && Math.abs(local(this.crew.runner.position).side) > 3
       return {
         ...base, goal: 'Compare both deals, then meet Mei.',
         detail: this.narrow ? this.bidders.map(bidder => bidder.name + ': ' + this.split(bidder)).join('. ') + '.' : 'Payouts are final. You can only sign one.', destination: this.contact.position, direct: true, staged: true, lift: 2.1,
-        prompt: ready ? 'Take final papers' : undefined, cue: ready ? undefined : cue('MEET MEI'),
+        prompt: ready ? 'Take final papers' : undefined, cue: ready || reading ? undefined : cue('MEET MEI'),
       }
     }
     const at = this.nearby
@@ -542,7 +544,7 @@ export class TermSheetWar extends Assignment {
     const { reading } = this
     const both = this.narrow ? lens : Math.max(lens, 2 * Math.atan(.9 / cam.aspect) * 180 / Math.PI)
     const fov = lens + (both - lens) * reading
-    const target = low + (cam.aspect > 2 ? .6 * reading : 0)
+    const target = low + (this.narrow ? .65 : cam.aspect > 2 ? .6 : 0) * reading
     const spread = Math.tan(fov * Math.PI / 360) * cam.aspect
     const miles = local(this.crew.runner.position)
     const room = (miles.depth + back) * spread * (.8 + .15 * reading)

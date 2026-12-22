@@ -273,6 +273,18 @@ it.each(['disabled', 'no cookie', 'quota', 'closed menu'])('keeps the original s
   if (reason !== 'closed menu') expect(notice.textContent).toMatch(/unavailable|storage/)
 })
 
+it('does not suggest a reload in Career after a disconnected score run failed to save', async () => {
+  await controls().action.onclick!()
+  const run = load()
+  run.campaign.notice = { kind: 'restart', completed: 0, forgiven: false }
+  run.campaign.message = 'Reload to keep your verified run going. Your progress is saved here.'
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw Error('Full') })
+  run.complete(jobs[0], { x: 1, z: 2 }, 0)
+  const { notice } = controls(run)
+  expect(notice.textContent).toContain('Keep this tab open')
+  expect(notice.textContent).not.toMatch(/reload|is saved/i)
+})
+
 it('never overwrites an unreadable career, even if storage becomes available later', () => {
   vi.spyOn(localStorage, 'getItem').mockImplementationOnce(() => { throw Error('Blocked') })
   const session = load()

@@ -7,6 +7,7 @@ import { companies, dollars, maxExtra, offers, seriesA, termSheet } from './fund
 import { fundingPanel } from './fundraiser'
 import { Campaign, replayPrompt } from './campaign'
 import type { Choices } from './campaign'
+import { unsavedFinish } from './update-notice'
 import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName, unsavedNotice } from './player-history'
 import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
@@ -739,8 +740,8 @@ export class Career {
       notice.textContent = this.campaign.online
         ? 'Verification active.' + (this.unverified ? ' ' + replayPrompt(this.unverified) : '') : this.state.campaign ?
         this.campaign.notice ? this.campaign.message : 'Verification unavailable. Reload to retry or continue for a local score.' : 'Scoring locally.'
+      if (!this.stored) notice.textContent = unsavedFinish
       if (inMission) notice.textContent += ' Switching restarts this mission.'
-      if (!this.stored) notice.textContent += ' Your latest progress hasn’t been saved.'
       button.textContent = 'Return to original career'
       button.onclick = () => select()
       return panel

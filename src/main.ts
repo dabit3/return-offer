@@ -21,9 +21,12 @@ async function launch() {
   const assets = new Assets(controls.touch, sound)
   world.addEventListener('webglcontextlost', () => sound.pause(true, 'webgl'))
   world.addEventListener('webglcontextrestored', () => sound.pause(false, 'webgl'))
-  window.addEventListener('pagehide', event => {
-    if (!event.persisted) view.gl.forceContextLoss()
-  })
+  // The back/forward cache would keep this whole page, over 2 GB with its GPU memory, beside
+  // the next one. An unload listener opts out where it is supported. Elsewhere, free the GPU
+  // memory and start again if the player comes back.
+  window.addEventListener('unload', () => {})
+  window.addEventListener('pagehide', () => view.gl.forceContextLoss())
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
   controls.onAction = code => {
     if (code === 'KeyU') sound.switchPlayback()
     else sound.start()

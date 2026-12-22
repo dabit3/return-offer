@@ -458,6 +458,41 @@ function dialogGame(career: unknown, travel: () => void) {
   return { game, shown, press: (name: string) => buttons.find(button => button.textContent === name)!.onclick!() }
 }
 
+it.each([false, true])('only offers a reload for a verified finish when the campaign was saved (stored: %s)', stored => {
+  const notice = { kind: 'restart', completed: 25, forgiven: false, finished: true }
+  const { game, shown, press } = dialogGame({ stored, campaign: { notice } }, vi.fn())
+  game.checkVerification()
+  expect(shown.text).toContain('Your finish is verified')
+  expect(shown.text.includes('Reload now')).toBe(stored)
+  if (!stored) {
+    expect(shown.text).toContain('Keep this tab open')
+    expect(shown.text).not.toMatch(/reload/i)
+  }
+  press('Keep playing')
+  expect(game.busy).toBe(false)
+  expect(game.notify).not.toHaveBeenCalled()
+})
+
+it.each(['restart', 'update'])('keeps an unsaved finish open when the last upload was lost (%s)', kind => {
+  const notice = { kind, completed: 24, forgiven: false }
+  const { game, shown, press } = dialogGame({ stored: false, campaign: { notice } }, vi.fn())
+  game.active.settled = true
+  game.checkVerification()
+  expect(shown.text).toContain('Your 24 verified missions are safe.')
+  expect(shown.text).toContain('Keep this tab open')
+  expect(shown.text).not.toMatch(/reload|is saved|still saves|finish is verified/i)
+  press('Keep playing')
+  expect(game.busy).toBe(false)
+  expect(game.notify).not.toHaveBeenCalled()
+})
+
+it('does not claim a save while reconnecting after storage failed', () => {
+  const campaign = { notice: { kind: 'message' }, message: 'Reconnecting to the score server. Your progress is saved here.' }
+  const { game } = dialogGame({ stored: false, campaign }, vi.fn())
+  game.checkVerification()
+  expect(game.notify).toHaveBeenCalledWith(expect.stringContaining('Keep this tab open'), 8)
+})
+
 it('shows the notice before the mission restarts', () => {
   const travel = vi.fn()
   const career = { campaign: { notice: { kind: 'replay', completed: 2, forgiven: true }, needsRestart: true }, next: first }
@@ -535,4 +570,6 @@ it('says what is safe, what restarts and what to do', () => {
   expect(interruptionText({ kind: 'restart', completed: 1, forgiven: false }, true).body)
     .toBe('Your 1 verified mission is safe. Reload to pick your verified run back up. ' +
       'This finish is saved on this device, but it still needs one more play to be verified.')
+  const finish = interruptionText({ kind: 'restart', completed: 25, forgiven: false, finished: true }, true)
+  expect(finish).toEqual({ title: 'Your finish is verified', body: 'Reload, then open Career to get your score link.' })
 })

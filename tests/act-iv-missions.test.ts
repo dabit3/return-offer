@@ -464,7 +464,7 @@ it('requires the lost box and a different backup, and lets a player untangle a r
 
 it('follows each recorded sentence through the last word of all three compact pager briefings', () => {
   const { mission, crew, sound, post, box, input } = handoff()
-  Object.assign(crew.controls, { touch: true, shortScreen: true })
+  Object.assign(crew.controls, { touch: true, lowScreen: true })
   const director = new VoiceDirector()
   const briefing = sound.say.mock.calls[0][0] as NonNullable<typeof crew.sound.line>
   mission.step(4.6, 0)
@@ -511,7 +511,7 @@ it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
   mission.step(0.1, 0)
   controls.endFrame()
   expect(mission.objective?.cue?.text).toBe('DOWN + LEFT / TAKE OUTAGE')
-  expect(mission.objective?.cue?.footer).toBe(false)
+  expect(mission.objective?.cue?.footer).toBe(true)
   vi.stubGlobal('innerWidth', 235)
   vi.stubGlobal('innerHeight', 235)
   expect(controls.gamepad).toBe(true)

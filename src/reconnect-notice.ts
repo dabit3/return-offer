@@ -1,4 +1,5 @@
 import { wrap } from './hud-layout'
+import { unsavedFinish } from './update-notice'
 
 export const reconnectMessage = 'Reconnecting to the score server. Your progress is saved here.'
 
@@ -27,12 +28,15 @@ function freeSpot(width: number, height: number, taken: Rect[], sizes: { w: numb
   }
 }
 
-/** Shows the reconnect message on layouts too small for the usual tips. */
+const styles = (copy: string, brief: string) => [
+  { copy, ...roomy }, { copy, ...tight }, { copy: brief, ...tight },
+]
+const reconnect = styles(reconnectMessage, 'Reconnecting…')
+const unsaved = styles(unsavedFinish, 'Keep this tab open.')
+
+/** Shows score and save warnings on layouts too small for the usual tips. */
 export class ReconnectNotice {
   private taken: Rect[] = []
-  private styles = [
-    { copy: reconnectMessage, ...roomy }, { copy: reconnectMessage, ...tight }, { copy: 'Reconnecting…', ...tight },
-  ]
   private last?: Rect & { style: object, size: number }
 
   /** Record what the HUD draws this frame, in CSS pixels. */
@@ -84,12 +88,12 @@ export class ReconnectNotice {
     }
   }
 
-  draw(c: CanvasRenderingContext2D, scale: number) {
+  draw(c: CanvasRenderingContext2D, scale: number, message = reconnectMessage) {
     this.addControls()
     c.save()
     c.scale(1 / scale, 1 / scale)
     const measure = (line: string) => c.measureText(line).width
-    for (const style of this.styles) {
+    for (const style of message === unsavedFinish ? unsaved : reconnect) {
       const { copy, row, edge, padX, padY, widths } = style
       c.font = '600 ' + style.size + 'px Inter, sans-serif'
       const layouts = widths.map(width => wrap(copy, width, measure))

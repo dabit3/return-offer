@@ -98,9 +98,10 @@ canvas {
 }
 .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
   top: var(--mission-actions-top);
-  left: 50%;
+  left: var(--mission-actions-x);
   transform: translateX(-50%);
   width: max-content;
+  max-width: min(100% - 2 * var(--hud-edge), 2 * var(--mission-actions-x) - 8px);
 }
 :is(#fast-travel, #fundraise):not([hidden]) {
   display: flex;

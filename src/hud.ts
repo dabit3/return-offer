@@ -23,6 +23,7 @@ import type { Scorecard } from './career'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
 import { drawMeeting } from './meeting-screen'
 import { ReconnectNotice } from './reconnect-notice'
+import { unsavedFinish } from './update-notice'
 
 type Subtitle = Pick<Line, 'speaker' | 'text'>
 type Bounds = { x: number, y: number, w: number, h: number }
@@ -1778,8 +1779,9 @@ export class Hud {
     const card = !fail && data.scorecard
     const dense = card && short
     const font = '600 ' + (compact ? 19 : 22) * unit + 'px ' + sans
-    const margin = dense ? ((this.layout.thumb || 54) + 12) / this.scale : this.controls.touch && (short || this.layout.narrow) ?
-      (this.layout.thumb ? 2 * (this.layout.thumb + 10) : short ? 112 : 66) / this.scale : edge
+    const margin = dense ? ((this.layout.thumb || 54) + 12) / this.scale : this.controls.touch && short ?
+      (this.layout.thumb ? 2 * (this.layout.thumb + 10) : 112) / this.scale : edge
+    const column = this.controls.touch && this.layout.narrow && !short ? 66 / this.scale : 0
     const space = Math.max(margin, reserve)
     const w = Math.min(610 * unit, this.width - edge - space)
     const left = clamp((this.width - w) / 2, edge, this.width - space - w)
@@ -1817,14 +1819,19 @@ export class Hud {
     const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) : roomy
     const height = header + lines.length * row + (full ? extra * row + divider : 0) + pad
     const centered = Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
-    // Move the card left only if it would run under the sound button.
+    const top = short ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered
+    // Move the card left only if it would run under the sound or touch buttons.
     const sound = this.soundButton.getBoundingClientRect()
     const clear = 8 / this.scale
     const high = short || Math.min(centered, this.height - edge - actions - height) < sound.bottom / this.scale + clear
-    if (!reserve && high && left + w > sound.left / this.scale - clear) {
-      return this.result(data, retryWithAct, this.width - sound.left / this.scale + clear)
+    const covered = high && left + w > sound.left / this.scale - clear
+    // The retry button replaces every touch button except MAP.
+    const beside = !!column && [...this.controls.touchLayout()].some(([key, { y, radius }]) =>
+      (key === 'KeyM' || !retry || retryWithAct) &&
+      (y + radius) / this.scale + clear > top && (y - radius) / this.scale - clear < top + height)
+    if (!reserve && (covered || beside)) {
+      return this.result(data, retryWithAct, Math.max(column, covered ? this.width - sound.left / this.scale + clear : 0))
     }
-    const top = short ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered
     this.box(left, top, w, height, ink, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
     this.text(data.headline ?? (fail ? 'MISSION FAILED' : 'MISSION COMPLETE'), x, top + header * .56,
@@ -1853,6 +1860,7 @@ export class Hud {
       this.actionButton(retry, x - w / 2, next, w, Math.max((this.layout.thumb || 44) / this.scale, 50 * unit))
     }
     this.canvas.parentElement!.style.setProperty('--mission-actions-top', next * this.scale + 'px')
+    this.canvas.parentElement!.style.setProperty('--mission-actions-x', x * this.scale + 'px')
   }
 
   private touchButton({ x, y, radius, text }: { x: number, y: number, radius: number, text: string }, pressed = false) {
@@ -1907,7 +1915,8 @@ export class Hud {
       button.title = label + ' (U)'
     }
     c.clearRect(0, 0, this.width, this.height)
-    if (data.reconnecting) this.reconnectNotice.watch(c, Math.min(devicePixelRatio, 2))
+    const showNotice = data.reconnecting || data.tip === unsavedFinish
+    if (showNotice) this.reconnectNotice.watch(c, Math.min(devicePixelRatio, 2))
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.missionBounds = undefined
@@ -1954,8 +1963,8 @@ export class Hud {
       if (data.objective) this.mission(data, data.objective)
       if (lens === true) this.viewfinder(lens, data.objective?.monitor)
       if (data.objective?.phones) this.phoneTags(data.objective.phones, data.camera)
-      if (!data.objective?.viewfinder && !data.objective?.monitor &&
-        !data.objective?.fixedView && !data.objective?.timing && !this.portraitPager(task)) this.radar(data)
+      if (!task?.viewfinder && !task?.monitor && !task?.fixedView && !task?.timing &&
+        this.controls.footerCue !== 'pager' && !this.portraitPager(task)) this.radar(data)
     }
     this.canvas.parentElement!.style.setProperty('--mission-bottom', this.missionBottom * this.scale + 'px')
     if (!result && data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
@@ -2000,7 +2009,7 @@ export class Hud {
       if (inline && task?.cue && !task.timing) this.challenge({ ...task, prompt: undefined }, promptY, bannerBottom)
     } else if (data.objective?.receipt) {
       drawReceipt(c, this.controls, data.camera, this.scale, data.objective)
-      if (data.reconnecting) this.reconnectNotice.avoid(receiptBounds(innerWidth, innerHeight, touch))
+      if (showNotice) this.reconnectNotice.avoid(receiptBounds(innerWidth, innerHeight, touch))
     } else if (sheet) {
       this.decision(sheet, data.objective!.choices!.selected)
     } else if (data.objective?.flight) {
@@ -2020,9 +2029,9 @@ export class Hud {
       touch ? 'Drag left to run and right to look' : 'Run after the car', promptY)
     const wide = !touch && this.width > 900
     let tip = data.tip && !result && wide ? this.tipLayout(data.tip) : undefined
-    if (tip && data.reconnecting && !this.tipFits(tip)) tip = undefined
+    if (tip && showNotice && !this.tipFits(tip)) tip = undefined
     if (tip) this.tip(tip)
-    const notice = !result && data.alert && !data.reconnecting && !wide ? data.tip : undefined
+    const notice = !result && data.alert && !showNotice && !wide ? data.tip : undefined
     const bannersTop = notice ? this.notice(notice, data.objective?.prompt, promptY, bannerBottom, !!data.drive) : bannerBottom + bannerGap
     const lift = data.drive && this.layout.narrow && (line || notice) ? this.height - bannersTop + bannerGap : 0
     this.canvas.parentElement!.style.setProperty('--crowded-controls', this.crowded ? 'hidden' : '')
@@ -2055,9 +2064,9 @@ export class Hud {
     }
     if (!result && !notice && data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
     if (data.stunt) this.stunt(data.stunt, !!data.stuntCompleted)
-    if (data.reconnecting) {
+    if (showNotice) {
       this.reconnectNotice.stop(c)
-      if (!tip) this.reconnectNotice.draw(c, this.scale)
+      if (!tip) this.reconnectNotice.draw(c, this.scale, data.tip)
     }
   }
 }
