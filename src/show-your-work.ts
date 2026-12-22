@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
+import type { Collision, Obstacle } from './collision'
 import { FounderStation } from './founder-station'
 import { angleDelta, distance, mix, offset, smoothstep } from './math'
+import { Railcar } from './railcar'
 import { backup, deadline, ReceiptReview } from './receipt-review'
 
 const goals = {
@@ -15,6 +17,10 @@ export class ShowYourWork extends FounderStation {
   private review?: ReceiptReview
   private projector = new T.Group()
   private lens = new T.Vector3()
+  // Streetcars wait up both lines, or one could cross the shot and hide the desk.
+  // They check the city's collisions; a verified run swaps the crew's for its own.
+  private streets: Collision
+  private railStops: Obstacle[]
 
   protected get intro() {
     return 'The buyer pulled sample H-204 at random. No slide deck. Trace the record and show them the controls doing their job.'
@@ -26,6 +32,9 @@ export class ShowYourWork extends FounderStation {
       x: 4944, z: -3897, yaw: Math.PI / 4, payout: 0, result: 'Enterprise readiness verified',
       brief: 'Mask the private fields on H-204 and test its 30-day expiry.',
     }, 'toni', 'incident', '#96dbed', 'ENTERPRISE REVIEW')
+    this.streets = crew.collision
+    this.railStops = [[-0.72, -19.5], [-2.36, 19.9]].map(([forward, side]) =>
+      ({ ...offset(this.job, this.job.yaw!, forward, side), yaw: 0, radius: 0.4, halfLength: 0.4 }))
     const body = new T.Mesh(new T.BoxGeometry(0.4, 0.16, 0.22), new T.MeshStandardMaterial({ color: 0x182329 }))
     const lamp = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, 0.05, 24), new T.MeshBasicMaterial({ color: 0x96edff }))
     lamp.rotation.x = Math.PI / 2
@@ -40,12 +49,22 @@ export class ShowYourWork extends FounderStation {
   protected reset() {
     this.review = undefined
     const yaw = this.job.yaw!
-    // Streetcars wait up the line, or one could pass in front of the camera and hide the desk.
-    this.block(offset(this.job, yaw, -0.72, -19.5), 0.4)
+    const { objects } = this.streets
+    for (const car of objects) {
+      if (!(car instanceof Railcar) || distance(car, this.job) > 40) continue
+      car.root.visible = false
+      objects.delete(car)
+    }
+    for (const stop of this.railStops) objects.add(stop)
     const mount = offset(this.job, yaw, -0.22, -0.6)
     this.projector.position.set(mount.x, this.crew.city.ground(mount) + 2.15, mount.z)
     this.projector.rotation.y = -yaw
     this.projector.localToWorld(this.lens.set(0, 0, 0.16))
+  }
+
+  override leave() {
+    for (const stop of this.railStops) this.streets.objects.delete(stop)
+    super.leave()
   }
 
   protected open() {

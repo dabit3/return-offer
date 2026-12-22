@@ -466,6 +466,17 @@ it('walks Miles up beside the review screen, never in front of its title', () =>
   }
 })
 
+it('holds streetcars clear of the review desk when a verified run swaps collisions', () => {
+  const { mission, crew, start } = station(ShowYourWork)
+  mission.leave()
+  const streets = crew.collision.objects
+  crew.collision = { objects: new Set() } as unknown as Crew['collision']
+  start()
+  expect(streets.size).toBe(2)
+  mission.leave()
+  expect(streets.size).toBe(0)
+})
+
 it('counts each blocked receipt drag once, not every preview frame', () => {
   const { mission, open, crew } = station(ShowYourWork)
   open()
