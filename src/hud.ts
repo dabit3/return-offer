@@ -2216,7 +2216,8 @@ export class Hud {
       this.challenge(data.objective, promptY, bannerBottom)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',
-      touch ? 'Drag left to run and right to look' : 'Run after the car', promptY)
+      touch ? 'Drag left to run and right to look'
+        : 'Run after the car. ' + (this.controls.gamepad ? 'Use right stick to turn' : 'Hold I / O or drag mouse to turn'), promptY)
     const hint = !result && data.tip && !touch && this.width > 900 ? this.tip(data.tip) : tipHeight
     this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + hint) * this.scale + 'px')
     const touchButtons = touch ? this.controls.touchLayout() : undefined

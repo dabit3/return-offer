@@ -65,3 +65,15 @@ it('moves the sound button with the active input even when playback has not chan
   expect(hud.soundButton.dataset.layout).toBe('desktop')
   expect(hud.soundButton.dataset.state).toBe('on')
 })
+
+it.each([
+  ['keyboard', 'W', 'Run after the car. Hold I / O or drag mouse to turn'],
+  ['gamepad', 'LS', 'Run after the car. Use right stick to turn'],
+  ['touch', 'GO', 'Drag left to run and right to look'],
+])('teaches turning in the start prompt on %s', (device, key, message) => {
+  const { controls, hud, data } = transitHud(1016, 645)
+  Object.assign(controls, { touch: device === 'touch', gamepad: device === 'gamepad' })
+  const prompt = hud['prompt'] = vi.fn()
+  hud.draw({ ...data, ready: true, neighborhoodBanner: undefined })
+  expect(prompt).toHaveBeenCalledWith(key, message, expect.any(Number))
+})
