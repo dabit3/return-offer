@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { Assignment, frameShot } from './assignment'
+import { Assignment, frameShot, stageClock } from './assignment'
 import type { Crew, Objective } from './assignment'
 import type { Assets } from './assets'
 import { thermal } from './dialogue'
@@ -268,6 +268,21 @@ export class Incident extends Assignment {
     }
   }
 
+  private startRack() {
+    const { runner } = this.crew
+    const { x, z } = runner.position
+    const { index } = this
+    const left = stageClock(this.left, deadline, 1 - index / this.stations.length)
+    this.saveStage('Retry rack ' + (index + 1), () => {
+      this.left = left
+      this.hold = this.cooldown = 0
+      runner.rightGrip = undefined
+      runner.travel({ x, z }, runner.yaw)
+      runner.yawView = bearing(runner.position, index ? this.exit : this.cable)
+      runner.lastLook = 2
+    })
+  }
+
   private vent(dt: number) {
     const { controls, runner, sound } = this.crew
     runner.rightGrip = undefined
@@ -311,6 +326,7 @@ export class Incident extends Assignment {
     this.hold = 0
     this.cooldown = 0.54
     if (this.index < 3) {
+      this.startRack()
       this.say(4 + this.index)
       runner.lastLook = 2
     } else {
@@ -341,6 +357,7 @@ export class Incident extends Assignment {
       this.face(dt, this.job, 'phone')
       if (this.skipIntro() || this.clock > 7.7) {
         this.phase = 'run'
+        this.startRack()
         runner.yawView = bearing(runner.position, this.cable)
       }
     } else {

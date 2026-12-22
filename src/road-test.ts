@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { type Actor, Vehicle } from './actors'
-import { Assignment, frameShot } from './assignment'
+import { Assignment, frameShot, stageClock } from './assignment'
 import type { Crew, Objective } from './assignment'
 import type { Street } from './city'
 import { driver, offer } from './dialogue'
@@ -449,6 +449,25 @@ export class RoadTest extends Assignment {
     this.phase = phase
   }
 
+  private startLeg() {
+    const { driving, city } = this.crew
+    const { x, z, yaw } = this.taxi
+    const start = this.stop ? stops[0] : 48
+    const share = (stops[1] - start) / (stops[1] - 48)
+    const remaining = stageClock(this.remaining, deadline, share)
+    this.resetLeg()
+    this.change('drive')
+    this.saveStage(this.stop ? 'Retry second stop' : 'Retry first stop', () => {
+      this.remaining = remaining
+      this.resetLeg()
+      this.at = start
+      this.taxi.speed = 0
+      this.taxi.place(city, { x, z }, yaw)
+      driving.enter(this.taxi)
+      this.change('drive')
+    })
+  }
+
   private drive(dt: number) {
     const { driving, controls, sound } = this.crew
     const { speed } = this.taxi
@@ -516,7 +535,7 @@ export class RoadTest extends Assignment {
         driving.enter(this.taxi)
         this.blake.root.visible = false
         this.contact.root.visible = false
-        this.change('drive')
+        this.startLeg()
         this.say(4)
       }
     } else if (this.phase === 'drive') {
@@ -525,8 +544,7 @@ export class RoadTest extends Assignment {
       this.robotAt(curb - 16 * smoothstep(0, 3.72, this.clock))
       if (this.clock > 3.8) {
         this.stop++
-        this.resetLeg()
-        this.change('drive')
+        this.startLeg()
         sound.play('ding')
       }
     } else if (this.phase === 'park') {
