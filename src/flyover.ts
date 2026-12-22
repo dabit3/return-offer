@@ -64,18 +64,21 @@ export class Flyover {
     this.endTurn.copy(cam.quaternion)
     const endFov = cam.fov
     const u = clamp(this.clock / this.duration, 0, 1)
-    const q = smoothstep(.12, 1, u)
+    const q = smoothstep(.1, .94, u)
     const ease = q * q * q * (q * (q * 6 - 15) + 10)
-    const tan = Math.tan(T.MathUtils.degToRad(startFov / 2))
-    // Fit the whole street grid in either orientation, with room for the tilt.
-    const far = Math.max(this.depth / tan, this.width / (tan * cam.aspect)) * .5 * 1.2
+    // Fit the whole street grid in either orientation, with room for the tilt. A phone held
+    // upright widens the lens rather than climbing past the far plane.
+    const span = Math.max(this.depth, this.width / cam.aspect) * .6
+    const tan = Math.max(Math.tan(T.MathUtils.degToRad(startFov / 2)), span / farthest)
+    const far = span / tan
+    const wide = T.MathUtils.radToDeg(Math.atan(tan) * 2)
     const offset = this.aim.subVectors(this.landing, subject)
     const near = Math.max(1, offset.length())
     const endPitch = Math.asin(clamp(offset.y / near, -1, 1))
     const endYaw = Math.atan2(offset.x, offset.z)
     const range = Math.exp(T.MathUtils.lerp(Math.log(far), Math.log(near), ease))
     const k = 1 - Math.log(range / near) / Math.log(far / near)
-    const pitch = T.MathUtils.lerp(T.MathUtils.degToRad(78), endPitch, smoothstep(.45, 1, k))
+    const pitch = T.MathUtils.lerp(T.MathUtils.degToRad(78), endPitch, smoothstep(.25, 1, k))
     const turn = Math.atan2(Math.sin(endYaw), Math.cos(endYaw))
     const yaw = turn * smoothstep(.1, .62, k)
     this.aim.copy(this.center).lerp(subject, smoothstep(0, .6, k))
@@ -98,7 +101,7 @@ export class Flyover {
     const settle = smoothstep(.9, 1, u)
     cam.quaternion.copy(this.turn).slerp(this.endTurn, settle)
     cam.position.lerp(this.landing, settle)
-    cam.fov = T.MathUtils.lerp(startFov, endFov, smoothstep(.6, 1, k))
+    cam.fov = T.MathUtils.lerp(wide, endFov, smoothstep(.6, 1, k))
     cam.focus = cam.position.distanceTo(subject)
     cam.updateProjectionMatrix()
     return true
@@ -106,6 +109,7 @@ export class Flyover {
 }
 
 const startFov = 42
+const farthest = 18000
 
 // Tree crowns around Miles, so the last part of the shot can pass over them.
 function canopyNear(city: City, p: T.Vector3, radius: number) {
