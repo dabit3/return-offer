@@ -169,7 +169,7 @@ export class ReturnOffer extends Assignment {
     this.bell.swing(0)
     this.block(this.bell.stand.position, 1, .14, this.job.yaw)
     this.reception.set(this.crew.city, this.bell.stand.position, this.route.pier.yaw,
-      this.acquired ? 'acquired' : 'independent', terms ?? 'team', company ?? 'SyncHole')
+      this.acquired ? 'acquired' : 'independent', terms, company ?? 'SyncHole')
     this.crew.collision.objects.add(this.taxi)
     this.gate.reset()
     this.drive(0)
@@ -218,8 +218,13 @@ export class ReturnOffer extends Assignment {
     return Math.abs(cursor - center) <= tolerance
   }
 
+  private get moving() {
+    const { forward, side } = this.crew.controls
+    return !!(forward || side)
+  }
+
   protected override get interactive() {
-    return (this.phase === 'chase' && this.started) || this.phase === 'dance' || this.phase === 'return' ||
+    return (this.phase === 'chase' && (this.started || this.moving)) || this.phase === 'dance' || this.phase === 'return' ||
       this.phase === 'bell' || (this.phase === 'trunk' && this.clock >= 1.1)
   }
 
@@ -269,8 +274,9 @@ export class ReturnOffer extends Assignment {
     switch (this.phase) {
       case 'chase': {
         // Time to read: the cab and the clock wait for the first step.
-        this.started ||= !!(controls.forward || controls.side)
+        this.started ||= this.moving
         if (!this.started) {
+          this.clock = 0
           this.walk(dt, this.cutoff)
           intern.pose('wave')
           break

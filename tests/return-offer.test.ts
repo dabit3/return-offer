@@ -146,7 +146,10 @@ it('holds the cab and the clock until Miles moves', () => {
   expect(mission.status).toBe('running')
   expect(mission.attempt.activeMs).toBe(0)
   expect(mission.objective).toMatchObject({ destination, seconds, goal: 'Sprint past the cab on its right. It leaves when you move.' })
+  const asha = (mission as unknown as { intern: { root: Group } }).intern.root.position.clone()
   step()
+  expect(mission.attempt.activeMs).toBeCloseTo(1)
+  expect((mission as unknown as { intern: { root: Group } }).intern.root.position.distanceTo(asha)).toBeLessThan(.05)
   frame(1)
   expect(mission.objective!.seconds).toBeCloseTo(seconds! - 1, 1)
   expect(mission.objective!.goal).toBe('Sprint past the cab on its right.')
@@ -290,6 +293,7 @@ it.each([
   ['independent', 'founder', ['Dev', 'Kim'], ['Dev', 'Kim'], false],
   ['acquired', 'team', ['Dev', 'Kim', 'Toni', 'Mei'], [], true],
   ['acquired', 'founder', [], [], false],
+  ['acquired', undefined, ['Dev', 'Kim', 'Toni', 'Mei'], ['Dev', 'Kim', 'Toni', 'Mei'], true],
 ] as const)('stages the %s / %s ending with its own guests', (outcome, terms, invited, staying, celebrates) => {
   const { mission, approach, act, frame } = start(outcome, terms)
   const block = vi.spyOn(mission as unknown as { block(at: Vector3, radius: number): void }, 'block')
