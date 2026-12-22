@@ -29,6 +29,8 @@ import { satireApproach, satireSites } from '../src/tech-satire'
 import { TransitFounder } from '../src/transit-founder'
 import { TwinPeaksDrift } from '../src/twin-peaks-drift'
 import { ZeroDisengagement } from '../src/zero-disengagement'
+import { Rides } from '../src/rides'
+import { Wallet } from '../src/wallet'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
@@ -51,6 +53,7 @@ it('keeps map guidance visible while showing a nearby pop-up prompt', async () =
   const draw = vi.fn()
   const runner = { position: parkPoint(-5, -2.9) }
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     coffee: new CoffeeRun(),
     founderMode: new FounderMode(),
@@ -115,6 +118,7 @@ it('uses controller A for travel only when no nearby interaction takes it', asyn
   const travel = vi.fn()
   const nearest = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     target, travel, started: false, time: 0, controls: controller, driving: { nearest }, railway: {}, traffic: { parked: [] },
     career: new Career([], []), sound: {}, runner: { position: parkPoint(0, 0), look: vi.fn(), move: vi.fn() },
@@ -170,6 +174,7 @@ it.each([
   const draw = vi.fn()
   const update = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     controls: { label }, career: new Career([], []), driving: { nearest: vi.fn() }, traffic: {}, fundraise: {}, shortcut: {}, opening: {},
     runner: { position: player }, city: { closestStreet: vi.fn() }, railway: {},
@@ -192,6 +197,7 @@ it('keeps a Ferry Dash caption for the selected recording, including a late star
   ferryDash.start(ferryDashStart)
   const sound = { comment: vi.fn(spoken), commenting: false }
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     world: { ferryDash, twinPeaksDrift: {}, zeroDisengagement: {} }, sound,
   })
@@ -216,10 +222,11 @@ it('gives the short-screen radio caption lane to Ferry Dash until the passenger 
   const { Game } = await import('../src/game')
   const ferryDash = new FerryDash()
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     world: { ferryDash, twinPeaksDrift: {}, zeroDisengagement: {} }, sound: { comment: spoken },
     radio: { enabled: true, bulletin: { kind: 'Tech flash', text: 'Full bulletin' }, caption: () => 'Short caption' },
-    radioPanel: {}, radioButton: { getAttribute: () => 'true' }, radioKind: {}, radioText: {},
+    virality: { display: () => undefined }, radioPanel: { toggleAttribute() {} }, radioButton: { getAttribute: () => 'true' }, radioKind: {}, hud: {}, radioText: { parentElement: { getBoundingClientRect: () => ({}) } },
   })
   vi.stubGlobal('innerWidth', 480)
   vi.stubGlobal('innerHeight', 176)
@@ -241,6 +248,9 @@ it('gives the short-screen radio caption lane to Ferry Dash until the passenger 
     vi.stubGlobal('innerHeight', 720)
     game.displayRadio(true, true)
     expect(game.radioKind.textContent).toBe('Standby')
+    expect(game.hud.radioBounds).toBeDefined()
+    game.displayRadio(false, false)
+    expect(game.hud.radioBounds).toBeUndefined()
   } finally {
     vi.unstubAllGlobals()
   }
@@ -252,6 +262,7 @@ it('keeps the Deck Drop waypoint until the player picks up the deck', async () =
   const runner = { position: { ...deckPickup, x: deckPickup.x + 5 }, look: vi.fn(), move: vi.fn() }
   let pickUp = false
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     target, runner, coffee: new CoffeeRun(), deckDrop: new DeckDrop(),
     founderMode: new FounderMode(),
@@ -290,6 +301,7 @@ it('shows and plays the waterfront encounter only when the coffee timer is inact
   const coffee = new CoffeeRun()
   const say = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     coffee, sound: { say }, driving: {}, railway: {},
     founderMode: new FounderMode(),
@@ -339,6 +351,7 @@ it.each([
   const career = { available: [], state: {}, discover: vi.fn() }
   const say = vi.fn(), travel = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), sound: { say, play: vi.fn() },
     founderMode: new FounderMode(),
@@ -391,6 +404,7 @@ it('dispatches the Brass IPO Bell and Exited Founder via E without affecting sto
   const say = vi.fn(), play = vi.fn()
   const runner = { position: ipoBellSpot, look: vi.fn(), move: vi.fn() }
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play },
     founderMode: new FounderMode(),
@@ -426,6 +440,7 @@ it('cycles all three Pier 14 pitches through E in free roam', async () => {
   encounters.pier14.elevation = 2.4
   const say = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
     flyover: { active: false },
     coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(), sound: { say, play: vi.fn() },
     founderMode: new FounderMode(),

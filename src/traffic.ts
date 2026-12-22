@@ -3,7 +3,7 @@ import { Vehicle } from './actors'
 import type { Assets, Car } from './assets'
 import { blockId, signalColor } from './city'
 import type { City, Intersection, Street } from './city'
-import { clearance, touches } from './collision'
+import { clearance, overlaps, touches } from './collision'
 import type { Collision } from './collision'
 import { Directions, localStreet } from './directions'
 import { angleDelta, approach, bearing, clamp, distance, mix, offset, randomSource, smoothstep, turn } from './math'
@@ -31,6 +31,7 @@ interface Driver extends Lane {
   s: number
   cruise: number
   wait: number
+  retreat?: number
   cleared: boolean
   next?: Lane
   passed: boolean
@@ -118,9 +119,13 @@ export function streetSet(city: City, center: Point, radius: number) {
     .sort((a, b) => a.closest(center).distance - b.closest(center).distance)
 }
 
+const lightTraffic = 12
+
 export class Traffic {
   closedStreet?: string
   dropoff?: Point
+  // Fewer moving cars, so a timed ride isn't spent in a queue.
+  light = false
   parked: Vehicle[] = []
   private moving: Driver[] = []
   private crossing: readonly Crossing[] = []
@@ -134,6 +139,7 @@ export class Traffic {
   private last: Point = { x: Infinity, z: Infinity }
   private cooldown = 0
   private pass = 0
+  private relief = 0
   private streets: Street[] = []
   private spaces: (Point & { yaw: number })[]
 
@@ -185,6 +191,58 @@ export class Traffic {
     return false
   }
 
+  // Stalled traffic near the player would otherwise never clear. Remove the
+  // car that has waited longest and let the queue behind it move. A red light
+  // lasts under 20 seconds. Cars on screen get longer to sort themselves out.
+  private clearJam(player: Point, yaw: number) {
+    let stalled: Driver | undefined
+    for (const d of this.moving) {
+      if (!d.car.root.visible || d.wait <= (stalled?.wait ?? 20)) continue
+      const onScreen = Math.abs(angleDelta(yaw, bearing(player, d.car))) < 1.2
+      if (!onScreen || d.wait > 28) stalled = d
+    }
+    if (!stalled) return
+    this.hide(stalled.car)
+    this.relief = 3
+  }
+
+  // The player's car can't move either way. Have nearby drivers back off and
+  // wait. If that wasn't enough, remove whatever is still touching the car.
+  makeWay(player: Vehicle, force: boolean) {
+    let room = false
+    for (const d of this.moving) {
+      const { car } = d
+      if (!car.root.visible || distance(car, player) > 20 || car.speed > 1) continue
+      const facing = Math.cos(bearing(car, player) - car.yaw) > .3
+      if (force && distance(car, player) < car.halfLength + player.halfLength + 1.5) this.hide(car)
+      else if (facing) d.retreat = 7
+      else continue
+      room = true
+    }
+    if (force) for (const car of this.parked) {
+      if (!car.root.visible || car === player || distance(car, player) > car.halfLength + player.halfLength + .5) continue
+      this.hide(car)
+      room = true
+    }
+    return room
+  }
+
+  private backOff(d: Driver, dt: number) {
+    const { car } = d
+    d.retreat! -= dt
+    d.wait = 0
+    car.speed = 0
+    car.brake(true)
+    const s = d.s - d.sign * 2.4 * dt
+    if (d.retreat! < 4.5 || s < 6 || s > d.street.length - 6) return
+    const pose = driveLane(d, s)
+    if (distance(pose, car) > 1 || !this.collision.fits(car, pose, car.yaw)
+      || this.crossing.some(walker => touches(walker.position, { ...pose, yaw: car.yaw, radius: car.radius, halfLength: car.halfLength }, .4))) return
+    d.s = s
+    car.roll(-distance(car, pose))
+    car.place(this.city, pose, turn(car.yaw, pose.yaw, 4, dt))
+  }
+
   clear() {
     for (const car of this.parked) this.hide(car)
     for (const d of this.moving) this.hide(d.car)
@@ -221,6 +279,10 @@ export class Traffic {
       if (curb - car.radius < travelLane + 1.46) continue
       const p = roadPose(road, s, sign * curb)
       if (this.dropoff && distance(p, this.dropoff) < 23) continue
+      // Divided roads are mapped as two streets, so the inner curb of one can
+      // sit in a driving lane of the other.
+      if (this.city.closestStreet(p, street => street !== road && localStreet(street) &&
+        street.closest(p).distance < street.halfWidth, 12)) continue
       const yaw = p.yaw + (!road.oneWay && sign < 0 ? Math.PI : 0)
       const span = distance(center, p)
       if (span < minimum || span > 151) continue
@@ -286,10 +348,11 @@ export class Traffic {
     const car = driver.car
     if (street.halfWidth < (car.kind === 'bus' ? 6.5 : 3.25)) return
     const near = street.closest(center)
-    let sign = street.oneWay || this.seed() < 0.5 ? 1 : -1
-    if (opening && street.id === '19507000') sign = -1
-    const s = betweenCrosswalks(street, car, near.s + (this.seed() - 0.5) * 290)
+    const s = betweenCrosswalks(street, car, near.s + (this.seed() - 0.5) * (initial ? 170 : 290))
     if (s === undefined) return
+    // Most new cars drive toward the player rather than straight out of view.
+    const toward = s < near.s ? 1 : -1
+    const sign = opening && street.id === '19507000' ? -1 : street.oneWay ? 1 : this.seed() < 0.72 ? toward : -toward
     const pose = driveLane({ street, sign }, s)
     if (this.overlapsRails(car, pose, pose.yaw, true)) return
     const span = distance(center, pose)
@@ -305,6 +368,7 @@ export class Traffic {
     driver.passed = false
     driver.cleared = false
     driver.wait = 0
+    driver.retreat = 0
     driver.nextHorn = 0
     if (driver.scan) Object.assign(driver.scan, { hold: 0, seen: false, yielding: false })
     driver.cruise = (street.grade <= 4 ? 10.3 : 7) + 3.6 * this.seed()
@@ -317,8 +381,9 @@ export class Traffic {
   private populate(center: Point, initial: boolean, opening: boolean) {
     this.park(center, initial)
     let count = 0
+    let room = (this.light ? lightTraffic : this.moving.length) - this.moving.filter(d => d.car.root.visible).length
     for (const driver of this.moving) {
-      if (driver.car.root.visible) continue
+      if (driver.car.root.visible || room-- <= 0) continue
       const road = this.pickRoad(count++)
       if (road && !road.reserved && road.id !== this.closedStreet) this.spawn(driver, center, road, initial, opening)
     }
@@ -330,7 +395,9 @@ export class Traffic {
       && (street.name !== 'The Embarcadero' || d.street.name === street.name)
       && street.length > 9 && (d.car.kind !== 'bus' || street.halfWidth >= 5.5)
       && street.id !== this.closedStreet && (!opening || street.id !== '19507000'))
-    if (!choices.length) return
+    // Turn around at a dead end rather than blocking everyone behind.
+    if (!choices.length) return opening || d.street.oneWay || d.street.name === 'The Embarcadero' || d.street.halfWidth < 3.25 || d.car.kind === 'bus'
+      ? undefined : { street: d.street, sign: -d.sign }
     if (d.street.name === 'The Embarcadero') {
       const junction = d.street.sample(end(d))
       const from = d.street.sample(end(d) - d.sign * 48)
@@ -543,7 +610,7 @@ export class Traffic {
     return best < Infinity ? { gap: best, moving } : undefined
   }
 
-  private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip) {
+  private drive(d: Driver, player: Point | undefined, dt: number, time: number, opening: boolean, trip?: Trip, active?: Vehicle) {
     const car = d.car
     const left = (end(d) - d.s) * d.sign
     const median = d.street.name === 'The Embarcadero'
@@ -557,7 +624,7 @@ export class Traffic {
       target = Math.min(target, Math.sqrt(5 * gap), 1.7 * gap)
     } else if (!d.next && left < (median ? 70 : 28) && (median || this.city.nearTracks(d.street.sample(end(d)), 11))) {
       target *= clamp((left - (median ? 36 : 17)) / 11, 0, 1)
-    } else if (left < 23 && (!d.next || d.next.street.name !== d.street.name)) {
+    } else if (left < 23 && (!d.next || d.next.street === d.street || d.next.street.name !== d.street.name)) {
       target = mix(d.next ? 4.4 : 0, target, clamp((left - 7) / 16, 0, 1))
     }
     const limit = this.approachSpeed(d, left, time, target)
@@ -574,6 +641,7 @@ export class Traffic {
     const body = { ...pose, yaw, radius: car.radius, halfLength: car.halfLength }
     if (this.overlapsRails(car, pose, yaw)
       || (player && touches(player, body, 0.55)) || this.crossing.some(walker => touches(walker.position, body, 0.28))
+      || (active && overlaps(active, body) && !overlaps(active, car))
       || this.collision.blocked(front, car.radius * 0.94, car) || this.city.ground(pose) < 0.28) {
       car.speed = 0
       car.brake(true)
@@ -604,6 +672,8 @@ export class Traffic {
     }
     this.cooldown -= dt
     this.pass -= dt
+    this.relief -= dt
+    if (!opening && this.relief <= 0) this.clearJam(player, yaw)
     if (this.cooldown <= 0) {
       for (let i = 0; i < (initial ? 4 : 1); i++) this.populate(player, initial, opening)
       this.cooldown = 0.81
@@ -618,6 +688,7 @@ export class Traffic {
         car.settle(dt)
       }
     }
+    let spare = this.light ? this.moving.filter(d => d.car.root.visible).length - lightTraffic : 0
     const audible: Vehicle[] = []
     for (const d of this.moving) {
       const car = d.car
@@ -627,8 +698,16 @@ export class Traffic {
         this.hide(car)
         continue
       }
+      if (spare > 0 && span > 40 && Math.abs(angleDelta(yaw, bearing(player, car))) > 1.2) {
+        this.hide(car)
+        spare--
+        continue
+      }
       car.detail(span < 48)
-      if (dt > 0) this.drive(d, player, dt, time, opening)
+      if (dt > 0) {
+        if ((d.retreat ?? 0) > 0) this.backOff(d, dt)
+        else this.drive(d, player, dt, time, opening, undefined, active)
+      }
       car.settle(dt)
       if (d.scan && span < 48) car.scan(dt, d.scan.yielding)
       if (!opening) this.trafficHorn(d, player, yaw, time, active, honked)

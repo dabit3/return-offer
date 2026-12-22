@@ -12,7 +12,7 @@ import type { StreetLine } from './street-banter'
 import type { Point } from './math'
 import { bearing, clamp, distance } from './math'
 import { moodNames, type Mood } from './weather'
-import type { HeatDisplay } from './virality-heat'
+import { heatGuideShort, type HeatDisplay } from './virality-heat'
 import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
@@ -52,9 +52,11 @@ export interface Display {
   mood: Mood
   transit?: 'Boarding' | 'On board' | 'Stop requested' | 'Bell rung'
   tip?: string
+  alert?: boolean
   reconnecting?: boolean
   sound: Sound['state']
   completion?: string
+  headline?: string
   failure?: string
   heat?: HeatDisplay
   founderMode?: { seconds: number, toast: boolean }
@@ -99,6 +101,11 @@ export class Hud {
   private scale = 1
   private layout!: ReturnType<typeof hudLayout>
   private missionBounds?: Bounds
+  private speedBounds?: Bounds
+  private crowded?: Bounds
+  private heatBounds?: Bounds
+  // The radio bulletin is a page element, so these are CSS pixels.
+  radioBounds?: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
   private stuntBounds?: Bounds
@@ -277,23 +284,44 @@ export class Hud {
   private marker(data: Display, target: Point, height: number) {
     const c = this.c
     const d = distance(data.person, target)
-    if ((d < 3.3 && !data.objective?.pinned) || data.objective?.prompt) return
+    if (data.objective?.prompt) return
     const delta = bearing(data.person, target) - data.yaw
     const screen = new T.Vector3(target.x, this.city.ground(target) + height, target.z).project(data.camera)
     const staged = data.objective?.staged
     const off = !staged && Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
-    const x = off ? Math.sin(delta) < 0 ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
+    const left = Math.sin(delta) < 0
+    let turn = off ? left ? Math.PI / 2 : -Math.PI / 2 : 0
+    let x = off ? left ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
     const panel = this.missionBounds
     const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
-    const y = Math.max(safe, off ? this.height * (staged ? .76 : .5) : (0.5 - screen.y / 2) * this.height)
+    let y = Math.max(safe, off ? this.height * (staged ? .76 : .5) : (0.5 - screen.y / 2) * this.height)
     if (this.layout.short && y > this.height - 90) return
-    const text = metric(data.remaining || d)
+    const text = metric(data.objective?.beeline ? d : data.remaining || d)
     const w = text.length * 9.5 + 19
+    // The star card is drawn later, so this is its place in the last frame.
+    const heat = this.heatBounds
+    if (heat && x + w / 2 > heat.x && x - w / 2 < heat.x + heat.w && y > heat.y && y - 52 < heat.y + heat.h) {
+      if (off) x = heat.x - w / 2 - 10
+      else y = heat.y + heat.h + 58
+    }
+    const radio = this.radioBounds, k = this.scale
+    if (radio && x + w / 2 > radio.left / k && x - w / 2 < radio.right / k && y > radio.top / k && y - 52 < radio.bottom / k) {
+      const below = radio.bottom / k + 58
+      if (below < this.height - 60) y = below
+    }
+    const caption = this.crowded
+    if (caption && y > caption.y && y - 52 < caption.y + caption.h) {
+      const { x: start, w: free } = this.besideButtons
+      const shown = { x: clamp(x, start + w / 2, start + free - w / 2), y: caption.y + caption.h + 58 }
+      if (!off) turn = -Math.atan2(x - shown.x, y - shown.y)
+      x = shown.x
+      y = shown.y
+    }
     c.save()
     c.translate(x, y)
     this.box(-w / 2, -52, w, 26, black)
     this.text(text, 0, -38, '700 16px ' + sans, white, 'center')
-    if (off) c.rotate(Math.sin(delta) < 0 ? Math.PI / 2 : -Math.PI / 2)
+    if (turn) c.rotate(turn)
     c.translate(0, -8 + Math.sin(data.time * 4) * 2.6)
     c.beginPath()
     c.moveTo(-13, -6)
@@ -448,7 +476,7 @@ export class Hud {
     // Short driving layouts have no radar. Keep the next maneuver in the card, away from the pedals.
     if (waypoint) {
       const angle = data.turn?.angle ?? bearing(data.person, waypoint) - data.yaw
-      const meters = metric(data.turn?.at ?? (data.remaining || distance(data.person, waypoint)))
+      const meters = metric(data.turn?.at ?? (!data.objective?.beeline && data.remaining || distance(data.person, waypoint)))
       c.font = '700 ' + caption + 'px ' + sans
       const width = c.measureText(meters).width
       if (titleWidth >= width + 32 * unit) {
@@ -470,6 +498,7 @@ export class Hud {
       const { time, color } = missionClock(task.seconds)
       this.text(time, right, y + (compactStats ? h / 2 : 21 * unit), '500 ' + 20 * unit + 'px ' + mono, color, 'right')
     }
+    this.crowded = this.crowdedCaption(data)
     if (task.destination && !waypoint && !(tiny && data.line)) this.marker(data, task.destination, task.lift ?? 2)
     if (task.locator) {
       const { point, pulse } = task.locator
@@ -1326,6 +1355,50 @@ export class Hud {
     return top
   }
 
+  private get tightTouch() {
+    return this.controls.touch && this.layout.narrow && innerHeight > 320
+  }
+
+  // On small upright touch screens a passenger's caption fills the space between the card and the buttons.
+  private crowdedCaption(data: Display): Bounds | undefined {
+    if (!data.drive || !data.line || !this.tightTouch) return
+    const { x, y, width: w, h } = this.subtitleLayout(data.line)
+    return y < this.missionBottom + 104 / this.scale ? { x, y, w, h } : undefined
+  }
+
+  private get besideButtons() {
+    const { edge } = this.layout
+    let right = this.width - edge
+    for (const [code, { x, radius }] of this.controls.touchLayout()) {
+      if (code !== 'KeyM' && code !== 'KeyB') right = Math.min(right, (x - radius - 10) / this.scale)
+    }
+    return { x: edge, w: right - edge, bottom: this.height - edge }
+  }
+
+  private notice(message: string, prompt: string | undefined, promptY: number, bottom: number, driving: boolean) {
+    const { unit } = this.layout
+    const pad = 12 * unit, row = 22 * unit
+    const font = '600 ' + 18 * unit + 'px ' + sans
+    const place = (lane: { x: number, w: number, bottom: number }, limit: number) => {
+      const lines = this.lines(message.replace(/ {2,}/g, ' '), font, lane.w - 2 * pad)
+      const w = Math.max(...lines.map(s => this.c.measureText(s).width)) + 2 * pad, h = lines.length * row + pad
+      const x = clamp((this.width - w) / 2, lane.x, lane.x + lane.w - w)
+      let y = Math.min(limit, lane.bottom, this.height - this.layout.edge) - h
+      const speed = this.speedBounds
+      if (speed && x + w > speed.x && y + h > speed.y && y < speed.y + speed.h) y = speed.y - bannerGap - h
+      return { x, y, w, h, lines }
+    }
+    let box = place(this.bottomLane(), prompt ? this.promptLayout(prompt, promptY).top - bannerGap : bottom)
+    if (driving && this.tightTouch && box.y < this.missionBottom) {
+      const beside = place(this.besideButtons, this.height)
+      if (!this.crowded || beside.y >= this.crowded.y + this.crowded.h) box = beside
+    }
+    const { x, y, w, h, lines } = box
+    this.box(x, y, w, h, black, 8)
+    lines.forEach((s, i) => this.text(s, x + w / 2, y + pad / 2 + row * (i + .5), font, white, 'center'))
+    return y
+  }
+
   private subtitleLayout(line: Subtitle) {
     const { panel } = this.controls
     const full = this.subtitleBox(line, this.bottomLane(0, false))
@@ -1470,10 +1543,34 @@ export class Hud {
     }
   }
 
+  private viralityPlace(driving: boolean) {
+    const { edge } = this.layout
+    if (!this.controls.touch) return { right: this.width - 38, top: Math.max(94, 62 / this.scale) }
+    // Portrait phones stack buttons down the right side and travel and radio under the card.
+    if (innerWidth <= 492) return {
+      right: this.width - edge, top: Math.max(214 / this.scale, this.missionBottom + 112 / this.scale),
+    }
+    return { right: driving && this.speedBounds ? this.speedBounds.x - 10 : this.width - edge, top: 62 / this.scale }
+  }
+
   private virality(heat: HeatDisplay, time: number, driving: boolean) {
     const c = this.c
-    const right = this.width - 38
-    const top = this.controls.touch ? (driving ? 132 : 90) : 94
+    const { unit } = this.layout
+    const place = this.viralityPlace(driving)
+    c.save()
+    c.translate(place.right, place.top)
+    c.scale(unit, unit)
+    const card = this.viralityCard(heat, time, (this.width - 2 * this.layout.edge) / unit)
+    c.restore()
+    const w = card.w * unit, h = card.h * unit
+    this.heatBounds = { x: place.right - w, y: place.top, w, h }
+    return place.top + h
+  }
+
+  // Draws leftward from the origin and returns the size used.
+  private viralityCard(heat: HeatDisplay, time: number, available: number) {
+    const c = this.c
+    const right = 0, top = 0
     const w = 236
     const h = 56
     const x = right - w
@@ -1496,33 +1593,39 @@ export class Hud {
     const fillW = Math.max(0, (w - 3) * clamp(heat.heat / 100, 0, 1))
     this.box(x, top + h - 3, fillW, 3, heat.cooling ? 'rgba(255,195,79,0.52)' : accent, 1)
 
-    const toast = heat.toast
-    if (!toast || toast.alpha <= 0.01) return top + h
-    const toastW = Math.min(368, this.width - 76)
+    const { toast } = heat
+    const { compact } = this.layout
+    const rail = compact && innerWidth > 492
+    const guide = heat.guide && (rail ? heatGuideShort : heat.guide)
+    const headline = guide && (compact || this.controls.touch) ? undefined : toast?.headline
+    if (!guide && !headline) return { w, h }
+    const alpha = guide ? 1 : toast?.alpha ?? 0
+    if (alpha <= 0.01) return { w, h }
+    const toastW = rail ? 290 : Math.min(368, available)
     const toastX = right - toastW
     const toastY = top + h + 10
     const bodyFont = '600 15px ' + sans
-    c.font = bodyFont
     const maxLineW = toastW - 28
-    const lines: string[] = []
-    for (const word of toast.headline.split(' ')) {
-      const last = lines.at(-1)
-      if (!last || c.measureText(last + ' ' + word).width > maxLineW) lines.push(word)
-      else lines[lines.length - 1] += ' ' + word
-    }
-    const toastH = 34 + lines.length * 21 + 8
+    const news = headline ? this.lines(headline, bodyFont, maxLineW) : []
+    const tips = guide ? this.lines(guide, bodyFont, maxLineW) : []
+    const kickerH = rail ? 8 : 27
+    const newsH = news.length && kickerH + 7 + news.length * 21
+    const toastH = newsH + tips.length * 21 + (tips.length && !newsH ? 16 : 8)
     c.save()
-    c.globalAlpha = toast.alpha
+    c.globalAlpha = alpha
     this.box(toastX, toastY, toastW, toastH, 'rgba(13,17,18,0.92)', 4)
     this.box(toastX, toastY, 3, toastH, accent, 1.5)
-    this.box(toastX + 14, toastY + 12, 7, 7, '#ff6951', 4)
-    const kicker = 'BREAKING  ·  ' + '★'.repeat(toast.stars) + '  ' + toast.label.toUpperCase()
-    this.text(kicker, toastX + 27, toastY + 16, '700 11px ' + mono, hot ? '#ff9d8a' : yellow, 'left', toastW - 38)
-    lines.forEach((line, i) => {
-      this.text(line, toastX + 14, toastY + 38 + i * 21, bodyFont, white, 'left', maxLineW)
+    if (toast && headline && !rail) {
+      this.box(toastX + 14, toastY + 12, 7, 7, '#ff6951', 4)
+      const kicker = 'BREAKING  ·  ' + '★'.repeat(toast.stars) + '  ' + toast.label.toUpperCase()
+      this.text(kicker, toastX + 27, toastY + 16, '700 11px ' + mono, hot ? '#ff9d8a' : yellow, 'left', toastW - 38)
+    }
+    news.forEach((line, i) => this.text(line, toastX + 14, toastY + kickerH + 11 + i * 21, bodyFont, white, 'left', maxLineW))
+    tips.forEach((line, i) => {
+      this.text(line, toastX + 14, toastY + (newsH || 8) + 11 + i * 21, bodyFont, yellow, 'left', maxLineW)
     })
     c.restore()
-    return toastY + toastH
+    return { w: Math.max(w, toastW), h: toastY + toastH }
   }
 
   clearNeighborhoodBanner() {
@@ -1624,7 +1727,7 @@ export class Hud {
     c.restore()
   }
 
-  private speedometer(drive: NonNullable<Display['drive']>) {
+  private speedometer(drive: NonNullable<Display['drive']>, line?: Subtitle) {
     const { compact, narrow, short, edge, unit } = this.layout
     const speed = Math.round(Math.abs(drive.speed) * 2.23694)
     const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
@@ -1635,7 +1738,13 @@ export class Hud {
     const y = !this.controls.touch ? this.height - h - edge :
       narrow && !short ? this.height - h - (innerHeight < 430 ? 114 : 210) / this.scale :
         (this.layout.thumb ? this.layout.thumb + 12 : 60) / this.scale
+    if (line) {
+      // Phones have no room for both, so the gauge gives way until the caption ends.
+      const caption = this.subtitleLayout(line)
+      if (caption.x + caption.width > x && caption.y + caption.h > y && caption.y < y + h) return
+    }
     const mid = y + (short ? 25 : 37) * u
+    this.speedBounds = { x, y, w, h }
     this.box(x, y, w, h, black, 10)
     this.box(x + 10 * u, mid - 14 * u, 30 * u, 28 * u, yellow, 5)
     this.text(gear, x + 25 * u, mid, '700 ' + 17 * u + 'px ' + sans, ink, 'center')
@@ -1726,7 +1835,7 @@ export class Hud {
     }
     this.box(left, top, w, height, ink, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
-    this.text(fail ? 'MISSION FAILED' : 'MISSION COMPLETE', x, top + header * .56,
+    this.text(data.headline ?? (fail ? 'MISSION FAILED' : 'MISSION COMPLETE'), x, top + header * .56,
       'italic 800 ' + (dense ? 28 : short ? 39 : 58) * unit + 'px ' + condensed, accent, 'center', w - 26 * unit)
     let y = top + header + row / 2
     for (const line of lines) {
@@ -1812,6 +1921,8 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.missionBounds = undefined
+    this.speedBounds = undefined
+    this.crowded = undefined
     this.controls.panel = undefined
     const result = !!(data.failure || data.completion)
     const { edge, short, unit } = this.layout
@@ -1868,11 +1979,14 @@ export class Hud {
       this.box(edge, edge, 182 * unit, 40 * unit, black, 7)
       this.routeLabel(data.missionLabel.toUpperCase(), edge + 15 * unit, edge + 20 * unit, unit)
     }
-    if (data.drive && !data.drive.cockpit) this.speedometer(data.drive)
+    const line = !captioned && !task?.cue?.caption && !task?.boom && !(result && short) ? data.line : undefined
+    if (data.drive && !data.drive.cockpit) this.speedometer(data.drive, line)
+    this.heatBounds = undefined
     let bannerTop = 0
     if (data.heat && !data.telescope && !data.obscura && !data.objective?.dialogue) {
       bannerTop = this.virality(data.heat, data.time, !!data.drive) + 10
     }
+    this.canvas.parentElement!.style.setProperty('--stars-bottom', data.drive ? bannerTop * this.scale + 'px' : '0px')
     if (data.founderMode) {
       const right = this.width - (this.controls.touch ? 22 : 38)
       const top = Math.max(this.controls.touch ? 108 : 94, bannerTop)
@@ -1891,10 +2005,10 @@ export class Hud {
     }
     let bannerBottom = this.height
     const bubble = !data.line && data.streetLine ? this.streetBubble(data.camera, data.streetLine) : undefined
-    if (data.line && !captioned && !task?.cue?.caption && !task?.boom && !(result && short)) {
+    if (line) {
       // When a route cue and dialogue displace the card, the deadline is already running.
       const deadline = !this.missionBounds && task?.cue && !result ? task.seconds : undefined
-      bannerBottom = this.subtitle(data.line, deadline) - bannerGap
+      bannerBottom = this.subtitle(line, deadline) - bannerGap
     }
     const promptY = this.promptY(bannerBottom)
     if (result || inline) {
@@ -1919,9 +2033,15 @@ export class Hud {
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',
       touch ? 'Drag left to run and right to look' : 'Run after the car', promptY)
-    let tip = data.tip && !result && !touch && this.width > 900 ? this.tipLayout(data.tip) : undefined
+    const wide = !touch && this.width > 900
+    let tip = data.tip && !result && wide ? this.tipLayout(data.tip) : undefined
     if (tip && showNotice && !this.tipFits(tip)) tip = undefined
     if (tip) this.tip(tip)
+    const notice = !result && data.alert && !data.reconnecting && !wide ? data.tip : undefined
+    const bannersTop = notice ? this.notice(notice, data.objective?.prompt, promptY, bannerBottom, !!data.drive) : bannerBottom + bannerGap
+    const lift = data.drive && this.layout.narrow && (line || notice) ? this.height - bannersTop + bannerGap : 0
+    this.canvas.parentElement!.style.setProperty('--crowded-controls', this.crowded ? 'hidden' : '')
+    this.canvas.parentElement!.style.setProperty('--banner-lift', lift * this.scale + 'px')
     this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + (tip?.h ?? tipHeight)) * this.scale + 'px')
     const touchButtons = touch ? this.controls.touchLayout() : undefined
     if (touchButtons) {
@@ -1948,7 +2068,7 @@ export class Hud {
       }
       c.restore()
     }
-    if (!result && data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
+    if (!result && !notice && data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
     if (data.stunt) this.stunt(data.stunt, !!data.stuntCompleted)
     if (showNotice) {
       this.reconnectNotice.stop(c)
