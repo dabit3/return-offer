@@ -55,6 +55,7 @@ export class Recall {
   private speed = 0
   private slowed = 0
   private sweeps = 0
+  private swept = false
   private nextScan = 0
   private clear = 0
   private lane = ribbon(16, .4)
@@ -95,13 +96,13 @@ export class Recall {
     if (this.phase === 'lock' || this.phase === 'sweep') {
       // Keep steering a little past the edge, so nobody is told they're clear when it's close.
       if (!this.near(.6)) return { text: 'CLEAR OF THE RED LANE' }
-      return { text: 'RED LANE   /   GO ' + (this.clear > 0 ? 'RIGHT' : 'LEFT'), warning: true }
+      return { text: 'RED LANE   /   GO ' + this.turnFor(this.road, -this.clear), warning: true }
     }
     const cart = this.carts.find(cart => cart.moving && !cart.hit && cart.travel < reach * 1.4)
     if (cart) {
       // Stop steering once they're clear, or the last cart sends them into the store.
       if (this.plazaSide * cart.dodge > 1.9) return { text: 'CLEAR OF THE CART' }
-      return { text: 'BURRITO CART   /   GO ' + (cart.dodge > 0 ? 'RIGHT' : 'LEFT'), warning: true }
+      return { text: 'BURRITO CART   /   GO ' + this.turnFor(this.plaza, cart.dodge), warning: true }
     }
   }
 
@@ -112,6 +113,12 @@ export class Recall {
     const pose = roadPose(this.road, s, 0)
     const { x, z } = this.runner.position
     return { s, across: (x - pose.x) * Math.cos(pose.yaw) + (z - pose.z) * Math.sin(pose.yaw) }
+  }
+
+  // Steering follows the camera, so name the side as the player sees it now.
+  private turnFor(street: Street, side: number) {
+    const { yaw } = street.sample(street.closest(this.runner.position).s)
+    return side * Math.cos(yaw - this.runner.yawView) > 0 ? 'RIGHT' : 'LEFT'
   }
 
   private get plazaSide() {
@@ -150,7 +157,7 @@ export class Recall {
     this.clock += dt
     this.slowed = Math.max(0, this.slowed - dt)
     this.drive(dt)
-    this.scan(dt)
+    this.scan()
     for (const cart of this.carts) this.cross(cart, dt)
   }
 
@@ -211,7 +218,7 @@ export class Recall {
     this.taxi.brake(this.speed < 1.5)
   }
 
-  private scan(dt: number) {
+  private scan() {
     const { phase, lane, pulse } = this
     const active = phase === 'aim' || phase === 'lock' || phase === 'sweep' || phase === 'reset'
     lane.visible = active && phase !== 'reset'
@@ -224,10 +231,10 @@ export class Recall {
     if (phase === 'sweep') {
       const range = beam.far - beam.near
       const now = beam.near + range * Math.min(1, this.clock / seconds.sweep)
-      const before = beam.near + range * clamp((this.clock - dt) / seconds.sweep, 0, 1)
       this.paint(pulse, Math.max(beam.near, now - 3), now, .08)
       const along = this.player.s - this.at
-      if (along >= before && along < now) {
+      if (!this.swept && along >= beam.near && along < now) {
+        this.swept = true
         if (this.near(.15)) this.tag('pager')
         else this.sound.play('whoosh', .6)
       }
@@ -241,6 +248,7 @@ export class Recall {
     if (phase === 'sweep') this.sweeps++
     this.enter(next[phase])
     if (this.phase === 'lock') {
+      this.swept = false
       this.sound.play('turn', .7, 1.5)
       // The player faces down the road's distance axis, so their right is its left.
       const off = this.player.across - this.side
