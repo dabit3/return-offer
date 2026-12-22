@@ -192,8 +192,8 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-mn9lv2': ['Good news. We found out whose fault it is. Nobody’s. So it’s yours. Go see Carmen in South Park.', 'Two robots did the same job, and no human noticed. The board’s going to love that. You’re running the next one, Miles. Meet Carmen in South Park.'],
 
   // paidpilot
-  'vo-1xf8xwb': ['So it’s fully automated, and you need me to hand you a piece of paper. Sure. Five hundred bucks. Get Kim to sign it and bring it back.', 'Your robots keep sending every order twice. My husband thinks I have a problem. Get Kim to sign this and bring it back. Five hundred dollars.'],
-  'vo-1hpdszw': ['Walk with me. I’ve got the pen. Four thousand more steps and my watch says I’m a good person.', 'Keep walking. I’ll sign. I haven’t sat down since I joined this company.'],
+  'vo-17ko4zv': ['It’s automated, and you need a signature? Fine. Five hundred bucks. Go find Kim.', 'Your robots sent me two pianos. I ordered one. Go get Kim’s signature.'],
+  'vo-jq39lv': ['Walk with me. If I stop, my watch calls my mom.', 'Keep walking. I haven’t sat down since I was hired.'],
   'vo-1sjonzx': ['Go! That robot’s got the same order!', 'All yours. Get to Carmen before the robot does!'],
   'vo-1f77bop': ['Five hundred bucks, as promised. Should I get the software a glass of water?', 'That’s five hundred for the pilot. Does your software always wear sneakers?'],
   'vo-yie0hc': ['I ordered one burrito. Why is there a parade?', 'Great. My lunch has a backup lunch.'],
