@@ -39,6 +39,18 @@ it('is clean for a player who follows the prompts, and still clears for a slow o
   expect(slow.hits).toContain('purge')
 })
 
+it('holds Miles in the open lane only briefly, even when his position rounds off centre', () => {
+  const course = new CopyCourse()
+  let t = 0
+  for (; t < 3 && course.position.y > -2.5; t += dt) {
+    course.begin(dt)
+    const p = course.steer(0, course.position.y - pace * dt)
+    course.settle(0, p.y + 1e-9)
+  }
+  expect(t).toBeGreaterThan(0.9)
+  expect(t).toBeLessThan(1.1)
+})
+
 it('lets Miles go back for a copy he ran past, through gates that stay down', () => {
   const course = new CopyCourse()
   course.settle(20 * dayWidth, -1.9)

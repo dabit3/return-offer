@@ -87,7 +87,7 @@ export class CopyCourse {
   steer(px: number, py: number) {
     const from = this.position.y
     const lane = this.gate?.lane ?? this.target.copy.lane
-    if ((from - lane) * (py - lane) < 0) this.held = { lane, left: laneHold }
+    if (Math.abs(from - lane) > 0.01 && (from - lane) * (py - lane) < 0) this.held = { lane, left: laneHold }
     return this.constrain(px, this.held?.lane ?? py)
   }
 

@@ -416,7 +416,7 @@ async function playCampaign() {
       { name: 'pitch-terms', labels: ['A/D or ←/→   Switch choice', 'Sign term sheet'] },
     )
     if (site === 'showyourwork') frames.push(
-      { name: 'rewind', labels: ['The backup never expires. Run back to its first day.', 'WAIT FOR THE GAP'] },
+      { name: 'rewind', labels: ['The backup never expires. Run back to its first day.', 'LEFT TO TOP GAP'] },
       { name: 'stamp', labels: ['Stamp expiry'] },
     )
     if (site === 'acquihirerumor') frames.push({
