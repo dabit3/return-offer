@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
-import { offset } from './math'
+import { distance, mix, offset, smoothstep } from './math'
 import { backup, deadline, ReceiptReview } from './receipt-review'
 
 const goals = {
@@ -121,17 +121,40 @@ export class ShowYourWork extends FounderStation {
   }
 
   override camera(cam: T.PerspectiveCamera) {
-    if (!this.review || this.status !== 'running') return false
+    if (this.status !== 'running') return false
+    if (this.phase === 'walk') return this.arrival(cam)
+    if (!this.review) return false
     const yaw = this.job.yaw!
     const floor = this.crew.city.ground(this.job)
     if (this.crew.sound.speaking) {
-      const eye = offset(this.job, yaw, -2.2, 0.42)
-      const focus = offset(this.job, yaw, 0, cam.aspect >= 1.35 ? -0.76 : 0)
-      return frameShot(cam, eye, floor + 1.56, focus, floor + 1.47, cam.aspect < 1 ? 43 : 39)
+      if (cam.aspect >= 1.35)
+        return frameShot(cam, offset(this.job, yaw, -2.2, 0.42), floor + 1.56, offset(this.job, yaw, 0, -0.76), floor + 1.47, 39)
+      // Step back until the whole screen and Toni fit across a narrower view.
+      const fov = cam.aspect < 1 ? 56 : 43
+      const back = 1.6 / (Math.tan(fov * Math.PI / 360) * cam.aspect) + 0.2
+      return frameShot(cam, offset(this.job, yaw, -back, -0.8), floor + 1.56, offset(this.job, yaw, 0, -0.95), floor + 1.3, fov)
     }
     const center = offset(this.job, yaw, -0.62, -0.65)
     const focus = offset(center, yaw - 0.94, 0, cam.aspect > 1.35 ? cam.aspect * 0.94 : 0)
     const eye = offset(focus, yaw - 0.94, -4.4)
     return frameShot(cam, eye, floor + 1.71, focus, floor + 1.28, 43)
+  }
+
+  // A phone's shoulder view is too narrow for the title, so it eases back to fit the desk as Miles arrives.
+  private arrival(cam: T.PerspectiveCamera) {
+    const { runner, city } = this.crew
+    if (this.phase !== 'walk' || cam.aspect >= 1 || runner.firstPerson) return false
+    const near = 1 - smoothstep(0.85, 2.8, distance(runner.position, this.approach))
+    if (!near) return false
+    runner.camera(cam, 1 / 60, false)
+    const { position, quaternion, fov } = cam
+    const from = position.clone(), facing = quaternion.clone()
+    const yaw = this.job.yaw!, floor = city.ground(this.job)
+    frameShot(cam, offset(this.job, yaw, -7.2, -1.3), floor + 1.75, offset(this.job, yaw, 0, -1.55), floor + 1.1, 60)
+    position.lerpVectors(from, position.clone(), near)
+    quaternion.slerpQuaternions(facing, quaternion.clone(), near)
+    cam.fov = mix(fov, 60, near)
+    cam.updateProjectionMatrix()
+    return true
   }
 }
