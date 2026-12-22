@@ -256,7 +256,7 @@ export class Trattoria {
         scene.add(guest.root)
       }
     }
-    collision.interiors.push({ ...box(0, -4.52, 4.914, 4.79, 4.16), ceiling: 2.739, walls })
+    collision.interiors.push({ ...box(0, -4.52, 4.914, 4.79, 4.16), ceiling: 2.739, outdoors: true, walls })
   }
 
   seat(side: number) {

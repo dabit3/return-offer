@@ -2883,9 +2883,9 @@ await p.addInitScript(
         const herding = site === 'firsthire' && labels.includes('STEP ASIDE')
         const projecting = site === 'seriesaroom' && action === 6 && time - reelStart - approached > 0.8
         const captureChoice = site === 'boardbudget' ? window.hasHudLabel(labels, 'Spend reserve on Support') :
-          site === 'morningafter' ? labels.includes('Get both job numbers in frame.') && labels.includes('Take photo') :
+          site === 'morningafter' ? labels.includes('Is this a cause? If not, back away.') && labels.includes('Take photo') :
           site === 'paidpilot' ? labels.includes('SIGNED  /  #204') :
-          site === 'renewal' ? labels.some(label => label.startsWith('Invoice sent')) && labels.includes('LIVE  /  1 LINE') :
+          site === 'renewal' ? labels.includes('Bank 30 days') :
           site === 'notafeature' ? labels.includes('2 / 2 SLOTS') :
           site === 'secondshift' ? labels.includes('Patch Jobs to Toni') :
           site === 'showyourwork' ? labels.includes('Project proof') :

@@ -17,7 +17,7 @@ import { verticalFarmingFounder } from '../src/conservatory'
 import { buildKiteboarders, hydrofoilFounder } from '../src/crissy-kites'
 import { deckDropId } from '../src/deck-drop'
 import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza'
-import { entrance, evidence, ownerBoard } from '../src/ferry-evidence'
+import { decoys, entrance, evidence, ownerBoard } from '../src/ferry-evidence'
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
 import { ferryDashId } from '../src/ferry-dash'
 import { doorway, plaza } from '../src/conference-room'
@@ -48,7 +48,7 @@ import { PublicBeta } from '../src/public-beta'
 import { Renewal } from '../src/renewal'
 import { returnOfferRoute } from '../src/return-offer'
 import { brakeX, rollbackX } from '../src/rollback'
-import { RunwayWeather } from '../src/runway-weather'
+import { RunwayWeather, yardPoint } from '../src/runway-weather'
 import { rooftopFounder } from '../src/salesforce-park'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
@@ -60,6 +60,7 @@ import { TermSheetWar } from '../src/term-sheet-war'
 import { TheKeynote } from '../src/the-keynote'
 import { encounterProgress } from '../src/tracker'
 import { twinPeaksDriftId } from '../src/twin-peaks-drift'
+import { frontSteps } from '../src/steiner'
 import { wharfWalk } from '../src/warming-hut'
 import { zeroDisengagementId } from '../src/zero-disengagement'
 
@@ -154,6 +155,17 @@ it('keeps the whole herding area on flat paving clear of stalls, trees and traff
   }
 })
 
+it('counts a player as indoors under a roof, but not on the apron outside or on covered front steps', () => {
+  const collision = new Collision(city)
+  wharfWalk(city, collision)
+  expect(collision.indoors({ x: -1824.25, z: -5365.625 })).toBe(true)
+  expect(collision.indoors({ x: -1850, z: -5385 })).toBe(false)
+  const steps = new Collision(city)
+  frontSteps({ x: 0, z: 0 }, { terrainHeight: () => 0, addSurface() {} } as unknown as City, steps)
+  expect(steps.interiors.length).toBeGreaterThan(0)
+  expect(steps.interiors.some(room => steps.indoors(room))).toBe(false)
+})
+
 it('keeps the whole incident rail on dry ground and clear of the Warming Hut', () => {
   const { spawn } = new IncidentReview({ city, scene: new Scene() } as Crew)
   const collision = new Collision(city)
@@ -189,7 +201,7 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
     for (const point of [checkout, handoff, parkPoint(7.76, 4.84)]) expect(distance(point, job)).toBeGreaterThan(10)
     const marker = offset(job, job.yaw!, 0, -1.3)
     const path = job === morningAfterJob
-      ? [job, ...evidence.map(item => item.approach), entrance]
+      ? [job, ...[...evidence, ...decoys].map(item => item.approach), entrance]
       : [job, marker, ...[1.25, 2.25, 3.25, 4.25, 4.85].map(d => offset(marker, job.yaw!, -d))]
     const nearbyRoads = [...city.streets.values()].filter(street => street.grade !== 7 && street.closest(job).distance < 32)
     for (const point of path) {
@@ -259,6 +271,25 @@ it.each(laterMissions.map(Mission => [Mission.name, Mission] as const))(
             expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
             expect(collision.blocked(point, 0.4)).toBe(false)
             for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+          }
+        }
+      }
+      return
+    }
+    if (mission instanceof RunwayWeather) {
+      // The lane Miles runs, the counters and the three queues behind them.
+      const roads = [...city.streets.values()].filter(street => street.grade !== 7 && street.closest(job).distance < 40)
+      for (let x = -7; x <= 7; x += 0.5) {
+        for (let z = -5.5; z <= 1.5; z += 0.5) {
+          const point = yardPoint(x, z)
+          expect(city.ground(point), JSON.stringify(point)).toBeCloseTo(city.ground(job), 0)
+          expect(city.ground(point)).toBeGreaterThan(city.waterLevel(point) + 0.3)
+          expect(collision.blocked(point, 0.5), JSON.stringify(point)).toBe(false)
+          expect(roads.find(street => street.closest(point).distance < street.halfWidth + 1)?.name).toBeUndefined()
+          expect(parkEncounter(point)).toBeUndefined()
+          for (const pin of pins) expect(distance(pin, point), pin.name).toBeGreaterThan(5)
+          for (const interaction of [checkout, handoff, parkPoint(7.76, 4.84)]) {
+            expect(distance(interaction, point)).toBeGreaterThan(5)
           }
         }
       }
@@ -490,7 +521,7 @@ it('lists the landmark founders in the live Tracker with independent discovery a
     runner: { position: govTech.place }, sound: { pause: vi.fn() }, driving: {}, view: { weather: {} },
     neighborhoodBanner: { suppress: vi.fn() }, hud: { clearNeighborhoodBanner: vi.fn(), clearStunt: vi.fn(), soundButton: {} },
     stuntProgress: { best: () => undefined, total: 0 },
-    shortcut: {}, fundraise: {}, radioPanel: {},
+    shortcut: {}, fundraise: {}, radioPanel: {}, finish: { cover: vi.fn() },
     world: {
       lombardTrial: {}, zeroDisengagement: {}, twinPeaksDrift: {}, stuntCrests: stuntCrests(city),
       ferryDash: { best: 20.12, rankLabel: '#2/4' },

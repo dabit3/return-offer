@@ -17,7 +17,7 @@ export class ShowYourWork extends FounderStation {
   private lens = new T.Vector3()
 
   protected get intro() {
-    return 'The buyer pulled sample H-204 at random. No slide deck. Trace the record and show them the controls doing their job.'
+    return 'The buyer’s compliance guy picked H-204. He has no hobbies. Trace the record and show him the controls work.'
   }
 
   constructor(crew: Crew) {
@@ -95,7 +95,7 @@ export class ShowYourWork extends FounderStation {
     if (review.stage === 'verify') {
       review.verify(this.clock)
       if (this.clock >= 2.6) this.succeed('DAY 30  /  0 COPIES LEFT',
-        'The buyer signed off. Bring the renewal data and this review to the Series A room. They’ll want to see what scales.')
+        'They signed off. I’ve never seen a man that aroused by an audit log. Bring it to the Series A room.')
       return
     }
     const { stage, day } = review

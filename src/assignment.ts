@@ -18,8 +18,6 @@ import type { BoomCue } from './podcast'
 import type { Runner } from './runner'
 import type { MissionRun } from './scoring'
 import type { ReceiptReview } from './receipt-review'
-import type { Switchboard } from './renewal'
-import type { RunwayForecast } from './runway-forecast'
 import type { SprintFlight } from './sprint-flight'
 import type { Line, Music, Sound } from './sound'
 
@@ -39,9 +37,15 @@ export interface Objective {
   boom?: BoomCue
   meeting?: MeetingDemo
   wires?: ClosingWires
-  switchboard?: Switchboard
+  phones?: {
+    point: Point
+    label: string
+    status: string
+    progress: number
+    active: boolean
+    tone: 'good' | 'bad' | 'open' | 'off'
+  }[]
   timing?: { cursor: number, center: number, tolerance: number }
-  runway?: Readonly<RunwayForecast>
   flight?: SprintFlight
   cue?: {
     text: string

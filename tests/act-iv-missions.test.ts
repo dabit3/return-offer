@@ -6,7 +6,10 @@ import { Controls } from '../src/controls'
 import { distance, offset } from '../src/math'
 import { circuits, gate, rail } from '../src/pager-deck'
 import { Runner } from '../src/runner'
-import { RunwayWeather } from '../src/runway-weather'
+import { RunwayWeather, yardX } from '../src/runway-weather'
+import { CrewLines, walkoutLimit, plans } from '../src/crew-lines'
+import { CrewYard } from '../src/crew-yard'
+import type { Sprint } from '../src/sprint'
 import { SecondShift } from '../src/second-shift'
 import { SeriesARoom } from '../src/series-a-room'
 import { ShowYourWork } from '../src/show-your-work'
@@ -19,6 +22,7 @@ vi.mock('../src/actors', () => ({
     place() {}
     pose() {}
     animate() {}
+    locomotion() {}
   },
 }))
 vi.mock('../src/reach', () => ({ gripBar: () => () => {} }))
@@ -33,7 +37,7 @@ afterEach(() => vi.unstubAllGlobals())
 function station(Mission: new (crew: Crew) => Assignment) {
   const sound = {
     speaking: false,
-    say: vi.fn((_line: { audio: string }) => { sound.speaking = true }),
+    say: vi.fn((_line: { audio: string, text: string }) => { sound.speaking = true }),
     clear: vi.fn(() => { sound.speaking = false }),
     score: vi.fn(),
     play: vi.fn(),
@@ -75,65 +79,145 @@ function station(Mission: new (crew: Crew) => Assignment) {
   return { mission, start, open, input, finish, obstacles, clearDialogue, runner, crew, controls, sound }
 }
 
-it('waits for the hire to be signed and released before counting boost time', () => {
-  const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
-  open()
-  mission.step(60, 0)
-  expect(mission.objective?.detail).toBe('At 36 waiting, crews walk.')
-  expect(mission.objective?.runway).toMatchObject({ cash: 720, progress: 0, waiting: 0 })
-  controls.down.mockReturnValue(true)
-  input(0)
-  mission.step(5, 0)
-  expect(mission.objective?.runway).toMatchObject({ cash: 540, progress: 0, boostLeft: 4 })
-  controls.down.mockReturnValue(false)
-  mission.step(7, 0)
-  expect(mission.objective?.runway).toMatchObject({ month: 1, waiting: 10 })
-  controls.down.mockReturnValue(true)
-  mission.step(2, 0)
-  expect(mission.objective?.runway).toMatchObject({ boosting: true, boostLeft: 2, waiting: 0 })
-  controls.down.mockReturnValue(false)
-  mission.step(9, 0)
+function walkYard(sprint?: Sprint, fps = 30) {
+  const drill = station(RunwayWeather)
+  const { mission, crew, sound } = drill
+  if (sprint) {
+    mission.leave()
+    mission.start({ completed: ['renewal', 'notafeature'], discovered: [], sprint })
+  }
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('HTMLButtonElement', class {})
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const controls = crew.controls = new Controls(target as HTMLCanvasElement)
+  const city = Object.assign(crew.city, { blocks: new Map(), nearby: () => [], waterLevel: () => 0 })
+  const collision = new Collision(city)
+  collision.objects = crew.collision.objects
+  const { spawn } = mission
+  Object.assign(crew.runner, {
+    move: Runner.prototype.move, locomotion: vi.fn(), city, collision, sound: crew.sound,
+    position: new Vector3(spawn.x, 2, spawn.z), yaw: spawn.yaw, yawView: spawn.yaw,
+    velocity: new Vector2(), lift: 0, ascending: 0, speed: 0,
+  })
+  sound.clear()
+  mission.step(1 / fps, 0)
+  function hold(seconds: number, ...keys: string[]) {
+    for (const code of keys) target.dispatchEvent(Object.assign(new Event('keydown'), { code }))
+    for (let i = 0; i < Math.round(seconds * fps); i++) {
+      mission.step(1 / fps, 0)
+      controls.endFrame()
+      if (mission.status !== 'running' || mission.objective?.dialogue) break
+    }
+    for (const code of keys) target.dispatchEvent(Object.assign(new Event('keyup'), { code }))
+  }
+  const details = new Set<string>()
+  const tap = (code: string) => hold(1 / fps, code)
+  // Play from the HUD alone: run the way the cue points, rent a burst when offered.
+  function follow(left: string, right: string, bursts = false) {
+    for (let i = 0; i < 120 * fps && mission.status === 'running' && !mission.objective?.dialogue; i++) {
+      const task = mission.objective!
+      if (task.choices) return task
+      if (bursts && task.prompt?.startsWith('Cloud burst') && task.cue?.warning) tap('KeyE')
+      if (task.detail) details.add(task.detail)
+      const text = task.cue?.text ?? ''
+      hold(1 / fps, ...text.startsWith('LEFT') ? [left] : text.startsWith('RIGHT') ? [right] : [])
+    }
+    return mission.objective
+  }
+  return { ...drill, controls, hold, tap, follow, details, position: crew.runner.position }
+}
+
+it('practices one crew, then plays a quarter from the cues with Quarter hire', () => {
+  const { mission, follow, tap, finish, sound } = walkYard()
+  expect(mission.objective).toMatchObject({ goal: 'Run to Dispatch. Stand there to serve the crew.', cue: { text: 'LEFT TO DISPATCH / HOLD A D OR ← →' } })
+  const plan = follow('ArrowLeft', 'ArrowRight')!
+  expect(plan.choices).toMatchObject({ items: ['Quarter hire · helper at Support', 'Flex cloud · 3 bursts'], selected: 0 })
+  expect(mission.attempt.errors).toBe(0)
+  tap('KeyE')
+  expect(mission.objective?.goal).toBe('Month 1 of 3 · 0/3 walkouts')
+  expect(mission.objective?.detail).toBe('Your hire runs Support. You run Dispatch and Shift.')
+  expect(mission.objective?.prompt).toBeUndefined()
+  follow('ArrowLeft', 'ArrowRight')
   finish()
-  expect(mission.result).toBe('Quarter hire · 210 crews served · $510k left')
-  for (const [line] of sound.say.mock.calls) expect(mouthTracks[line.audio]).toBeTruthy()
+  expect(mission.result).toBe('Quarter hire · 230 crews served · $540k left')
+  expect(mission.attempt.errors).toBe(0)
+  for (const [line] of sound.say.mock.calls) expect(mouthTracks[line.audio], line.text).toBeTruthy()
 })
 
-it('restores the sprint after a walkout and clears its backlog with cloud bursts', () => {
-  const { mission, open, input, controls, sound, finish } = station(RunwayWeather)
-  const sprint = { buyer: true, deferred: 'shift', crews: 28 } as const
-  const save = { completed: ['renewal', 'notafeature'], discovered: [], sprint }
-  mission.leave()
-  mission.start(save)
-  open()
-  expect(mission.objective?.detail).toBe('Boost early. At 36 waiting, crews walk.')
-  input(1)
-  mission.step(4, 0)
-  expect(mission.objective?.goal).toContain('crews walked')
-  mission.leave()
-  mission.start(save)
-  open()
-  expect(mission.objective).toMatchObject({ choices: { selected: 0 }, runway: { cash: 840, waiting: 28, deferred: 28 } })
-  input(1)
-  controls.down.mockReturnValue(true)
-  mission.step(1, 0)
-  expect(mission.objective?.runway).toMatchObject({ waiting: 12, deferred: 6 })
-  mission.step(3, 0)
-  for (let i = 0; i < 3; i++) {
-    controls.down.mockReturnValue(false)
-    mission.step(2, 0)
-    if (i === 2) {
-      expect(mission.objective?.prompt).toBe('Boost now')
-      expect(mission.objective?.runway?.warning).toContain('Shift gap')
-    }
-    controls.down.mockReturnValue(true)
-    mission.step(2, 0)
-  }
-  controls.down.mockReturnValue(false)
-  mission.step(2, 0)
+it.each([
+  [{ buyer: true, deferred: 'shift', crews: 28 } as const, 'Shift gap', 'Flex cloud · 258 crews served · $'],
+  [{ buyer: true, deferred: 'dispatch', crews: 8 } as const, 'Dispatch jam', 'Flex cloud · 238 crews served · $'],
+])('keeps the mission 17 backlog and its slow counter, then clears with cloud bursts (%o)', (sprint, slow, result) => {
+  const { mission, follow, tap, finish, sound, details } = walkYard(sprint)
+  expect(sound.say.mock.lastCall![0].text).toContain('The buyer paid')
+  follow('KeyA', 'KeyD')
+  tap('KeyD')
+  expect(mission.objective?.choices?.selected).toBe(1)
+  tap('KeyE')
+  const line = sprint.deferred === 'dispatch' ? 'Dispatch' : 'Shift'
+  expect(mission.objective?.cue?.text).toContain(line.toUpperCase())
+  expect(mission.objective?.prompt).toBe('Cloud burst · 6 left')
+  follow('KeyA', 'KeyD', true)
+  expect([...details]).toContain(slow + ' · Each ' + line + ' crew takes longer.')
   finish()
-  expect(mission.result).toBe('Flex cloud · 238 crews served · $570k left')
-  expect(mission.venture).toEqual({})
-  for (const [line] of sound.say.mock.calls) expect(mouthTracks[line.audio]).toBeTruthy()
+  expect(mission.result).toContain(result)
+  expect(Number(mission.result.match(/\$(\d+)k/)![1])).toBeGreaterThanOrEqual(480)
+})
+
+it.each([['KeyA', 'KeyD'], ['ArrowLeft', 'ArrowRight']])('moves along the counters with %s and %s alike', (left, right) => {
+  const { mission, hold, position } = walkYard()
+  const start = yardX(position)
+  hold(0.5, right)
+  expect(yardX(position)).toBeGreaterThan(start + 1.5)
+  hold(1.5, left)
+  expect(yardX(position)).toBeLessThan(start - 3)
+  expect(mission.objective?.cue?.text).toBe('SERVING DISPATCH')
+})
+
+it('fails after three walkouts, counts each as an error and restarts with the sprint intact', () => {
+  const sprint = { buyer: true, deferred: 'shift', crews: 16 } as const
+  const { mission, follow, tap, hold } = walkYard(sprint)
+  follow('KeyA', 'KeyD')
+  tap('KeyE')
+  let notice: string | undefined
+  for (let i = 0; i < 60 && mission.status !== 'failed'; i++) {
+    hold(0.5)
+    if (mission.attempt.errors === 1) notice ??= mission.objective?.detail
+  }
+  expect(notice).toMatch(/^A (Dispatch|Support|Shift) crew walked out\.$/)
+  expect(mission.status).toBe('failed')
+  expect(mission.objective?.goal).toBe('3 crews walked out. Run to the red countdown first.')
+  expect(mission.attempt.errors).toBe(3)
+  mission.leave()
+  mission.start({ completed: [], discovered: [], sprint, failed: ['runwayweather'] })
+  expect(mission.objective?.prompt).toBe('Skip intro')
+})
+
+it('keeps every waiting crew in view when a full line holds one back', () => {
+  const yard = new CrewYard({} as never)
+  const run = new CrewLines({ buyer: true, deferred: 'shift', crews: 28 }, {
+    joined: line => yard.join(line),
+    served: line => yard.leave(line, true),
+    walked: line => yard.leave(line, false),
+  })
+  const inView = () => (yard as unknown as { queue: { actor: { root: Group } }[][] }).queue
+    .map(line => line.filter(({ actor }) => actor.root.visible).length)
+  run.open(plans[1])
+  while (run.walkouts < walkoutLimit) {
+    run.advance(1 / 30, -1)
+    yard.update(1 / 30, 0, run, -1)
+    expect(inView()).toEqual(run.lines.map(line => line.length))
+  }
+})
+
+it.each([15, 30, 60])('plays the same quarter at %i fps', fps => {
+  const { mission, follow, tap, finish } = walkYard({ buyer: true, deferred: 'shift', crews: 28 }, fps)
+  follow('ArrowLeft', 'ArrowRight')
+  tap('KeyE')
+  follow('ArrowLeft', 'ArrowRight')
+  finish()
+  expect(mission.result).toBe('Quarter hire · 258 crews served · $660k left')
 })
 
 function handoff() {
@@ -391,8 +475,9 @@ it('follows each recorded sentence through the last word of all three compact pa
   for (let i = 0; i < 3; i++) {
     const [{ line, sample }] = director.cast([briefing])
     crew.sound.line = line
-    const [first, middle, last] = line.text.split(/(?<=\.) /)
-    const finalStart = sample.endsWith('-3') ? 6.83 : sample.endsWith('-2') ? 6.48 : 6.28
+    const sentences = line.text.split(/(?<=\.) /)
+    const first = sentences[0], middle = sentences.at(-2), last = sentences.at(-1)
+    const finalStart = sample.endsWith('-3') ? 7.87 : sample.endsWith('-2') ? 9.02 : 9.37
     expect(captionAt(1)).toMatchObject({ heading: 'UNPLUG', text: 'Priya: ' + first })
     expect(captionAt(finalStart - .3)?.text).toBe(middle)
     expect(captionAt(finalStart)?.text).toBe(last)
