@@ -62,7 +62,7 @@ export class RoadReflection {
       facades: { value: art.blocks }, shops: { value: art.shops },
       foundations: { value: art.foundations }, offices: { value: art.offices },
       sandstone: { value: art.stonewall }, leaves: { value: art.grove },
-      sun: { value: SUN }, skyMap: { value: art.pacific }, dusk: { value: 0 }, fog: { value: 0 },
+      sun: { value: SUN }, skyMap: { value: art.pacific }, dusk: { value: 0 }, fog: { value: 0 }, skyTime: { value: 0 },
     }
     const shader = { uniforms, vertexShader: vertex, fragmentShader: fragment, vertexColors: true }
     this.walls = new T.ShaderMaterial(shader)

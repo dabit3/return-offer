@@ -21,6 +21,11 @@ export const finale: Line[] = [
   spoken('Miles', 'No. A return offer. With equity.', 'finale03'),
   spoken('Priya', 'You sold the company, Miles. Now you get to be insufferable about Japan.', 'finale04'),
   spoken('Priya', 'Still independent, Miles. You’re broke, but you get to say “we.”', 'finale05'),
+  spoken('Dev', 'It hit my account. Everyone’s phone just buzzed at once!', 'finale06'),
+  spoken('Kim', 'Congrats, Miles. My landlord wants to know when day ninety is.', 'finale07'),
+  spoken('Toni', 'We’re paid, we’re vested, and we’re going to the beach.', 'finale08'),
+  spoken('Miles', 'Where is everybody?', 'finale09'),
+  spoken('Priya', 'They said they’d celebrate when they get paid. Day ninety.', 'finale10'),
 ]
 
 export const invert: Line[] = [
