@@ -422,7 +422,7 @@ it.each([[30, false], [90, false], [90, true]] as const)('verifies a saved %i-da
     }
   }
   const voice = (text: string) => shortestCue(spoken('Toni', text)) + .1
-  const intro = voice('Three phones, one of you. Stay on the line with either crew to earn a month. Billing buys you time.')
+  const intro = voice('You’re our dedicated support team. Stay on either crew’s line to earn a month. The invoice phone buys you time.')
   hold(.88, 0, 1)
   hold(intro)
   hold(.1, 0, 0, false, 1)
@@ -437,7 +437,7 @@ it.each([[30, false], [90, false], [90, true]] as const)('verifies a saved %i-da
   hold(.1, 0, 0, true)
   if (days === 90 && !retried) hold(3.8)
   const signed = () => {
-    hold(voice('They signed. Now a much bigger check is on the table, if we build exactly what one buyer wants.'))
+    hold(voice('They signed. Now a much bigger buyer wants in. He loves the product. He’d just like it to be a different product.'))
     hold(1 / 60, 0, 0, false, 1)
   }
   if (!retried) signed()
