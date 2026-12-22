@@ -63,26 +63,30 @@ export function installMissionInput() {
           up('KeyW')
           action = muted
           verified = i
-          if (muted < 3) down('KeyS')
+          if (muted === 3) up('KeyD')
+          else down(muted === 1 ? 'KeyS' : 'KeyD')
         } else if (muted === 0) {
           if (!approached) approached = i
           if (i - approached === Math.round(0.45 * fps)) down('KeyW')
-        } else if (muted < 3) {
-          // Double back behind the next cart: center, left, then right.
-          const across = muted === 1 ? 'KeyA' : 'KeyD'
+        } else if (muted === 1) {
+          // Double back behind the next cart: center, then left.
           const back = Math.round(2 * fps)
           if (i - verified === back) {
             up('KeyS')
-            down(across)
+            down('KeyA')
           }
-          if (i - verified === back + Math.round(0.59 * muted * fps)) {
-            up(across)
+          if (i - verified === back + Math.round(0.59 * fps)) {
+            up('KeyA')
             down('KeyW')
           }
+        } else if (muted === 2) {
+          // Stand in the doorway, then sidestep once the last cart locks on.
+          if (labels.includes('STEP ASIDE')) down('KeyD')
+          else if (i - verified === Math.round(0.55 * fps)) up('KeyD')
         }
       }
     } else if (site === 'publicbeta') {
-      const aiming = instruction('Aim ahead of green cart 01.')
+      const aiming = instruction('Pull back to reach cart 01.')
       if (!action && !aiming) {
         down('KeyW')
         if (instruction('Use invite launcher')) {
@@ -100,14 +104,14 @@ export function installMissionInput() {
           // Firing without drawing the launcher must fall short every time.
           if (at(.45) || at(2.45) || at(5.35)) press('KeyE')
         } else {
-          // Lead each cart, drawing back a little further on each pass.
-          if (at(.25) || at(5.95)) down('KeyA')
-          if (at(.7) || at(7.55)) up('KeyA')
-          if (at(3.1)) down('ArrowRight')
-          if (at(4.35)) up('ArrowRight')
-          if (at(.77) || at(3.3) || at(6.05)) down('KeyS')
-          if (at(1.17) || at(3.95) || at(6.7)) up('KeyS')
-          if (at(2.08) || at(4.78) || at(7.7)) press('KeyE')
+          // Pull to the parked cart, steer to the slow one, then lead the fast one.
+          if (at(.5) || at(3.1) || at(5.8)) down('KeyS')
+          if (at(1.1) || at(4) || at(6.7)) up('KeyS')
+          if (at(2.7)) down('ArrowRight')
+          if (at(3.29)) up('ArrowRight')
+          if (at(5.7)) down('KeyA')
+          if (at(7.1)) up('KeyA')
+          if (at(1.4) || at(4.3) || at(7.55)) press('KeyE')
         }
       }
     } else if (site === 'morningafter') {
@@ -533,9 +537,24 @@ export function installMissionInput() {
       } else if (action === 2 && time - approached > 0.33) {
         press('KeyE')
         action++
+      } else if (action === 3 && labels.includes('Warm-up: seat both bots')) {
+        if (!taken) approached = time
+        if (!taken || taken < 3 && time - approached > 1.2) {
+          if (taken) press(taken === 1 ? 'KeyD' : 'KeyS')
+          approached = time
+          taken++
+        }
       } else if (action === 3 && labels.includes('Seat both bots')) {
+        taken = 0
         approached = time
         action++
+      } else if (action === 4 && cut.includes('hint')) {
+        // Solve the board from its own hints alone.
+        const key = labels.map(label => /^Stuck\? Next, press (\w)/.exec(label)?.[1]).find(Boolean)
+        if (key && time - approached > 1) {
+          press('Key' + key)
+          approached = time
+        } else if (labels.includes('Meeting in progress')) action = 11
       } else if (action === 4 && time - approached > .92 && !cut.includes('late')) {
         const slides = ['KeyA', 'KeyE', 'ArrowUp', 'KeyD', 'ArrowDown', 'ArrowLeft', 'KeyS', 'KeyA']
         if (taken < (cut.startsWith('miss-') || cut === 'miss' ? 5 : slides.length)) {
@@ -733,19 +752,30 @@ export function installMissionInput() {
       }
     } else if (site === 'whiteboard') {
       if (!cut.includes('miss')) {
-        if (i === Math.round(4.4 * fps)) {
-          down('KeyW')
-          down('ShiftLeft')
+        const touch = cut.includes('thumb')
+        // A newcomer reads the objective before running after the board.
+        if (i === Math.round((cut.startsWith('late') ? 9 : 4.4) * fps)) {
+          if (touch) await window.thumb('run')
+          else {
+            down(cut.includes('arrows') ? 'ArrowUp' : 'KeyW')
+            down('ShiftLeft')
+          }
         }
         if (action === 0 && labels.includes('Grab the whiteboard')) {
-          up('KeyW')
-          up('ShiftLeft')
-          press('KeyE')
+          if (touch) {
+            await window.thumb('stop')
+            await window.thumb('act')
+          } else {
+            up(cut.includes('arrows') ? 'ArrowUp' : 'KeyW')
+            up('ShiftLeft')
+            press('KeyE')
+          }
           action = 1
           approached = time
         }
         if (action === 1 && time - approached > 2.07 && labels.includes('Invert tree')) {
-          press('KeyE')
+          if (touch) await window.thumb('act')
+          else press('KeyE')
           action = 2
           verified = time
         }
