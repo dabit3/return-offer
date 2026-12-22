@@ -4,7 +4,7 @@ import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import { crowd } from './assets'
 import type { Assets, Character } from './assets'
-import { crossingSeconds, Street, stripeCenter, walkPriority } from './city'
+import { crossingLanes, crossingSeconds, Street, stripeCenter, walkPriority } from './city'
 import type { City } from './city'
 import { touches, type Collision, type Obstacle } from './collision'
 import { staysOnSidewalk, type Directions } from './directions'
@@ -374,12 +374,12 @@ export class Pedestrians {
     const center = sign > 0 ? street.length - setback : setback
     if (Math.abs(s - center) > 1.6) return false
     // A second row lets a jogger pass someone walking at a slower pace.
-    const lanes = sign * side > 0 ? [0.36, 1.08] : [1.08, 0.36]
+    const lanes = sign * side > 0 ? crossingLanes : [crossingLanes[1], crossingLanes[0]]
     const lane = lanes.find(d => (s - center - Math.sign(side) * d) * sign >= 0 &&
       (w.s - center - Math.sign(side) * d) * sign <= 0)
     if (!lane) return false
     const at = center + Math.sign(side) * lane
-    const to = -Math.sign(side) * (street.halfWidth + Math.min(1.19, street.sidewalk * 0.64))
+    const to = -Math.sign(side) * street.landing
     if (Math.abs(side - to) > 23 || this.city.nearTracks(roadPose(street, at), street.halfWidth + 2)) return false
     const start = roadPose(street, at, side)
     const end = roadPose(street, at, to)

@@ -221,7 +221,8 @@ export class Crossings extends T.Group {
       hardware.cylinder([x, y + height / 2, z], stop ? 0.049 : 0.106, height, steel)
       if (stop) continue
       hardware.cylinder([x, y + 0.44, z], 0.166, 0.93, 0x424b49)
-      const end = offset(p, yaw, 0, -clamp(p.width - 0.95, 2.8, 7.6))
+      const reach = clamp(p.width - 0.95, 2.8, 7.6) + (p.farSideReach ?? 0)
+      const end = offset(p, yaw, 0, -reach)
       hardware.tube([x, y + 5.9, z], [end.x, y + 5.9, end.z], 0.088, steel)
       const brace = offset(p, yaw, 0, -1.56)
       hardware.tube([x, y + 5.26, z], [brace.x, y + 5.9, brace.z], 0.068, steel)
@@ -231,7 +232,7 @@ export class Crossings extends T.Group {
         this.heads.push({ ...offset(housing, yaw, -0.023), yaw, base, phase: control.phase })
       }
     }
-    const controlled = corners.filter(p => p.control.phase >= 0)
+    const controlled = corners.filter(p => p.control.phase >= 0 && p.farSideReach === undefined)
     if (controlled.length) {
       this.panels = walkPanels(controlled, city, hardware)
       this.add(this.panels.mesh)
