@@ -47,7 +47,7 @@ export class Routine extends Assignment {
   private joyAtGym: Point
   private poured = false
 
-  constructor(crew: Crew, house: Residence, gym: BoulderingGym, traffic: Traffic) {
+  constructor(crew: Crew, house: Residence, gym: BoulderingGym, traffic?: Traffic) {
     super(crew, {
       id: 'routine', name: title, type: 'gig', area: 'Meridian House',
       keywords: 'morning routine cold plunge Orbit Bouldering climbing gym robotaxi Shotwell St Joy Mission',
@@ -112,6 +112,11 @@ export class Routine extends Assignment {
   private get nearby() {
     const stop = this.stops[this.phase]
     return stop && distance(this.crew.runner.position, stop.point) < stop.radius
+  }
+
+  protected override get interactive() {
+    return !!this.stops[this.phase] || this.phase === 'wardrobe' || this.phase === 'climb' ||
+      (this.phase === 'arrival' && !this.cyclist.passing && !this.crew.sound.speaking)
   }
 
   protected get task(): Objective {
@@ -347,7 +352,7 @@ export class Routine extends Assignment {
         if (!sound.speaking) this.waitForRide()
         break
       case 'ride':
-        if (this.taxi.advance(dt, cityTime, this.use && this.clock > 4.5)) {
+        if (this.taxi.advance(dt, this.crew.sound.storyClock ? this.elapsed : cityTime, this.use && this.clock > 4.5)) {
           this.cyclist.start(this.taxi.car)
           this.say(23)
           this.go('arrival')
@@ -390,8 +395,10 @@ export class Routine extends Assignment {
         const result = this.climb.update(dt, this.use)
         if (!result) break
         sound.loop('climb', 0)
-        if (result === 'retry') this.go('wall')
-        else {
+        if (result === 'retry') {
+          this.mistake()
+          this.go('wall')
+        } else {
           runner.yawView = this.gym.yaw
           this.finish()
         }

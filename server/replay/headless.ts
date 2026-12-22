@@ -25,12 +25,12 @@ const group = (name = '') => Object.assign(new T.Group(), { name })
 const vehicle = group()
 const body = group('body')
 body.add(new T.Mesh(new T.BufferGeometry(), new T.MeshStandardMaterial()),
-  group('liftgate'), group('hatchTrim'), group('rearPlate'), group('cargoWell'))
+  group('liftgate'), group('hatchTrim'), group('rearPlate'), group('cargoWell'), group('rearPane'))
 vehicle.add(body, group('distant'))
 export const assets = {
   models: new Proxy({}, { get: () => ({ scene: vehicle }) }),
   textures: new Proxy({}, { get: () => new T.Texture() }),
-  object: () => group(), wardrobe: () => ({}),
+  object: () => group(), wardrobe: () => noop,
 } as unknown as Assets
 
 export class Actor {
@@ -40,8 +40,18 @@ export class Actor {
   current = { time: 0 }
   yaw = 0
   lift = 0
+  shadow = group()
+  expression = { concern: 0, relax: noop, startle: noop }
 
   constructor() {
+    const find = this.model.getObjectByName.bind(this.model)
+    this.model.getObjectByName = name => {
+      const joint = find(name)
+      if (joint) return joint
+      const added = group(name)
+      this.model.add(added)
+      return added
+    }
     this.model.add(...['Spine02', 'RightHand', 'Head', 'LeftToeBase', 'RightToeBase', 'RightArm'].map(group))
     this.root.add(this.model)
   }
@@ -57,6 +67,11 @@ export class Actor {
   borrow = noop
   locomotion = noop
   sitAtTable = noop
+  sit = noop
+  phoneAtTable = noop
+  showPass = noop
+  text = noop
+  get eyePosition() { return this.position }
 }
 
 export const contact = () => new T.Mesh()

@@ -5,7 +5,6 @@ import type { Assets } from './assets'
 import type { Assignment, Crew, Objective } from './assignment'
 import { Atlas, dialogInput } from './atlas'
 import type { MenuAction, Page } from './atlas'
-import { Attendance } from './attendance'
 import { CameraObscura } from './camera-obscura'
 import { replayPrompt } from './campaign'
 import { reconnectMessage } from './reconnect-notice'
@@ -14,19 +13,16 @@ import { historyVersion } from './player-history'
 import { tick } from './story-input'
 import { Pitch } from './pitch'
 import type { Job } from './career'
-import { ChairRace } from './chair-race'
-import { Checkout } from './checkout'
 import { CoffeeRun, coffeeRunId } from './coffee-run'
 import { ScooterSlalom } from './scooter-slalom'
+import { sideJobs } from './side-jobs'
+import { isTimedRun, TimedRun } from './timed-run'
 import type { City } from './city'
-import { Collision } from './collision'
+import { Collision, type Obstacle } from './collision'
 import type { Controls } from './controls'
 import { DeckDrop, deckDropId } from './deck-drop'
 import { ferryDashId, ferryDashTitle } from './ferry-dash'
 import { lombardTrialId } from './lombard-trial'
-import { Delivery } from './delivery'
-import { Dinner } from './dinner'
-import { Angel } from './angel'
 import { Directions, Guidance } from './directions'
 import { Driving } from './driving'
 import { DrivingEffects } from './driving-effects'
@@ -34,12 +30,10 @@ import { PressDrone } from './press-drone'
 import { FounderPhone, type PhoneAction, type PhoneContext } from './founder-phone'
 import { dollars } from './fundraising'
 import { BoulderingGym } from './gym'
-import { Routine } from './routine'
 import { Hud } from './hud'
 import { Marina } from './marina'
 import { arrival, neighborhoods } from './locations'
 import type { Place } from './locations'
-import { LocalChanges } from './local-changes'
 import { bearing, distance, type Point } from './math'
 import { FounderMode } from './matcha-carts'
 import { follow, nearFade } from './near-fade'
@@ -131,6 +125,7 @@ export class Game {
   private twinPeaks: TwinPeaks
   private obscura: CameraObscura
   private viewer?: TwinPeaks | CameraObscura | AlcatrazDock | SutroOverlook
+  private sideWalls = new Map<string, Pick<Collision, 'interiors'> & { objects: Obstacle[] }>()
   private coffee = new CoffeeRun()
   private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
@@ -217,13 +212,14 @@ export class Game {
     const interiors = this.collision.interiors.length
     this.house = new Residence(crew)
     this.course.interiors.push(...this.collision.interiors.slice(interiors))
+    const gymWalls = this.collision.interiors.length
     this.gym = new BoulderingGym(crew)
+    this.sideWalls.set('routine', { objects: [], interiors: this.collision.interiors.slice(gymWalls) })
     this.assignments = [
       ...story.map(create => create(this.storyCrew, this.marina, this.house)),
-      new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
-      new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
+      ...Object.entries(sideJobs).map(([id, create]) => this.sideJob(id, create)),
     ]
-    const cityPlaces = neighborhoods(city)
+    const cityPlaces = neighborhoods(city).filter(place => !isTimedRun(place.id))
     const localEncounters = [
       ...this.world.missionDistrict.places, ...this.world.neighborhoodSatire.places, this.world.neighborhoodSatire.demo.place,
       this.world.palaceLongevity.place, ...Object.values(this.world.optionalEncounters).map(encounter => encounter.place),
@@ -232,7 +228,7 @@ export class Game {
     this.encounterPlaces = [...localEncounters, ...cityPlaces.filter(place => encounterIds.has(place.id))]
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...cityPlaces, ...localEncounters,
-      sutroOverlook, sutroBridgeOverlook, this.slalom.place,
+      sutroOverlook, sutroBridgeOverlook,
     ])
     this.rides = new Rides(scene, assets, city, directions, this.collision,
       this.career.places.filter(place => place.type === 'place' && !place.platform && !place.id.startsWith('stunt-')))
@@ -554,6 +550,26 @@ export class Game {
     // path the verifier sees. Keep city geometry and the mission's own bodies.
     this.storyCrew.collision = this.runner.collision = this.driving.collision = this.course
     if (job === this.firstJob) this.course.objects.add(this.opening.taxi)
+    const walls = this.sideWalls.get(job.id)
+    if (!walls) return
+    for (const body of walls.objects) this.course.objects.add(body)
+    this.course.interiors.push(...walls.interiors)
+  }
+
+  // The verifier builds only the side job being played, so the course gets
+  // its walls and props while it runs and loses them afterward.
+  private sideJob(id: string, create: typeof sideJobs[string]) {
+    const { collision, house, gym, traffic, coffee, slalom, deckDrop } = this
+    const { lombardTrial, zeroDisengagement, twinPeaksDrift, ferryDash } = this.world
+    const before = new Set(collision.objects)
+    const interiors = collision.interiors.length
+    const assignment = create(this.storyCrew, { house, gym, traffic,
+      runs: { coffee, slalom, deckDrop, lombardTrial, zeroDisengagement, twinPeaksDrift, ferryDash } })
+    this.sideWalls.set(id, {
+      objects: [...collision.objects].filter(body => !before.has(body)),
+      interiors: [...this.sideWalls.get(id)?.interiors ?? [], ...collision.interiors.slice(interiors)],
+    })
+    return assignment
   }
 
   private interruptOnExit() {
@@ -625,6 +641,10 @@ export class Game {
     }
     if (leaving) {
       this.course.objects.delete(this.opening.taxi)
+      for (const { objects, interiors } of this.sideWalls.values()) {
+        for (const body of objects) this.course.objects.delete(body)
+        this.course.interiors = this.course.interiors.filter(room => !interiors.includes(room))
+      }
       this.storyCrew.collision = this.runner.collision = this.driving.collision = this.collision
     }
     this.career.state.assignment = undefined
@@ -779,12 +799,13 @@ export class Game {
   }
 
   private settle(job: Job, complete: () => void) {
-    if (!this.campaign.online || job !== this.career.next) return complete()
+    const verifying = () => job.type === 'gig' ? this.campaign.verifying(job) : job === this.career.next
+    if (!this.campaign.online || !verifying()) return complete()
     // An evicted simulation can request a restart even on its final frame.
     // Don't advance Career.next before the verifier has answered.
     this.busy = true
     const save = () => {
-      if (!this.campaign.needsRestart && job === this.career.next) complete()
+      if (!this.campaign.needsRestart && (job.type === 'gig' || job === this.career.next)) complete()
     }
     // A cached page may be discarded without another callback.
     window.addEventListener('pagehide', save)
@@ -852,7 +873,9 @@ export class Game {
         this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
       }
       if (job.type === 'gig') {
-        const cash = this.wallet.completeJob(job.id)
+        const timed = assignment instanceof TimedRun
+        const cash = timed ? assignment.collect() : this.wallet.completeJob(job.id)
+        if (timed && cash) this.wallet.earn(cash)
         this.award += '   ·   ' + (cash ? 'Garage cash +$' + cash : 'Already paid')
       }
     })
@@ -862,7 +885,7 @@ export class Game {
   private placePay(place: Place) {
     if (place.type !== 'gig') return ''
     // Timed routes share the side job marker, but the finish time sets their pay.
-    if (!this.career.jobs.some(job => job.id === place.id)) return 'Faster pays more'
+    if (isTimedRun(place.id)) return 'Faster pays more'
     const cash = this.wallet.owed(place.id)
     return cash ? '$' + cash + ' Garage cash' : 'Already paid'
   }
@@ -870,7 +893,9 @@ export class Game {
   private nearJob() {
     if (this.inOpening || this.driving.active || this.railway.aboard || this.active || this.hustling) return
     const target = this.missionTarget
-    return this.career.available.find(place => distance(place, this.runner.position) < 5 &&
+    return this.career.available.find(place => distance(place, this.runner.position) < (isTimedRun(place.id) ? 9 : 5) &&
+      // Once it has counted, a timed run starts in place, on the open street.
+      !(isTimedRun(place.id) && this.career.sideRun(place)) &&
       (!target || place === target || !this.career.done(place)))
   }
 
@@ -1343,7 +1368,7 @@ export class Game {
       this.pedestrians.reserveCrosswalk(runner, this.time)
     }
     this.traffic.light = this.rides.engaged
-    this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
+    if (!(this.campaign.recording && this.active?.ride)) this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
       this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, this.indoors)
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
@@ -1398,7 +1423,7 @@ export class Game {
     const { controls, opening, runner, driving } = this
     if (this.campaign.needsRestart) {
       const job = this.inOpening && opening.stage !== 'ready' ? this.firstJob : this.active?.job
-      if (job && job === this.career.next) return void this.travel(job)
+      if (job && (job === this.career.next || this.campaign.restarts(job))) return void this.travel(job)
     }
     this.time += dt
     this.tipTime -= dt

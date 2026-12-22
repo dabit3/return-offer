@@ -131,7 +131,7 @@ export class Traffic {
   private crossing: readonly Crossing[] = []
   private traversing = new Map<Vehicle, { node: Point, from: Street, into: Street }>()
   private city: City
-  private collision: Collision
+  collision: Collision
   private sound: Sound
   private ears = new TrafficEars<Vehicle>()
   private directions: Directions
@@ -143,12 +143,13 @@ export class Traffic {
   private streets: Street[] = []
   private spaces: (Point & { yaw: number })[]
 
-  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, sound: Sound) {
+  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, sound: Sound, populated = true) {
     this.city = city
     this.collision = collision
     this.sound = sound
     this.directions = directions
     this.spaces = city.sites.flatMap(site => (site.parking ?? []).map(([x, z, yaw]) => ({ x, z, yaw })))
+    if (!populated) return
     const make = (kind: Car, slot: number) => {
       const color = kind === 'car' || kind === 'bus' || slot % 3 === 0 ? undefined : finishes[slot % finishes.length]
       const car = new Vehicle(assets, kind, false, color)
