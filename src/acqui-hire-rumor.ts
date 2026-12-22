@@ -98,6 +98,17 @@ export class AcquiHireRumor extends Assignment {
 
   protected begin() {
     this.phase = 'intro'
+    this.gather(-13)
+    for (const { van } of this.team) this.crew.collision.objects.add(van)
+    this.saveStage('Retry chase', () => {
+      this.crew.runner.travel(this.spawn, this.spawn.yaw)
+      this.phase = 'chase'
+      this.gather(0)
+    })
+    this.say(1)
+  }
+
+  private gather(vans: number) {
     this.message = ''
     for (const p of this.team) {
       p.remaining = p.seconds
@@ -107,10 +118,8 @@ export class AcquiHireRumor extends Assignment {
       p.marker.tag.visible = false
       this.positionWalker(p)
       p.actor.pose(p.actor === this.contact ? 'talk' : 'idle')
-      this.drive(p, -13)
-      this.crew.collision.objects.add(p.van)
+      this.drive(p, vans)
     }
-    this.say(1)
   }
 
   override leave() {

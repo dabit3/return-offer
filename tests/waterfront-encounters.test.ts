@@ -17,7 +17,7 @@ import { verticalFarmingFounder } from '../src/conservatory'
 import { buildKiteboarders, hydrofoilFounder } from '../src/crissy-kites'
 import { deckDropId } from '../src/deck-drop'
 import { deweyObstacles, isDeweyPlaza, spatialFounder } from '../src/dewey-plaza'
-import { entrance, evidence, ownerBoard } from '../src/ferry-evidence'
+import { decoys, entrance, evidence, ownerBoard } from '../src/ferry-evidence'
 import { buildFerrySourdough, FerrySourdough, ferrySourdough, sourdoughObstacles } from '../src/ferry-sourdough'
 import { ferryDashId } from '../src/ferry-dash'
 import { doorway, plaza } from '../src/conference-room'
@@ -189,7 +189,7 @@ it('keeps Act III stations and their approaches clear of existing pins, encounte
     for (const point of [checkout, handoff, parkPoint(7.76, 4.84)]) expect(distance(point, job)).toBeGreaterThan(10)
     const marker = offset(job, job.yaw!, 0, -1.3)
     const path = job === morningAfterJob
-      ? [job, ...evidence.map(item => item.approach), entrance]
+      ? [job, ...[...evidence, ...decoys].map(item => item.approach), entrance]
       : [job, marker, ...[1.25, 2.25, 3.25, 4.25, 4.85].map(d => offset(marker, job.yaw!, -d))]
     const nearbyRoads = [...city.streets.values()].filter(street => street.grade !== 7 && street.closest(job).distance < 32)
     for (const point of path) {

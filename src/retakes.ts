@@ -175,7 +175,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-qnszhj': ['Rollback complete. June took the four-day offer. Her first commit deletes the daily stand-up.', 'We’re back online, and June signed. She turned down Google for our equity. I haven’t explained our equity.'],
 
   // publicbeta
-  'vo-1h8y76': ['Three carts, three batches. Pull back for range, then aim where the green cart’s going.', 'Aim just ahead of the green cart. Pull back farther for a longer shot. One batch per cart.'],
+  'vo-y8pa3i': ['Cart one isn’t going anywhere. Pull back to reach it, then launch. After that, they drive.', 'Start with the parked cart. Pull back for distance and launch. The other two won’t wait for you.'],
   'vo-v0wgjs': ['Three batches in. Someone asked if we can cancel the meeting about it.', 'We’re live. Our first five-star review just says, “Got an hour back.”'],
 
   // boardbudget
@@ -187,7 +187,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   'vo-1mzmxa8': ['Customers are back. I told them we take this very seriously. Everybody look serious.', 'We’re up. Put “human error” in the report. It was the model, but the model reads the reports.'],
 
   // morningafter
-  'vo-1ydj3li': ['Three photos, any order. Both dates, both robots’ job numbers, and the owner board. No selfies, Miles.', 'Get photos of the dates, the robots and the owner board, in any order. Let’s see what “recovered” means.'],
+  'vo-1benj4m': ['Recovered? A customer got yesterday’s burrito. Then a second one. Then no reply. Three problems, three photos.', 'Someone got yesterday’s lunch twice and can’t reach a human. Find what went wrong and get me three photos.'],
   'vo-nzilgi': ['Good news. We found the missing owner. It’s you. Run Carmen’s dispatch in South Park.', 'Let’s try one intern instead of two robots. Take Carmen’s slip to Kim in South Park and bring it back signed.'],
 
   // paidpilot

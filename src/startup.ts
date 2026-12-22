@@ -13,7 +13,8 @@ import { hurdles, office } from './office'
 import { missionParking, roadPose } from './streets'
 
 const title = 'Stealth Mode'
-const lease = 36
+// Each timed stage has its own meter. A slow walk never eats into the drive.
+const meter = 30
 const start = 70
 const finish = 139
 
@@ -26,7 +27,7 @@ export class Startup extends Assignment {
   private hq: ReturnType<typeof office>
   private agent: MeetingAgent
   private priya: Actor
-  private remaining = lease
+  private remaining = meter
   private at = start
   private side = 5.7
   private speed = 0
@@ -80,21 +81,24 @@ export class Startup extends Assignment {
     this.phase = 'quit'
     this.session.reset()
     this.usePullRequests = false
-    this.remaining = lease
-    this.at = start
-    this.side = 5.7
-    this.speed = this.steering = this.stunned = this.hits = this.nextHurdle = 0
     this.selected = Math.max(0, companies.indexOf(progress.company ?? ''))
     this.brand(companies.length)
     this.hq.unit.visible = true
     this.agent.computer.visible = false
     this.agent.update(0, false)
-    this.agent.place(this.crew.city, this.point(start, this.side), this.job.yaw! + Math.PI)
+    this.parkAgent()
     this.priya.place(this.crew.city, this.point(finish + 2, 4.1), this.job.yaw! + Math.PI)
     this.priya.pose('idle')
     this.block(this.job, 0.34)
     for (const item of this.hq.obstacles) this.block(item, item.radius, item.halfLength, item.yaw)
     this.block(this.agent.root.position, 0.37)
+  }
+
+  private parkAgent() {
+    this.at = start
+    this.side = 5.7
+    this.speed = this.steering = this.stunned = this.hits = this.nextHurdle = 0
+    this.agent.place(this.crew.city, this.point(this.at, this.side), this.job.yaw! + Math.PI)
   }
 
   private brand(index: number) {
@@ -150,7 +154,7 @@ export class Startup extends Assignment {
       case 'collect':
       case 'attach': {
         const collect = this.phase === 'collect'
-        task.goal = collect ? 'Collect the production laptop.' : 'Install the meeting agent.'
+        task.goal = collect ? 'Collect the production laptop.' : 'Carry the laptop to the robot.'
         task.destination = this.target
         task.direct = true
         task.lift = 1.26
@@ -165,8 +169,8 @@ export class Startup extends Assignment {
         task.prompt = 'Start field test'
         break
       case 'pilot':
-        task.goal = this.stunned > 0 ? 'Collision! Rebooting…' : this.crew.controls.touch
-          ? 'Drive with the stick. Dodge scooters.' : 'WASD or arrows to drive. Dodge scooters.'
+        task.goal = this.stunned > 0 ? 'Collision! Rebooting…' : this.crew.controls.touch || this.crew.controls.gamepad
+          ? 'Drive with the left stick. Dodge scooters.' : 'WASD or arrows to drive. Dodge scooters.'
         task.seconds = this.remaining
         task.progress = (this.at - start) / (finish - start)
         task.tracking = this.point(this.at, this.side)
@@ -186,7 +190,18 @@ export class Startup extends Assignment {
   }
 
   private walkTo(phase: 'collect' | 'attach') {
+    const { runner } = this.crew
+    const { x, z } = runner.position
+    this.saveStage(phase === 'collect' ? 'Retry laptop pickup' : 'Retry installation', () => {
+      runner.travel({ x, z }, runner.yaw)
+      this.approach(phase)
+    })
+    this.approach(phase)
+  }
+
+  private approach(phase: 'collect' | 'attach') {
     this.change(phase)
+    this.remaining = meter
     const { runner } = this.crew
     const p = phase === 'collect' ? this.hq.unit.position : this.agent.root.position
     runner.yawView = bearing(runner.position, p)
@@ -209,6 +224,14 @@ export class Startup extends Assignment {
       this.change('boot')
       this.say(10)
     }
+  }
+
+  private startDrive() {
+    this.parkAgent()
+    this.remaining = meter
+    this.crew.runner.pose('text')
+    this.crew.sound.play('ignition', 0.37, 1.34)
+    this.change('pilot')
   }
 
   private pilot(dt: number) {
@@ -297,11 +320,11 @@ export class Startup extends Assignment {
         this.change('ready')
       }
     } else if (phase === 'ready' && this.use) {
-      runner.pose('text')
-      this.change('pilot')
-      sound.play('ignition', 0.37, 1.34)
+      this.saveStage('Retry drive', () => this.startDrive())
+      this.startDrive()
     } else if (phase === 'call' && !sound.speaking) {
       this.change('unmute')
+      this.saveStage('Retry call', () => this.change('unmute'))
     } else if (phase === 'unmute') {
       if (this.unmuteTime <= 0) return this.fail('The agent was on mute for the entire meeting.', 19)
       if (this.use) {

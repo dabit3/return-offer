@@ -1,5 +1,5 @@
 import type { PerspectiveCamera } from 'three'
-import { Assignment, frameShot, type Crew, type Objective } from './assignment'
+import { Assignment, frameShot, stageClock, type Crew, type Objective } from './assignment'
 import { clamp, distance, mix, offset, smoothstep, type Point } from './math'
 import { buildPagerDeck, circuits, gate, rail, nextPosts } from './pager-deck'
 import { retakes } from './retakes'
@@ -95,6 +95,22 @@ export class SecondShift extends Assignment {
     this.say(1)
   }
 
+  private startAlert() {
+    const { runner } = this.crew
+    const { x, z } = runner.position
+    const backups = [...this.backups]
+    const left = stageClock(this.left, windowSeconds, 1 - this.covered / circuits.length)
+    this.phase = 'test'
+    this.saveStage('Retry alert ' + (this.covered + 1), () => {
+      this.backups = [...backups]
+      this.left = left
+      this.lost = -1
+      this.phase = 'test'
+      runner.travel({ x, z }, across)
+      this.deck!.refresh(this.backups, this.lost, false)
+    })
+  }
+
   private get nearby() {
     const targets = this.phase === 'trace' ? boxes : posts
     return targets.findIndex(p => distance(this.crew.runner.position, p) < 1.56)
@@ -179,7 +195,7 @@ export class SecondShift extends Assignment {
     if (this.phase === 'brief') {
       this.face(dt, this.job, 'idle')
       if (!sound.speaking || this.skipIntro() || this.clock >= overheadAt) {
-        this.phase = 'test'
+        this.startAlert()
         this.contact.pose('idle')
       }
       return
@@ -221,8 +237,8 @@ export class SecondShift extends Assignment {
         sound.play('pager', 0.58)
       } else {
         sound.play('ding')
-        this.phase = 'test'
-        if (this.covered === circuits.length) {
+        if (this.covered < circuits.length) this.startAlert()
+        else {
           this.phase = 'outro'
           this.contact.pose('talk')
           this.say(2)
