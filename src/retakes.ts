@@ -53,7 +53,7 @@ export const retakes: Record<string, readonly [string, string]> = {
   labels02: ['How bad is it?', 'Did anyone notice?'],
   labels03: ['One of them just joined our board.', 'Not until our new board member ate a live herring.'],
   labels04: ['Label three photos. Look at the faces.', 'I need three labeled shots. Check the faces.'],
-  labels05: ['Get my left side. That’s the one that believes in founders.', 'We like to get in before there’s a product.'],
+  labels05: ['That was my good side. It’s the one that believes in founders.', 'We like to get in before there’s a product.'],
   labels06: ['I thought what set these guys apart was taste.', 'He said you can’t teach taste.'],
   labels07: ['They’re both independent thinkers. They just happened to buy the same vest.', 'Then how’d the sea lion know which vest to buy?'],
   labels08: ['Ninety-nine percent. You’re an AI engineer now.', 'We hit ninety-nine percent. Welcome to the team.'],

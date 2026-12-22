@@ -58,7 +58,7 @@ export const labels: Line[] = [
   spoken('Miles', 'Is that actually a problem?', 'labels02'),
   spoken('Casey', 'We just gave a board seat to a sea lion.', 'labels03'),
   spoken('Casey', 'Get three labeled photos. Go by the face.', 'labels04'),
-  spoken('Blake', 'Make sure you get the vest. The vest is the brand.', 'labels05'),
+  spoken('Blake', 'Did you get the vest? The vest is the brand.', 'labels05'),
   spoken('Miles', 'Everyone in San Francisco talks about having taste.', 'labels06'),
   spoken('Casey', 'They do. It’s the exact same taste. Look at the vests.', 'labels07'),
   spoken('Casey', 'Ninety-nine percent accuracy. Welcome to AI engineering.', 'labels08'),
