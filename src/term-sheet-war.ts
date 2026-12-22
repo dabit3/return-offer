@@ -19,7 +19,7 @@ function local(p: Point) {
   return { side: dx * c + dz * s, depth: dx * s - dz * c }
 }
 
-const edge = 18, near = -4.3, far = 1.5
+const edge = 18, near = -3.4, far = 1.5
 
 const seat = 6.6
 const table = .8
@@ -28,13 +28,18 @@ const desk = 2.8
 const extensions: { terms: DealTerms, side: number }[] = [{ terms: 'founder', side: -2.3 }, { terms: 'team', side: 2.3 }]
 const lane = 3.6
 // Lawyers walk the full depth of the lawn and turn around, so there is always a gap behind them.
-const guard = { near: -3.9, far: 1.1, radius: .85, pace: [1.5, 2.1], rest: .5 }
+const guard = { near: -3.1, far: 1.1, radius: .85, pace: 1.5, rest: .5 }
+// On the way back they aim, then run a straight line at where Miles was standing.
+const charge = { range: 6.5, aim: .9, pace: 6, length: 5.5, rest: 1.4 }
 const billed = 1
 const raises = 2
 const shares = [.6, .8, 1]
 const patience = [20, 16]
-const closing = 16
-const stroll = .25
+const closing = 7
+// They follow Miles in for the final papers, then run off with them unsigned.
+const bolt = { from: 5.2, pace: 3, limit: 9 }
+const past = 'He has billed you. Now run right past him.'
+const stroll = .1
 
 const intro = spoken('Mei', 'Redwood and Harbor went in together. Apex wants the whole company. One extension, Miles. A bigger cut for you, or cash for the team today.')
 const outros = {
@@ -103,7 +108,7 @@ export class TermSheetWar extends Assignment {
         return { x: p.x, y: crew.city.ground(p), z: p.z }
       })
       this.set.add(actor.root, mark.root, route)
-      return { actor, mark, route, side, depth: 0, heading: 1, rest: 0, idle: false }
+      return { actor, mark, route, post: side, side, depth: 0, heading: 1, rest: 0, idle: false, aim: { side: 0, depth: 1 }, windup: 0, run: 0 }
     })
   }
 
@@ -132,13 +137,7 @@ export class TermSheetWar extends Assignment {
       bidder.board.paint(shares[0])
       this.stand(bidder)
     }
-    for (const lawyer of this.lawyers) {
-      lawyer.heading = lawyer.side < 0 ? 1 : -1
-      lawyer.depth = lawyer.side < 0 ? guard.near : guard.far
-      lawyer.rest = 0
-      lawyer.idle = false
-      this.patrol(lawyer, 0)
-    }
+    this.postLawyers()
     this.crew.sound.say(intro)
   }
 
@@ -164,25 +163,76 @@ export class TermSheetWar extends Assignment {
     board.pad.position.set(p.x, actor.position.y + .06, p.z)
   }
 
-  // Bidders stroll toward the street while Miles is away and come back once he answers.
+  // Bidders edge toward the street until Miles is past their lawyer, and come back once he answers.
   private wait(bidder: TermSheetWar['bidders'][number], leaving: boolean, dt: number) {
     const before = bidder.side
-    bidder.side = leaving ? before + stroll * dt : approach(before, seat, 3 * dt)
+    const pace = this.phase === 'close' ? bolt.pace : stroll
+    bidder.side = leaving ? Math.min(before + pace * dt, bolt.limit) : approach(before, this.agreed ? bolt.from : seat, 3 * dt)
     this.stand(bidder)
     if (bidder.side === before) return
     const { actor, sign } = bidder
     actor.yaw = site.yaw + (leaving ? sign : -sign) * Math.PI / 2
     actor.root.rotation.y = -actor.yaw
-    actor.locomotion(leaving ? stroll : 3)
+    actor.locomotion(leaving ? pace : 3)
   }
 
   private get late() { return this.bidders.some(bidder => bidder.raised === raises) }
   private get agreed() { return this.bidders.every(bidder => bidder.raised === raises) }
 
+  private postLawyers() {
+    for (const lawyer of this.lawyers) {
+      lawyer.side = lawyer.post
+      lawyer.heading = lawyer.side < 0 ? 1 : -1
+      lawyer.depth = lawyer.side < 0 ? guard.near : guard.far
+      lawyer.rest = lawyer.windup = lawyer.run = 0
+      lawyer.idle = false
+      this.patrol(lawyer, 0)
+    }
+  }
+
+  private charge(lawyer: TermSheetWar['lawyers'][number], dt: number) {
+    const { actor, mark, route, aim } = lawyer
+    const miles = local(this.crew.runner.position)
+    const ahead = (lawyer.side - miles.side) * this.target!.sign
+    const running = lawyer.run > 0
+    if (running) {
+      const step = Math.min(lawyer.run, charge.pace * dt)
+      lawyer.run -= step
+      lawyer.side = clamp(lawyer.side + aim.side * step, -seat, seat)
+      lawyer.depth = clamp(lawyer.depth + aim.depth * step, near, far)
+      const spot = lawn(lawyer.side, lawyer.depth)
+      if (this.bidders.some(bidder => distance(spot, this.at(bidder)) < .8)) lawyer.run = 0
+      if (lawyer.run <= 0) lawyer.rest = charge.rest
+    } else if (lawyer.windup > 0) {
+      lawyer.windup -= dt
+      if (lawyer.windup <= 0) lawyer.run = charge.length
+    } else {
+      lawyer.rest = Math.max(0, lawyer.rest - dt)
+      if (!lawyer.idle && !lawyer.rest && ahead > .8 && ahead < charge.range) {
+        const side = miles.side - lawyer.side, depth = miles.depth - lawyer.depth
+        const length = Math.hypot(side, depth)
+        lawyer.aim = { side: side / length, depth: depth / length }
+        lawyer.windup = charge.aim
+        this.crew.sound.play('turn', .5)
+      }
+    }
+    const live = lawyer.windup > 0 || lawyer.run > 0
+    const p = lawn(lawyer.side, lawyer.depth)
+    actor.place(this.crew.city, p, live ? site.yaw + Math.atan2(lawyer.aim.side, lawyer.aim.depth) : bearing(p, this.crew.runner.position))
+    if (running) actor.locomotion(charge.pace)
+    else actor.pose('idle')
+    mark.root.position.copy(actor.position)
+    mark.arrow.rotation.y = Math.atan2(-lawyer.aim.side, lawyer.aim.depth)
+    mark.root.visible = live
+    mark.strip.visible = live
+    mark.strip.scale.z = running ? lawyer.run / charge.length : 1
+    route.visible = false
+  }
+
   private patrol(lawyer: TermSheetWar['lawyers'][number], dt: number) {
     const { actor, mark, route } = lawyer
     const off = this.agreed
-    const pace = guard.pace[this.late ? 1 : 0]
+    const { pace } = guard
     const moving = dt > 0 && !lawyer.idle && !off && !lawyer.rest
     lawyer.rest = Math.max(0, lawyer.rest - dt)
     if (moving) {
@@ -201,6 +251,7 @@ export class TermSheetWar extends Assignment {
     mark.root.position.copy(actor.position)
     mark.arrow.rotation.y = lawyer.heading > 0 ? 0 : Math.PI
     mark.root.visible = !watching
+    mark.strip.visible = false
     route.visible = !off
   }
 
@@ -250,7 +301,7 @@ export class TermSheetWar extends Assignment {
       detail: this.missed === 'close' ? 'The payouts still stand. Try signing again.' : 'Earlier bids still stand. Run this one again.',
     }
     if (this.stun) return {
-      ...base, goal: 'A lawyer stopped you.', detail: 'He has billed you. Now run right past him.',
+      ...base, goal: 'A lawyer stopped you.', detail: past,
       seconds: this.left, cue: cue('BILLED FOR ONE HOUR', undefined, true),
     }
     if (this.phase === 'papers') {
@@ -264,7 +315,7 @@ export class TermSheetWar extends Assignment {
     const at = this.nearby
     if (this.phase === 'close') return {
       ...base, goal: 'Sign one before they both leave.',
-      detail: at ? this.split(at) : 'Left: Series B, keep the company. Right: sell to Apex.',
+      detail: at ? this.split(at) : 'Chase one down. Left: Series B, keep the company. Right: sell to Apex.',
       seconds: this.left, prompt: at && (at.outcome === 'acquired' ? 'Sell to Apex' : 'Sign Series B'),
       cue: at ? undefined : cue('← SERIES B   ·   APEX →'),
     }
@@ -279,7 +330,9 @@ export class TermSheetWar extends Assignment {
     const ready = at === target
     return {
       ...base, goal: 'Run the ' + rival.name + ' bid to ' + target.name + '.',
-      detail: rival.name + ' now pays you and the team ' + bid + '. ' + target.name + ' is walking out.',
+      detail: this.lawyers.some(lawyer => lawyer.idle) ? past :
+        this.late ? 'The lawyers charge now. Step out of the red strip, then run past.' :
+        rival.name + ' now pays you and the team ' + bid + '. ' + target.name + ' is walking out.',
       destination: target.actor.position, direct: true, lift: 2.1, seconds: this.left, progress,
       prompt: ready ? 'Ask ' + target.name + ' for more' : undefined,
       cue: ready ? undefined : cue(target.sign < 0 ? '← RUN TO SERIES B' : 'RUN TO APEX →'),
@@ -298,7 +351,7 @@ export class TermSheetWar extends Assignment {
   }
 
   private raise(bidder: TermSheetWar['bidders'][number]) {
-    bidder.raised++
+    bidder.raised = this.target ? raises : 1
     bidder.board.paint(shares[bidder.raised], this.terms)
     this.crew.sound.play('ding')
     const done = this.bidders.every(b => b.raised === raises)
@@ -307,6 +360,9 @@ export class TermSheetWar extends Assignment {
     if (done) {
       this.phase = 'papers'
       this.hand.remove(this.crew.runner)
+    } else if (this.late) for (const lawyer of this.lawyers) {
+      lawyer.idle = false
+      lawyer.rest = lawyer.post * this.target!.sign < 0 ? .2 : .8
     }
   }
 
@@ -320,6 +376,7 @@ export class TermSheetWar extends Assignment {
     this.hand.remove(runner)
     sound.clear()
     sound.play('ding')
+    bidder.side = seat
     const p = this.at(bidder)
     const miles = lawn(bidder.sign * (bidder.side - 1.3), table)
     runner.travel(miles, bearing(miles, p))
@@ -347,13 +404,15 @@ export class TermSheetWar extends Assignment {
         bidder.side = seat
         this.stand(bidder)
       }
+      this.postLawyers()
       this.round(this.missed)
       return
     }
     const leaving = this.phase === 'close' ? this.bidders : this.phase === 'bids' && this.target ? [this.target] : []
     for (const bidder of this.bidders) {
-      // They stop to hear him out once he is close enough to talk.
-      const talking = leaving.includes(bidder) && bidder === this.nearby
+      // They stop to hear him out once he is past the lawyer.
+      const talking = bidder === this.nearby && (this.agreed || leaving.includes(bidder)) ||
+        this.phase === 'bids' && leaving.includes(bidder) && local(runner.position).side * bidder.sign > lane
       if (talking) this.stand(bidder)
       else this.wait(bidder, leaving.includes(bidder), dt)
     }
@@ -373,9 +432,13 @@ export class TermSheetWar extends Assignment {
     for (const lawyer of this.lawyers) {
       const gap = distance(runner.position, lawn(lawyer.side, lawyer.depth))
       if (lawyer.idle && Math.abs(local(runner.position).side - lawyer.side) > 2.4) lawyer.idle = false
-      this.patrol(lawyer, dt)
+      const charging = this.late && !this.agreed
+      if (charging) this.charge(lawyer, dt)
+      else this.patrol(lawyer, dt)
+      if (charging && lawyer.windup <= 0 && lawyer.run <= 0) continue
       if (lawyer.idle || gap > guard.radius || this.phase === 'extension' || this.agreed) continue
       lawyer.idle = true
+      lawyer.windup = lawyer.run = 0
       this.stun = billed
       this.mistake()
       sound.play('decline', .7)
@@ -414,10 +477,14 @@ export class TermSheetWar extends Assignment {
       const middle = side + this.target!.sign * .65
       return frameShot(cam, lawn(middle, -5.4), ground + 1.9, lawn(middle, 1.2), ground + 1.25, cam.aspect < 1 ? 60 : 40)
     }
-    // Keep the lawn and the rotunda in view. Narrow screens follow Miles more closely.
-    const fov = cam.aspect < 1 ? 62 : 54
-    const half = 8.6 * Math.tan(fov * Math.PI / 360) * cam.aspect
-    const side = local(this.crew.runner.position).side * clamp(1.25 - half / 7, .3, .8)
-    return frameShot(cam, lawn(side, -7.6), ground + 4.6, lawn(side, 2), ground + (cam.aspect < 1 ? .4 : 1.4), fov)
+    // Keep the lawn and the rotunda in view. Narrow screens follow Miles more closely, from in front of the trees.
+    const [back, height, target, fov, clear] = cam.aspect < 1 ? [5.8, 4.4, .4, 74, 8] : [8.4, 5, 1.4, 54, 4]
+    const spread = Math.tan(fov * Math.PI / 360) * cam.aspect
+    const miles = local(this.crew.runner.position)
+    const room = (miles.depth + back) * spread * .7
+    const follow = miles.side * clamp(1.25 - (back + 1) * spread / 7, .3, .8)
+    // Wide shots stop short of a tree on the left and a street sign on the right.
+    const side = clamp(clamp(follow, miles.side - room, miles.side + room), -clear, clear)
+    return frameShot(cam, lawn(side, -back), ground + height, lawn(side, 2), ground + target, fov)
   }
 }

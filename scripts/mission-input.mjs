@@ -61,8 +61,8 @@ export function installMissionInput() {
         ['Show your extension to either side.', 'A', premium ? 3.7 : 8.3],
         ['Run the Series B bid to Apex.', 'D', 12],
         ['Run the Apex bid to Series B.', 'A', 12],
-        ['Both payouts are final. Get the papers from Mei.', 'A', 6],
-        ['Sign one before they both leave.', apex ? 'D' : 'A', 6],
+        ['Both payouts are final. Get the papers from Mei.', 'D', 6],
+        ['Sign one before they both leave.', apex ? 'D' : 'A', 14],
       ]
       const leg = cut === 'miss' ? 0 : legs.findIndex(([goal]) => instruction(goal)) + 1
       if (action !== leg) {

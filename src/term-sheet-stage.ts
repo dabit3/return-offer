@@ -59,8 +59,15 @@ export function lawyerMark() {
   tip.rotation.x = -Math.PI / 2
   tip.position.set(0, .06, -1.3)
   arrow.add(tip)
+  const strip = new T.Group()
+  const path = new T.Mesh(new T.PlaneGeometry(1.7, 5.5), new T.MeshBasicMaterial({ color: coral, transparent: true, opacity: .45, depthWrite: false }))
+  path.rotation.x = -Math.PI / 2
+  path.position.set(0, .05, -2.75)
+  strip.add(path)
+  strip.visible = false
+  arrow.add(strip)
   root.add(tag, ring(.92, coral), arrow)
-  return { root, arrow }
+  return { root, arrow, strip }
 }
 
 export function lawyerRoute(near: number, far: number, at: (depth: number) => { x: number, y: number, z: number }) {
