@@ -119,6 +119,8 @@ function strandFringe(hair: T.SkinnedMesh, atlas: T.Texture) {
   material.name = fringeName
   material.transparent = true
   material.depthWrite = false
+  // Split passes flip back-face normals differently from the opaque locks.
+  material.forceSinglePass = true
   strands(material, atlas, true)
   material.customProgramCacheKey = () => fringeName
   const fringe = new T.SkinnedMesh(hair.geometry, material)
