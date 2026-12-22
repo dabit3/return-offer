@@ -20,7 +20,7 @@ export const finale: Line[] = [
   spoken('Asha', 'So… do I get a second interview?', 'finale02'),
   spoken('Miles', 'No. A return offer. With equity.', 'finale03'),
   spoken('Priya', 'You sold the company, Miles. Now you get to be insufferable about Japan.', 'finale04'),
-  spoken('Priya', 'You kept the company, Miles. You’re broke, but nobody can fire you. I checked.', 'finale05'),
+  spoken('Priya', 'You kept the company, Miles. Nobody can fire you now. I checked.', 'finale05'),
   spoken('Dev', 'It hit my account. Everyone’s phone just buzzed at once!', 'finale06'),
   spoken('Kim', 'Congrats, Miles. I told my landlord I get paid in ninety days. He told me I’m moving out in thirty.', 'finale07'),
   spoken('Toni', 'We’re paid, we’re vested, and we’re going to the beach.', 'finale08'),
