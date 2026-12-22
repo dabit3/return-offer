@@ -3,7 +3,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Assets } from '../src/assets'
 import { SprintFleet } from '../src/sprint-fleet'
 import { launch, SprintFlight } from '../src/sprint-flight'
-import { ClosingWires, wireCols, wireRows } from '../src/closing-wires'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
 import { MeetingDemo } from '../src/meeting-demo'
@@ -65,40 +64,6 @@ it('keeps the portrait briefing above the on-foot buttons until dialogue hides t
   }
   controls.dialogue = true
   expect(draw()).toBeGreaterThan(bottom)
-})
-
-it.each([[390, 844], [568, 320]])('previews both offers above tappable controls at %i×%i', (width, height) => {
-  vi.stubGlobal('innerWidth', width)
-  vi.stubGlobal('innerHeight', height)
-  vi.stubGlobal('devicePixelRatio', 1)
-  const controls: Controls = Object.assign(Object.create(Controls.prototype), { touch: true, choosing: true })
-  const fillText = vi.fn<CanvasRenderingContext2D['fillText']>()
-  const hud: Hud = Object.assign(Object.create(Hud.prototype), {
-    controls, box: vi.fn(), canvas: { parentElement: { style: { setProperty: vi.fn() } } },
-    c: { setTransform: vi.fn(), save: vi.fn(), translate: vi.fn(), scale: vi.fn(), restore: vi.fn(), fillText,
-      measureText: (text: string) => ({ width: text.length * 8 }) },
-  })
-  hud['resize']()
-  const preview = (terms: 'founder' | 'team') => {
-    fillText.mockClear()
-    hud['deal']({
-      items: ['Increase my cut', 'Pay the team today'], selected: terms === 'founder' ? 0 : 1,
-      deal: { terms, locked: false },
-    }, 'Spend extension')
-    return fillText.mock.calls.map(([label]) => label)
-  }
-  expect(preview('founder')).toEqual(expect.arrayContaining([
-    'You  $800,000', 'Team  $1,200,000  ·  Day 90', 'You  $3,000,000', 'Team  $7,000,000  ·  Day 90',
-  ]))
-  expect(preview('team')).toEqual(expect.arrayContaining([
-    'You  $500,000', 'Team  $1,500,000  ·  Today', 'You  $2,000,000', 'Team  $8,000,000  ·  Today',
-  ]))
-  const panel = controls.panel!
-  expect(panel.count).toBe(2)
-  expect(panel.x).toBeGreaterThan(0)
-  expect(panel.x + panel.width).toBeLessThan(width)
-  expect(panel.y + (panel.count + 1) * panel.step).toBeLessThan(height)
-  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
 })
 
 function touchHud(width: number, height: number) {
@@ -253,58 +218,6 @@ it.each([[240, 135], [480, 176], [320, 640]])('keeps the live grinder waveform s
   expect(draws.find(([text]) => text === 'MASKING NAME')![2]).toBeLessThan(top)
   expect(draws.find(([text]) => text === 'Parallax Research')![2]).toBeGreaterThan(top + height)
   expect(controls.panel).toBeUndefined()
-})
-
-it.each([[240, 135], [320, 176], [390, 640], [480, 176], [568, 320]])('traces both wires on touch and rejects jumps through blocks at %i×%i', (width, height) => {
-  const { controls, canvas, fillText, hud } = touchHud(width, height)
-  const wires = new ClosingWires('independent', 'founder')
-  hud['closingWires'](wires)
-  const area = controls.dragArea!, undo = controls.panel!
-  expect(area.width / wireCols).toBeGreaterThanOrEqual(30)
-  expect(area.height / wireRows).toBeGreaterThanOrEqual(13)
-  expect(undo.step).toBeGreaterThanOrEqual(25)
-  expect(fillText.mock.calls.filter(([label]) => label === 'Redwood')).toHaveLength(width < 390 ? 0 : 1)
-  expect(area.y + area.height).toBeLessThan(undo.y)
-  expect(undo.y + undo.step).toBeLessThan(height)
-  expect([...controls.touchLayout().keys()]).toEqual(['KeyM'])
-  function tap(x: number, y: number) {
-    for (const type of ['pointerdown', 'pointerup']) {
-      canvas.dispatchEvent(Object.assign(new Event(type), {
-        pointerType: 'touch', pointerId: 1, clientX: x, clientY: y,
-      }))
-    }
-    const result = wires.trace(.016, controls)
-    controls.endFrame()
-    return result
-  }
-  const tile = (x: number, y: number) => tap(area.x + (x + .5) * area.width / wireCols, area.y + (y + .5) * area.height / wireRows)
-  expect(tile(5, 0)).toMatch(/Blocked/)
-  expect(wires.active?.path).toEqual([0, 1])
-  tap(undo.x + undo.width / 2, undo.y + undo.step / 2)
-  expect(wires.active?.path).toEqual([0])
-  for (const [x, y] of [[0, 1], [3, 1], [3, 0], [5, 0]]) expect(tile(x, y)).toBe('')
-  hud['closingWires'](wires)
-  expect(fillText.mock.calls.map(([text]) => text)).toContain('Harbor → Escrow → Team')
-  for (const [x, y] of [[0, 2], [2, 2], [2, 3], [3, 3], [3, 2], [5, 2], [5, 3]]) expect(tile(x, y)).toBe('')
-  expect(wires.active).toBeUndefined()
-})
-
-it('moves on standard pad stick input, respects repeat delay and undoes with A', () => {
-  const { controls } = touchHud(1280, 720)
-  const wires = new ClosingWires('acquired', 'founder')
-  const pad = { mapping: 'standard', connected: true, axes: [1, 0, 0, 0], buttons: [{ pressed: false }] }
-  vi.stubGlobal('navigator', { getGamepads: () => [pad] })
-  const frame = () => {
-    controls.pollGamepad(.016)
-    wires.trace(.016, controls)
-    controls.endFrame()
-  }
-  frame()
-  frame()
-  expect(wires.active?.path).toEqual([6, 7])
-  pad.buttons[0].pressed = true
-  frame()
-  expect(wires.active?.path).toEqual([6])
 })
 
 it.each([[390, 844], [844, 390], [568, 320], [320, 350], [480, 176], [320, 176]])('keeps the flight stick and action live at %i×%i', (width, height) => {
@@ -509,39 +422,16 @@ it.each([
     box.mockClear()
     hud['challenge']({
       title: 'The Keynote', goal: 'Follow gold.', monitor: true, tape,
-      cue: { text: tape === 'playing' ? 'YESTERDAY · DEC 19, 2026' : 'SHOT 4/4 · TWO ROBOTS · PAN LEFT', footer: true },
+      cue: { text: tape === 'playing' ? 'YESTERDAY · DEC 19, 2026' : 'TWO ROBOTS  ·  CIRCLE LEFT' },
     }, 0)
     const [[x, y, w, h]] = box.mock.calls
-    expect(y * scale).toBeGreaterThan(height * .77)
+    expect(y * scale).toBeGreaterThan(height * .5)
     expect((y + h) * scale).toBeLessThan(height)
     const button = controls.touchLayout().get('Space')
-    if (button) expect((x + w) * scale).toBeLessThan(button.x - button.radius)
+    if (button) expect((x + w) * scale < button.x - button.radius || (y + h) * scale < button.y - button.radius).toBe(true)
     else expect(tape).not.toBe('ready')
   }
 })
-
-it.each([[240, 135, 107], [240, 135, 90], [240, 350, 70], [320, 180, 143], [390, 360, 174]])(
-  'keeps a readable pan direction clear of the stick and tape at %i×%i from x=%i', (width, height, x) => {
-    const { hud, controls, box, fillText, measureText } = layout(width, height, true)
-    controls.actionOnly = true
-    controls.tape = 'ready'
-    controls.stick = { id: 1, x, y: height - 36, dx: 1, dy: 1 }
-    const scale = hud['scale']
-    const button = controls.touchLayout().get('Space')!
-    hud['challenge']({
-      title: 'The Keynote', goal: 'Follow gold.', monitor: true, tape: 'ready',
-      cue: { text: 'SHOT 4/4 · GOLD CUT OFF · PAN RIGHT', compact: 'RIGHT', footer: true },
-    }, 0)
-    const [[label]] = fillText.mock.calls
-    const [[left, top, w]] = box.mock.calls
-    expect(label).toBe('RIGHT')
-    expect(fillText.mock.calls[0]).toHaveLength(3)
-    expect(w - 10).toBeGreaterThanOrEqual(measureText(label).width * .8)
-    expect(left).toBeGreaterThanOrEqual(0)
-    expect(top * scale > button.y + button.radius || (left + w) * scale < button.x - button.radius).toBe(true)
-    expect((left + w) * scale <= x - 57 || left * scale >= x + 57).toBe(true)
-  },
-)
 
 it.each([
   [1280, 720, 'keyboard'],

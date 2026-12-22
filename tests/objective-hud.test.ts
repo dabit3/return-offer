@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { PerspectiveCamera } from 'three'
 import type { Objective } from '../src/assignment'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
-import { KeynoteShot } from '../src/keynote-shot'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -644,16 +644,13 @@ it.each([
 })
 
 it.each([[240, 135], [240, 350], [320, 176], [320, 180], [390, 844], [480, 176], [956, 440]])(
-  'shows the full one-use warning above WIDE and labels the TAPE button at %i×%i', (width, height) => {
+  'keeps the shot, tape trade and TAPE button readable at %i×%i', (width, height) => {
     const task: Objective = {
-      title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.',
-      detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
-      feedback: 'Gold cut off · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
-      keynote: { shot: new KeynoteShot(0), misses: 1, retry: true },
+      title: 'The Keynote', goal: 'Shot 2/4  Stick: run and block the copy. Keep it out of the square.',
+      detail: 'One backup tape (TAPE): skips this shot and a miss, but scores it as the full 18s and airs yesterday’s date. Misses 1/3.',
+      feedback: 'Two robots on air · 2 misses left', monitor: true, tape: 'ready', actionOnly: true,
     }
-    const { hud, controls, text, box, scale, c } = setup(task, width, height)
-    const feed = { translate: vi.fn(), fillText: vi.fn(), strokeRect: vi.fn(), rect: vi.fn(), clip: vi.fn() }
-    Object.assign(c, feed)
+    const { hud, text, box, scale } = setup(task, width, height)
     hud['touchButton'] = Hud.prototype['touchButton']
     hud.draw({ objective: task, title: task.title, sound: 'on' } as Display)
     const labels = text.mock.calls.map(([label]) => label)
@@ -663,13 +660,8 @@ it.each([[240, 135], [240, 350], [320, 176], [320, 180], [390, 844], [480, 176],
     expect(labels).toContain('SKIP ×1')
     expect(labels).not.toContain('ACT')
     const [x, y, w, h] = box.mock.calls[0]
-    expect((x + w) * scale).toBeLessThan(width - 116)
-    const strip = controls.dragArea!
-    expect((y + h) * scale).toBeLessThan(strip.top ?? strip.y)
-    if (strip.top !== undefined) {
-      expect(feed.translate).toHaveBeenCalledWith(strip.x, strip.y)
-      expect(feed.fillText.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['GOLD', 'WIDE ↓']))
-    }
+    expect((x + w) * scale).toBeLessThanOrEqual(width)
+    expect((y + h) * scale).toBeLessThan(height)
   },
 )
 
@@ -711,13 +703,13 @@ it.each([[480, 176], [667, 262]])('keeps active objectives clear of touch contro
     { title: 'Local Changes', goal: 'Follow the signal to your backpack.', seconds: 39.6,
       locator: { point: { x: 56, z: 0 }, pulse: 0.5 } },
     backpack,
-    { title: 'The Keynote', goal: 'Retry: drag WIDE box to gold.', detail: 'TAPE ×1: skip shot, erase 1 miss. Air both robots & old date.',
-      monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Gold cut off · 2 misses left',
-      cue: { text: 'SHOT 2/4 · PAN RIGHT', footer: true } },
+    { title: 'The Keynote', goal: 'Shot 2/4  Stick: run and block the copy. Keep it out of the square.', detail: 'One backup tape (TAPE): skips this shot and a miss, but scores it as the full 18s and airs yesterday’s date. Misses 1/3.',
+      monitor: true, tape: 'ready', actionOnly: true, progress: 0, feedback: 'Two robots on air · 2 misses left',
+      cue: { text: 'BLOCK RIGHT' } },
     { title: 'The Keynote', goal: 'Backup rolling. One miss erased.', detail: '40,000 people saw that.',
-      monitor: true, tape: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026', footer: true }, progress: 0.1 },
-    { title: 'The Keynote', goal: 'Drag on WIDE. Gold only, 3s.', detail: 'Tape spent.',
-      monitor: true, tape: 'spent', actionOnly: true, progress: .25, cue: { text: 'SHOT 2/4 · TWO ROBOTS · PAN RIGHT', footer: true } },
+      monitor: true, tape: 'playing', actionOnly: true, cue: { text: 'YESTERDAY · DEC 19, 2026' }, progress: 0.1 },
+    { title: 'The Keynote', goal: 'Shot 3/4  Stick circles gold. Keep the copy out of your camera cone.', detail: 'Backup tape used.',
+      monitor: true, tape: 'spent', actionOnly: true, progress: .25, cue: { text: 'TWO ROBOTS  ·  CIRCLE RIGHT', warning: true } },
     { title: 'Controlled Launch', goal: 'Aim ahead of green cart 02.', detail: '1 / 3 landed · 1 / 3 misses',
       feedback: 'Overload! Aim for the next cart.', actionOnly: true, monitor: true, progress: 1 / 3,
       cue: { text: 'Stick: aim & pull back   ·   ACT launch', footer: true } },
@@ -797,4 +789,23 @@ it.each([[320, 568], [390, 844]])('keeps the launcher instruction readable under
     expect(value).toBe(cue)
     expect(parseFloat(font.slice(4)) * scale).toBeGreaterThan(12)
   }
+})
+
+it.each([
+  { name: 'an investor beside his board', target: { x: -5, z: 1 }, shown: 'on the grass' },
+  { name: 'an investor out of view', target: { x: 40, z: 0 }, shown: 'low at the edge' },
+])('keeps the distance marker off the prices for $name', ({ target, shown }) => {
+  const camera = new PerspectiveCamera(54, 16 / 9)
+  camera.position.set(0, 5, 10)
+  camera.lookAt(0, 1.4, -2)
+  camera.updateMatrixWorld()
+  const translate = vi.fn()
+  const c = new Proxy({ translate } as Record<string, unknown>, { get: (o, k) => o[k as string] ?? vi.fn(), set: () => true })
+  Hud.prototype['marker'].call({
+    c, city: { ground: () => 0 }, width: 1280, height: 720, layout: {}, box: vi.fn(), text: vi.fn(),
+  } as never, { person: { x: 5, z: -1 }, yaw: 0, camera, time: 0, objective: { goal: '', staged: true } } as never, target, .3)
+  const [x, y] = translate.mock.calls[0]
+  if (shown === 'on the grass') expect(x).toBeLessThan(640)
+  else expect(Math.abs(x - 640)).toBe(582)
+  expect(y).toBeGreaterThan(400)
 })

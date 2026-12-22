@@ -1,11 +1,8 @@
 import * as T from 'three'
 import type { Assets } from './assets'
 import type { City } from './city'
-import { wireCols, wireRows, type ClosingWires } from './closing-wires'
 import type { Controls } from './controls'
-import { dealSplit } from './deal'
 import type { Turn } from './directions'
-import { dollars } from './fundraising'
 import { metric } from './locations'
 import type { Objective } from './assignment'
 import { aimHeight, flightPoint } from './sprint-fleet'
@@ -20,10 +17,8 @@ import type { NeighborhoodBannerDisplay } from './neighborhood-banner'
 import type { JumpTelemetry } from './stunt-jumps'
 import { founderModeToast } from './matcha-carts'
 import { viewfinderSize } from './viewfinder'
-import { compactFeed } from './keynote-feed'
-import { keynoteStrip } from './keynote-shot'
 import { drawReceipt, receiptBounds, receiptLayout } from './receipt-projection'
-import { hudLayout, wireLayout, wrap } from './hud-layout'
+import { hudLayout, wrap } from './hud-layout'
 import type { Scorecard } from './career'
 import { decisionSheet, type DecisionSheet } from './decision-sheet'
 import { drawMeeting } from './meeting-screen'
@@ -283,11 +278,12 @@ export class Hud {
     if (d < 3.3 || data.objective?.prompt) return
     const delta = bearing(data.person, target) - data.yaw
     const screen = new T.Vector3(target.x, this.city.ground(target) + height, target.z).project(data.camera)
-    const off = Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
+    const staged = data.objective?.staged
+    const off = !staged && Math.cos(delta) < -0.14 || screen.z > 1 || Math.abs(screen.x) > 0.92 || Math.abs(screen.y) > 0.86
     const x = off ? Math.sin(delta) < 0 ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
     const panel = this.missionBounds
     const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
-    const y = Math.max(safe, off ? this.height * 0.5 : (0.5 - screen.y / 2) * this.height)
+    const y = Math.max(safe, off ? this.height * (staged ? .76 : .5) : (0.5 - screen.y / 2) * this.height)
     if (this.layout.short && y > this.height - 90) return
     const text = metric(data.remaining || d)
     const w = text.length * 9.5 + 19
@@ -335,10 +331,8 @@ export class Hud {
 
   private cameraHeader(task: Objective, available: number) {
     const x = this.layout.edge, y = x
-    const strip = this.controls.dragArea
-    const margin = strip ? strip.x / this.scale - x * 2 : 0
-    const w = Math.min(available, margin > 210 ? margin : 460)
-    const limit = (strip?.top ?? strip?.y ?? innerHeight) / this.scale - y * 2
+    const w = Math.min(available, 460)
+    const limit = this.height - y * 2 - (task.cue ? this.cueHeight + bannerGap : 0)
     const rows = [
       [task.goal, white], [task.detail, task.tape === 'ready' ? yellow : muted], [task.feedback, coral],
     ] as const
@@ -394,7 +388,7 @@ export class Hud {
       !touch || stacked ? 66 : actions ? 112 : 212
     const available = this.width - edge - rail / this.scale
     if (this.controls.footerCue === 'pager') return this.pagerHeader(task, available)
-    if (task.tape && touch && (tiny || (this.controls.dragArea?.top ?? Infinity) < 160)) {
+    if (task.tape && touch && tiny) {
       return this.cameraHeader(task, this.width - edge - 118 / this.scale)
     }
     if (thumb && data.line && !task.locator && !task.timing && !waypoint) return
@@ -726,137 +720,6 @@ export class Hud {
     return { w, h, step, bottom }
   }
 
-  private closingWires(wires: ClosingWires, feedback?: string) {
-    const { routes, active, split, board } = wires
-    const { x: left, y: start, zoom, w, h, pad, top, step, bottom, guide } = wireLayout(innerWidth, innerHeight, this.scale)
-    const span = w - 2 * pad
-    const cw = span / wireCols, ch = (bottom - guide - top) / wireRows
-    const row = { x: left + pad * zoom, width: span * zoom }
-    this.controls.panel = {
-      ...row, y: start + bottom * zoom, step: step * zoom, count: 0, embeddedActions: true,
-    }
-    this.controls.dragArea = {
-      ...row, y: start + top * zoom, height: ch * wireRows * zoom,
-    }
-    this.c.save()
-    this.c.translate(left / this.scale, start / this.scale)
-    this.c.scale(zoom / this.scale, zoom / this.scale)
-    const ink = '#10282c', dim = '#afc5c5'
-    const color = (route: typeof routes[number]) => route.payee === 'You' ? yellow : mint
-    const title = active ? [active.bank, active.via >= 0 && active.gate, active.payee].filter(Boolean).join(' → ')
-      : 'Both wires connected'
-    const font = clamp(Math.min(w * .039, top / 3.2), 10, 17)
-    const label = '600 ' + font + 'px ' + sans
-    const payout = (value: number) => w < 320 ? '$' + value / 1000 + 'k' : dollars(value)
-    this.box(0, 0, w, h, ink, pad)
-    this.text(title, pad, top * .3, '700 ' + font * 1.25 + 'px ' + sans, active ? color(active) : mint, 'left', span - font * 7)
-    this.text(active ? 'WIRE ' + (active === routes[0] ? 1 : 2) + ' / 2' : 'SETTLED', w - pad, top * .3,
-      '500 ' + font + 'px ' + mono, white, 'right')
-    this.text('You  ' + payout(split.founder), pad, top * .72, label, yellow)
-    this.text('Team  ' + payout(split.team) + (split.teamDays ? '  ·  Day ' + split.teamDays : '  ·  Today'),
-      w - pad, top * .72, label, mint, 'right')
-    const x = (cell: number) => pad + (cell % wireCols + .5) * cw
-    const y = (cell: number) => top + (Math.floor(cell / wireCols) + .5) * ch
-    const head = active?.path.at(-1)
-    const gap = Math.min(cw, ch) * .045
-    const r = Math.max(2, gap * 2)
-    for (let cell = 0; cell < board.length; cell++) {
-      const blocked = board[cell] === '#'
-      this.box(x(cell) - cw / 2 + gap, y(cell) - ch / 2 + gap, cw - gap * 2, ch - gap * 2, blocked ? '#612e32' : '#203f43', r)
-      if (blocked) this.text('×', x(cell), y(cell), '700 ' + Math.max(12, ch * .45) + 'px ' + sans, '#ff9380', 'center')
-      else this.box(x(cell) - r / 2, y(cell) - r / 2, r, r, '#537578', r / 2)
-    }
-    for (const route of routes) {
-      route.path.forEach((cell, i) => {
-        if (!i) return
-        const prev = route.path[i - 1]
-        this.box(Math.min(x(cell), x(prev)) - r, Math.min(y(cell), y(prev)) - r,
-          Math.abs(x(cell) - x(prev)) + r * 2, Math.abs(y(cell) - y(prev)) + r * 2, color(route), r)
-      })
-    }
-    const tag = (cell: number, name: string, tint: string, fill: boolean) => {
-      if (cell < 0) return
-      const current = cell === head
-      const a = cw / 2 - gap * 1.5, b = Math.min(ch / 2 - gap * 1.5, current ? 31 : 18)
-      const border = current ? 2 : fill ? 0 : 1
-      this.box(x(cell) - a, y(cell) - b, a * 2, b * 2, current ? white : tint, r)
-      if (border) this.box(x(cell) - a + border, y(cell) - b + border,
-        (a - border) * 2, (b - border) * 2, fill ? tint : ink, r)
-      const text = cw < 44 && name.length > 4 ? name.slice(0, 3) : name
-      this.text(text, x(cell), y(cell), '700 ' + Math.min(17, Math.max(11, cw * .28)) + 'px ' + condensed,
-        fill ? ink : tint, 'center', a * 2 - 4)
-    }
-    for (const route of routes) {
-      const { bank, path, via, target } = route
-      if (bank !== 'Apex' || route === (active ?? routes[0])) tag(path[0], bank, color(route), true)
-      tag(via, route.gate, color(route), path.includes(via))
-      tag(target, route.payee, color(route), path.includes(target))
-    }
-    if (active && head !== undefined && head !== active.path[0] && head !== active.via) tag(head, '●', color(active), true)
-    const touch = this.controls.touch
-    const hint = touch ? 'Drag or tap along a row or column' : 'WASD / Arrows / Left stick to route'
-    this.text(active ? feedback || hint : 'Both payouts secured', w / 2, bottom - guide / 2, label,
-      feedback ? coral : dim, 'center', span)
-    this.box(pad, bottom, span, step, active ? white : mint, r)
-    this.text(active ? (touch ? 'Undo last step' : 'E / Pad A    Undo last step') : 'Deal closed',
-      w / 2, bottom + step / 2, '700 ' + (font + 1) + 'px ' + sans, ink, 'center')
-    this.c.restore()
-  }
-
-  private deal(choices: NonNullable<Objective['choices']>, action: string) {
-    const { items, selected, deal } = choices
-    if (!deal) return
-    const { terms, locked } = deal
-    const top = 282
-    const { w, h, step, bottom } = this.choicePanel(top, items.length, { embeddedActions: true })
-    const ink = '#112728', muted = '#516463', paper = '#fffdf5'
-    this.box(0, 0, w, h, paper, 15)
-    this.c.shadowBlur = 0
-    this.box(0, 0, w, 57, ink, 15)
-    this.box(0, 33, w, 24, ink, 0)
-    this.text('Closing payouts', 20, 28, '700 24px ' + sans, paper)
-    this.text(locked ? 'TERMS LOCKED' : '1 EXTENSION', w - 20, 28, '500 16px ' + mono, locked ? mint : yellow, 'right')
-
-    const paths = ['independent', 'acquired'] as const
-    paths.forEach((path, i) => {
-      const { founder, team, teamDays } = dealSplit(path, terms)
-      const share = founder / (founder + team)
-      const y = 64 + i * 107
-      const color = locked && selected !== i ? muted : ink
-      if (locked && selected === i) this.box(10, y, w - 20, 102, '#deefe7', 9)
-      this.text(i ? 'Apex Cloud  ·  Acquisition' : 'Redwood + Harbor  ·  Series B',
-        22, y + 21, '700 18px ' + sans, color)
-      this.text(dollars(founder + team), w - 22, y + 21, '600 18px ' + mono, color, 'right')
-      const width = w - 44, split = width * share
-      this.box(22, y + 39, split - 2, 25, yellow, 4)
-      this.box(22 + split + 2, y + 39, width - split - 2, 25, mint, 4)
-      this.text(share * 100 + '%', 22 + split / 2, y + 51, '600 16px ' + mono, ink, 'center')
-      this.text((1 - share) * 100 + '%', 22 + (width + split) / 2, y + 51, '600 16px ' + mono, ink, 'center')
-      this.text('You  ' + dollars(founder), 22, y + 83, '600 17px ' + sans, color)
-      this.text('Team  ' + dollars(team) + (teamDays ? '  ·  Day ' + teamDays : '  ·  Today'),
-        w - 22, y + 83, '600 17px ' + sans, color, 'right')
-    })
-
-    const notes = locked ? ['Keep control', 'Hand over control'] : ['Team waits 90 days', 'Smaller founder cut']
-    items.forEach((item, i) => {
-      const y = top + i * step
-      const active = i === selected
-      this.box(12, y + 2, w - 24, step - 5, active ? ink : '#edf0e9', 7)
-      this.box(24, y + 16, 17, 17, active ? yellow : '#b4c0bc', 9)
-      this.box(29, y + 21, 7, 7, active ? ink : paper, 4)
-      this.text(item, 52, y + 25, '600 19px ' + sans, active ? paper : ink)
-      this.text(notes[i], w - 25, y + 25, '500 15px ' + sans, active ? mint : muted, 'right')
-    })
-    this.box(12, bottom + 4, w - 24, step - 4, yellow, 8)
-    if (!this.controls.touch) {
-      this.text('A / D or Pad X', 25, bottom + 27, '500 15px ' + mono, ink)
-      this.text('E / Pad A', w - 192, bottom + 27, '600 16px ' + mono, ink, 'right')
-    }
-    this.text(action, this.controls.touch ? w / 2 : w - 26, bottom + 27,
-      '700 18px ' + sans, ink, this.controls.touch ? 'center' : 'right')
-    this.c.restore()
-  }
-
   private sprintFlight(run: SprintFlight, cam: T.PerspectiveCamera, label: string) {
     const { width, height, scale, c } = this
     const { touch, gamepad, actionLabel, compactTouchLayout: compact } = this.controls
@@ -1107,27 +970,17 @@ export class Hud {
     let right = this.width - this.layout.edge
     let y = this.height - (k > 1 ? 31 * k + 10 : 32)
     if (this.controls.touch) {
-      const button = this.controls.touchLayout().get(this.controls.tape ? 'Space' : 'KeyE')
+      const button = this.controls.touchLayout().get('KeyE')
       // On a narrow portrait phone only the space under the mission panel is clear of the board and both thumbs.
       if (k > 1 && this.missionBounds && innerWidth <= 550 && innerHeight > innerWidth) {
         y = this.missionBounds.y + this.missionBounds.h + 8
         left = this.layout.edge
-      }
-      else if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
-      const stick = this.controls.stick
-      if (cue.compact && stick) {
-        const before = (stick.x - stickTravel - thumbRadius - 3) / this.scale
-        if (before - this.layout.edge > right - left) {
-          left = this.layout.edge
-          right = before
-        }
-      }
+      } else if (button && button.y + button.radius > y * this.scale) right = (button.x - button.radius - 3) / this.scale
     }
     const available = right - left
     const cap = prompt ? 34 * k : 0
     this.c.font = '700 ' + 21 * k + 'px ' + condensed
-    const message = prompt ?? (this.controls.touch && cue.compact && this.c.measureText(cue.text).width + 16 * k > available
-      ? cue.compact : cue.text)
+    const message = prompt ?? cue.text
     const natural = this.c.measureText(message).width
     const w = Math.min(available, natural + cap + 16 * k)
     const x = clamp((this.width - w) / 2, left, right - w)
@@ -1374,7 +1227,7 @@ export class Hud {
     this.text(guide, this.width / 2, bottom, '600 15px ' + sans, white, 'center', width - 16)
   }
 
-  private viewfinder(mode: Objective['viewfinder']) {
+  private viewfinder(mode: Objective['viewfinder'], broadcast = false) {
     const c = this.c
     const live = typeof mode === 'string'
     const { w, h } = viewfinderSize(this.width, this.height)
@@ -1386,7 +1239,17 @@ export class Hud {
     c.strokeStyle = color
     c.shadowColor = '#0009'
     c.shadowBlur = 4
-    c.lineWidth = 3
+    if (broadcast) {
+      // Everything outside the crop is off air.
+      c.fillStyle = 'rgba(4,10,20,.62)'
+      c.beginPath()
+      c.rect(-this.width / 2, -this.height / 2, this.width, this.height)
+      c.rect(-edge, -top, edge * 2, top * 2)
+      c.fill('evenodd')
+      c.lineWidth = 2
+      c.strokeRect(-edge, -top, edge * 2, top * 2)
+    }
+    c.lineWidth = broadcast ? 6 : 3
     for (const x of [-1, 1]) {
       for (const y of [-1, 1]) {
         c.beginPath()
@@ -1938,17 +1801,15 @@ export class Hud {
     const task = data.objective
     this.controls.compactFlight = !!task?.flight && this.controls.compactTouchLayout
     if (this.controls.compactFlight !== (button.dataset.flight === 'true')) button.dataset.flight = String(this.controls.compactFlight)
-    const strip = task?.tape && task.tape !== 'playing' ? keynoteStrip(innerWidth, innerHeight, this.controls) : undefined
-    this.controls.dragArea = strip
-    if (strip && task?.keynote) compactFeed(c, this.scale, strip, task.keynote)
+    this.controls.dragArea = undefined
     // The cart checkpoint tells players to tap ACT. Keep the launch button in place.
     const retryWithAct = !!(touch && data.failure && task?.monitor && task.actionOnly)
     this.controls.result = result && (this.controls.onFootMission || !!data.scorecard) && !retryWithAct
     this.controls.footerCue = task?.cue?.footer || retryWithAct ? (task?.monitor || task?.fixedView ? 'standard' : 'pager') : undefined
     const compactPanel = (innerHeight < 480 || innerWidth < 375 || innerWidth < 780 && innerHeight < 630) &&
-      !!(task?.wires || task?.choices)
+      !!task?.choices
     const sheet = compactPanel && task ? decisionSheet(task) : undefined
-    const stacked = !!(result && data.scorecard && short) || touch && (compactPanel && innerHeight < 480 && (!!sheet || !!task?.wires))
+    const stacked = !!(result && data.scorecard && short) || touch && (compactPanel && innerHeight < 480 && !!sheet)
     if (stacked !== (button.dataset.stacked === 'true')) button.dataset.stacked = String(stacked)
     const inline = !result && (short || innerHeight < 400 && this.layout.narrow) &&
       data.line && !task?.cue?.caption && !task?.choices && task?.prompt
@@ -1968,12 +1829,12 @@ export class Hud {
       if (receiptLayout(innerWidth, innerHeight, this.controls.touch).showMission) {
         this.mission(data, { ...data.objective, feedback: undefined })
       }
-    } else if (!data.objective?.dialogue && !data.objective?.flight && !sheet && !(compactPanel && task?.wires)) {
+    } else if (!data.objective?.dialogue && !data.objective?.flight && !sheet) {
+      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder, data.objective.monitor)
       if (data.objective) this.mission(data, data.objective)
       if (data.objective?.phones) this.phoneTags(data.objective.phones, data.camera)
-      if (data.objective?.viewfinder) this.viewfinder(data.objective.viewfinder)
-      else if (!data.objective?.monitor &&
-        !data.objective?.fixedView && !data.objective?.timing && !data.objective?.wires && !this.portraitPager(task)) this.radar(data)
+      if (!data.objective?.viewfinder && !data.objective?.monitor &&
+        !data.objective?.fixedView && !data.objective?.timing && !this.portraitPager(task)) this.radar(data)
     }
     this.canvas.parentElement!.style.setProperty('--mission-bottom', this.missionBottom * this.scale + 'px')
     if (!result && data.missionLabel && !data.transit && !data.telescope && !data.obscura &&
@@ -2018,10 +1879,6 @@ export class Hud {
       if (data.reconnecting) this.reconnectNotice.avoid(receiptBounds(innerWidth, innerHeight, touch))
     } else if (sheet) {
       this.decision(sheet, data.objective!.choices!.selected)
-    } else if (data.objective?.wires) {
-      this.closingWires(data.objective.wires, data.objective.feedback)
-    } else if (data.objective?.choices?.deal) {
-      this.deal(data.objective.choices, data.objective.prompt!)
     } else if (data.objective?.flight) {
       this.sprintFlight(data.objective.flight, data.camera, data.missionLabel ?? data.objective.title)
     } else if (data.objective?.choices?.devin) {

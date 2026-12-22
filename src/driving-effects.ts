@@ -142,7 +142,84 @@ export class TireSmoke {
   }
 }
 
+interface Hit { x: number, y: number, z: number, strength: number, scrape: boolean }
+
+export class Sparks {
+  static readonly capacity = 96
+  readonly mesh: T.LineSegments<T.BufferGeometry, T.LineBasicMaterial>
+  private readonly points = new Float32Array(Sparks.capacity * 6)
+  private readonly colors = new Float32Array(Sparks.capacity * 6)
+  private readonly motion = new Float32Array(Sparks.capacity * 3)
+  private readonly life = new Float32Array(Sparks.capacity)
+  private readonly floor = new Float32Array(Sparks.capacity)
+  private cursor = 0
+
+  constructor() {
+    const geometry = new T.BufferGeometry()
+    geometry.setAttribute('position', new T.BufferAttribute(this.points, 3).setUsage(T.DynamicDrawUsage))
+    geometry.setAttribute('color', new T.BufferAttribute(this.colors, 3).setUsage(T.DynamicDrawUsage))
+    this.mesh = new T.LineSegments(geometry, new T.LineBasicMaterial({
+      vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    }))
+    this.mesh.name = 'Impact sparks'
+    this.mesh.frustumCulled = false
+    this.mesh.visible = false
+  }
+
+  get activeCount() { return this.life.filter(life => life > 0).length }
+
+  emit(hit: Hit, vx: number, vz: number) {
+    const count = hit.scrape ? 3 : Math.round(8 + 32 * hit.strength)
+    for (let n = 0; n < count; n++) {
+      const i = this.cursor
+      this.cursor = (i + 1) % Sparks.capacity
+      const angle = Math.random() * 2 * Math.PI
+      const spray = (hit.scrape ? 1.5 : 2 + 5 * hit.strength) * (.35 + Math.random())
+      this.motion[i * 3] = vx * .45 + Math.cos(angle) * spray
+      this.motion[i * 3 + 1] = 1 + Math.random() * (hit.scrape ? 1.8 : 4)
+      this.motion[i * 3 + 2] = vz * .45 + Math.sin(angle) * spray
+      this.points.set([hit.x, hit.y, hit.z, hit.x, hit.y, hit.z], i * 6)
+      this.floor[i] = hit.y - .5
+      this.life[i] = .25 + .4 * Math.random()
+    }
+    this.mesh.visible = true
+  }
+
+  update(dt: number) {
+    if (!this.mesh.visible) return
+    let visible = false
+    for (let i = 0; i < Sparks.capacity; i++) {
+      if (this.life[i] <= 0) continue
+      const life = this.life[i] = Math.max(0, this.life[i] - dt)
+      visible ||= life > 0
+      const p = i * 6, m = i * 3
+      this.motion[m + 1] -= 9.8 * dt
+      for (let axis = 0; axis < 3; axis++) this.points[p + axis] += this.motion[m + axis] * dt
+      if (this.points[p + 1] < this.floor[i]) {
+        this.points[p + 1] = this.floor[i]
+        this.motion[m + 1] *= -.35
+      }
+      const heat = Math.min(1, life * 4)
+      for (let axis = 0; axis < 3; axis++) {
+        this.points[p + 3 + axis] = this.points[p + axis] - this.motion[m + axis] * .028
+        this.colors[p + axis] = heat * [3, 1.7, .55][axis]
+        this.colors[p + 3 + axis] = 0
+      }
+    }
+    this.mesh.visible = visible
+    this.mesh.geometry.attributes.position.needsUpdate = true
+    this.mesh.geometry.attributes.color.needsUpdate = true
+  }
+
+  clear() {
+    this.life.fill(0)
+    this.points.fill(0)
+    this.mesh.visible = false
+  }
+}
+
 export class DrivingEffects {
+  readonly sparks = new Sparks()
   readonly smoke = new TireSmoke()
   readonly beams = new T.Group()
   private readonly intensity = { value: 0 }
@@ -155,7 +232,7 @@ export class DrivingEffects {
   private landingScreech = 0
 
   constructor(scene: T.Scene) {
-    scene.add(this.smoke.mesh)
+    scene.add(this.smoke.mesh, this.sparks.mesh)
     this.beams.name = 'Player headlight beams'
     const cone = new T.CylinderGeometry(.075, 1.57, 13, 18, 1, true)
       .translate(0, -6.5, 0).rotateX(Math.PI / 2).scale(1, .62, 1)
@@ -212,8 +289,10 @@ export class DrivingEffects {
     }
   }
 
-  update(dt: number, car: PlayerCar | undefined, strength: number, landed: boolean) {
+  update(dt: number, car: PlayerCar | undefined, strength: number, landed: boolean, hit?: Hit, speed = 0) {
     this.smoke.update(dt)
+    if (hit && car) this.sparks.emit(hit, Math.sin(car.yaw) * speed, -Math.cos(car.yaw) * speed)
+    this.sparks.update(dt)
     this.landingScreech = landed ? 1 : Math.max(0, this.landingScreech - dt * 4.8)
     if (car && (landed || strength >= .12) && this.rearLeft && this.rearRight) {
       this.rearLeft.getWorldPosition(this.left).y -= .25
@@ -225,6 +304,7 @@ export class DrivingEffects {
 
   clear() {
     this.smoke.clear()
+    this.sparks.clear()
     this.lights(undefined, 0, 0)
     this.landingScreech = 0
   }

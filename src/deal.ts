@@ -8,6 +8,8 @@ const pools = {
   acquired: { total: 10_000_000, base: 2_000_000, premium: 1_000_000 },
 }
 
+export const dealTotal = (outcome: DealOutcome) => pools[outcome].total
+
 export function dealSplit(outcome: DealOutcome, terms: DealTerms) {
   const { total, base, premium } = pools[outcome]
   const founder = terms === 'founder' ? base + premium : base

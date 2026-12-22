@@ -60,9 +60,7 @@ function token() {
   return chip.buildMerged()
 }
 
-export class BudgetKit {
-  readonly headset = headset()
-  readonly tokens = [token(), token(), token()]
+export class HandProp {
   private grip?: ReturnType<typeof gripBar>
   private held = new T.Group()
 
@@ -84,6 +82,11 @@ export class BudgetKit {
     this.held.removeFromParent()
     this.held.clear()
   }
+}
+
+export class BudgetKit extends HandProp {
+  readonly headset = headset()
+  readonly tokens = [token(), token(), token()]
 }
 
 export type WindowState = 'closed' | 'staffed' | 'swamped'

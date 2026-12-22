@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { fetchAsset } from './city'
 import type { Sound } from './sound'
+import { fadeNear, fadeWhole } from './near-fade'
 import { materialScan, relief } from './patina'
 
 const formats = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(parser => {
@@ -25,6 +26,7 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
     ['miles', 'priya', 'gabe', 'toni', 'isaac', 'carmen'].includes(name) ? 2 : 0,
     shorts ? -.313 : -.875, cuff)
   material.onBeforeCompile = function (shader) {
+    fadeNear(shader, name === 'miles')
     const tone = this.userData.clothingTone as T.Vector4 | undefined
     shader.uniforms.textiles = { value: sheet }
     shader.uniforms.cut = { value: cut }
@@ -85,10 +87,11 @@ const strandCutoff = 0.53
 
 // Each lock has a scalp normal and a pigment baked into its vertices. The
 // front and back of a curl share the same light direction and soft rim.
-function strands(material: T.MeshStandardMaterial, atlas: T.Texture, fringe = false) {
+function strands(material: T.MeshStandardMaterial, name: Character, atlas: T.Texture, fringe = false) {
   material.map = atlas
   material.alphaTest = fringe ? 0 : strandCutoff
   material.onBeforeCompile = shader => {
+    fadeNear(shader, name === 'miles')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <alphamap_fragment>', fringe ? `
         #include <alphamap_fragment>
@@ -114,12 +117,12 @@ function strands(material: T.MeshStandardMaterial, atlas: T.Texture, fringe = fa
 
 // Without multisampling the cutout leaves stair-stepped curls. Blend the
 // thin tips that fall below the cutoff in a second pass on the same skin.
-function strandFringe(hair: T.SkinnedMesh, atlas: T.Texture) {
+function strandFringe(hair: T.SkinnedMesh, name: Character, atlas: T.Texture) {
   const material = (hair.material as T.MeshStandardMaterial).clone()
   material.name = fringeName
   material.transparent = true
   material.depthWrite = false
-  strands(material, atlas, true)
+  strands(material, name, atlas, true)
   material.customProgramCacheKey = () => fringeName
   const fringe = new T.SkinnedMesh(hair.geometry, material)
   fringe.name = fringeName
@@ -265,6 +268,10 @@ export class Assets {
         if (Array.isArray(node.material)) {
           for (const mat of node.material) if ('map' in mat && mat.map) mat.map.anisotropy = 4
         } else if (node.material.map) node.material.map.anisotropy = 4
+        if (name === 'olivetree' || name === 'lagoonwillow') {
+          node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => fadeNear(shader)
+          fadeWhole(node.material)
+        }
       })
       this.models[name] = { scene: model.scene, animations: model.animations }
     }).finally(() => this.loading.delete(name))
@@ -309,11 +316,11 @@ export class Assets {
       this.models[name].scene.traverse(node => {
         if (!(node instanceof T.SkinnedMesh)) return
         if (node.material.name === 'Strands') {
-          strands(node.material, atlas)
+          strands(node.material, name, atlas)
           hair.push(node)
         } else if (node.material.name !== 'Face') fabric(node.material, name, this.textures.textiles)
       })
-      for (const mesh of hair) strandFringe(mesh, atlas)
+      for (const mesh of hair) strandFringe(mesh, name, atlas)
     }
   }
 

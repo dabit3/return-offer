@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { Controls, stickInput } from '../src/controls'
-import { keynoteStrip, KeynoteShot, routeWidth } from '../src/keynote-shot'
+import { Controls, driveInput, stickInput } from '../src/controls'
 import { PhotoMode } from '../src/photo-mode'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -349,7 +348,6 @@ function touchSurface(width: number, height: number) {
   const controls = new Controls(surface as unknown as HTMLCanvasElement)
   controls.actionOnly = true
   controls.tape = 'ready'
-  controls.dragArea = keynoteStrip(width, height, controls)
   return { surface, controls }
 }
 
@@ -370,48 +368,6 @@ it('ignores a hidden TAPE button on the first touch after using the pad', () => 
     controls.endFrame()
   }
 })
-
-it('lets a finger reverse across WIDE without driving the stick or accumulating drag error', () => {
-  const { surface, controls } = touchSurface(956, 440)
-  const shot = new KeynoteShot(1)
-  const point = (type: string, x: number, y = 350) => {
-    surface.dispatchEvent(Object.assign(new Event(type), {
-      pointerType: 'touch', pointerId: 1, clientX: x, clientY: y,
-    }))
-    shot.step(.05, controls.steering, controls.lookX, controls.swipe?.x)
-    controls.endFrame()
-  }
-  point('pointerdown', 154)
-  expect(controls.stick).toBeUndefined()
-  point('pointermove', 668)
-  expect(Math.abs(shot.pan - shot.gold)).toBeLessThan(1)
-  expect(shot.live).toBe(true)
-  point('pointermove', 478)
-  expect(shot.pan).toBeCloseTo(routeWidth / 2)
-  point('pointerup', 288)
-  expect(Math.abs(shot.pan - 136)).toBeLessThan(1)
-  expect(controls.swipe).toBeUndefined()
-  point('pointerdown', 100, 220)
-  point('pointermove', 150, 220)
-  expect(controls.steering).toBe(1)
-})
-
-it.each([[240, 135], [240, 223], [240, 350], [320, 176], [320, 180], [320, 320], [390, 360], [480, 360], [600, 440], [956, 440]])(
-  'keeps the entire WIDE strip clear of TAPE at %ix%i', (width, height) => {
-    const { surface, controls } = touchSurface(width, height)
-    const area = controls.dragArea!
-    const shot = new KeynoteShot(1)
-    surface.dispatchEvent(Object.assign(new Event('pointerdown'), {
-      pointerType: 'touch', pointerId: 1, clientX: area.x + area.width * (shot.gold + 36) / routeWidth,
-      clientY: area.y + area.height * .6,
-    }))
-    expect(controls.pressed('Space')).toBe(false)
-    shot.step(0, controls.steering, controls.lookX, controls.swipe?.x)
-    expect(shot.live).toBe(true)
-    const tape = controls.touchLayout().get('Space')!
-    expect(tape.x - tape.radius > area.x + area.width || tape.y - tape.radius > area.y + area.height).toBe(true)
-  },
-)
 
 it.each([[240, 135], [320, 180], [390, 844], [852, 393], [956, 440]])('offers a separate one-shot tape button at %ix%i', (width, height) => {
   const { surface, controls } = touchSurface(width, height)
@@ -434,6 +390,17 @@ it.each([[240, 135], [320, 180], [390, 844], [852, 393], [956, 440]])('offers a 
   expect([...controls.touchLayout().keys()]).toEqual(['KeyE', 'KeyM'])
 })
 
+it.each([[320, 180], [390, 844], [852, 393], [956, 440]])('offers both ACT and TAPE without overlap for a held cut at %ix%i', (width, height) => {
+  const { controls } = touchSurface(width, height)
+  controls.useAct = true
+  const layout = controls.touchLayout()
+  const act = layout.get('KeyE')!, tape = layout.get('Space')!
+  expect([act.text, tape.text]).toEqual(['ACT', 'TAPE'])
+  expect(Math.hypot(act.x - tape.x, act.y - tape.y)).toBeGreaterThan(act.radius + tape.radius)
+  controls.tape = 'spent'
+  expect([...controls.touchLayout().keys()].sort()).toEqual(['KeyE', 'KeyM'])
+})
+
 it('keeps ACT available only for dialogue with an action', () => {
   vi.stubGlobal('innerWidth', 390)
   vi.stubGlobal('innerHeight', 844)
@@ -453,4 +420,47 @@ it('shows the streetcar bell without a seat toggle', () => {
   const layout = controls.touchLayout()
   expect(layout.get('KeyH')?.text).toBe('BELL')
   expect(layout.has('KeyF')).toBe(false)
+})
+
+it('keeps the gas on while a thumb steers hard, and ignores small drift between the axes', () => {
+  expect(driveInput(.7, .7)[1]).toBe(1)
+  expect(driveInput(.7, .7)[0]).toBeGreaterThan(.6)
+  expect(driveInput(1, .15)).toEqual([1, 0])
+  expect(driveInput(.05, 1)).toEqual([0, 1])
+  expect(driveInput(-.7, -.7)).toEqual(driveInput(.7, .7).map(value => -value))
+  const controls = input()
+  controls.stick = { id: 1, x: 0, y: 0, dx: 1, dy: -1 }
+  expect(Math.hypot(controls.side, controls.forward)).toBeCloseTo(1)
+  controls.driving = true
+  expect([controls.steering, controls.forward]).toEqual([1, 1])
+})
+
+it('latches a stick click into a sprint until the stick recenters, and rumbles only the active pad', () => {
+  const handlers = new Map<string, (event: object) => void>()
+  const controls = input(handlers)
+  const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }))
+  const axes = [0, -1, 0, 0]
+  const playEffect = vi.fn(() => Promise.resolve('complete'))
+  const vibrate = vi.fn()
+  vi.stubGlobal('navigator', { vibrate, getGamepads: () => [{ connected: true, mapping: 'standard', axes, buttons, vibrationActuator: { playEffect } }] })
+  buttons[10].pressed = true
+  controls.pollGamepad(.016)
+  buttons[10].pressed = false
+  controls.pollGamepad(.016)
+  expect(controls.sprint).toBe(true)
+  controls.rumble(.5, .2)
+  expect(playEffect).toHaveBeenCalledExactlyOnceWith('dual-rumble', { duration: 200, strongMagnitude: .5, weakMagnitude: .3 })
+  axes[1] = 0
+  controls.pollGamepad(.016)
+  axes[1] = -1
+  controls.pollGamepad(.016)
+  expect(controls.sprint).toBe(false)
+  vi.stubGlobal('HTMLButtonElement', class {})
+  handlers.get('keydown')!({ code: 'KeyW' })
+  controls.rumble(.5, .2)
+  expect(playEffect).toHaveBeenCalledOnce()
+  expect(vibrate).not.toHaveBeenCalled()
+  controls.touch = true
+  controls.rumble(.5, .2)
+  expect(vibrate).toHaveBeenCalledExactlyOnceWith(70)
 })

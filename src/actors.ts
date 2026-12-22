@@ -9,6 +9,7 @@ import type { Obstacle } from './collision'
 import { Face } from './face'
 import { Footing } from './footing'
 import { Hand } from './hands'
+import { fadeNear } from './near-fade'
 import type { Sound } from './sound'
 import { liftPhone, seatedHands, usePhone } from './reach'
 import { contactTexture, label } from './scenery'
@@ -114,6 +115,7 @@ export class Actor {
   terrain?: City
   private handset: T.Group
   private phone?: T.Group
+  private phoneScreen?: T.Material
   private call?: () => void
   private type?: (time: number) => void
   private gesture?: ReturnType<typeof seatedHands>
@@ -149,8 +151,8 @@ export class Actor {
     if (role) this.dialogue = assets.speech
     // Gloved characters have their hands skinned directly to the jacket.
     if (this.model.getObjectByName('LeftHand')!.userData.palm) {
-      this.left = new Hand(assets, this.model, 'Left')
-      this.right = new Hand(assets, this.model, 'Right')
+      this.left = new Hand(assets, this.model, 'Left', this.root.matrixWorld, name === 'miles')
+      this.right = new Hand(assets, this.model, 'Right', this.root.matrixWorld, name === 'miles')
     }
     this.skull = this.model.getObjectByName('Head')!
     this.neck = this.model.getObjectByName('neck')!
@@ -181,8 +183,19 @@ export class Actor {
     this.root.rotation.y = -yaw
   }
 
+  private ownPhone() {
+    const phone = this.handset.clone()
+    phone.traverse(part => {
+      if (!(part instanceof T.Mesh)) return
+      const material = part.material = (part.material as T.Material).clone()
+      material.onBeforeCompile = shader => fadeNear(shader, this.name === 'miles', this.root.matrixWorld)
+      if (part.name === 'screen') this.phoneScreen = material
+    })
+    return phone
+  }
+
   private holdPhone(texting: boolean) {
-    this.phone ??= this.handset.clone()
+    this.phone ??= this.ownPhone()
     const left = texting || this.name === 'miles'
     const hand = this.model.getObjectByName(left ? 'LeftHand' : 'RightHand')!
     const { size, origin } = hand.userData.palm
@@ -191,7 +204,7 @@ export class Actor {
     this.phone.scale.setScalar(size)
     const screen = this.phone.getObjectByName('screen') as T.Mesh
     screen.visible = texting
-    screen.material = (this.handset.getObjectByName('screen') as T.Mesh).material
+    screen.material = this.phoneScreen!
     // Hand joints use centimetres with +Y along the fingers. The screen
     // spans the palm while typing, and lies along the fingers during calls.
     if (texting) {
@@ -212,11 +225,16 @@ export class Actor {
   }
 
   text(assets: Assets) {
-    if (!this.actions.has('text')) {
-      const typing = assets.models.miles.animations.find(clip => clip.name === 'text')!
-      this.actions.set('text', this.mixer.clipAction(typing))
+    this.borrow(assets, 'text')
+  }
+
+  // Crowd rigs share the player's skeleton, so they can perform his clips.
+  borrow(assets: Assets, name: string, fade?: number, rate?: number, start?: number) {
+    if (!this.actions.has(name)) {
+      const clip = assets.models.miles.animations.find(clip => clip.name === name)!
+      this.actions.set(name, this.mixer.clipAction(clip))
     }
-    this.pose('text')
+    this.pose(name, fade, rate, start)
   }
 
   phoneAtTable(visible: boolean) {
@@ -410,6 +428,11 @@ export class Vehicle implements Obstacle {
   private details = new T.Group()
   steering = 0
   private registered = false
+  // Traffic can be shoved out of the way. Mission vehicles stay on their marks.
+  loose = false
+  stunned = 0
+  readonly push = { x: 0, z: 0, spin: 0 }
+  private rock = { x: 0, z: 0, vx: 0, vz: 0 }
   private lidar?: T.Group
 
   constructor(assets: Assets, kind: Car, hero = false, color?: number) {
@@ -477,6 +500,47 @@ export class Vehicle implements Obstacle {
       this.body.add(this.lidar)
     }
     this.lidar.rotation.y += dt * (yielding ? 4 : 7)
+  }
+
+  knock(from: Point, heading: number, speed: number) {
+    const angle = heading - this.yaw
+    const force = Math.min(speed, 24)
+    this.rock.vx += Math.cos(angle) * force * .075
+    this.rock.vz += Math.sin(angle) * force * .09
+    if (!this.loose) return
+    this.stunned = 1.7
+    this.push.x = Math.sin(heading) * force * .42
+    this.push.z = -Math.cos(heading) * force * .42
+    // An off-center hit turns the car around its middle.
+    const offCenter = (this.x - from.x) * Math.cos(heading) + (this.z - from.z) * Math.sin(heading)
+    this.push.spin = clamp(-offCenter * force * .045, -1.3, 1.3)
+    this.speed = Math.max(this.speed, Math.cos(angle) * force * .42)
+  }
+
+  // Let the body rock on its springs after a hit.
+  settle(dt: number) {
+    this.stunned = Math.max(0, this.stunned - dt)
+    const { rock } = this
+    if (!rock.x && !rock.z && !rock.vx && !rock.vz) return
+    for (let left = Math.min(dt, .1); left > 0; left -= 1 / 60) {
+      const step = Math.min(left, 1 / 60)
+      rock.vx += (-190 * rock.x - 7 * rock.vx) * step
+      rock.vz += (-150 * rock.z - 6 * rock.vz) * step
+      rock.x += rock.vx * step
+      rock.z += rock.vz * step
+    }
+    if (Math.abs(rock.x) + Math.abs(rock.z) + .1 * (Math.abs(rock.vx) + Math.abs(rock.vz)) < .001) {
+      rock.x = rock.z = rock.vx = rock.vz = 0
+    }
+    this.body.rotation.x = rock.x
+    this.body.rotation.z = rock.z
+  }
+
+  still() {
+    this.stunned = 0
+    Object.assign(this.push, { x: 0, z: 0, spin: 0 })
+    Object.assign(this.rock, { x: 0, z: 0, vx: 0, vz: 0 })
+    this.body.rotation.set(0, 0, 0)
   }
 
   roll(travel: number, steering = 0) {

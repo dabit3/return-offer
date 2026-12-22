@@ -345,8 +345,8 @@ async function checkBranches() {
     ['acquired', 'founder', 'Apex acquisition  ·  You $3,000,000', 'Team: $7,000,000 in 90 days'],
   ]) {
     await resume('termsheetwar', true)
-    const wire = terms === 'founder' ? 'Apex → Escrow → Team' : 'Redwood → You'
-    await run('termsheetwar', outcome, [{ name: outcome + '-wires', labels: ['WIRE 2 / 2', wire] }])
+    const offer = terms === 'founder' ? 'You $3,000,000 · Team $7,000,000 in 90 days' : 'You $500,000 · Team $1,500,000 today'
+    await run('termsheetwar', outcome, [{ name: outcome + '-offer', labels: ['Sign one before they both leave.', offer] }])
     await resume('returnoffer')
     const saved = await get()
     assert.equal(saved.outcome, outcome)
@@ -372,8 +372,8 @@ async function playCampaign() {
     showyourwork: ['H-204', 'Project proof'],
     seriesaroom: ['RIGHT BID  /  SWING LEFT'],
     acquihirerumor: ['Dev stayed  ·  Toni +6s', '1 / 3 safe   ·   Kim leaves next', 'CATCH KIM NEXT'],
-    thekeynote: ['SHOT 4/4 · ON TARGET'],
-    termsheetwar: ['WIRE 2 / 2', 'Redwood → You'],
+    thekeynote: ['HOLD E TO GO LIVE'],
+    termsheetwar: ['Sign one before they both leave.', 'You $500,000 · Team $1,500,000 today'],
     returnoffer: ['Independent Series B  ·  You $500,000', 'Team: $1,500,000 today'],
   }
   let beforeActTwo, beforeActThree, beforeActFour, beforeActFive, beforeFinale
@@ -453,7 +453,7 @@ async function playCampaign() {
     if (site === 'thekeynote') {
       assert.match(await run(site, 'miss'), /Three misses/)
       assert.deepEqual((await get()).completed, list.slice(0, i))
-      assert.match(await press('e'), /SHOT 1\/4/)
+      assert.match(await press('e'), /Shot 1\/4/)
       assert.match(await press('r'), /Skip intro/)
       assert.doesNotMatch(await press('e'), /Skip intro/)
     }

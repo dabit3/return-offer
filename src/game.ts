@@ -42,6 +42,7 @@ import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
 import { bearing, distance } from './math'
 import { FounderMode } from './matcha-carts'
+import { follow, nearFade } from './near-fade'
 import { splashKayak } from './mccovey-cove'
 import { Opening } from './opening'
 import { Pedestrians } from './pedestrians'
@@ -857,6 +858,19 @@ export class Game {
     this.hud.clearStunt()
   }
 
+  private updateHaptics() {
+    const { controls, driving, runner } = this
+    const hit = driving.impact
+    if (driving.active) {
+      if (hit && !hit.scrape) controls.rumble(.3 + .7 * hit.strength, .12 + .25 * hit.strength)
+      else if (hit) controls.rumble(.22, .06)
+      else if (driving.touchedDown) controls.rumble(.6, .16)
+    } else if (runner.landed) {
+      controls.rumble(runner.landed * .35, .07)
+      runner.landed = 0
+    }
+  }
+
   private checkHeatAntics(dt: number) {
     if (this.heatSuppressed) {
       this.peakCarPitch = undefined
@@ -1241,7 +1255,9 @@ export class Game {
     } else this.updateRoam(dt)
     if (this.busy) return
     this.updateHeadlights()
-    const screech = this.drivingEffects.update(dt, driving.active, driving.tireSlip, driving.touchedDown)
+    const screech = this.drivingEffects.update(dt, driving.active, driving.tireSlip, driving.touchedDown,
+      driving.impact, driving.active?.speed)
+    this.updateHaptics()
     this.sound.tireScreech(screech, driving.tireSpeed)
     const radioAvailable = !!driving.active && !this.active
     if (controls.pressed('KeyT') && radioAvailable) this.toggleRadio()
@@ -1325,6 +1341,7 @@ export class Game {
       this.sound.comment(bubble.kind, bubble.text, bubble.reaction ? .67 : .48)
     }
     if (this.finish.visible) this.finish.frameShot(this.view.camera)
+    this.pedestrians.clearShot(cutaway ? this.view.camera : undefined)
     this.view.uniforms.focus.value = cutaway ? this.view.camera.focus : 0
     let eyes = runner.firstPerson && !cutaway && !this.locked && !this.viewer
     if (this.viewer) this.viewer.aim(this.view.camera, controls, dt)
@@ -1333,6 +1350,9 @@ export class Game {
       else if (this.railway.aboard) this.railway.camera(this.view.camera, dt)
       else eyes = runner.camera(this.view.camera, dt, eyes)
     }
+    const following = !cutaway && !eyes && !car && !this.viewer && !this.railway.aboard
+    follow.value = this.view.camera
+    nearFade.value = following ? distance(this.view.camera.position, runner.position) * .85 : 0
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)
@@ -1492,6 +1512,7 @@ export class Game {
     const objective = this.objective
     this.controls.choosing = !!objective?.choices
     this.controls.tape = objective?.tape
+    this.controls.useAct = !!objective?.useAct
     this.controls.dialogue = !!objective?.dialogue
     this.controls.actionOnly = !!(objective?.actionOnly || objective?.timing ||
       (objective?.dialogue && objective.prompt && !objective.choices))

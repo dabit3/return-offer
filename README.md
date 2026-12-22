@@ -36,8 +36,8 @@ Play as Miles, a software engineering intern in San Francisco. Follow 25 story m
 | Mission | What you do |
 | --- | --- |
 | 22 · Acqui-Hire Rumor | Race across Dolores Park to intercept three teammates before their Parallax shuttles leave. Each save stalls the next driver for six seconds. |
-| 23 · The Keynote | Slide the box along WIDE with the gold H-204, or pan with A/D, arrows or stick. Keep gold fully in frame and its double out for three seconds per shot. Spend your only tape (Space, gamepad X or TAPE) to skip the shot and erase its latest miss, but both robots and yesterday’s date go on air. Three misses drop the stream. |
-| 24 · Term Sheet War | Route two wires without crossing. Series B has separate banks; selling to Apex adds a key handover. Take the premium and route payroll through escrow, or pay the team first. |
+| 23 · The Keynote | Direct four live shots of the gold H-204 on the plaza runway, keeping its copy off the air: turn the tripod camera with A/D, arrows, stick or drag; run and block the copy out of the square; circle gold with a handheld camera; then hold E (A or ACT) while gold is alone and let go when the copy barges in. Your only backup tape (Space, gamepad X or TAPE) skips a shot and erases its latest miss, but scores the shot as its full time limit and airs both robots and yesterday’s date. Three misses drop the stream. |
+| 24 · Term Sheet War | Pick a bigger cut or pay the team today, then run each bid across the lawn while the other side walks out. Time your crossings behind the lawyers, dodge their charges on the way back, then take the papers from Mei and chase down Series B or Apex to sign. |
 | 25 · Return Offer | Outrun the robotaxi on Marine Drive, dance through its human check, return Asha’s laptop and ring the bell together. Both deals lead to free roam and replay. |
 
 Existing Act I, Act II, Act III and Act IV saves continue at Missions 10, 14, 18 and 22 respectively; side gigs remain optional.
@@ -63,7 +63,7 @@ After failing a story mission, retry it and press E or Enter (A on a gamepad, AC
 
 Press V (or use Weather under Controls in the pause menu) to cycle Golden Hour, Karl the Fog Roll-In, and Neon Dusk. The game remembers your selection; L still toggles dusk. To ride a cable car, use the map to travel to a line and board with E. On board, F switches between the cabin and running board, H rings the bell without changing your stop, and Space requests or cancels an automatic exit at the next stop.
 
-While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint, and Start for the map.
+While driving, use WASD or the arrow keys to steer and accelerate, Space to brake, and H to honk. Hold Space while turning for a handbrake slide. On touchscreens, the left stick steers and accelerates; drag on the right to look. With a standard gamepad, use the left stick to move or steer, RT/LT to accelerate or brake and reverse, the right stick to look, X to brake or jump, Y to enter or exit, B to change camera, A to interact, LB to honk, RB to sprint (or click the left stick once to keep running), and Start for the map. Hits and landings rumble the controller, or vibrate phones that support it.
 
 Press T or tap **SF Tech Radio** while driving to tune in or switch off. Leaving the car switches the station off automatically.
 
@@ -225,15 +225,15 @@ npm run record -- buyer-runwayweather 30 1280 38 3000
 # Record Act V finale gameplay with one named screenshot per mission.
 npm run record -- actv 30 1280 145 3000
 
-# The Keynote: cover a missed crosswalk shot or save the tape for dropoff.
+# The Keynote: cover a missed pickup shot or save the tape for dropoff.
 npm run record -- cover-thekeynote 30 1280 40 3000
 npm run record -- save-thekeynote 30 1280 40 3000
 
-# Compare the immediate team wire (independent) and founder premium (Apex).
-npm run record -- mission-termsheetwar 30 1280 36 3000
-npm run record -- founder-termsheetwar 30 1280 36 3000
-npm run record -- acquired-termsheetwar 30 1280 36 3000
-npm run record -- acquiredteam-termsheetwar 30 1280 36 3000
+# Compare all four deals: each side, with either extension.
+npm run record -- mission-termsheetwar 30 1280 80 3000
+npm run record -- founder-termsheetwar 30 1280 80 3000
+npm run record -- acquired-termsheetwar 30 1280 80 3000
+npm run record -- acquiredteam-termsheetwar 30 1280 80 3000
 npm run record -- mission-returnoffer 30 1280 43 3000
 npm run record -- acquired-returnoffer 30 1280 43 3000
 

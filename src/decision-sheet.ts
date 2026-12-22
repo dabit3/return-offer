@@ -1,6 +1,4 @@
 import type { Objective } from './assignment'
-import { dealSplit } from './deal'
-import { dollars } from './fundraising'
 
 export interface DecisionSheet {
   heading: string
@@ -13,18 +11,9 @@ export interface DecisionSheet {
 // whole desktop dashboard (including its touch targets) to fit.
 export function decisionSheet(task: Objective): DecisionSheet | undefined {
   if (!task.choices) return
-  const { items, deal, devin, sheet, meetup } = task.choices
+  const { items, devin, sheet, meetup } = task.choices
   const action = task.prompt ?? ''
   const rows = items.map(label => ({ label }))
-  if (deal) {
-    const payouts = (['independent', 'acquired'] as const).map((path, index) => {
-      const { founder, team, teamDays } = dealSplit(path, deal.terms)
-      return (index ? 'Apex' : 'Series B') + '   You ' + dollars(founder) + '   Team ' + dollars(team) +
-        (teamDays ? ' · Day ' + teamDays : ' · Today')
-    })
-    const notes = deal.locked ? ['Keep control', 'Hand over control'] : ['Team waits 90 days', 'Smaller founder cut']
-    return { heading: payouts[0], detail: payouts[1], rows: items.map((label, i) => ({ label, note: notes[i] })), action }
-  }
   if (devin) return {
     heading: devin.message[0], detail: [devin.message[1], ...devin.patch ?? []].join('\n'), rows, action,
   }

@@ -32,7 +32,6 @@ export function installMissionInput() {
     const apex = cut.includes('acquired')
     const premium = cut.includes('founder') || (apex && !cut.includes('team'))
     const founderChoices = {
-      termsheetwar: [['Spend extension', premium ? null : 'KeyD'], ['Sign final deal', apex ? 'KeyD' : null]],
     }
     if (site === 'returnoffer') {
       if (action === 0 && time > .55 && cut !== 'miss') {
@@ -54,6 +53,38 @@ export function installMissionInput() {
           press('KeyE')
         } else down('KeyW')
       }
+    } else if (site === 'termsheetwar') {
+      // [goal, direction, lawn width to cross]. A lawyer on the way costs an error and a second.
+      const legs = [
+        ['Pick one extension. It goes in both deals.', premium ? 'A' : 'D', 0],
+        ['Show your extension to either side.', 'A', premium ? 3.7 : 8.3],
+        ['Run the Series B bid to Apex.', 'D', 12],
+        ['Run the Apex bid to Series B.', 'A', 12],
+        ['Compare both deals, then meet Mei.', 'D', 4],
+        ['Sign one before they both leave.', apex ? 'D' : 'A', 14],
+      ]
+      const leg = cut === 'miss' ? 0 : legs.findIndex(([goal]) => instruction(goal)) + 1
+      if (action !== leg) {
+        action = leg
+        verified = time
+      }
+      const prompts = ['Take the bigger cut', 'Pay the team today', 'Show Series B your terms', 'Ask Apex for more',
+        'Ask Series B for more', 'Take final papers', 'Sign Series B', 'Sell to Apex', 'Call them back']
+      let keys = ''
+      if (labels.some(label => prompts.includes(label))) {
+        if (time - taken > .4) {
+          press('KeyE')
+          taken = time
+        }
+      } else if (leg) {
+        const [goal, side, width] = legs[leg - 1]
+        const t = time - verified
+        const across = width / 7.92 + .3
+        keys = leg === 1 ? 'W' + side : t < across ? side :
+          goal.includes('Mei') ? 'W' : 'W' + side
+      }
+      for (const key of 'WASD') (keys.includes(key) ? down : up)('Key' + key)
+      ;(keys ? down : up)('ShiftLeft')
     } else if (site === 'firsthire') {
       const count = labels.find(label => /^\d \/ 3 muted/.test(label))
       if (count && cut !== 'miss') {
@@ -215,7 +246,7 @@ export function installMissionInput() {
           down('KeyW')
           taken = 1
         }
-        if (labels.includes(site === 'thekeynote' ? 'Operate live camera' : 'Use workstation')) {
+        if (labels.includes(site === 'thekeynote' ? 'Direct the broadcast' : 'Use workstation')) {
           up('KeyW')
           press('KeyE')
           action = 1
@@ -253,39 +284,57 @@ export function installMissionInput() {
           if (hiring) action++
           if (mistaken) taken = 1
         }
-      } else if (site === 'termsheetwar' && action >= 3) {
-        if (labels.includes('WIRE 1 / 2') || labels.includes('WIRE 2 / 2')) {
-          const founder = apex ? 'DDWDSDDW' : 'DSDDWDD'
-          const team = apex ? (premium ? 'SSDDWDDSD' : 'SSDDWDDDS') : (premium ? 'WDDSDWDDS' : 'WDDDDDS')
-          const moves = premium ? founder + team : team + founder
-          if (!verified) verified = time
-          if (time - verified >= (action === 3 ? .85 : .3) && moves[action - 3]) {
-            press('Key' + moves[action - 3])
-            action++
+      } else if (site === 'thekeynote') {
+        // Shots: turn the tripod, body-block the copy, circle gold, then hold the live cut.
+        const goal = labels.find(label => /^Shot \d\/4/.test(label)) ?? ''
+        const shot = Number(goal[5]) || 0
+        const cue = labels.find(label => /^(LIVE|TURN|GOLD CUT|TWO ROBOTS|BLOCK|CIRCLE|KEEP|HOLD|LET GO|STAY|STEP)/.test(label)) ?? ''
+        const cover = cut.includes('cover') && shot === 1
+        const save = cut.includes('save') && shot === 4
+        const missed = labels.some(label => /\bmiss(es)? left\b/.test(label))
+        const keys = new Set()
+        if (shot !== taken) {
+          taken = shot
+          verified = 0
+          action = 1
+        }
+        if (shot === 1) {
+          if (cue.startsWith('LIVE') && (cover || cut === 'miss')) action = 2
+          if (cut === 'miss' && missed && !cue.startsWith('LIVE')) action = 1
+          const turn = cue.endsWith('LEFT') ? 'ArrowLeft' : cue.endsWith('RIGHT') ? 'ArrowRight' : ''
+          if (turn && action !== 2) keys.add(turn)
+        } else if (shot === 2) {
+          // Step off the mark, then cut the copy off on whichever side it tries next.
+          const waiting = /^BLOCK (LEFT|RIGHT)$/.test(cue)
+          const side = cue.endsWith('LEFT') ? -1 : cue.endsWith('RIGHT') ? 1 : Math.sign(action)
+          if (!verified || (waiting && time - verified > .5)) {
+            verified = time
+            action = side
+          } else if (Math.sign(action) !== side) {
+            verified = time
+            action = side * 2
+          }
+          if (time - verified < (Math.abs(action) === 2 ? 1.25 : .25)) keys.add(side < 0 ? 'ArrowLeft' : 'ArrowRight')
+        } else if (shot === 3) {
+          if (cue.endsWith('LEFT')) action = -1
+          if (cue.endsWith('RIGHT')) action = 1
+          keys.add(action < 0 ? 'KeyA' : 'KeyD')
+        } else if (shot === 4) {
+          if (cue.startsWith('HOLD') && !verified) {
+            press('KeyE')
             verified = time
           }
-        }
-      } else if (site === 'thekeynote') {
-        const guide = labels.find(label => label.startsWith('SHOT ')) ?? ''
-        const cover = cut.includes('cover') && guide.startsWith('SHOT 2/')
-        const save = cut.includes('save') && guide.startsWith('SHOT 4/')
-        const missed = labels.some(label => label.includes('misses left'))
-        let pan = guide.endsWith('PAN LEFT') ? -1 : guide.endsWith('PAN RIGHT') ? 1 : 0
-        if (cover || cut === 'miss') {
-          // Acquire the parcel, then let it roll out of the frame.
-          if (guide.endsWith('ON TARGET')) taken = 1
-          if (taken) pan = 0
-          if (cut === 'miss' && labels.some(label => /miss(es)? left/.test(label))) taken = 0
+          if (cue.startsWith('LIVE') || cue.startsWith('HOLD')) keys.add('KeyE')
+          if (cue.startsWith('STAY')) verified = 0
         }
         if ((cover && missed) || save) {
-          pan = 0
-          if (!verified) verified = time
-          if (time - verified > .9) press('Space')
+          keys.clear()
+          if (!approached) approached = time
+          if (time - approached > .9) press('Space')
         }
-        if (approached !== pan) {
-          if (approached) up(approached < 0 ? 'ArrowLeft' : 'ArrowRight')
-          if (pan) down(pan < 0 ? 'ArrowLeft' : 'ArrowRight')
-          approached = pan
+        for (const key of ['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD', 'KeyE']) {
+          if (keys.has(key)) down(key)
+          else up(key)
         }
       } else if (site === 'showyourwork') {
         if (labels.includes('Project proof')) {
@@ -327,12 +376,10 @@ export function installMissionInput() {
         const choice = founderChoices[site][action - 1]
         if (choice && (instruction(choice[0]) || instruction('E   ' + choice[0]))) {
           if (!verified) verified = time
-          const delay = site === 'termsheetwar' ? 1.8 : 0.75
-          if (time - verified >= delay) {
+          if (time - verified >= .75) {
             if (choice[1] && !taken) {
               press(choice[1])
               taken = 1
-              if (site === 'termsheetwar') verified = time
             } else {
               press('KeyE')
               action++
