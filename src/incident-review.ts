@@ -23,7 +23,7 @@ export class IncidentReview extends Assignment {
   constructor(crew: Crew) {
     super(crew, {
       id: 'incidentreview', name: 'Everything Is Fine', area: 'Crissy Field', type: 'story',
-      ...hut, payout: 0, result: 'Beta service restored',
+      ...hut, payout: 0, result: 'Service restored',
       brief: 'Cut the ticket feed at the Warming Hut or risk a faster live rollback.',
     }, 'priya', [briefing, restored], 'incident', ['motor', 'looseleaf', 'page', 'breaker', 'relay', 'decline', 'ding'])
   }
@@ -32,7 +32,7 @@ export class IncidentReview extends Assignment {
 
   override get result() {
     const r = this.rollback
-    return this.job.result + '  ·  ' + (r.stopped ? 'Feed stopped' : 'Live rollback') + ' in ' + r.time.toFixed(1) + ' s'
+    return this.job.result + '  ·  ' + (r.stopped ? 'Feed stopped' : 'Live rollback') + '  ·  This\u00a0try\u00a0' + r.time.toFixed(1) + '\u00a0s'
   }
 
   protected begin(progress: Progress) {
@@ -64,7 +64,7 @@ export class IncidentReview extends Assignment {
     const title = this.job.name
     const r = this.rollback
     if (r.recovered) return { title, goal: '', dialogue: true }
-    const plan = { goal: '← Stop the feed first. It’s safer.', detail: 'Or go right: faster, but it can jam.' }
+    const plan = { goal: '← Stop the feed first, then roll back.', detail: 'Or roll back now: faster, but it can jam.' }
     if (this.briefing) return { title, ...plan, prompt: this.introPrompt, actionOnly: true }
     const task = { title, seconds: r.left, actionOnly: true }
     const pull = 'Hold and move left'
