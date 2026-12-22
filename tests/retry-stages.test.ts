@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { PerspectiveCamera } from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Objective } from '../src/assignment'
 import type { Controls } from '../src/controls'
@@ -61,6 +62,10 @@ function mission(index: number, failed: string[] = []) {
     const turn = angleDelta(crew.runner.yawView, bearing(crew.runner.position, destination))
     return { forward: 1, lookX: clamp(turn, -.06, .06) }
   }
+  const toCue = (): Input => {
+    const way = assignment.objective?.cue?.text.split(' ')[0]
+    return { side: way === 'LEFT' ? -1 : way === 'RIGHT' ? 1 : 0 }
+  }
   const fail = (input?: () => Input) => until(() => assignment.status === 'failed', input, 120)
   const retry = () => {
     expect(assignment.retryCheckpoint()).toBe(true)
@@ -80,7 +85,7 @@ function mission(index: number, failed: string[] = []) {
     if (state === 'restart') throw new Error('Replay lost')
     return state
   }
-  return { assignment, attempt, crew, step, until, goal, at, toMarker, fail, retry, verify }
+  return { assignment, attempt, crew, step, until, goal, at, toMarker, toCue, fail, retry, verify }
 }
 
 type Run = ReturnType<typeof mission>
@@ -164,16 +169,19 @@ describe('Stealth Mode', () => {
 // Missions that time out when nobody acts. A retry skips what came before.
 describe.each([
   { index: 0 }, { index: 1 }, { index: 3 }, { index: 4 }, { index: 7, walk: true }, { index: 8 },
-  { index: 11 }, { index: 14, walk: true }, { index: 16, walk: true }, { index: 19, walk: true }, { index: 20 },
-])('story $index', ({ index, walk }) => {
+  { index: 11 }, { index: 14, walk: true, idle: { forward: -1 } }, { index: 16, walk: true }, { index: 19, walk: true }, { index: 20 },
+])('story $index', ({ index, walk, idle }) => {
   it('retries the failed stage and verifies', () => {
     const run = mission(index)
     let presses = 0, moves = 0
     run.fail(() => {
-      const { prompt, seconds, goal } = run.assignment.objective!
+      const { prompt, seconds, goal, destination } = run.assignment.objective!
       // The pitch is untimed until the first move on the real board, so clear the warm-up and move once.
       if (/seat both bots/i.test(goal)) return { press: { 60: 'KeyD', 120: 'KeyS', 300: 'KeyD' }[++moves] }
-      if (walk && !prompt) return run.toMarker()
+      // Runway Weather has no marker: its practice cue says which way to run.
+      if (run.assignment.job.id === 'runwayweather' && goal.startsWith('Run to')) return run.toCue()
+      // The phones stay quiet until Miles moves.
+      if (walk && !prompt) return destination ? run.toMarker() : idle ?? {}
       if (!prompt || seconds !== undefined || presses > 12) return {}
       presses++
       return { press: 'KeyE', hold: 'KeyE' }
@@ -253,6 +261,26 @@ describe('later stages', () => {
     finishes(run, 'Retry second stop', act)
   })
 
+  it.each([
+    ['The investor called another car.', {}],
+    ['You missed the stop. Brake at the signal.', { forward: 1 }],
+    ['Stay on the test route.', { forward: 1, side: 1 }],
+  ])('puts Miles beside the robotaxi: %s', (reason, input) => {
+    const run = mission(3)
+    run.until(run.at('W to drive'), () => ({ press: run.assignment.objective!.prompt ? 'KeyE' : '' }))
+    run.fail(() => input)
+    expect(run.assignment.failure).toBe(reason)
+
+    const { runner, collision } = run.crew
+    expect(collision.blocked(runner.position)).toBe(false)
+    const crowded = runner.camera(new PerspectiveCamera(), 1 / 60, false)
+    expect(crowded).toBe(false)
+
+    run.retry()
+    expect(run.crew.driving.active).toBeDefined()
+    expect(run.goal()).toContain('W to drive')
+  })
+
   it('routes the cable again after timing out with it half laid', () => {
     const run = mission(4)
     const { position } = run.crew.runner
@@ -286,6 +314,16 @@ describe('later stages', () => {
     expect(trial.run.linked).toBe(3)
   })
 
+  it('reopens the quarter at the plan choice after three walkouts', () => {
+    const run = mission(16)
+    const act = (): Input => run.at('Pick how')() ? { press: 'KeyE' } : run.toCue()
+    run.step({ press: 'KeyE' })
+    run.until(run.at('Month 1'), act)
+    run.fail()
+    expect(run.attempt.errors).toBe(3)
+    finishes(run, 'Retry quarter', act)
+  })
+
   it('retakes the second photo after two bad shots', () => {
     const run = mission(2)
     const { assignment } = run
@@ -298,5 +336,23 @@ describe('later stages', () => {
     run.until(() => shot() === 1, shoot(true))
     run.fail(shoot(false))
     finishes(run, 'Retry photo 2', shoot(true))
+  })
+})
+
+describe('Everything Is Fine', () => {
+  it('shows the time of the winning try after a timeout', () => {
+    const run = mission(11)
+    expect(run.assignment.job.id).toBe('incidentreview')
+    run.fail()
+    const failedMs = run.attempt.activeMs
+    run.retry()
+    const prompt = (text: string) => () => run.assignment.objective?.prompt === text
+    run.until(prompt('Hold to stop feed'), () => ({ side: -1 }), 5)
+    run.until(run.at('Move right'), () => ({ hold: 'KeyE' }), 5)
+    run.until(prompt('Hold and move left'), () => ({ side: 1 }), 5)
+    run.until(() => run.assignment.status === 'done', () => ({ side: -1, hold: 'KeyE' }), 30)
+    const seconds = run.assignment.result.match(/^Service restored {2}· {2}Feed stopped {2}· {2}This\u00a0try\u00a0([\d.]+)\u00a0s$/)?.[1]
+    expect(Number(seconds)).toBeCloseTo((run.attempt.activeMs - failedMs) / 1000, 1)
+    expect(run.attempt.errors).toBe(1)
   })
 })

@@ -101,7 +101,7 @@ try {
   })
   const start = async () => {
     await p.keyboard.press('e')
-    await tick('name')
+    await tick('name', 1600)
     await p.keyboard.press('e')
     await tick('collect')
     await p.keyboard.down('w')

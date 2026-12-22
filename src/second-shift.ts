@@ -36,16 +36,16 @@ function direction(from: Point, to: Point) {
 
 const windowSeconds = 45
 const lines = [
-  spoken('Priya', 'Unplug a pager. Follow the red pulse to its box, then run a lead to another post. You’ve got forty-five seconds to back up all three.'),
-  spoken('Priya', 'Every alert has an owner and a backup. The enterprise buyer wants to see that same chain of custody on a real record.'),
+  spoken('Priya', 'Dev’s been on call since March. He’s started naming the alerts. Unplug a pager, follow the red pulse to its box, and run a lead to another post. Forty-five seconds for all three.'),
+  spoken('Priya', 'Every alert has an owner and a backup. That’s more than I can say for my last three relationships. Now the buyer wants to see a real record.'),
 ]
 
 // Sentence breaks in the three recordings, in playback seconds. Retakes share the same cue ID.
 const [second, third] = retakes[lines[0].audio] ?? []
 const briefingPauses = new Map([
-  [lines[0].text, [1.5, 6.1]],
-  [second, [2.3, 6.3]],
-  [third, [2.3, 6.7]],
+  [lines[0].text, [2.1, 4.1, 9.2]],
+  [second, [2.3, 6.3, 8.8]],
+  [third, [3.6, 7.7]],
 ])
 
 function briefingCaption(line: Line, time: number, heading: string) {
