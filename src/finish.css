@@ -132,13 +132,15 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
   .finish-detail { font-size: 1em; line-height: 1.35; }
   /* The buttons say it already. */
   .finish-note, .finish-share .campaign > div + p { display: none; }
+  .finish-share .unconfirmed { display: flex; align-items: center; gap: 1em; }
+  .finish-share .unconfirmed > p + div { flex: none; margin: 0; }
 }
 @media (max-height: 600px) {
   .finish-better { display: none; }
 }
 @media (max-height: 380px) {
   .finish-page { padding-block: 8px; }
-  .finish-kicker, .finish-share .campaign > p:not(:only-child) { display: none; }
+  .finish-kicker, .finish-share .campaign:not(.unconfirmed) > p:not(:only-child) { display: none; }
 }
 @media (max-width: 480px) {
   .finish-hint { display: none; }

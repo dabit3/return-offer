@@ -70,7 +70,7 @@ import { expose } from './viewfinder'
 import { TwinPeaks } from './twin-peaks'
 import { outsideDriftRoad, twinPeaksDriftId } from './twin-peaks-drift'
 import { ViralityHeat, type HeatTrigger } from './virality-heat'
-import { showInterruption } from './update-notice'
+import { showInterruption, unsavedFinish } from './update-notice'
 import { canSummonValet } from './valet'
 import { NeighborhoodBanner } from './neighborhood-banner'
 import { World } from './world'
@@ -257,7 +257,7 @@ export class Game {
       void this.travel(target)
     })
     controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active && !this.finish.visible) this.pause('map') }
-    window.addEventListener('pagehide', event => this.interruptMission(!event.persisted))
+    this.interruptOnExit()
     const reloadIfErased = () => {
       if (!this.career.erased) return
       this.busy = true
@@ -518,6 +518,14 @@ export class Game {
     if (job === this.firstJob) this.course.objects.add(this.opening.taxi)
   }
 
+  private interruptOnExit() {
+    // A page restored from the back/forward cache reloads, which hides it again. Count one exit.
+    window.addEventListener('pagehide', () => {
+      if (this.inOpening || this.active) this.interruptMission()
+      else if (!this.busy) this.career.checkpoint(this.runner.position, this.runner.yawView)
+    }, { once: true })
+  }
+
   private interruptMission(abandoned = true) {
     // Reloading from the update notice isn't giving up.
     if (this.updateNotice) abandoned = false
@@ -575,20 +583,21 @@ export class Game {
     if (!notice || notice === this.shownNotice || this.busy || this.atlas.visible || this.photo.active || this.view.contextLost) return
     this.shownNotice = notice
     if (!('completed' in notice)) {
-      this.notify(this.campaign.message, 8)
+      this.notify(this.career.stored ? this.campaign.message : unsavedFinish, 8)
       return
     }
     this.busy = true
     this.controls.reset()
     this.sound.pause(true)
     const finished = this.inOpening ? this.opening.stage === 'done' : !!this.active?.settled
-    this.updateNotice = showInterruption(notice, finished, () => location.reload(), () => {
+    const reload = this.career.stored ? () => location.reload() : undefined
+    this.updateNotice = showInterruption(notice, finished, reload, () => {
       this.updateNotice = undefined
       this.busy = false
       this.last = 0
       this.controls.reset()
       this.sound.pause(false)
-      if (notice.kind !== 'replay') this.notify('Playing without verification. Reload any time to pick it back up.', 6)
+      if (reload && notice.kind !== 'replay' && !notice.finished) this.notify('Playing without verification. Reload any time to pick it back up.', 6)
     })
   }
 

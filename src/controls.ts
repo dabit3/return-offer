@@ -334,6 +334,9 @@ export class Controls {
 
   get shortScreen() { return innerHeight <= 320 }
 
+  // A caption at the bottom of a landscape phone would cover a fixed overhead set.
+  get lowScreen() { return this.shortScreen || innerHeight < 480 && innerWidth > innerHeight }
+
   get compactTouchLayout() { return this.shortScreen && innerWidth > innerHeight }
 
   get pagerDock() {
