@@ -81,7 +81,7 @@ export class TireSmoke {
           p += .6 * noise(p + swirl.y * .35);
           float cloud = .55*noise(p*1.3) + .3*noise(p*2.9 - swirl.y*.3) + .15*noise(p*6.1);
           float r = length(vUv);
-          float density = smoothstep(1.,.1,r + .75*(.5-cloud)) * (1.-smoothstep(.7,1.,r));
+          float density = (1.-smoothstep(.1,1.,r + .75*(.5-cloud))) * (1.-smoothstep(.7,1.,r));
           // Thin the puff before its quad reaches the road.
           density *= smoothstep(0.,.38,vHeight) * (.7 + .5*cloud);
           vec3 haze = mix(vec3(.63,.58,.51),vec3(.118,.128,.16),dusk);
