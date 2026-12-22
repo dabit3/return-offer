@@ -437,6 +437,67 @@ it('can recover live, save the tape for dropoff and replay with a fresh tape', (
   expect(mission.objective?.tape).toBe('ready')
 })
 
+it('loads its own dodge cue, so a cold start is not silent', () => {
+  const { mission, sound } = keynote()
+  const load = vi.fn()
+  Object.assign(sound, { load, loadMissionDialogue: vi.fn() })
+  mission.preload()
+  expect(load.mock.calls.flat(2)).toContain('relay')
+})
+
+function dodgeCues({ mission, sound }: ReturnType<typeof keynote>) {
+  const state = mission as unknown as { shot: { dodging: boolean } }
+  const flips: number[] = [], cues: number[] = [], step = mission.step.bind(mission)
+  let time = 0, was = false
+  mission.step = (dt, look) => {
+    const heard = sound.play.mock.calls.length
+    step(dt, look)
+    time += dt
+    const { dodging } = state.shot
+    if (dodging && !was) flips.push(time)
+    was = dodging
+    if (sound.play.mock.calls.slice(heard).some(([name]) => name === 'relay')) cues.push(time)
+  }
+  // The first flip of each standoff, however long it hovers.
+  return { flips, cues, encounters: () => flips.filter((at, i) => !i || at - flips[i - 1] > .5) }
+}
+
+it.each([15, 30, 60])('cues the backing-off copy once per standoff at %i fps', fps => {
+  const run = keynote()
+  run.open()
+  run.track(1)
+  const { flips, cues, encounters } = dodgeCues(run)
+  run.track(2, fps)
+  expect(flips.length).toBeGreaterThan(10)
+  expect(cues).toHaveLength(2)
+  expect(cues).toEqual(encounters())
+})
+
+it('cues the copy again on a retake, after a retry and on a replay', () => {
+  const run = keynote()
+  const { mission, open, track, loseShot, start } = run
+  open()
+  track(1)
+  const { cues, encounters } = dodgeCues(run)
+  for (let heard = 0, i = 0; i < 3; i++) {
+    loseShot()
+    expect(cues.length).toBeGreaterThan(heard)
+    heard = cues.length
+  }
+  expect(mission.retryCheckpoint()).toBe(true)
+  const failed = cues.length
+  track(2)
+  expect(cues.length).toBeGreaterThan(failed)
+  mission.leave()
+  start()
+  open()
+  track(1)
+  const replayed = cues.length
+  track(2)
+  expect(cues.length).toBeGreaterThan(replayed)
+  expect(cues).toEqual(encounters())
+})
+
 it.each([1, 2, 3, 4])('scores a taped shot %i below filming it cleanly', count => {
   const shot = count - 1
   const attempt = (taped: boolean) => {

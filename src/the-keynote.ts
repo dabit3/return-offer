@@ -9,6 +9,7 @@ import { bearing, clamp, offset, smoothstep } from './math'
 import { printAspect, viewfinderSize } from './viewfinder'
 
 const tapeSeconds = 3.2
+const dodgeRearm = .5
 const yaw = -1.55
 const podium: Spot = { forward: 10.5, side: -1.6 }
 
@@ -17,6 +18,7 @@ export class TheKeynote extends FounderStation {
   private shot = new KeynoteShot(0)
   private misses = 0
   private missedHere = false
+  private sinceDodge = Infinity
   private tape: 'ready' | 'playing' | 'spent' = 'ready'
   private recorded = ''
   private sign = ''
@@ -32,7 +34,7 @@ export class TheKeynote extends FounderStation {
       id: 'thekeynote', name: 'The Keynote', area: 'Civic Center', type: 'story',
       x: 2848, z: -2131, yaw, payout: 0, result: 'Flagship keynote shipped',
       brief: 'Direct four live shots of the gold H-204. Keep its copy off the air.',
-    }, 'dev', 'launch', '#7ce0ff', 'FLAGSHIP KEYNOTE')
+    }, 'dev', 'launch', '#7ce0ff', 'FLAGSHIP KEYNOTE', ['relay'])
   }
 
   protected override get consolePoint() { return offset(this.job, yaw, 0, -2.2) }
@@ -70,6 +72,7 @@ export class TheKeynote extends FounderStation {
   private take(index: number) {
     const { runner, city } = this.crew
     this.shot = new KeynoteShot(index)
+    this.sinceDodge = Infinity
     this.stage?.snap(this.shot)
     this.moveBodies()
     if (this.phase !== 'work' && this.phase !== 'brief') return
@@ -256,8 +259,12 @@ export class TheKeynote extends FounderStation {
     this.moveBodies()
     if (shot.live) this.hint = ''
     if (shot.live && !wasLive) sound.play('click')
-    else if (shot.dodging && !wasDodging) sound.play('relay', .4)
+    else if (shot.dodging && !wasDodging) {
+      // The copy hovers at the edge of Miles' reach, so one standoff flips this every step.
+      if (this.sinceDodge >= dodgeRearm) sound.play('relay', .4)
+    }
     else if (shot.live && !before && shot.issue === 'Two robots') sound.play('decline', .4)
+    this.sinceDodge = shot.dodging ? 0 : this.sinceDodge + dt
     if (shot.done) return this.advance()
     if (shot.missed) {
       if (++this.misses === 3) {
