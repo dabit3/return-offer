@@ -190,6 +190,30 @@ it('retries only the failed test and keeps its mistakes', () => {
   expect(game.collision.objects.size).toBe(0)
 })
 
+it('sneaks again when the photo runs out of time', () => {
+  const game = setup()
+  const { mission } = game
+  game.catchWeights()
+  game.sneak()
+  game.until('The all-hands started without evals', () => [], 60)
+  expect(mission.retryCheckpoint()).toBe(true)
+  game.step()
+  expect(mission.objective?.goal).toMatch(/^Sneak/)
+  game.sneak()
+  game.photo()
+})
+
+it.each([-1, 1])('opens the camera on the photo spot when hugging side %d', side => {
+  const game = setup()
+  game.catchWeights()
+  game.until('Sneak', () => [])
+  game.until('Photograph', () => {
+    const go = game.mission.objective?.cue?.text === 'GO'
+    return [go ? side : 0, Number(go)]
+  })
+  expect(Math.abs(game.at().x)).toBeLessThan(0.6)
+})
+
 it('counts dropped weights and caught NaNs', () => {
   const drop = new WeightDrop()
   const events = []

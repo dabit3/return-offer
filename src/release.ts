@@ -282,7 +282,11 @@ export class Release extends Assignment {
         Object.assign(runner.position, { z: lab.z + z })
         runner.freeze(0, dt)
         runner.pose('scratch')
-      } else this.roam(dt, { x: 1.3, near: loadingLine, far: photoMark }, sneakPace)
+      } else {
+        // The lane narrows onto the photo spot.
+        const x = 0.5 + (aisle - 0.5) * (1 - this.sneaked)
+        this.roam(dt, { x, near: loadingLine, far: photoMark }, sneakPace)
+      }
       if (watch.step(dt, runner.speed)) {
         this.mistake()
         sound.play('decline')
