@@ -52,6 +52,7 @@ export class FirstHire extends Assignment {
   private bumped = false
   private tries = 0
   private beeps = 0
+  private beep?: ReturnType<Crew['sound']['play']>
   private closest = Infinity
   private was?: Spot
 
@@ -150,6 +151,8 @@ export class FirstHire extends Assignment {
     const enter = (state: typeof this.last) => {
       this.last = state
       this.timer = 0
+      this.beep?.source.stop()
+      this.beep = undefined
     }
     this.timer += dt
     const ahead = player.forward - bot.forward
@@ -171,22 +174,23 @@ export class FirstHire extends Assignment {
         enter('aim')
         this.tries++
         this.beeps = 0
-        sound.play('relay', 0.6, 0.8)
+        this.beep = sound.play('relay', 0.6, 0.8)
       }
     } else if (this.last === 'aim') {
       // Follow Miles until the lane locks, but always finish inside the doorway.
       const slope = across / Math.max(1, ahead)
       this.target = { forward: doorway, side: clamp(bot.side + (doorway - bot.forward) * slope, -2.5, 2.5) }
       const aim = aimTimes[(this.tries - 1) % aimTimes.length]
-      // Beeps come faster as the lock nears.
+      // Beeps come faster as the lock nears. Each cuts off the last, so the horn is never buried.
       while (this.beeps < 6 && this.timer >= aim * Math.sqrt((this.beeps + 1) / 7)) {
         this.beeps++
-        sound.play('relay', 0.3, 1 + 0.1 * this.beeps)
+        this.beep?.source.stop()
+        this.beep = sound.play('relay', 0.3, 1 + 0.1 * this.beeps)
       }
       if (!standing) enter('wait')
       else if (this.timer >= aim) {
         enter('lock')
-        sound.play('horn', 0.4, 1.5)
+        sound.play('horn', 0.6, 1.5)
       }
     } else {
       if (this.last === 'lock' && this.timer >= lockTime) {

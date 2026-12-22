@@ -121,6 +121,23 @@ it.each([15, 60])('catches the same late dodge at %s fps', fps => {
   expect(mission['attempt'].errors).toBe(1)
 })
 
+it('silences the countdown before the horn', () => {
+  const { mission, move, sound } = finale()
+  const ringing = new Set<object>()
+  let overlap = 0
+  sound.play.mockImplementation((name: string) => {
+    if (name === 'horn') overlap = ringing.size
+    if (name !== 'relay') return
+    const source = { stop: () => ringing.delete(source) }
+    ringing.add(source)
+    return { source }
+  })
+  move(2.4 / 4.32, 0, 1)
+  until(mission, move, 'STEP ASIDE')
+  expect(sound.play).toHaveBeenCalledWith('horn', expect.anything(), expect.anything())
+  expect(overlap).toBe(0)
+})
+
 it('points Miles behind the next bot, including after he runs past it', () => {
   const { mission, move, runner } = setup()
   move(0.1)
