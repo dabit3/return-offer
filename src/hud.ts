@@ -1353,12 +1353,11 @@ export class Hud {
     return top
   }
 
-  // The same screens where the stylesheet pins the phone button under VIEW.
   private get tightTouch() {
-    return this.controls.touch && this.layout.narrow && innerWidth <= 492 && innerHeight > 320
+    return this.controls.touch && this.layout.narrow && innerHeight > 320
   }
 
-  // On the smallest touch phones a passenger's caption fills the space between the card and the buttons.
+  // On small upright touch screens a passenger's caption fills the space between the card and the buttons.
   private crowdedCaption(data: Display): Bounds | undefined {
     if (!data.drive || !data.line || !this.tightTouch) return
     const { x, y, width: w, h } = this.subtitleLayout(data.line)

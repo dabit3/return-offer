@@ -37,7 +37,7 @@
 #phone-launch.phone-touch kbd { display: none; }
 #phone-launch.phone-touch { inset: 10px 160px auto auto; }
 @media (max-width: 492px) and (min-height: 321px) {
-  #phone-launch.phone-touch { top: 160px; right: 10px; }
+  #phone-launch.phone-touch { top: 160px; right: 10px; visibility: var(--crowded-controls, inherit); }
 }
 #founder-phone:not([hidden]) {
   display: flex;

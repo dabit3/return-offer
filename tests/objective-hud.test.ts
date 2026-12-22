@@ -875,15 +875,15 @@ function passengerHud(width: number, height: number) {
   return { hud, controls, scale, show }
 }
 
-it('keeps the ride card, caption, exit warning and route marker apart on a 320×440 touch screen', () => {
-  const { hud, controls, scale, show } = passengerHud(320, 440)
+it.each([[320, 440], [500, 440]])('keeps the ride card, caption, exit warning and route marker apart on a %i×%i touch screen', (width, height) => {
+  const { hud, controls, scale, show } = passengerHud(width, height)
   for (const alert of [true, false]) {
     const shown = show(passengerLine, alert)
     expect(shown.boxes).toHaveLength(alert ? 2 : 1)
     expect(shown.controls).toBe('hidden')
     const [caption, warning] = shown.boxes, [px, py] = shown.pin
     expect(py - 52 * scale).toBeGreaterThanOrEqual(caption[1] + caption[3])
-    if (warning) expect(warning[1]).toBeGreaterThanOrEqual(py)
+    if (warning) expect(warning[1] >= py || warning[1] + warning[3] <= caption[1]).toBe(true)
     for (const [x, y, w, h] of [...shown.boxes, [px - 20, py - 52 * scale, 40, 52 * scale]]) {
       for (const button of controls.touchLayout().values()) {
         const dx = button.x - Math.min(Math.max(button.x, x), x + w), dy = button.y - Math.min(Math.max(button.y, y), y + h)
@@ -905,8 +905,8 @@ it('points a marker moved beside the buttons toward the drop-off', () => {
   }
 })
 
-it.each([[500, 440], [480, 320], [568, 320], [667, 375], [844, 390]])(
-  'leaves the phone button up and the exit warning off the caption on a %i×%i touch screen', (width, height) => {
+it.each([[480, 320], [568, 320], [667, 375], [844, 390]])(
+  'leaves the radio and phone buttons up and the exit warning off the caption on a %i×%i touch screen', (width, height) => {
     const { boxes, controls } = passengerHud(width, height).show(passengerLine)
     expect(controls).toBe('')
     const [caption, warning] = boxes.length > 1 ? boxes : [boxes[0]]
