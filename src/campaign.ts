@@ -123,8 +123,11 @@ export class Campaign {
     const { id } = cursor
     const sequence = cursor.sequence++
     const send = () => request('/' + id, { sequence, action, frames, pitch })
+    const earlier = this.queue
     const upload = send().catch(async () => {
       await new Promise(resolve => setTimeout(resolve, 1000))
+      // The server refuses a batch that overtakes an earlier one.
+      await earlier
       if (this.status === cursor) return send()
     }).catch(async error => {
       // Only the most recent batch is replayable. A later commit proves the

@@ -175,6 +175,121 @@ describe('campaign verification', () => {
     expect(campaign.online).toBe(true)
   }, 30_000)
 
+  // The worker loads the city before its first replay. Hold it there while batches arrive.
+  async function coldStart() {
+    const job = { id: 'localhost', type: 'story' } as Job
+    const career = new Career([job], [])
+    const { campaign } = career
+    const { scores, ledger } = setup()
+    const started = scores.start('owner', now)
+    const sound = { endedCues: 0 } as Sound
+    const replay = Replay.prototype.play
+    const replayed: number[] = []
+    const refused: number[] = []
+    let warm = () => {}
+    const starting = new Promise<void>(resolve => { warm = resolve })
+    vi.spyOn(Replay.prototype, 'play').mockImplementation(async function (this: Replay, request) {
+      await starting
+      replayed.push(request.batch.sequence)
+      return replay.call(this, request)
+    })
+    const clock = { time: now, late: -1 }
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url === './api/campaigns') return Response.json(started)
+      const payload = JSON.parse(String(init.body))
+      const time = clock.time
+      if (payload.sequence === clock.late) {
+        clock.late = -1
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+      try {
+        return Response.json(await scores.play('owner', started.id, payload, time, ledger))
+      } catch (error) {
+        if (!(error instanceof Invalid)) throw error
+        refused.push(error.status)
+        return new Response(null, { status: error.status })
+      }
+    })
+    await campaign.connect(career)
+    campaign.begin(job, career, sound)
+    const upload = (frames = batchSize, end?: 'running') => {
+      campaign['frames'] = Array(frames).fill(idle)
+      clock.time += Math.ceil(frames * 1000 / 60)
+      campaign.flush(sound, end)
+    }
+    return { job, campaign, scores, ledger, id: started.id, clock, replayed, refused, upload, warm }
+  }
+
+  it.each([3, 6])('keeps verification when %i batches overlap on a freshly started server', async count => {
+    const { campaign, scores, id, replayed, refused, upload, warm } = await coldStart()
+    for (let i = 0; i < count; i++) upload()
+    // Outlast the client's one-second retry while the first batch is still replaying.
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    warm()
+    await campaign.uploaded
+    expect(campaign.online).toBe(true)
+    expect(refused).toEqual([])
+    // Later batches still fit the server's real-time limit.
+    upload()
+    await campaign.uploaded
+    expect(campaign.recording).toBe(true)
+    expect(refused).toEqual([])
+    expect(replayed).toEqual(Array.from({ length: count + 1 }, (_, i) => i))
+    const resumed = await scores.resume('owner', id)
+    expect(resumed).toMatchObject({ sequence: count + 1, phase: 'running' })
+    expect(resumed.restart?.activeMs).toBeCloseTo((count + 1) * batchSize * 1000 / 60)
+  }, 30_000)
+
+  it('waits for earlier batches before retrying one that overtook them', async () => {
+    const { campaign, scores, id, clock, replayed, refused, upload, warm } = await coldStart()
+    upload()
+    clock.late = 1
+    for (let i = 0; i < 3; i++) upload()
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    expect(refused).toEqual([409, 409])
+    warm()
+    await campaign.uploaded
+    expect(campaign.online).toBe(true)
+    expect(replayed).toEqual([0, 1, 2, 3])
+    expect(scores.read('owner', id)).toMatchObject({ sequence: 4, phase: 'running' })
+  }, 30_000)
+
+  it('keeps every batch and charges one error when the page closes during a slow first replay', async () => {
+    const { job, campaign, scores, id, refused, upload, warm } = await coldStart()
+    for (let i = 0; i < 3; i++) upload()
+    upload(60, 'running')
+    const reload = scores.resume('owner', id)
+    warm()
+    const activeMs = (3 * batchSize + 60) * 1000 / 60
+    for (const resumed of [await reload, await scores.resume('owner', id)]) {
+      expect(resumed).toMatchObject({ sequence: 4, restart: { id: job.id, errors: 1 } })
+      expect(resumed.restart?.activeMs).toBeCloseTo(activeMs)
+    }
+    await campaign.uploaded
+    expect(campaign.online).toBe(true)
+    expect(refused).toEqual([])
+  }, 30_000)
+
+  it('queues only consecutive batches, up to a limit, at their arrival time', async () => {
+    const { scores, ledger, id, replayed, warm } = await coldStart()
+    const send = (sequence: number, time: number, frames = batchSize) => scores.play('owner', id,
+      { action: sequence ? 'play' : 'begin', sequence, frames: Array(frames).fill(idle) }, time, ledger)
+    const at = (sequence: number) => now + (sequence + 1) * 3000
+    const queued = [send(0, at(0)), send(1, at(1))]
+    for (const sequence of [0, 1, 3]) await expect(send(sequence, at(3))).rejects.toMatchObject({ status: 409 })
+    for (let i = 2; i < 8; i++) queued.push(send(i, at(i)))
+    await expect(send(8, at(8))).rejects.toMatchObject({ status: 409 })
+    warm()
+    await Promise.all(queued)
+    expect(replayed).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    // Queueing doesn't let inputs run faster than real time.
+    const rushed = [send(8, at(8)), send(9, at(8)), send(10, at(8))]
+    const results = await Promise.allSettled(rushed)
+    expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected', 'rejected'])
+    expect(results[1]).toMatchObject({ reason: { status: 429 } })
+    expect(scores.read('owner', id)).toMatchObject({ sequence: 9 })
+  }, 30_000)
+
   it('binds bids to the owner and pitch, not the name chosen before a Startup replay', async () => {
     vi.stubGlobal('document', undefined)
     const { Fundraiser } = await import('../server/replay/headless')

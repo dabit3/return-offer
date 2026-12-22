@@ -13,6 +13,9 @@ const uid = () => randomBytes(16).toString('hex')
 const validId = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)
 const missionCount = 25
 const expiry = 90 * 86400_000
+// A first replay can take 15 seconds while the worker loads the city. The game
+// sends a batch every three seconds, plus one when the page closes.
+const maxPending = 8
 const defaultFile = join(homedir(), '.local/share/return-offer/scores.sqlite')
 
 interface Row {
@@ -140,10 +143,10 @@ export class Campaigns {
     const row = this.find(owner, id)
     const hash = digest(JSON.stringify(batch))
     if (batch.sequence === row.sequence - 1 && hash === row.last) return status(row)
-    // One closing keepalive may arrive while the preceding batch is in flight.
+    // Batches may queue behind a slow replay, but only in order and without gaps.
     const previous = this.busy.get(id)
-    if (row.link || batch.sequence !== row.sequence + Number(!!previous) ||
-        (previous && previous.sequence !== row.sequence)) throw new Invalid(409)
+    if (row.link || batch.sequence !== (previous ? previous.sequence + 1 : row.sequence) ||
+        batch.sequence >= row.sequence + maxPending) throw new Invalid(409)
     const result = previous
       ? previous.result.then(() => this.accept(owner, this.find(owner, id), batch, hash, now, ledger))
       : this.accept(owner, row, batch, hash, now, ledger)
