@@ -110,7 +110,6 @@ export class ReturnOffer extends Assignment {
   private internAt = 0
   private hits = 0
   private missed = 0
-  private hailed = false
   private started = false
   private late = false
   private greeted = false
@@ -161,7 +160,7 @@ export class ReturnOffer extends Assignment {
     }
     this.enter('chase')
     this.hits = this.missed = 0
-    this.hailed = this.started = this.greeted = false
+    this.started = this.greeted = false
     this.at = startAt + 12
     this.internAt = startAt + 5
     this.device.visible = this.scanner.visible = false
@@ -194,17 +193,17 @@ export class ReturnOffer extends Assignment {
   }
 
   private get cutoff() { return roadPose(this.route.road, this.at + 6, 4.05) }
-  private get besideCab() { return distance(this.crew.runner.position, this.taxi) < 6.5 }
   private get canFlag() {
     const p = this.crew.runner.position
-    // Sprinting on past the cab still leaves a few seconds to flag it.
-    return distance(p, this.taxi) < 10 && this.route.road.closest(p).s > this.at + .5
+    const away = distance(p, this.taxi)
+    // Anywhere close works, even at the bumper. Ahead of the cab there is more room.
+    return away < 4.5 || (away < 10 && this.route.road.closest(p).s > this.at + .5)
   }
 
   private get chaseHint() {
     const { controls } = this.crew
-    if (controls.touch) return 'Push the stick all the way to sprint, tap ACT as you pass'
-    return controls.gamepad ? 'Hold RB to sprint, press A as you pass' : 'Hold W + Shift to sprint, press E as you pass'
+    if (controls.touch) return 'Push the stick all the way to sprint, tap ACT near the cab'
+    return controls.gamepad ? 'Hold RB to sprint, press A near the cab' : 'Hold W + Shift to sprint, press E near the cab'
   }
 
   private get trunk() { return offset(this.taxi, this.taxi.yaw, -this.taxi.halfLength) }
@@ -233,10 +232,9 @@ export class ReturnOffer extends Assignment {
     const reach = this.crew.runner.position
     switch (this.phase) {
       case 'chase': return {
-        title, goal: this.hailed ? 'Keep going! Get ahead of the cab.'
-          : 'Sprint past the cab on its right.' + (this.started ? '' : ' It leaves when you move.'), destination: this.cutoff, direct: true,
+        title, goal: 'Sprint to the cab and flag it down.' + (this.started ? '' : ' It leaves when you move.'), destination: this.cutoff, direct: true,
         seconds: (escape - this.at) / speed, detail: this.chaseHint,
-        prompt: this.canFlag ? 'Flag down robotaxi' : this.besideCab && !this.hailed ? 'Flag it as you pass' : undefined,
+        prompt: this.canFlag ? 'Flag down robotaxi' : undefined,
       }
       case 'stop': return { title, goal: 'Robotaxi stopped.', dialogue: true }
       case 'dance': return {
@@ -285,9 +283,7 @@ export class ReturnOffer extends Assignment {
         this.drive(dt)
         this.runIntern(dt)
         this.walk(dt, this.cutoff)
-        // A tap beside the cab counts once Miles gets in front of it.
-        this.hailed = this.besideCab && (this.hailed || use)
-        if ((inReach || this.canFlag) && (use || this.hailed || controls.down('KeyE'))) {
+        if ((inReach || this.canFlag) && (use || controls.down('KeyE', 'Enter'))) {
           taxi.speed = 0
           taxi.brake(true)
           intern.pose('idle')
@@ -296,7 +292,7 @@ export class ReturnOffer extends Assignment {
           this.enter('stop')
         } else if (this.at >= escape) {
           intern.pose('idle')
-          this.fail('The cab got away. ' + this.chaseHint + ' on its right.')
+          this.fail('The cab got away. ' + this.chaseHint + '.')
         }
         break
       }
