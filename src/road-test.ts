@@ -234,7 +234,7 @@ export class RoadTest extends Assignment {
     }
     const before = this.cut
     this.cut += dt
-    this.robotAt(this.cut < 2.8 ? curb * (1 - smoothstep(0, 1.1, this.cut)) : -9.8 * smoothstep(2.8, 5, this.cut))
+    this.robotAt(this.cut < 2.4 ? curb * (1 - smoothstep(0, 1.1, this.cut)) : -10.5 * smoothstep(2.4, 4.2, this.cut))
     if (this.dodged < 0 && (gap < -4 || (before < 4.2 && this.cut >= 4.2))) this.dodged = 0
   }
 
@@ -284,9 +284,6 @@ export class RoadTest extends Assignment {
           task.goal = 'Hold ' + brake + ' to stop, or steer around the robot.'
           target = this.robot.position
           task.cue = { text: 'ROBOT CUTTING IN', warning: true }
-        } else if (this.dodged >= 0 && this.dodged < 1.8) {
-          task.goal = go + ' to drive, ' + brake + ' to stop in the green box.'
-          task.cue = { text: 'INTERVENTION LOGGED' }
         } else if (this.passed) {
           task.goal = (controls.touch ? 'Drag down' : 'Hold ' + (controls.gamepad ? 'LT' : 'S')) + ' to back into the box.'
           task.cue = { text: 'TOO FAR · BACK UP', warning: true }
@@ -299,6 +296,9 @@ export class RoadTest extends Assignment {
         } else if (this.pace === 'fast') {
           task.goal = (controls.touch ? 'Let go of the stick' : 'Let go of ' + go) + '. Hold ' + brake + ' at the yellow line.'
           task.cue = { text: 'TOO FAST · BRAKE IN ' + Math.round(this.untilBrake) + ' M', warning: true }
+        } else if (this.dodged >= 0 && this.dodged < 1.8) {
+          task.goal = go + ' to drive, ' + brake + ' to stop in the green box.'
+          task.cue = { text: 'INTERVENTION LOGGED' }
         } else if (inside) {
           task.goal = 'Hold ' + brake + ' to stop here.'
           task.cue = { text: 'IN THE BOX · STOP' }
