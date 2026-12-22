@@ -186,7 +186,7 @@ export class World {
   readonly stuntCrests: readonly StuntCrest[]
   private stuntMarkers: ReturnType<typeof launchMarkers>
 
-  constructor(private view: View, city: City, assets: Assets, collision: Collision) {
+  constructor(view: View, city: City, assets: Assets, collision: Collision) {
     const { scene } = view
     this.scene = scene
     this.time = view.uniforms.time
@@ -251,7 +251,6 @@ export class World {
     this.update(p, this.time.value)
     await Promise.all([this.terrain.ready(p), this.landmarks.ready(p)])
     while (this.pending.length) this.loadBlock()
-    await this.view.upload(this.roadside.textures)
     this.roadside.update(p, this.blocks, this.buildings.walls)
   }
 

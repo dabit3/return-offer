@@ -1,9 +1,8 @@
 import { Group, Mesh, MeshStandardMaterial, Scene, Texture } from 'three'
-import type { WebGLRenderer } from 'three'
 import { expect, it, vi } from 'vitest'
 import { Landmarks } from '../src/landmarks'
 import { View } from '../src/render'
-import { keepEncoded, releaseHiddenImageTextures, uploadTextures } from '../src/texture-residency'
+import { releaseHiddenImageTextures } from '../src/texture-residency'
 
 it('releases only uploaded image textures no longer used by a visible scene group', () => {
   class Image {}
@@ -92,138 +91,42 @@ it('releases only the scenery left behind, including atlases bound as shader uni
   }
 })
 
-it('uploads a background decode once and keeps the image as the restorable source', async () => {
-  const bitmap = { close: vi.fn() }
-  const decode = vi.fn(async () => bitmap)
-  vi.stubGlobal('createImageBitmap', decode)
-  try {
-    const image = {}, failed = {}
-    keepEncoded(image, async () => new Blob())
-    keepEncoded(failed, async () => { throw new Error('offline') })
-    const a = new Texture(image), b = new Texture(image), missing = new Texture(failed)
-    const seen: unknown[] = [], uploaded = new Set<Texture>()
-    const gl = {
-      getContext: () => ({ isContextLost: () => false }),
-      properties: { has: (texture: Texture) => uploaded.has(texture) },
-      initTexture: (texture: Texture) => { seen.push(texture.image); uploaded.add(texture) },
-    } as unknown as WebGLRenderer
-    await uploadTextures(gl, [a, b, missing])
-    await uploadTextures(gl, [a, b])
-    expect(decode).toHaveBeenCalledTimes(1)
-    expect(seen).toEqual([bitmap, bitmap])
-    expect(a.image).toBe(image)
-    expect(uploaded.has(missing)).toBe(false)
-    expect(bitmap.close).toHaveBeenCalledTimes(1)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-class Image {}
-
-// Real districts, eviction and uploads over a stand-in for the GPU.
-function streaming(sites: { x: number, maps: Texture[] }[]) {
-  const uploaded = new Set<unknown>()
-  const scene = new Scene()
-  const districts = sites.map(({ x, maps }) => {
-    const root = new Group()
-    root.add(...maps.map(map => new Mesh(undefined, new MeshStandardMaterial({ map }))))
-    for (const map of new Set(maps)) map.addEventListener('dispose', () => uploaded.delete(map))
-    scene.add(root)
-    return { site: { x, z: 0, range: 100 }, root, built: true, resident: false, retry: 0 }
-  })
-  const turns: (() => void)[] = []
-  const view = Object.assign(Object.create(View.prototype), {
-    scene, uniformsOf: () => undefined, uploadTurn: () => new Promise<void>(resolve => turns.push(resolve)),
-    gl: {
-      getContext: () => ({ isContextLost: () => false }), getRenderTarget: () => null, setRenderTarget() {},
-      compileAsync: async () => {},
-      properties: { has: (key: unknown) => uploaded.has(key), get: () => ({}) },
-      initTexture: (texture: Texture) => { uploaded.add(texture) },
-    },
-  })
-  const landmarks = Object.assign(Object.create(Landmarks.prototype), { view, districts, paced: () => true })
-  const settle = () => new Promise(resolve => setTimeout(resolve))
-  return {
-    uploaded, turns, settle,
-    move: (x: number) => landmarks.update({ x, z: 0 }, 0),
-    finish: async () => {
-      await settle()
-      while (turns.length) {
-        for (const turn of turns.splice(0)) turn()
-        await settle()
-      }
-    },
-  }
-}
-
-function encodedTexture() {
-  const image = new Image()
-  keepEncoded(image, async () => new Blob())
-  return new Texture(image as HTMLImageElement)
-}
-
-function stubImages() {
+it('releases a texture shared by two districts once the player has left both', () => {
+  class Image {}
   vi.stubGlobal('HTMLImageElement', Image)
-  vi.stubGlobal('createImageBitmap', async () => ({ close() {} }))
-}
-
-it('holds no scenery textures when the player leaves mid-preload, and restores them on return', async () => {
-  stubImages()
   try {
-    const maps = Array.from({ length: 6 }, encodedTexture)
-    const { uploaded, turns, settle, move, finish } = streaming([{ x: 0, maps }])
+    const shared = new Texture(new Image()), own = new Texture(new Image())
+    const uploaded = new Set<unknown>()
+    for (const map of [shared, own]) map.addEventListener('dispose', () => uploaded.delete(map))
+    const scene = new Scene()
+    const districts = [{ x: 0, maps: [shared, own] }, { x: 200, maps: [shared] }].map(({ x, maps }) => {
+      const root = new Group()
+      root.add(...maps.map(map => new Mesh(undefined, new MeshStandardMaterial({ map }))))
+      scene.add(root)
+      return { site: { x, z: 0, range: 100 }, root, built: true, resident: false, retry: 0 }
+    })
+    const view = Object.assign(Object.create(View.prototype), {
+      scene, uniformsOf: () => undefined, gl: { getContext: () => ({ isContextLost: () => false }), properties: { has: (key: unknown) => uploaded.has(key) } },
+    })
+    const landmarks = Object.assign(Object.create(Landmarks.prototype), { view, districts })
+    const move = (x: number) => {
+      landmarks.update({ x, z: 0 }, 0)
+      // Drawing uploads the textures of visible scenery.
+      for (const { root } of districts) {
+        if (root.visible) root.traverse(node => { if (node instanceof Mesh) uploaded.add(node.material.map) })
+      }
+    }
     move(0)
-    await settle()
-    turns.shift()!()
-    await settle()
-    expect(uploaded.size).toBe(1)
-    move(2000)
-    await finish()
-    expect(uploaded.size).toBe(0)
-
-    move(0)
-    await settle()
-    move(2000)
-    move(0)
-    await finish()
-    expect(uploaded.size).toBe(maps.length)
-    move(2000)
-    expect(uploaded.size).toBe(0)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-it('releases a texture shared by two districts once the player has left both', async () => {
-  stubImages()
-  try {
-    const shared = encodedTexture()
-    const { uploaded, move, finish } = streaming([{ x: 0, maps: [shared] }, { x: 200, maps: [shared] }])
-    move(100)
-    await finish()
-    expect(uploaded.has(shared)).toBe(true)
+    move(200)
+    expect(uploaded).toEqual(new Set([own, shared]))
     move(700)
-    expect(uploaded.has(shared)).toBe(true)
+    expect(uploaded).toEqual(new Set([shared]))
     move(900)
-    expect(uploaded.has(shared)).toBe(false)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
-it('frees the decoded copy when an upload fails', async () => {
-  const bitmap = { close: vi.fn() }
-  vi.stubGlobal('createImageBitmap', async () => bitmap)
-  try {
-    const texture = encodedTexture(), image = texture.image
-    const gl = {
-      getContext: () => ({ isContextLost: () => false }), properties: { has: () => false },
-      initTexture: () => { throw new Error('upload failed') },
-    } as unknown as WebGLRenderer
-    await expect(uploadTextures(gl, [texture])).rejects.toThrow('upload failed')
-    expect(texture.image).toBe(image)
-    expect(bitmap.close).toHaveBeenCalledTimes(1)
+    expect(uploaded.size).toBe(0)
+    move(0)
+    expect(uploaded).toEqual(new Set([own, shared]))
+    move(900)
+    expect(uploaded.size).toBe(0)
   } finally {
     vi.unstubAllGlobals()
   }

@@ -12,7 +12,7 @@ import { Lamps } from './lamps'
 import { vaultLight } from './vault-light'
 import { separateShadowMaterials } from './shadow-materials'
 import { CameraBlend, lens, LensHistory, metering } from './lens'
-import { imageTextures, releaseHiddenImageTextures, uploadTextures } from './texture-residency'
+import { releaseHiddenImageTextures } from './texture-residency'
 import { fringeName } from './assets'
 
 function updateDynamicMatrices(scene: T.Scene) {
@@ -274,10 +274,8 @@ export class View {
   private uniformsOf = (material: T.Material) =>
     (this.gl.properties.get(material) as { uniforms?: Record<string, { value: unknown }> }).uniforms
 
-  // Compile and upload scenery before it joins the scene. While the game is
-  // running, spread the uploads over successive frames. Stop once the player
-  // has left, as nothing would release textures that arrive after that.
-  async preload(root: T.Object3D, paced: () => boolean, wanted?: () => boolean) {
+  // Compile scenery before it joins the scene.
+  async compile(root: T.Object3D) {
     if (this.contextLost) return
     const previous = this.gl.getRenderTarget()
     this.gl.setRenderTarget(this.target)
@@ -288,26 +286,6 @@ export class View {
       this.gl.setRenderTarget(previous)
     }
     await compiled
-    await uploadTextures(this.gl, imageTextures(root, this.uniformsOf), async () => {
-      if (paced()) await this.uploadTurn()
-    }, wanted)
-  }
-
-  uploadVisible() {
-    return this.upload(imageTextures(this.scene, this.uniformsOf, true))
-  }
-
-  upload(textures: Iterable<T.Texture>) {
-    return uploadTextures(this.gl, textures)
-  }
-
-  private queued = Promise.resolve()
-  private uploadTurn() {
-    return this.queued = this.queued.then(() => new Promise(resolve => {
-      requestAnimationFrame(() => resolve())
-      // Background tabs draw no frames.
-      setTimeout(resolve, 100)
-    }))
   }
 
   get duskEnabled() { return this.weather.mood === 'neon-dusk' }
@@ -419,7 +397,6 @@ export class View {
     this.gl.setRenderTarget(this.target)
     try {
       await this.gl.compileAsync(this.scene, this.camera)
-      await this.uploadVisible()
       if (!this.contextLost) {
         this.gl.setRenderTarget(this.clouds)
         this.marine.render(this.gl)

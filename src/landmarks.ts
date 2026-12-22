@@ -1,8 +1,7 @@
 import * as T from 'three'
 import { buildSutroFounder, sutroFounderSite } from './sutro-founder'
 import { alamoSquare, buildAlamoSquare, buildTunnelTops, overlookWalk, tunnelTops } from './overlook-founders'
-import type { Assets, Prop } from './assets'
-import { runPool } from './pool'
+import { runPool, type Assets, type Prop } from './assets'
 import type { City } from './city'
 import type { Collision } from './collision'
 import { buildPark, parkModels, southPark } from './south-park'
@@ -157,7 +156,7 @@ export class Landmarks {
     private lombardTrial: LombardTrial,
     private scooterCourse: ReturnType<typeof slalomCourse>,
     private twinPeaksDrift: TwinPeaksDrift, private dusk: { value: number },
-    private view: Pick<View, 'preload' | 'releaseTextures'>) {
+    private view: Pick<View, 'compile' | 'releaseTextures'>) {
     this.city = city
     this.assets = assets
     this.leaves = leaves
@@ -228,10 +227,6 @@ export class Landmarks {
       return { site, root, built: false, resident: false, retry: 0 }
     })
   }
-
-  // Behind a loading screen there are no frames to protect.
-  private arriving = false
-  private paced = () => !this.arriving
 
   private load(district: District) {
     if (district.built || performance.now() < district.retry) return
@@ -339,7 +334,7 @@ export class Landmarks {
           node.matrixWorldAutoUpdate = false
         })
       }
-      await this.view.preload(group, this.paced)
+      await this.view.compile(group)
       root.add(group)
       root.matrixWorldAutoUpdate = !!district.animate && root.visible
       district.built = district.resident = true
@@ -354,12 +349,7 @@ export class Landmarks {
     const close = this.districts.filter(({ site }) => distance(p, site) < Math.min(550, site.range))
     // Fast travel drops the textures of every hidden district.
     for (const district of this.districts) district.resident &&= district.root.visible
-    this.arriving = true
-    try {
-      await Promise.all(close.map(district => this.load(district)))
-    } finally {
-      this.arriving = false
-    }
+    await Promise.all(close.map(district => this.load(district)))
   }
 
   update(p: Point, time: number) {
@@ -368,11 +358,8 @@ export class Landmarks {
       const { site, root } = district
       const range = distance(p, site)
       if (range < site.range + 160) {
-        if (!district.built) void this.load(district)
-        else if (!district.resident) {
-          district.resident = true
-          void this.view.preload(root, this.paced, () => district.resident)
-        }
+        if (district.built) district.resident = true
+        else void this.load(district)
       } else if (district.resident && range > site.range + 480) {
         district.resident = false
         left = true

@@ -642,7 +642,6 @@ export class Game {
       this.populate(0)
       const eyes = runner.camera(this.view.camera, 1)
       this.view.releaseHiddenTextures()
-      await this.view.uploadVisible()
       this.view.render(eyes ? runner.model : undefined)
       if (this.inOpening) this.career.state.assignment = this.firstJob.id
       this.career.checkpoint(runner.position, runner.yawView)
