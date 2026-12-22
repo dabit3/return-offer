@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { frameShot, type Crew, type Objective } from './assignment'
 import { FounderStation } from './founder-station'
-import { distance, mix, offset, smoothstep } from './math'
+import { angleDelta, distance, mix, offset, smoothstep } from './math'
 import { backup, deadline, ReceiptReview } from './receipt-review'
 
 const goals = {
@@ -141,10 +141,12 @@ export class ShowYourWork extends FounderStation {
   }
 
   // A phone's shoulder view is too narrow for the title, so it eases back to fit the desk as Miles arrives.
+  // Turning the camera hands back the normal view, because walking always follows that heading.
   private arrival(cam: T.PerspectiveCamera) {
     const { runner, city } = this.crew
     if (this.phase !== 'walk' || cam.aspect >= 1 || runner.firstPerson) return false
     const near = 1 - smoothstep(0.85, 2.8, distance(runner.position, this.approach))
+      * (1 - smoothstep(0.1, 0.5, Math.abs(angleDelta(runner.yawView, this.job.yaw!))))
     if (!near) return false
     runner.camera(cam, 1 / 60, false)
     const { position, quaternion, fov } = cam
