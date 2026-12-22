@@ -339,7 +339,7 @@ it('names the turn and its key again for Toni once the player has already turned
   mission.step(.1, 0)
   runner.position = { ...position('kim') }
   mission.step(.1, 0)
-  for (const [angle, cue] of [[3, 'TURN RIGHT TO TONI: HOLD O'], [-3, 'TURN LEFT TO TONI: HOLD I']] as const) {
+  for (const [angle, cue] of [[2.5, 'TURN RIGHT TO TONI: HOLD O'], [-2.5, 'TURN LEFT TO TONI: HOLD I']] as const) {
     Object.assign(runner, { yawView: bearing(runner.position, position('toni')) - angle })
     expect(mission.objective?.cue?.text).toBe(cue + ' OR DRAG MOUSE')
   }
@@ -370,7 +370,7 @@ function rescue() {
     return shown
   }
   begin()
-  return { mission, look, catchNext, start, begin }
+  return { mission, runner, controls, look, catchNext, start, begin }
 }
 const turnTo = (name: string) => `TURN RIGHT TO ${name}: USE RIGHT THUMB`
 
@@ -392,6 +392,81 @@ it('shows the turn again whenever the player looks away before reading who to ca
   expect(shown['CATCH KIM NEXT'] / 60).toBeCloseTo(1, 1)
   expect(shown.none).toBeGreaterThan(0)
   expect(look('kim', .5, 1)).toEqual({ none: 60 })
+})
+
+it.each([['kim', 0], ['toni', 1]] as const)('shows the turn again when the player runs past %s after turning', (name, caught) => {
+  const { mission, runner, controls, look, catchNext, start, begin } = rescue()
+  const turnTo = (name: string) => {
+    controls.lookX = .1
+    look(name, 1.5, .5)
+    controls.lookX = 0
+    look(name, 0, 2)
+  }
+  if (caught) {
+    turnTo('kim')
+    catchNext()
+  }
+  const cue = () => mission.objective?.cue?.text
+  const target = mission.site.getObjectByName(name)!.position
+  turnTo(name)
+  expect(cue()).toBeUndefined()
+
+  // Runs by 3 m to the side, just out of reach, without turning.
+  const run = (ahead: number) => {
+    runner.position = { x: target.x + 3, z: target.z - ahead }
+    Object.assign(runner, { yawView: bearing({ x: 0, z: 1 }, { x: 0, z: 0 }) })
+    mission.step(1 / 60, 0)
+  }
+  for (let ahead = -8; ahead < 2; ahead += .1) {
+    run(ahead)
+    expect(cue()).toBeUndefined()
+  }
+  for (let ahead = 4; ahead < 12; ahead += .1) {
+    run(ahead)
+    expect(cue()).toMatch(new RegExp(`^TURN (LEFT|RIGHT) TO ${name.toUpperCase()}: USE RIGHT THUMB$`))
+  }
+  expect(look(name, 0, .5)).toEqual({ none: 30 })
+  expect(look(name, 2, .5)).toEqual({ none: 30 })
+
+  run(4)
+  run(12)
+  expect(cue()).toMatch(/^TURN/)
+  // Running back toward them still facing away keeps the cue up.
+  run(4)
+  expect(cue()).toMatch(/^TURN/)
+  catchNext()
+  expect(cue() ?? '').not.toContain(name.toUpperCase())
+  mission.leave()
+  start()
+  begin()
+  look('kim', 0, .5)
+  expect(look('kim', 0, 3)).toEqual({ 'CATCH KIM NEXT': expect.any(Number), none: expect.any(Number) })
+})
+
+it('holds the turn cue steady straight behind the player and at the edge of view', () => {
+  const { mission, look } = rescue()
+  const cue = () => mission.objective?.cue?.text
+  look('kim', 3, .1)
+  const first = cue()
+  for (const angle of [3.1, -3.1, 3.05, -3.05]) expect(look('kim', angle, .1)).toEqual({ [first!]: 6 })
+  look('kim', -2, .1)
+  expect(cue()).toBe('TURN LEFT TO KIM: USE RIGHT THUMB')
+  for (const angle of [-.74, -.7, -.74, -.65]) expect(look('kim', angle, .1)).toEqual({ [cue()!]: 6 })
+  for (const angle of [-.55, -.7, -.65]) expect(look('kim', angle, .1)).toEqual({ 'CATCH KIM NEXT': 6 })
+  look('kim', -.8, 1 / 60)
+  const shown = look('kim', -.5, .6)
+  expect(shown['TURN LEFT TO KIM: USE RIGHT THUMB'] / 60).toBeCloseTo(.4, 1)
+  expect(shown['CATCH KIM NEXT']).toBeGreaterThan(0)
+})
+
+it('keeps a turn cue that starts on the frame of a save up long enough to read', () => {
+  const { mission, runner, look, catchNext } = rescue()
+  look('kim', 0, 2)
+  const at = (name: string) => mission.site.getObjectByName(name)!.position
+  Object.assign(runner, { yawView: bearing(at('kim'), at('toni')) - .8 })
+  catchNext()
+  expect(mission.objective?.cue?.text).toBe(turnTo('TONI'))
+  expect(look('toni', .5, .3)).toEqual({ [turnTo('TONI')]: 18 })
 })
 
 it('starts over for each new teammate and each retry', () => {
