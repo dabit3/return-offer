@@ -1284,7 +1284,9 @@ export class Game {
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)
-    this.pedestrians.clearCamera(this.inOpening && !cutaway ? this.view.camera.position : undefined)
+    const follow = this.inOpening && !cutaway ? this.view.camera.position : undefined
+    this.pedestrians.clearCamera(follow)
+    if (this.inOpening) this.opening.clearCamera(follow)
     // The cockpit can also see pedestrians in its rear-view mirror.
     if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
     if (!this.inOpening && !this.active && !this.viewer && !(eyes && car)) this.streetRiders.recycleBlocked(this.view.camera)

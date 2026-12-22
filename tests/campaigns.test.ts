@@ -31,7 +31,7 @@ const now = 1_800_000_000_000
 const dispose: (() => void)[] = []
 
 // Recorded opening: sprint out, verify, dance, collect, return, deliver.
-// Running straight takes every scan. The sidesteps in the second take miss them.
+// Running straight takes five hits. The sidesteps in the second take miss them all.
 function recording(deliver: number, quit: number, sidesteps: number[][] = []) {
   const use = new Set([721, 853, 1125, deliver])
   const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 1770, 1867, 2094, quit, deliver + 247, deliver + 354, deliver + 461])
@@ -43,9 +43,9 @@ function recording(deliver: number, quit: number, sidesteps: number[][] = []) {
   })
   return { use, cues, sprinting, tape }
 }
-const { use, cues, sprinting, tape } = recording(3186, 2322)
-const dodged = recording(2948, 2302, [[1510, 1560, -1], [1676, 1696, 1], [1834, 1858, 1], [2320, 2346, 1], [2467, 2495, -1],
-  [2675, 2702, 1], [2750, 2775, 1]])
+const { use, cues, sprinting, tape } = recording(3142, 2302)
+const dodged = recording(2883, 2302, [[1462, 1490, 1], [1653, 1679, -1], [1819, 1845, 1], [2287, 2312, 1], [2434, 2462, -1],
+  [2524, 2526, -1], [2642, 2669, 1], [2717, 2720, 1], [2730, 2732, 1], [2737, 2738, 1], [2741, 2742, 1]])
 
 function setup() {
   const ledger = new Ledger(':memory:')
@@ -380,11 +380,11 @@ describe('campaign verification', () => {
         frames: tape.slice(i, i + batchSize) }, now + 1000 + Math.ceil((i + batchSize) * 1000 / 60))
     }
     expect(result).toMatchObject({ completed: 1, phase: 'ready', link: null,
-      performance: { activeMs: 48050, errors: 1 } })
+      performance: { activeMs: 47317, errors: 6 } })
     await expect(send({ ...begin, action: 'play', sequence: result.sequence }, now + 70_000)).rejects.toBeInstanceOf(Invalid)
   }, 30_000)
 
-  it('verifies a clean delivery and rewards dodging with time, not a different penalty', async () => {
+  it('verifies a clean delivery and charges no errors for dodging every hazard', async () => {
     const { scores, ledger } = setup()
     let result = scores.start('owner', now)
     for (let i = 0; i < dodged.tape.length; i += batchSize) {
@@ -392,7 +392,7 @@ describe('campaign verification', () => {
         frames: dodged.tape.slice(i, i + batchSize) }, now + Math.ceil((i + batchSize) * 1000 / 60), ledger)
     }
     expect(result).toMatchObject({ completed: 1, phase: 'ready', performance: { errors: 0 } })
-    expect(result.performance.activeMs).toBe(43_083)
+    expect(result.performance.activeMs).toBe(42_000)
   }, 30_000)
 
   it.each(['none', 'cached', 'unload'])('restarts after eviction on the final upload (pagehide: %s)', async hide => {
@@ -419,7 +419,7 @@ describe('campaign verification', () => {
     campaign.begin(first, career, sound)
     const controls = { forward: 0, side: 0, turn: 0, lookX: 0, lookY: 0, sprint: false,
       pressed: (_key: string) => false, down: () => false }
-    for (let i = 0; i < 3647; i++) {
+    for (let i = 0; i < 3603; i++) {
       controls.forward = Number(sprinting(i))
       controls.sprint = !!controls.forward
       controls.pressed = key => key === 'KeyE' && use.has(i)

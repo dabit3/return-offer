@@ -7,7 +7,6 @@ import { touches } from './collision'
 import { Courier } from './courier'
 import { recallLines } from './dialogue'
 import { angleDelta, approach, clamp, damp, distance } from './math'
-import type { Point } from './math'
 import type { Runner } from './runner'
 import type { Sound } from './sound'
 import { roadPose } from './streets'
@@ -18,8 +17,10 @@ const lead = 15
 const lastStop = 14
 const lastScan = 36
 const laneHalf = 1.3
+// Mark the middle of the pavement a player can use.
+const roomy = 1.1
 const beam = { near: 2.5, far: 25 }
-const seconds = { aim: .55, lock: .95, sweep: .44, reset: .4 }
+const seconds = { aim: .55, lock: 1.35, sweep: .44, reset: .4 }
 const next = { aim: 'lock', lock: 'sweep', sweep: 'reset', reset: 'aim' } as const
 const crossings = [{ at: 21, from: 1 }, { at: 40, from: -1 }, { at: 67, from: 1 }]
 const reach = 3.7
@@ -29,15 +30,21 @@ const spacing = 15
 const red = new T.Color(0xff2f1f)
 const amber = new T.Color(0xffb52e)
 
-function glow(width: number, height: number, opacity: number) {
-  return new T.Mesh(new T.PlaneGeometry(width, height), new T.MeshBasicMaterial({
+// Two edges of a strip painted along the road, updated in place.
+function ribbon(rows: number, opacity: number) {
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(rows * 6), 3))
+  geometry.setIndex(Array.from({ length: rows - 1 }, (_, i) => [0, 1, 2, 2, 1, 3].map(j => i * 2 + j)).flat())
+  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({
     color: red, transparent: true, opacity, depthWrite: false, side: T.DoubleSide, toneMapped: false,
   }))
+  mesh.frustumCulled = false
+  return mesh
 }
 
 // After the laptop leaves the trunk, the robotaxi reverses past the player and
 // scans one lane at a time. Carts then cut across the plaza it can't enter.
-// A hit only costs time, so the delivery can never be failed.
+// A hit counts as an error and slows the player, but never fails the delivery.
 export class Recall {
   readonly root = new T.Group()
   private phase: Phase = 'parked'
@@ -49,25 +56,23 @@ export class Recall {
   private slowed = 0
   private sweeps = 0
   private nextScan = 0
-  private lane = glow(laneHalf * 2, beam.far - beam.near, .4)
-  private curtain = glow(laneHalf * 2, 1.7, .6)
+  private clear = 0
+  private lane = ribbon(16, .4)
+  private pulse = ribbon(4, .9)
   private carts
 
   constructor(assets: Assets, private city: City, private road: Street, private plaza: Street,
-    private taxi: Vehicle, private runner: Runner, private sound: Sound) {
-    this.lane.rotation.x = -Math.PI / 2
-    this.lane.position.set(0, .09, -(beam.near + beam.far) / 2)
-    this.curtain.position.y = .9
-    taxi.root.add(this.lane, this.curtain)
-    this.carts = crossings.map(crossing => ({ ...crossing, robot: new Courier(assets), travel: 0, moving: false, hit: false }))
-    this.root.add(...this.carts.map(cart => cart.robot.root))
+    private taxi: Vehicle, private runner: Runner, private sound: Sound,
+    private hit: () => void) {
+    this.carts = crossings.map(crossing => ({ ...crossing, robot: new Courier(assets), travel: 0, dodge: 0, moving: false, hit: false }))
+    this.root.add(this.lane, this.pulse, ...this.carts.map(cart => cart.robot.root))
     this.reset()
   }
 
   reset() {
     this.enter('parked')
     this.speed = this.slowed = this.sweeps = this.nextScan = 0
-    this.lane.visible = this.curtain.visible = false
+    this.lane.visible = this.pulse.visible = false
     for (const cart of this.carts) {
       cart.travel = 0
       cart.moving = cart.hit = false
@@ -86,11 +91,47 @@ export class Recall {
   get pace() { return this.slowed > 0 ? 1.3 : undefined }
 
   get cue(): Objective['cue'] {
-    if (this.slowed > 0) return { text: 'TAGGED   /   SLOWED', warning: true }
-    if (this.phase === 'lock' || this.phase === 'sweep') return { text: 'SIDESTEP THE RED LANE', warning: true }
-    if (this.carts.some(cart => cart.moving && !cart.hit && cart.travel < reach * 1.4)) {
-      return { text: 'DODGE THE BURRITO CART', warning: true }
+    if (this.slowed > 0) return { text: '+1 ERROR   /   SLOWED', warning: true }
+    if (this.phase === 'lock' || this.phase === 'sweep') {
+      // Keep steering a little past the edge, so nobody is told they're clear when it's close.
+      if (!this.near(.6)) return { text: 'CLEAR OF THE RED LANE' }
+      return { text: 'RED LANE   /   GO ' + (this.clear > 0 ? 'RIGHT' : 'LEFT'), warning: true }
     }
+    const cart = this.carts.find(cart => cart.moving && !cart.hit && cart.travel < reach * 1.4)
+    if (cart) {
+      // Stop steering once they're clear, or the last cart sends them into the store.
+      if (this.plazaSide * cart.dodge > 1.9) return { text: 'CLEAR OF THE CART' }
+      return { text: 'BURRITO CART   /   GO ' + (cart.dodge > 0 ? 'RIGHT' : 'LEFT'), warning: true }
+    }
+  }
+
+  // Both the painted lane and the player are measured across the road, so a
+  // locked lane stays put however the taxi turns.
+  private get player() {
+    const { s } = this.road.closest(this.runner.position)
+    const pose = roadPose(this.road, s, 0)
+    const { x, z } = this.runner.position
+    return { s, across: (x - pose.x) * Math.cos(pose.yaw) + (z - pose.z) * Math.sin(pose.yaw) }
+  }
+
+  private get plazaSide() {
+    const { x, z, yaw } = this.plaza.sample(this.plaza.closest(this.runner.position).s)
+    const { position } = this.runner
+    return (position.x - x) * Math.cos(yaw) + (position.z - z) * Math.sin(yaw)
+  }
+
+  private near(margin: number) { return Math.abs(this.player.across - this.side) < laneHalf + margin }
+
+  private paint({ geometry }: T.Mesh, near: number, far: number, lift: number) {
+    const { position } = geometry.attributes
+    const rows = position.count / 2
+    for (let i = 0; i < rows; i++) {
+      for (const [j, side] of [-laneHalf, laneHalf].entries()) {
+        const p = roadPose(this.road, this.at + near + (far - near) * i / (rows - 1), this.side + side)
+        position.setXYZ(i * 2 + j, p.x, this.city.ground(p) + lift, p.z)
+      }
+    }
+    position.needsUpdate = true
   }
 
   private enter(phase: Phase) {
@@ -100,6 +141,7 @@ export class Recall {
 
   private tag(sound: string) {
     this.slowed = 1.2
+    this.hit()
     this.sound.play('bump', .75)
     this.sound.play(sound, .5)
   }
@@ -114,14 +156,13 @@ export class Recall {
 
   private drive(dt: number) {
     const { runner, road } = this
-    const player = road.closest(runner.position)
-    const pose = road.sample(player.s)
-    const across = (runner.position.x - pose.x) * Math.cos(pose.yaw) + (runner.position.z - pose.z) * Math.sin(pose.yaw)
+    const player = this.player
+    const { across } = player
     const gap = this.at - player.s
     let pace = 0
     let side = this.side
     if (this.phase === 'parked') {
-      if (this.clock > 1.2 && gap > 7) {
+      if (this.clock > .5 && gap > 7) {
         this.enter('overtake')
         this.sound.play('screech', .36)
         this.sound.play('horn', .4)
@@ -130,7 +171,7 @@ export class Recall {
       if (gap > 6 || this.speed < 1.5) side = across > 1.2 ? -2.7 : 5
       // Change lanes before reaching a slow or stopped player.
       const blocked = gap > 0 && Math.abs(side - this.side) > .6
-      pace = blocked ? clamp((gap - 5.5) * 3, 1, 18) : 18
+      pace = blocked ? clamp((gap - 5.5) * 3, 1, 22) : 22
       if (gap < -lead + 2) this.enter('aim')
     } else if (this.phase !== 'retired') {
       pace = clamp((gap + lead) * 2.4 + runner.speed, 0, 15)
@@ -170,40 +211,41 @@ export class Recall {
     this.taxi.brake(this.speed < 1.5)
   }
 
-  // Test in the taxi's own frame, exactly where the lane is drawn.
-  private ahead(p: Point) {
-    const { x, z, yaw } = this.taxi
-    const dx = p.x - x, dz = p.z - z
-    return { along: dx * Math.sin(yaw) - dz * Math.cos(yaw), across: dx * Math.cos(yaw) + dz * Math.sin(yaw) }
-  }
-
   private scan(dt: number) {
-    const { phase, lane, curtain } = this
+    const { phase, lane, pulse } = this
     const active = phase === 'aim' || phase === 'lock' || phase === 'sweep' || phase === 'reset'
     lane.visible = active && phase !== 'reset'
-    curtain.visible = phase === 'sweep'
+    pulse.visible = phase === 'sweep'
     if (!active) return
     const locked = phase !== 'aim'
+    this.paint(lane, beam.near, beam.far, .06)
     lane.material.color.copy(locked ? red : amber)
     lane.material.opacity = locked ? .42 + .16 * Math.sin(this.clock * 24) : .2
     if (phase === 'sweep') {
       const range = beam.far - beam.near
       const now = beam.near + range * Math.min(1, this.clock / seconds.sweep)
       const before = beam.near + range * clamp((this.clock - dt) / seconds.sweep, 0, 1)
-      curtain.position.z = -now
-      const { along, across } = this.ahead(this.runner.position)
+      this.paint(pulse, Math.max(beam.near, now - 3), now, .08)
+      const along = this.player.s - this.at
       if (along >= before && along < now) {
-        if (Math.abs(across) < laneHalf + .22) this.tag('pager')
+        if (this.near(.15)) this.tag('pager')
         else this.sound.play('whoosh', .6)
       }
     }
     // Give a first-time player longer to read the first lane.
     if (this.clock < seconds[phase] + (phase === 'lock' && !this.sweeps ? .4 : 0)) return
     if (phase === 'reset' && this.at > this.nextScan) return
+    // Lock onto the player's own lane, not one they were already clear of.
+    if (phase === 'aim' && !this.near(.3 - laneHalf) && this.clock < 1.6) return
     if (phase === 'aim') this.nextScan = this.at - spacing
     if (phase === 'sweep') this.sweeps++
     this.enter(next[phase])
-    if (this.phase === 'lock') this.sound.play('turn', .7, 1.5)
+    if (this.phase === 'lock') {
+      this.sound.play('turn', .7, 1.5)
+      // The player faces down the road's distance axis, so their right is its left.
+      const off = this.player.across - this.side
+      this.clear = Math.abs(off) > .4 ? -Math.sign(off) : this.side > roomy ? 1 : -1
+    }
   }
 
   private placeCart({ robot, at, from, travel }: { robot: Courier, at: number, from: number, travel: number }) {
@@ -220,6 +262,8 @@ export class Recall {
       // Leave when the player is as far away in time as the middle of the plaza.
       const gap = cart.at - player.s
       if (player.distance < 5 && player.s > 0 && gap > 0 && gap < Math.min(11, runner.speed * 1.4)) {
+        // Pass behind the cart, unless the player is already well beyond its start.
+        cart.dodge = this.plazaSide * cart.from < -1.5 ? -cart.from : cart.from
         cart.moving = true
         cart.robot.signal('escape')
         this.sound.play('bell', .55, 1.3)

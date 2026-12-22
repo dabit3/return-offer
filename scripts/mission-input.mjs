@@ -12,7 +12,7 @@ export function installMissionInput() {
     while (i + 1 < lines.length && text.startsWith(line + ' ')) line += ' ' + lines[++i]
     return line === text
   })
-  const dodge = { warning: undefined, at: 0, count: 0, steer: '' }
+  const dodge = { warning: undefined, at: 0, steer: '' }
   window.playMissionFrame = async ({
     site,
     cut,
@@ -753,14 +753,11 @@ export function installMissionInput() {
       }
     } else {
       if (action === 4) {
-        // Read only the HUD, like a player: react to each warning with one sidestep.
-        const warning = labels.find((t) => t.startsWith('SIDESTEP') || t.startsWith('DODGE'))
-        if (warning && warning !== dodge.warning) {
-          dodge.at = time
-          dodge.count++
-        }
+        // Read only the HUD, like a player: follow each warning's direction after a short delay.
+        const warning = labels.find((t) => /GO (?:LEFT|RIGHT)$/.test(t))
+        if (warning !== dodge.warning) dodge.at = time
         dodge.warning = warning
-        const steer = dodge.count && time - dodge.at >= 0.45 && time - dodge.at < 1 ? ['left', 'right', 'right', 'right', 'left', 'right'][(dodge.count - 1) % 6] : ''
+        const steer = warning && time - dodge.at >= 0.45 ? warning.split(' ').at(-1).toLowerCase() : ''
         if (steer !== dodge.steer) {
           if (cut.includes('thumb')) await window.thumb('steer' + steer)
           else {

@@ -11,7 +11,8 @@ import type { Controls } from './controls'
 import { Route } from './directions'
 import type { Sound } from './sound'
 import { openingLines } from './dialogue'
-import { bearing, clamp, damp, distance, offset, smoothstep, turn } from './math'
+import { bearing, clamp, damp, distance, mix, offset, segmentT, smoothstep, turn } from './math'
+import type { Point } from './math'
 import { roadPose } from './streets'
 import { Scenery } from './scenery'
 import { Liftgate } from './liftgate'
@@ -35,6 +36,7 @@ export class Opening {
   private sound: Sound
   private city: City
   private drop
+  private corner
   private approach: Route
   private danceAngle = 0
   private collision: Collision
@@ -49,6 +51,8 @@ export class Opening {
     const plaza = city.streets.get('hut-approach')!
     const entrance = city.streets.get('park-store')!
     this.drop = entrance.points.at(-1)!
+    // Priya waits around the end of the store, so lead the player there first.
+    this.corner = entrance.points[1]
     this.approach = new Route([
       { street: this.road, from: 30, to: 0 },
       { street: plaza, from: 0, to: plaza.length },
@@ -56,7 +60,7 @@ export class Opening {
     ], this.drop)
     this.taxi = new Vehicle(assets, 'car', true)
     this.gate = new Liftgate(this.taxi)
-    this.recall = new Recall(assets, city, this.road, plaza, this.taxi, runner, sound)
+    this.recall = new Recall(assets, city, this.road, plaza, this.taxi, runner, sound, () => this.attempt.errors++)
     this.priya = new Actor(assets, 'priya')
     this.gabe = new Actor(assets, 'gabe')
     this.priya.place(city, this.drop, .92)
@@ -152,11 +156,18 @@ export class Opening {
       case 'take':
         return { title, goal: 'Recover the demo laptop.', dialogue: true }
       case 'return':
-        return { title, goal: 'Bring the laptop to Priya.', destination: this.drop, lift: 2.24, cue: this.recall.cue,
-          prompt: distance(this.drop, this.runner.position) < 3.3 ? 'Deliver laptop' : undefined }
+        return { title, goal: 'Bring the laptop to Priya.', ...this.delivery, lift: 2.24, cue: this.recall.cue,
+          prompt: distance(this.drop, this.runner.position) < 5.5 ? 'Deliver laptop' : undefined }
       case 'pitch': return { title, goal: 'Find out if you got the job.' }
       case 'done': return { title, goal: 'Second interview secured.' }
     }
+  }
+
+  // Street directions would loop back to Marine Drive for a player who overshoots.
+  private get delivery() {
+    const { s } = this.approach.closest(this.runner.position)
+    const turn = this.approach.closest(this.corner).s
+    return { destination: s < turn - 3 ? this.corner : this.drop, direct: s > turn - 45 }
   }
 
   get locked() {
@@ -173,7 +184,7 @@ export class Opening {
         const at = this.road.sample(nearest.s)
         const { x, z } = this.runner.position
         const side = (x - at.x) * Math.cos(at.yaw) + (z - at.z) * Math.sin(at.yaw)
-        return nearest.distance < 9 ? roadPose(this.road, nearest.s - 14, clamp(side, -3, 3.2)) : undefined
+        return nearest.distance < 9 ? roadPose(this.road, nearest.s - 8, clamp(side, -3.6, 4.6)) : undefined
       }
       const approach = this.approach.closest(this.runner.position)
       if (approach.distance > 12) return
@@ -286,6 +297,9 @@ export class Opening {
         if (this.clock >= .53 && this.clock - dt < .53) this.sound.play('take')
         if (this.clock > 1.54) {
           runner.carry(true)
+          // Step clear of the bumper, so the follow camera isn't pressed against it.
+          runner.travel(offset(this.taxi, this.taxi.yaw, -7), this.taxi.yaw + Math.PI)
+          runner.pose('idle', 0)
           this.sound.say(openingLines[6])
           this.recall.start(this.taxiAt, 1.83)
           this.enter('return')
@@ -314,6 +328,19 @@ export class Opening {
     this.sound.loop('wind', this.taxi.speed * 0.022 / (1 + 0.035 * distance(this.taxi, runner.position)), 0.94)
     this.priya.animate(dt, this.sound, runner)
     this.gabe.animate(dt, this.sound, this.sound.line?.speaker === 'Priya' ? this.priya : runner)
+  }
+
+  // The founders stand still, so an overshooting player can put one in front of the camera.
+  clearCamera(camera?: Point) {
+    const { position } = this.runner
+    for (const { root, position: p } of [this.priya, this.gabe]) {
+      if (!camera) root.visible = true
+      else {
+        const t = segmentT(p, camera, position)
+        const between = { x: mix(camera.x, position.x, t), z: mix(camera.z, position.z, t) }
+        root.visible = distance(p, camera) > 1.15 && (t === 1 || distance(p, between) > .9)
+      }
+    }
   }
 
   camera(cam: T.PerspectiveCamera) {
