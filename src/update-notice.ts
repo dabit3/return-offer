@@ -8,7 +8,7 @@ export interface Interruption {
   finished?: boolean
 }
 
-export const unsavedFinish = 'This device couldn’t save your progress. Keep this tab open.'
+export const unsavedFinish = 'Your latest progress wasn’t saved. Keep this tab open.'
 
 export function interruptionText({ kind, completed, forgiven, finished: verified }: Interruption, finished: boolean, canReload = true) {
   if (verified) return { title: 'Your finish is verified', body: canReload ? 'Reload, then open Career to get your score link.' : unsavedFinish }
