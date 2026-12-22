@@ -109,6 +109,16 @@ const checkFinish = async (name, ending, link) => {
     await press(left)
     assert.equal(await focused(), first)
   }
+  if (!link) {
+    await finish.getByRole('button', { name: 'Start a verified run' }).click()
+    assert.match(await p.locator('#career').innerText(), /Series A\s+·\s+\$8,000,000 raised\s+·\s+20% sold/)
+    await p.keyboard.press('Tab')
+    assert.ok(await p.evaluate(() => !document.activeElement.closest('#finish')), 'Focus reached the covered finish screen')
+    await press('Escape')
+    assert.ok(await finish.isVisible())
+    await tick()
+    assert.equal(await focused(), 'Start a verified run')
+  }
   while (await focused() !== 'Roll credits') await press('d')
   await press('e')
   await tick(5 * +fpsArg)

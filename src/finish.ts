@@ -142,6 +142,11 @@ export class Finish {
     this.focused = undefined
   }
 
+  // The pause menu opens on top. Keep Tab and screen readers off the buttons under it until the next frame().
+  cover() {
+    this.root.inert = true
+  }
+
   private fillCredits(summary: Summary) {
     const sections = creditRows(summary).map(([heading, rows]) => {
       const section = element('section')

@@ -389,6 +389,7 @@ export class Game {
     this.fundraise.hidden = true
     this.hud.soundButton.hidden = true
     this.radioPanel.hidden = true
+    this.finish.cover()
     this.controls.reset()
     sound.pause(true)
     this.atlas.open(page, {
