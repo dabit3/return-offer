@@ -3,6 +3,7 @@ import './founder-phone.css'
 import { Assets } from './assets'
 import { City } from './city'
 import { Controls } from './controls'
+import { devinCredit } from './credits'
 import { Game } from './game'
 import { openingLines, recallLines } from './dialogue'
 import { View } from './render'
@@ -12,6 +13,7 @@ import { tailor } from './tailoring'
 const intro = document.querySelector<HTMLElement>('#intro')!
 const bar = document.querySelector<HTMLElement>('#bar')!
 const status = document.querySelector<HTMLElement>('#status')!
+intro.append(devinCredit())
 
 async function launch() {
   const canvas = document.querySelector<HTMLCanvasElement>('#hud')!
@@ -73,6 +75,7 @@ async function launch() {
     status.textContent = 'Reconnecting your verified run. This can take up to 35 seconds.'
   })
   bar.style.width = '100%'
+  intro.inert = true
   intro.classList.add('ready')
   intro.addEventListener('transitionend', e => { if (e.target === intro) intro.remove() })
   requestAnimationFrame(game.frame)

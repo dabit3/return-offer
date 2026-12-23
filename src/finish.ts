@@ -2,7 +2,7 @@ import './finish.css'
 import type { PerspectiveCamera } from 'three'
 import type { BetterRun, Career } from './career'
 import type { Controls } from './controls'
-import { creditsRoll, element, rollSpeed, type Summary } from './credits'
+import { creditsRoll, devinCredit, element, rollSpeed, type Summary } from './credits'
 import { dealSplit } from './deal'
 import { dollars } from './fundraising'
 import { clamp, smoothstep } from './math'
@@ -39,6 +39,7 @@ export class Finish {
   private focused?: HTMLElement
 
   constructor(private leave: () => void, private openCareer: () => void) {
+    this.credits.querySelector('.finish-actions')!.append(devinCredit())
     this.root.addEventListener('click', event => {
       const action = (event.target as HTMLElement).closest('button')?.dataset.finish
       if (action === 'credits') this.show(true)

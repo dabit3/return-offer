@@ -72,7 +72,7 @@ it('does not invent records for a save from before scoring, or a lesson for a cl
 it.each([true, false])('offers a new verified run only if the finish was saved (stored: %s)', async stored => {
   const career = load({ completed: jobs.map(job => job.id), campaign: 'd'.repeat(32) })
   const buttons: { textContent: string }[] = []
-  const screen = { querySelector: () => screen, addEventListener() {}, setAttribute() {}, replaceChildren() {} }
+  const screen = { querySelector: () => screen, addEventListener() {}, setAttribute() {}, replaceChildren() {}, append() {} }
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   vi.stubGlobal('document', {
     querySelector: () => screen,
