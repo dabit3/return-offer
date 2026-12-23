@@ -52,7 +52,7 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
         smoothstep(.02,.1,cloth.y) * (1.-smoothstep(.62,.7,cloth.y));
       normal = normalize(mix(normal,nonPerturbedNormal*faceDirection,pressed));` : ''}
       ${name === 'max' ? `float mended = (1.-smoothstep(.8,1.,length((cloth.xy-vec2(0.,.59))/vec2(.17,.15)))) * smoothstep(.02,.05,-cloth.z);
-      normal = normalize(mix(normal,nonPerturbedNormal,mended));` : ''}
+      if (mended > 0.) normal = mended < 1. ? normalize(mix(normal,nonPerturbedNormal,mended)) : nonPerturbedNormal;` : ''}
       // Creased cloth can wind backwards while its normal still faces out.
       if (!gl_FrontFacing && dot(vNormal,vViewPosition) > 0.) normal = -normal;
       float sleeve = smoothstep(.22,.32,abs(cloth.x));
@@ -72,7 +72,7 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.58,.67,.65),yoke);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.018,.018,.021),leggings * smoothstep(.024,.04,diffuseColor.g));` : ''}
       // Dark trousers were scanned as smooth as leather.
-      float dull = fabricMask * smoothstep(.07,-.01,cloth.y) * (1.-smoothstep(.02,.12,diffuseColor.g));
+      float dull = fabricMask * smoothstep(.07,${name === 'max' ? '.055' : '-.01'},cloth.y) * (1.-smoothstep(.02,.12,diffuseColor.g));
       roughnessFactor = mix(roughnessFactor,max(roughnessFactor,.84),dull);
       if (vViewPosition.z < 6.5) {
         // Oxford, jersey and twill occupy the upper row of the sheet.

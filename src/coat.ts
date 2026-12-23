@@ -118,7 +118,9 @@ export function mendJacket(geometry: BufferGeometry) {
     facing.set(lerp(b - a, d - c, v), lerp(c - a, d - b, u), -step).normalize()
     n.fromBufferAttribute(normal, i).lerp(facing, amount).normalize()
     normal.setXYZ(i, n.x, n.y, n.z)
-    t.fromBufferAttribute(tangent, i)
+    // Splinters' tangents oppose each other and can cancel out.
+    if (amount > .5) t.set(1, 0, 0)
+    else t.fromBufferAttribute(tangent, i)
     t.addScaledVector(n, -t.dot(n)).normalize()
     tangent.setXYZ(i, t.x, t.y, t.z)
   })
