@@ -1821,6 +1821,9 @@ export class Hud {
     const h = touch ? 66 : 80
     const maxSlide = 16
     const slide = maxSlide * (1 - banner.alpha)
+    const tucked = this.speedBounds && this.speedometerBox().tucked
+    // On upright phones the name goes above the speedometer, so the car's name stays readable.
+    const gauge = this.layout.narrow && !tucked ? this.speedBounds : undefined
     const place = (edge: number): Bounds | undefined => {
       const w = Math.min(maxWidth, edge - (radar ? 258 : 18))
       if (w < 180) return
@@ -1841,7 +1844,7 @@ export class Hud {
           bottom = Math.min(bottom, (stick.y - 60) / this.scale - 10)
         }
       }
-      for (const b of [bubble, this.cueBounds]) {
+      for (const b of [bubble, this.cueBounds, gauge]) {
         if (b && x + w > b.x - 10 && x < b.x + b.w + 10 &&
           bottom > b.y - 10 && bottom - h < b.y + b.h + 10) bottom = b.y - 10
       }
@@ -1850,7 +1853,7 @@ export class Hud {
       if (bottom - h >= top) return { x, y: bottom - h, w, h }
     }
     const exit = buttons?.get('KeyF')
-    const beside = exit && this.speedBounds && this.speedometerBox().tucked
+    const beside = exit && tucked
       ? (exit.x - exit.radius) / this.scale - 10 - maxSlide : right
     let bounds = buttons && this.layout.compact && this.width > this.height ? undefined : place(beside)
     if (!bounds && buttons && this.width > this.height) {
@@ -2243,9 +2246,7 @@ export class Hud {
     if (tip) this.tip(tip)
     const notice = !result && data.alert && !data.reconnecting && !wide ? data.tip : undefined
     const bannersTop = notice ? this.notice(notice, data.objective?.prompt, promptY, bannerBottom, !!data.drive) : bannerBottom + bannerGap
-    const lift = data.drive && this.layout.narrow && (line || notice) ? this.height - bannersTop + bannerGap : 0
     this.canvas.parentElement!.style.setProperty('--crowded-controls', this.crowded ? 'hidden' : '')
-    this.canvas.parentElement!.style.setProperty('--banner-lift', lift * this.scale + 'px')
     this.canvas.parentElement!.style.setProperty('--hud-tip-bottom', (tipTop + (tip?.h ?? tipHeight)) * this.scale + 'px')
     const touchButtons = touch ? this.controls.touchLayout() : undefined
     if (touchButtons) {
@@ -2273,6 +2274,14 @@ export class Hud {
       c.restore()
     }
     if (!result && !notice && data.neighborhoodBanner) this.neighborhood(data, bannerTop, bannerBottom, promptY, bubble, touchButtons)
+    // Raise the phone button above whatever is at the bottom of a narrow screen.
+    let lift = 0
+    if (this.layout.narrow && (data.drive || !touch)) {
+      const name = touch ? undefined : this.bannerBounds as Bounds | undefined
+      const top = Math.min(line || notice ? bannersTop : this.height, name?.y ?? this.height)
+      if (top < this.height) lift = this.height - top + bannerGap
+    }
+    this.canvas.parentElement!.style.setProperty('--banner-lift', lift * this.scale + 'px')
     if (data.stunt) this.stunt(data.stunt, !!data.stuntCompleted)
     if (showNotice) {
       this.reconnectNotice.stop(c)

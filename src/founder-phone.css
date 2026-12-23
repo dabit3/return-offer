@@ -1,7 +1,7 @@
 :is(#founder-phone, #phone-launch, #phone-toast) {
   --phone-accent: #96ffd4;
   --phone-right: max(18px, env(safe-area-inset-right));
-  --phone-bottom: max(16px, env(safe-area-inset-bottom));
+  --phone-bottom: max(16px, var(--banner-lift, 0px), env(safe-area-inset-bottom));
   position: absolute;
   inset: auto var(--phone-right) var(--phone-bottom) auto;
 }

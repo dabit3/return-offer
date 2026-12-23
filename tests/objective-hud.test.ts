@@ -1131,6 +1131,43 @@ it.each([[320, 440], [360, 480]])('shows the neighborhood name clear of the spee
   }
 })
 
+it.each([
+  [320, 568, true], [360, 640, true], [390, 844, true], [430, 932, true], [500, 440, true],
+  [320, 568, false], [360, 640, false], [390, 844, false], [430, 932, false], [500, 440, false],
+])('shows the neighborhood name with the whole speedometer on a %i×%i phone (touch %s)', (width, height, touch) => {
+  const { hud, controls, scale } = passengerHud(width, height)
+  Object.assign(controls, { touch })
+  hud['radar'] = vi.fn()
+  const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
+  hud.draw({ sound: 'on', camera: new PerspectiveCamera(50, width / height), yaw: 0, time: 0, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
+    objective: { title: 'Pick up Sourdough Founder', goal: 'To The Castro · $115 + tip', destination: { x: 0, z: -90 } },
+    neighborhoodBanner: { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 },
+    drive: { speed: 9, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+  const speed = hud['speedBounds']!, banner = hud['bannerBounds']!
+  expect(banner.x + banner.w <= speed.x || banner.y >= speed.y + speed.h || banner.y + banner.h <= speed.y).toBe(true)
+  expect(banner.y).toBeGreaterThan(hud['missionBottom'])
+  if (touch) expect(banner.y * scale >= 206 || (banner.x + banner.w) * scale <= width - 54).toBe(true)
+  else expect(height - parseFloat(setProperty.mock.calls.findLast(([name]) => name === '--banner-lift')![1]!)).toBeLessThan(banner.y * scale)
+})
+
+it.each([
+  [320, 568, true], [390, 844, true], [430, 932, true], [320, 568, false], [390, 844, false], [430, 932, false],
+])('keeps the street-fight loss notice clear of the phone button and controls on a %i×%i phone (touch %s)', (width, height, touch) => {
+  const { hud, controls, box, scale } = setup({ title: '', goal: '' }, width, height)
+  Object.assign(controls, { onFootMission: false, touch })
+  hud['radar'] = vi.fn()
+  const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
+  hud.draw({ tip: 'You got jumped. Your AirPods are gone.', alert: true, sound: 'on' } as Display)
+  const [x, y, w, h] = box.mock.calls.findLast(call => call[5] === 8)!.slice(0, 4).map(n => Number(n) * scale)
+  const lift = parseFloat(setProperty.mock.calls.findLast(([name]) => name === '--banner-lift')![1]!)
+  if (touch) {
+    for (const button of controls.touchLayout().values()) {
+      const dx = button.x - Math.min(Math.max(button.x, x), x + w), dy = button.y - Math.min(Math.max(button.y, y), y + h)
+      expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+    }
+  } else expect(height - lift).toBeLessThan(y)
+})
+
 it('points a marker moved beside the buttons toward the drop-off', () => {
   const { show } = passengerHud(320, 440)
   // The chevron points down at 0, so its tip is at (-sin, cos). The caption covers the drop-off, up and to the right.
