@@ -4,7 +4,7 @@ import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import { crowd } from './assets'
 import type { Assets, Character } from './assets'
-import { crossingLanes, crossingSeconds, Street, stripeCenter, walkPriority } from './city'
+import { crossingLanes, crossingSeconds, sharedLanes, Street, walkPriority } from './city'
 import type { City } from './city'
 import { touches, type Collision, type Obstacle } from './collision'
 import { staysOnSidewalk, type Directions } from './directions'
@@ -141,11 +141,12 @@ export class Pedestrians {
   reserveCrosswalk({ position, speed, yaw }: Runner, clock: number) {
     for (const block of this.city.nearby(position, 32)) {
       for (const crossing of block.crosswalks) {
-        const dx = position.x - crossing.x, dz = position.z - crossing.z
-        const sin = Math.sin(crossing.yaw), cos = Math.cos(crossing.yaw)
+        const { center } = crossing
+        const dx = position.x - center.x, dz = position.z - center.z
+        const sin = Math.sin(center.yaw), cos = Math.cos(center.yaw)
         const along = dx * sin - dz * cos
-        if (Math.abs(along + stripeCenter) > 1.65) continue
-        const side = dx * cos + dz * sin + crossing.width + 0.62
+        if (Math.abs(along) > 1.65) continue
+        const side = dx * cos + dz * sin
         const curb = Math.abs(side) - crossing.width
         if (curb > 1.1) continue
         const light = crossing.control
@@ -367,22 +368,26 @@ export class Pedestrians {
 
   private approachCrosswalk(w: Walker, s: number) {
     const { street, sign, side } = w
-    const light = street.controls[sign > 0 ? 1 : 0]
+    const endIndex = sign > 0 ? 1 : 0
+    if (street.mergedEnd === endIndex) return false
+    const light = street.controls[endIndex]
     if (!light || light.phase < 0 || street.reserved || street === this.closed) return false
     // Keep right on the stripes so that walkers in opposite directions pass.
-    const setback = light.setback + stripeCenter
-    const center = sign > 0 ? street.length - setback : setback
+    const center = street.crosswalk(endIndex)
     if (Math.abs(s - center) > 1.6) return false
     // A second row lets a jogger pass someone walking at a slower pace.
-    const lanes = sign * side > 0 ? crossingLanes : [crossingLanes[1], crossingLanes[0]]
+    const offsets = light.sharedStripe ? sharedLanes : crossingLanes
+    const lanes = sign * side > 0 ? offsets : [offsets[1], offsets[0]]
     const lane = lanes.find(d => (s - center - Math.sign(side) * d) * sign >= 0 &&
       (w.s - center - Math.sign(side) * d) * sign <= 0)
     if (!lane) return false
     const at = center + Math.sign(side) * lane
     const to = -Math.sign(side) * street.landing
-    if (Math.abs(side - to) > 23 || this.city.nearTracks(roadPose(street, at), street.halfWidth + 2)) return false
+    if (Math.abs(side - to) > (light.sharedStripe ? 26 : 23) ||
+      this.city.nearTracks(roadPose(street, at), street.halfWidth + 2)) return false
     const start = roadPose(street, at, side)
     const end = roadPose(street, at, to)
+    if (!this.city.clearOfRoads(start) || !this.city.clearOfRoads(end)) return false
     for (const other of this.walkers) {
       if (!other.crossing || !other.actor.root.visible) continue
       // Two perpendicular crossings can use the same curb cut. Leave

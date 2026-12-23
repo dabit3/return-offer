@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type { Block, City, Fixture, Street, StreetSection } from './city'
-import { minMarkedSpan, roadPose, stopBar, stripeCenter } from './city'
+import { crossingLanes, minMarkedSpan, roadPose, stopBar, stripeCenter } from './city'
 import type { Assets } from './assets'
 import { distance, offset, randomSource } from './math'
 import { contactTexture, ModelBatch, Scenery, type XYZ } from './scenery'
@@ -197,21 +197,18 @@ class Paint {
   city: City
   constructor(city: City) { this.city = city }
 
-  line(road: Street, start: number, end: number, side: number, width: number, color: T.Color, tile = -1,
-    center?: ReturnType<typeof roadPose>) {
+  line(road: Street, start: number, end: number, side: number, width: number, color: T.Color, tile = -1) {
     const num = Math.ceil((end - start) / (tile < 0 ? 1.5 : .36))
     if (num < 1) return
     const base = this.vertices.length / 3
     const rise = tile < 0 ? .019 : tile < 3 ? .025 : .012
-    // Keep each zebra stripe on the same tangent, even on a tight curve.
     for (let i = 0; i <= num; i++) {
-      const p = center ?? roadPose(road, start + (end - start) * i / num, side)
-      const at = center ? offset(p, p.yaw, (end - start) * (i / num - .5)) : p
+      const p = roadPose(road, start + (end - start) * i / num, side)
       const dx = Math.cos(p.yaw) * width * 0.5
       const dz = Math.sin(p.yaw) * width * 0.5
       for (const sign of [-1, 1]) {
-        const x = at.x + dx * sign
-        const z = at.z + dz * sign
+        const x = p.x + dx * sign
+        const z = p.z + dz * sign
         this.vertices.push(x, this.city.height(x, z) + rise, z)
         this.colors.push(color.r, color.g, color.b)
         this.stamps.push((sign + 1) / 2, i / num, tile)
@@ -386,6 +383,7 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
     }
     if (marine || road.grade === 1 || end - begin < minMarkedSpan) continue
     for (const [i, control] of road.controls.entries()) {
+      if (road.mergedEnd === i) continue
       if (!control && (!major || road.length < 42)) continue
       const setback = control?.setback ?? buffer
       const at = road.crosswalk(i)
@@ -393,16 +391,20 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
       const nearby = city.nearby(road.sample(at), 48).flatMap(b => b.crosswalks)
         .filter(c => !control || (control.phase >= 0 && c.control.phase === control.phase &&
           c.control.cross === control.cross && c.width > width))
+      // Only trim duplicate paint where every path ends inside another lane.
+      const separate = nearby.length > 0 && crossingLanes.some(d => [at - d, at + d].some(s =>
+        [-1, 1].every(sign => city.clearOfRoads(roadPose(road, s, sign * road.landing), 'paint'))))
       let shared = false
       if (atEighteenth(road.id, i)) lines.rainbow(road, at, i)
       else for (let side = -width + 0.65; side < width; side += 1.12) {
         const p = roadPose(road, at, side)
-        if (nearby.some(c => overlapsCrossing(p.x, p.z, c))) {
+        if (!separate && nearby.some(c => overlapsCrossing(p.x, p.z, c))) {
           shared = true
           continue
         }
         const stripe = Math.min(0.53, 2 * (width - side - 0.17))
-        if (stripe >= 0.24) lines.line(road, at - stripeHalfLength, at + stripeHalfLength, side, stripe, white, -1, p)
+        const half = control?.sharedStripe ? .96 : stripeHalfLength
+        if (stripe >= 0.24) lines.line(road, at - half, at + half, side, stripe, white)
       }
       if (control && !shared) {
         const bar = i ? road.length - setback - stopBar : setback + stopBar

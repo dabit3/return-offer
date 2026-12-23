@@ -71,6 +71,7 @@ export interface Intersection {
   phase: number
   cross: string
   setback: number
+  sharedStripe?: number
 }
 
 function signalTime(phase: number, clock: number) {
@@ -98,8 +99,25 @@ export function walkPriority(phase: number, clock: number) {
 
 export const stripeCenter = 1.72
 export const crossingLanes = [.36, 1.08]
+// A constricted shared crossing has two walking directions but no room
+// to overtake. The second offset is a fallback if the first is blocked.
+export const sharedLanes = [.36, .66]
 export const stopBar = 3.65
 export const minMarkedSpan = 15
+
+type WalkingBand = { lanes: ReturnType<typeof roadPose>[], landing: number }
+
+function walkingBand(road: Street, center: number, offsets: number[]): WalkingBand {
+  const lanes = offsets.flatMap(d => [roadPose(road, center - d), roadPose(road, center + d)])
+  return { lanes, landing: road.landing }
+}
+
+function inBand(p: Point, { lanes, landing }: WalkingBand) {
+  return lanes.some(lane => {
+    const side = (p.x - lane.x) * Math.cos(lane.yaw) + (p.z - lane.z) * Math.sin(lane.yaw)
+    return distance(p, offset(lane, lane.yaw, 0, clamp(side, -landing, landing))) < .5
+  })
+}
 
 export interface Corner extends Point {
   yaw: number
@@ -138,7 +156,7 @@ export interface Block {
   streets: Street[]
   sections: StreetSection[]
   fixtures: Fixture[]
-  crosswalks: (Corner & { center: ReturnType<typeof roadPose> })[]
+  crosswalks: (Corner & { center: ReturnType<typeof roadPose>, band?: WalkingBand })[]
   corners: Corner[]
   poles: Point[]
   tracks: Street[]
@@ -231,6 +249,7 @@ export class Street {
   lengths = [0]
   length = 0
   controls: [Intersection | null, Intersection | null] = [null, null]
+  mergedEnd?: number
   curb?: Curb
   trolley = false
   reserved = false
@@ -262,7 +281,8 @@ export class Street {
   }
 
   crosswalk(end: number) {
-    const s = (this.controls[end]?.setback ?? this.buffer) + stripeCenter
+    const control = this.controls[end]
+    const s = control?.sharedStripe ?? (control?.setback ?? this.buffer) + stripeCenter
     return end ? this.length - s : s
   }
 
@@ -527,20 +547,24 @@ export class City {
     return block?.tracks.some(track => track.closest(p).distance < radius) ?? false
   }
 
-  clearOfRoads(p: Point) {
+  clearOfRoads(p: Point, use: 'walking' | 'paint' = 'walking') {
     // The nearest centerline can be a narrow street beside a wider one.
     // Include half the sampling interval plus the widest road and pole base.
     for (const block of this.nearby(p, BLOCK / 6 + 14)) {
       for (const road of block.streets) {
         if (road.grade === 7 || road.name.endsWith(' Tunl')) continue
-        if (road.closest(p).distance < road.halfWidth + .35) return false
+        const hit = road.closest(p)
+        // A road's rounded endpoint is a safety margin for people and posts,
+        // not evidence of duplicate stripes past the end of the asphalt.
+        if (use === 'paint' && (hit.s <= 0 || hit.s >= road.length)) continue
+        if (hit.distance < road.halfWidth + (use === 'paint' ? 0 : .35)) return false
       }
     }
     return true
   }
 
   clearPoleSite(p: Point) {
-    return this.clearOfRoads(p) && !this.nearby(p, 2.6).some(block =>
+    return this.clearOfRoads(p) && !this.inCrossing(p) && !this.nearby(p, 2.6).some(block =>
       block.fixtures.some(item => distance(item, p) < item.halfLength + .37) ||
       block.trees.some(tree => distance(tree, p) < 1) ||
       block.corners.some(corner => distance(corner, p) < 1) ||
@@ -589,35 +613,85 @@ export class City {
       }
     }
     const collision = new Collision(this)
+    this.shareCrossings(collision)
     for (const road of this.streets.values()) {
       for (const [i, control] of road.controls.entries()) {
-        if (!control) continue
+        if (!control || road.mergedEnd === i) continue
         if (road.name === '18th St' && atEighteenth(road.id, i)) control.setback = 7.2
         this.placeCorner(road, i, control, collision)
       }
     }
   }
 
+  // A slip street can merge entirely into a wider approach (Leese and
+  // Mission at Highland). Cars on both legs must yield to the same walkers.
+  private shareCrossings(collision: Collision) {
+    for (const road of this.streets.values()) {
+      const light = road.controls[1]
+      if (!road.oneWay || !light || light.phase < 0) continue
+      const node = road.points.at(-1)!
+      const stripe = roadPose(road, road.crosswalk(1))
+      for (const other of this.nearby(node, 1).flatMap(b => b.streets)) {
+        const owner = other.controls[0]
+        if (!owner || owner.phase !== light.phase || owner.cross !== light.cross ||
+          owner.setback !== light.setback || distance(node, other.points[0]) > .5 ||
+          other.halfWidth <= road.landing || Math.cos(stripe.yaw - other.sample(0).yaw) > -.9) continue
+        if (![-1, 1].every(sign =>
+          other.closest(offset(stripe, stripe.yaw, 0, sign * road.landing)).distance < other.halfWidth)) continue
+        // Fit the entire walking band between the cross street and the
+        // storefront. Keep the stop bar back and mount the light across it.
+        for (let s = other.crosswalk(0); s > 5; s -= .1) {
+          if (!this.clearCrossing(walkingBand(other, s, sharedLanes), collision)) continue
+          owner.sharedStripe = s
+          road.controls[1] = owner
+          road.mergedEnd = 1
+          break
+        }
+        if (road.mergedEnd !== undefined) break
+      }
+    }
+  }
+
+  // Later signals, trolley supports and lamps must leave relocated routes open.
+  private inCrossing(p: Point) {
+    return this.nearby(p, 32).some(block => block.crosswalks.some(c =>
+      c.band && distance(p, c.center) < c.band.landing + 3 && inBand(p, c.band)))
+  }
+
+  private clearCrossing({ lanes, landing }: WalkingBand, collision: Collision) {
+    return lanes.every(p => {
+      for (const sign of [-1, 1]) {
+        const end = offset(p, p.yaw, 0, sign * landing)
+        if (!this.clearOfRoads(end) || collision.blocked(end, .35)) return false
+      }
+      for (let d = -landing; d < landing; d += .15) {
+        if (collision.blocked(offset(p, p.yaw, 0, d), .36)) return false
+      }
+      return true
+    })
+  }
+
   private placeCorner(road: Street, end: number, control: Intersection, collision: Collision) {
     const at = (setback: number) => roadPose(road, end ? road.length - setback : setback,
       (end ? 1 : -1) * (road.halfWidth + .62))
     let p = at(control.setback)
-    let clear = this.clearOfRoads(p)
+    let clear = this.clearOfRoads(p) && !this.inCrossing(p)
+    let band = control.sharedStripe ? walkingBand(road, road.crosswalk(end), sharedLanes) : undefined
     // Slide the stop line and stripes with the pole, but don't push them
     // into the opposite crossing or erase the markings on short blocks.
     const other = road.controls[1 - end]
     const opposite = other ? other.setback + stopBar : road.buffer
     // A diagonal across both halves of a divided boulevard can span over 30 m.
     const limit = Math.min(control.phase < 0 ? 28 : 38, road.length - opposite - stopBar - minMarkedSpan)
-    for (let setback = control.setback + .5; !clear && setback <= limit; setback += .5) {
+    const marked = road.halfWidth >= 3.1 && road.grade > 1 && road.grade !== 7 && road.name !== 'Marine Dr'
+    for (let setback = control.setback + .5; marked && !band && !clear && setback <= limit; setback += .5) {
       const candidate = at(setback)
       if (!this.clearPoleSite(candidate) || collision.building(candidate, .2)) continue
       const center = end ? road.length - setback - stripeCenter : setback + stripeCenter
       // Walkers keep right. Both directions need a route onto the opposite sidewalk.
-      if (![-1, 1].every(side => crossingLanes.some(lane => {
-        const p = roadPose(road, center + side * lane)
-        return [-1, 1].every(sign => !collision.blocked(offset(p, p.yaw, 0, sign * road.landing), .35))
-      }))) continue
+      const path = walkingBand(road, center, crossingLanes)
+      if (inBand(candidate, path) || !this.clearCrossing(path, collision)) continue
+      band = path
       p = candidate
       control.setback = setback
       clear = true
@@ -625,11 +699,11 @@ export class City {
     if (!end) p.yaw += Math.PI
     const center = roadPose(road, road.crosswalk(end))
     if (!end) center.yaw += Math.PI
-    const corner = { ...p, control, width: road.halfWidth, center }
+    const corner = { ...p, control, width: road.halfWidth, center, band }
     const block = this.ensureBlock(p.x, p.z)
     // Even a short block without room for hardware needs pedestrian priority.
     block.crosswalks.push(corner)
-    if (clear) block.corners.push(corner)
+    if (clear && control.sharedStripe === undefined) block.corners.push(corner)
     else if (control.phase >= 0) this.farSideSignal(corner, collision)
   }
 
@@ -638,7 +712,7 @@ export class City {
   private farSideSignal(corner: Corner, collision: Collision) {
     const junction = corner.control.setback
     for (let reach = 0; reach <= 8; reach += .5) {
-      for (let ahead = junction + 3; ahead <= junction + 14; ahead++) {
+      for (let ahead = junction + 3; ahead <= junction + 19; ahead++) {
         const p = offset(corner, corner.yaw, ahead, reach)
         if (!this.clearPoleSite(p) || collision.building(p, .25)) continue
         this.ensureBlock(p.x, p.z).corners.push({ ...corner, ...p, farSideReach: reach })
@@ -692,7 +766,7 @@ export class City {
     if (median) {
       for (let s = 14; s < median.length - 12; s += 28) {
         const p = roadPose(median, s, -1.9)
-        if (!this.clearOfRoads(p)) continue
+        if (!this.clearOfRoads(p) || this.inCrossing(p)) continue
         const crossing = this.closestStreet(p, street => street.name !== 'The Embarcadero', 11)
         if (crossing && crossing.distance < crossing.street.halfWidth + 1.5) continue
         median.supports.push(s)

@@ -3,7 +3,7 @@ import { Group, PerspectiveCamera, Scene } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import type { Vehicle } from '../src/actors'
 import type { Assets, Character } from '../src/assets'
-import { City, roadPose } from '../src/city'
+import { City, roadPose, sharedLanes } from '../src/city'
 import { Collision } from '../src/collision'
 import { Directions } from '../src/directions'
 import { distance, type Point } from '../src/math'
@@ -42,6 +42,21 @@ beforeAll(async () => {
   }
   collision = new Collision(city)
   wharfWalk(city, collision)
+})
+
+it('walks the shared Mission crossing in both directions without stopping on Leese', () => {
+  const road = city.streets.get('9144000')!
+  const crowd = new Pedestrians(new Scene(), {} as Assets, city, new Directions(city),
+    collision, { crossingBusy: () => false })
+  const [w] = crowd['walkers']
+  for (const side of [-1, 1]) for (const lane of sharedLanes) {
+    const s = road.crosswalk(0) + side * lane
+    crowd['start'](w, road, s + .01, side * road.landing, -1.5)
+    expect(crowd['approachCrosswalk'](w, s - .01)).toBe(true)
+    for (let tick = 0; tick < 390 && w.crossing; tick++) crowd['cross'](w, 1 / 30, 11.7 + tick / 30)
+    expect(w.crossing).toBeUndefined()
+    expect(distance(w.actor.position, roadPose(road, s, -side * road.landing))).toBeLessThan(.001)
+  }
 })
 
 it('dodges a slow car but falls and returns to the path after a direct fast hit', () => {

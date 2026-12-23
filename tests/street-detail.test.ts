@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { Box3, DoubleSide, Group, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3 } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { atEighteenth, castroPromenade } from '../src/castro-block'
-import { City, crossingLanes, roadPose } from '../src/city'
+import { City, crossingLanes, roadPose, sharedLanes } from '../src/city'
 import { Collision } from '../src/collision'
 import { grantCorner, pagoda } from '../src/grant-avenue'
 import { clockCorner, doolanLarson, haightHouse } from '../src/haight-ashbury'
@@ -10,7 +10,7 @@ import { honorWalk } from '../src/honor-walk'
 import { gardenClearance, hill, lombardWalk, plantingRows, railOffset } from '../src/lombard-block'
 import { lombardCheckpoints, lombardStart } from '../src/lombard-trial'
 import { neighborhoods } from '../src/locations'
-import { distance, type Point } from '../src/math'
+import { distance, offset, type Point } from '../src/math'
 import { Scenery } from '../src/scenery'
 import { ShopSigns, shopStreet } from '../src/shop-signs'
 import { streetDecor } from '../src/streets'
@@ -155,32 +155,91 @@ it('keeps signal bases, stop signs and transit poles outside every overlapping s
   expect(poles).toBeGreaterThan(6000)
 })
 
-it('moves the Market signal, stop line and crossing together clear of Octavia', () => {
+it('uses a far-side signal when moving the Market crossing would strand walkers in the other carriageway', () => {
   const market = city.streets.get('8759201')!
   const control = market.controls[1]!
   const old = roadPose(market, market.length - 13.1, market.halfWidth + .62)
   expect(collision.blocked(old, 1.3)).toBe(false)
-  const pole = roadPose(market, market.length - control.setback, market.halfWidth + .62)
-  const block = city.nearby(pole, 1).find(b => b.corners.some(c => c.control === control))!
-  const corner = block.corners.find(c => c.control === control)!
-  expect(distance(corner, pole)).toBeLessThan(.001)
-  expect(block.crosswalks).toContain(corner)
-  expect(collision.blocked(pole)).toBe(true)
+  const block = city.nearby(old, 36).flatMap(b => b.corners)
+  const corner = block.find(c => c.control === control)!
+  expect(corner.farSideReach).toBeDefined()
+  expect(city.clearOfRoads(corner)).toBe(true)
+  expect(collision.blocked(corner)).toBe(true)
+  expect(control.setback).toBe(13.1)
   expect(market.crosswalk(1)).toBeCloseTo(market.length - control.setback - 1.72)
 })
 
-it('keeps both Leese sidewalk landings clear of buildings at Highland', () => {
+it('takes Leese walkers across the visible Mission stripes to both sidewalks at Highland', () => {
   const road = city.streets.get('8283000')!
+  const mission = city.streets.get('9144000')!
   const control = road.controls[1]!
   expect(control.cross).toBe('Highland Ave')
   expect(control.setback).toBe(6.2)
-  for (const lane of crossingLanes) for (const side of [-1, 1]) {
-    const at = road.crosswalk(1) + side * lane
-    walk(roadPose(road, at, side * road.landing), roadPose(road, at, -side * road.landing), .15)
+  expect(road.mergedEnd).toBe(1)
+  expect(control).toBe(mission.controls[0])
+  const materials = { markings: new MeshStandardMaterial({ side: DoubleSide }), hardware: new MeshStandardMaterial() }
+  const decor = streetDecor(city, [{ road: mission, start: 0, end: mission.length }], materials, [])
+  const paint = decor.children.find(c => c instanceof Mesh && c.material === materials.markings)!
+  for (const lane of sharedLanes) for (const side of [-1, 1]) {
+    const at = mission.crosswalk(0) + side * lane
+    const a = roadPose(mission, at, side * mission.landing)
+    const b = roadPose(mission, at, -side * mission.landing)
+    for (const end of [a, b]) {
+      expect(collision.blocked(end, .35)).toBe(false)
+      for (const street of city.streets.values()) {
+        if (street.grade === 7 || street.name.endsWith(' Tunl')) continue
+        if (street.closest(end).distance < street.halfWidth + .35) throw Error(street.id + ' overlaps landing')
+      }
+    }
+    walk(a, b, .15)
+    for (let d = -mission.halfWidth + .65; d < mission.halfWidth - .3; d += 1.12) {
+      const p = roadPose(mission, at, d)
+      const ray = new Raycaster(new Vector3(p.x, city.ground(p) + 1, p.z), new Vector3(0, -1, 0))
+      expect(ray.intersectObject(paint).length).toBeGreaterThan(0)
+    }
   }
   const corner = city.nearby(road.sample(road.length), 24).flatMap(b => b.corners).find(c => c.control === control)!
   expect(corner.farSideReach).toBeDefined()
   expect(collision.building(corner, .2)).toBeUndefined()
+})
+
+it('keeps relocated walking lanes clear after placing poles, signs and trolley supports', () => {
+  let checked = 0
+  for (const block of city.blocks.values()) for (const { band } of block.crosswalks) {
+    if (!band) continue
+    checked++
+    for (const lane of band.lanes) {
+      for (const sign of [-1, 1]) {
+        const end = offset(lane, lane.yaw, 0, sign * band.landing)
+        if (!city.clearOfRoads(end) || collision.blocked(end, .35)) throw Error('Blocked curb: ' + JSON.stringify(end))
+      }
+      for (let d = -band.landing; d < band.landing; d += .15) {
+        const p = offset(lane, lane.yaw, 0, d)
+        if (collision.blocked(p, .35)) throw Error('Blocked route: ' + JSON.stringify(p))
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(1500)
+})
+
+it('preserves stripe coverage on bends and unsigned paths beside another stop line', () => {
+  const materials = { markings: new MeshStandardMaterial({ side: DoubleSide }), hardware: new MeshStandardMaterial() }
+  for (const [id, end] of [['12513000', 0], ['11916000', 1], ['9710000', 1], ['3573000', 0],
+    ['3576000', 0], ['2833000', 1], ['913201', 1], ['9465000', 1], ['12194000', 1]] as const) {
+    const road = city.streets.get(id)!
+    const decor = streetDecor(city, [{ road, start: 0, end: road.length }], materials, [])
+    const paint = decor.children.find(c => c instanceof Mesh && c.material === materials.markings)!
+    for (const lane of crossingLanes) for (const sign of [-1, 1]) {
+      const at = road.crosswalk(end) + sign * lane
+      let last = -road.halfWidth
+      for (let d = last; d < road.halfWidth; d += .1) {
+        const p = roadPose(road, at, d)
+        const ray = new Raycaster(new Vector3(p.x, city.ground(p) + 1, p.z), new Vector3(0, -1, 0))
+        if (ray.intersectObject(paint).length) last = d
+        if (d - last > 1.38) throw Error('Missing stripe on ' + road.name)
+      }
+    }
+  }
 })
 
 it('keeps signals facing drivers across the wide King and Market junctions', () => {

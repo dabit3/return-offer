@@ -185,9 +185,13 @@ export class Traffic {
   // A car already turning onto this block can reach the stripes before a
   // pedestrian finishes crossing, even with a red light on this approach.
   crossingBusy(street: Street, s: number) {
-    const node = street.sample(s < street.length / 2 ? 0 : street.length)
+    const end = s < street.length / 2 ? 0 : 1
+    const node = street.sample(end ? street.length : 0)
+    const light = street.controls[end]
     for (const turn of this.traversing.values()) {
-      if ((turn.from === street || turn.into === street) && distance(turn.node, node) < 2) return true
+      if (distance(turn.node, node) >= 2) continue
+      if (turn.from === street || turn.into === street) return true
+      if (light?.sharedStripe && (turn.from.controls.includes(light) || turn.into.controls.includes(light))) return true
     }
     return false
   }
