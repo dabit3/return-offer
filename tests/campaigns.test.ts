@@ -124,6 +124,61 @@ describe('campaign verification', () => {
     expect(campaign['status']?.sequence).toBe(2)
   })
 
+  it('keeps 33 concurrent players running and charges only a voluntary restart', async () => {
+    const { scores, ledger } = setup()
+    const players = Array.from({ length: 33 }, (_, i) => {
+      const owner = 'player-' + i
+      const { id } = scores.start(owner, now)
+      return (sequence: number, action: string) => scores.play(owner, id,
+        { action, sequence, frames: Array(60).fill(idle) }, now + (sequence + 1) * 1000, ledger)
+    })
+    await Promise.all(players.map(send => send(0, 'begin')))
+    const continued = await Promise.all(players.map(send => send(1, 'play')))
+    expect(continued.filter(status => status.restart).map(status => status.restart)).toEqual([])
+    expect(continued.filter(status => status.sequence === 2 && status.phase === 'running')).toHaveLength(33)
+    await players[0](2, 'begin')
+    const saved = scores['db'].prepare('SELECT state FROM campaigns WHERE id = ?')
+    const attempts = continued.map(({ id }) => JSON.parse(String(saved.get(id)!.state)).progress.attempt)
+    expect(attempts[0].activeMs).toBeCloseTo(3000)
+    expect(attempts[0].errors).toBe(1)
+    for (const attempt of attempts.slice(1)) {
+      expect(attempt.activeMs).toBeCloseTo(2000)
+      expect(attempt.errors).toBe(0)
+    }
+  }, 30_000)
+
+  it('defers excess starts, reclaiming only idle slots and forgiving only the displaced attempt', async () => {
+    const { scores, ledger } = setup()
+    const players = Array.from({ length: 65 }, (_, i) => {
+      const owner = 'player-' + i
+      const { id } = scores.start(owner, now)
+      return {
+        send: (sequence: number, action: string, time: number) => scores.play(owner, id,
+          { action, sequence, frames: Array(60).fill(idle) }, now + time, ledger),
+        resume: () => scores.resume(owner, id),
+        erase: () => scores.erase(owner, ledger),
+      }
+    })
+    const first = players[0], next = players[1], extra = players[64]
+    await Promise.all(players.slice(0, 64).map(player => player.send(0, 'begin', 1000)))
+    await expect(extra.send(0, 'begin', 2000)).rejects.toMatchObject({ status: 429 })
+    expect(await extra.resume()).toMatchObject({ sequence: 0, phase: 'ready' })
+    await first.send(1, 'begin', 2000)
+    const later = 10 * 60_000 + 1000
+    await expect(extra.send(0, 'begin', later - 1)).rejects.toMatchObject({ status: 429 })
+    const [started, lost] = await Promise.all([extra.send(0, 'begin', later), next.send(1, 'play', later)])
+    expect(started).toMatchObject({ phase: 'running', sequence: 1 })
+    expect(lost).toMatchObject({ phase: 'running', sequence: 1, forgiven: true, restart: { errors: 0 } })
+    expect(lost.restart?.activeMs).toBeCloseTo(1000)
+    expect(await next.resume()).toEqual(lost)
+    expect(await first.send(2, 'play', later)).toMatchObject({ sequence: 3, forgiven: false })
+    extra.erase()
+    expect(await next.send(1, 'begin', later)).toMatchObject({ sequence: 2, forgiven: false })
+    const resumed = await next.resume()
+    expect(resumed.restart?.activeMs).toBeCloseTo(2000)
+    expect(resumed.restart?.errors).toBe(1)
+  }, 30_000)
+
   it('can restart an evicted mission from the committed counters and sequence', async () => {
     const { scores, ledger } = setup()
     const { id } = scores.start('owner', now)
@@ -598,6 +653,7 @@ describe('campaign verification', () => {
     expect((await post(path, begin)).status).toBe(404)
     cookie = response.headers.get('set-cookie')!.split(';')[0]
     for (const claim of [{ score: 2500000 }, { activeMs: 1 }, { errors: 0 }, { id: 'returnoffer' },
+      { displaced: true }, { forgiven: true }, { now: now + 600_000 }, { evicted: { id: start.id, sequence: 0 } },
       { completed: Array(25).fill('done') }, { runs: {} }, { frames: [] }, { frames: [idle.concat(999)] },
       { frames: [[2, ...idle.slice(1)]] }, { frames: Array(batchSize + 1).fill(idle) }]) {
       expect((await post(path, { ...begin, ...claim })).status).toBe(400)

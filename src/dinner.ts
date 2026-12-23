@@ -52,6 +52,11 @@ export class Dinner extends Assignment {
     return distance(this.crew.runner.position, this.patio.aisle) < seatReach
   }
 
+  protected override get interactive() {
+    return this.phase === 'patio' ||
+      (!this.crew.sound.speaking && ['reservation', 'send', 'topic', 'access'].includes(this.phase))
+  }
+
   protected get task(): Objective {
     if (this.phase === 'patio') {
       return {
@@ -119,6 +124,7 @@ export class Dinner extends Assignment {
     const { runner, sound } = this.crew
     if (this.selected !== 1) {
       this.hint = reserve ? 'Find Kim’s reservation for tonight.' : 'Find Kim’s plans for Thursday.'
+      this.mistake()
       sound.play('decline', 0.36)
       if (reserve) this.say(this.selected ? 37 : 3)
       return

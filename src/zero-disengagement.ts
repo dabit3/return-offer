@@ -176,8 +176,8 @@ export class ZeroDisengagement {
     }
     this.cancel()
     this.result = {
-      text: 'Demo cleared  ·  ' + elapsed.toFixed(2) + ' s' +
-        (clean ? '  ·  Zero bumps: −' + cleanBonus + ' s' : '') + '  ·  ' + this.standing,
+      text: 'Demo cleared  ·  Course result ' + score.toFixed(2) + ' s' +
+        (clean ? ' (−' + cleanBonus + ' s for zero bumps)' : '') + '  ·  ' + this.standing,
       pay: hustlePay(score, limit), failed: false, remaining: 8,
     }
     return { kind: 'finish', elapsed, score, clean, record } as const

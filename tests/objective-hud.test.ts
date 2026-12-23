@@ -204,6 +204,19 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
   },
 )
 
+it.each([[320, 568], [390, 844], [568, 320], [844, 390], [1280, 720]])('explains the side job bonus on the result card at %i×%i', (width, height) => {
+  const { hud, box, text, scale } = setup({ title: '', goal: '' }, width, height)
+  const scorecard = { heading: '+52,113 pts', detail: '27.57s active   ·   0 errors   ·   5,686,672 pts total', better: [],
+    outlook: '+3,900,000 pts for finishing all 15 side jobs' }
+  hud.draw({ title: '', sound: 'on', completion: 'Ferry Dash cleared · Course result 25.57 s (−2 s for a clean run) · Best 25.57 s · #4/4', scorecard } as unknown as Display)
+  const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +/g, ' ')
+  expect(labels).toContain(scorecard.outlook)
+  expect(labels).not.toContain('A BETTER RUN')
+  const [, top, , h] = box.mock.calls[0]
+  expect(text.mock.calls.at(-1)![2]).toBeLessThan(top + h)
+  expect((top + h) * scale).toBeLessThanOrEqual(height)
+})
+
 it.each(['completion', 'failure'] as const)('hides scene text behind the %s card', key => {
   const { hud, box } = setup({ title: 'Whiteboard Interview', goal: '' }, 1280, 720)
   hud.draw({ title: '', sound: 'on', [key]: 'Software engineer' } as Partial<Display> as Display)

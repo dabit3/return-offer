@@ -144,6 +144,11 @@ export class Driving {
     return car
   }
 
+  // Every scored timed run starts in the same car at the same spot.
+  stage(p: Point & { yaw: number }) {
+    this.enter(this.placePersonal(p, p.yaw))
+  }
+
   nearest(parked: Vehicle[]) {
     let candidate: Vehicle | undefined
     let best = 4.2

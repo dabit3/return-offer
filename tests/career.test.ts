@@ -6,6 +6,7 @@ import type { Controls } from '../src/controls'
 import { Game } from '../src/game'
 import { Pitch } from '../src/pitch'
 import type { Sound } from '../src/sound'
+import { errorPenaltyMs, missionPoints } from '../src/scoring'
 import { batchSize } from '../src/story-input'
 
 vi.mock('../src/world', () => ({ World: vi.fn() }))
@@ -424,7 +425,6 @@ describe('Career saves', () => {
   it('keeps gigs and fundraising separate and preserves a pending story run during detours', () => {
     const career = resume()
     career.startAttempt(lab).activeMs = 30_000
-    career.startAttempt(gig).activeMs = 10_000
     career.complete(gig, position, 0)
     const next = resume()
     expect(next.earnings).toBe(100)
@@ -449,6 +449,53 @@ describe('Career saves', () => {
     expect(resume().earnings).toBe(lab.payout + gig.payout + 4500)
   })
 
+  it('scores the first clear of a side job, keeping its time and errors across tries and tabs', () => {
+    const career = resume()
+    career.startAttempt(lab).activeMs = 30_000
+    career.complete(lab, position, 0)
+    const { score } = career.performance
+    career.startAttempt(gig).activeMs = 10_000
+    career.recordFailure(gig)
+    career.interrupt(gig)
+    const other = resume()
+    expect(other.state.failed).toEqual([gig.id])
+    const attempt = other.startAttempt(gig)
+    expect(attempt).toEqual({ activeMs: 10_000, errors: 1 })
+    attempt.activeMs = 30_000 - errorPenaltyMs
+    expect(other.complete(gig, position, 0)).toBe(true)
+    const saved = resume()
+    expect(saved.state.side).toEqual({ runs: { gig: { activeMs: 30_000 - errorPenaltyMs, errors: 1 } }, attempts: {} })
+    expect(saved.state.failed ?? []).toEqual([])
+    expect(saved.state.attempt).toBeUndefined()
+    expect(saved.performance).toMatchObject({ score: score + 50_000, errors: 1 })
+    saved.startAttempt(gig).activeMs = 1
+    saved.complete(gig, position, 0)
+    expect(resume().performance.score).toBe(score + 50_000)
+    career.checkpoint(position, 0)
+    expect(resume().performance.score).toBe(score + 50_000)
+    // The server's record wins: a side job it never saw can be played again to count.
+    saved.adoptSide({ runs: {}, attempts: {} })
+    expect(saved.performance.score).toBe(score)
+    expect(saved.state.side).toBeUndefined()
+  })
+
+  it.each([[13, 'Finish the last side job for +3,900,000 pts'], [14, '+3,900,000 pts for finishing all 15 side jobs']])(
+    'shows the bonus for every side job on the card with %i already done', (done, outlook) => {
+      const career = resume()
+      const runs = Object.fromEntries(Array.from({ length: done as number }, (_, i) => ['side' + i, { activeMs: 30_000, errors: 0 }]))
+      career.adoptSide({ runs, attempts: {} })
+      const before = career.performance.score
+      career.startAttempt(gig).activeMs = 30_000
+      expect(career.complete(gig, position, 0)).toBe(true)
+      expect(career.scorecard(gig, { activeMs: 30_000, errors: 0 }, true, 0)?.outlook).toBe(outlook)
+      const { score } = career.performance
+      expect(score - before).toBe(missionPoints({ activeMs: 30_000, errors: 0 }) + (done === 14 ? 3_900_000 : 0))
+      career.startAttempt(gig).activeMs = 1000
+      expect(career.complete(gig, position, 0)).toBe(false)
+      expect(career.scorecard(gig, { activeMs: 1000, errors: 0 }, false, 0)?.outlook).toBeUndefined()
+      expect(resume().performance.score).toBe(score)
+    })
+
   it('does not invent clears for old saves or credit malformed or unearned times', () => {
     const old = resume()
     old.complete(lab, position, 0)
@@ -467,8 +514,6 @@ describe('Career saves', () => {
     const career = resume()
     career.state.assignment = lab.id
     career.checkpoint(position, position.yaw)
-    career.recordFailure(gig)
-    expect(resume().state.failed).toBeUndefined()
     career.recordFailure(lab)
     career.recordFailure(lab)
     const retry = resume()

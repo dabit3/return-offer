@@ -1858,6 +1858,10 @@ export class Hud {
       lines.push(...this.lines(best.label + ': ' + best.gain.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font: meta, color: yellow })))
     }
+    if (!best && card && card.outlook) {
+      lines.push(...this.lines(card.outlook.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
+        .map(text => ({ text, font: meta, color: mint })))
+    }
     const roomy = (dense ? 24 : this.layout.thumb ? 21 : short ? 24 : 31) * unit
     const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) : roomy
     const height = header + lines.length * row + (full ? extra * row + divider : 0) + pad

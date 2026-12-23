@@ -121,7 +121,6 @@ export class Checkout extends Assignment {
   private yaw: number
   private phase: 'intro' | 'confirm' | 'bag' | 'equity' = 'intro'
   private stage = 0
-  private retry = false
 
   constructor(crew: Crew) {
     const avocado = stalls(crew.city)[0]
@@ -150,14 +149,17 @@ export class Checkout extends Assignment {
   protected begin() {
     this.stage = 0
     this.clock = 0
-    this.phase = this.retry ? 'confirm' : 'intro'
-    if (!this.retry) this.say(1, 5)
-    this.retry = false
+    this.phase = this.failedBefore ? 'confirm' : 'intro'
+    if (this.phase === 'intro') this.say(1, 5)
     this.screen(0, this.phase === 'confirm' ? 1 : 0)
   }
 
   private get hit() {
     return Math.abs(this.tablet.choices[this.stage].position.x) < 0.0505
+  }
+
+  protected override get interactive() {
+    return this.phase === 'confirm'
   }
 
   protected get task(): Objective {
@@ -216,10 +218,7 @@ export class Checkout extends Assignment {
       this.screen(this.clock)
     } else if (!sound.speaking) {
       if (this.phase === 'bag') this.finish()
-      else {
-        this.retry = true
-        this.fail('You tipped 20% of the company.')
-      }
+      else this.fail('You tipped 20% of the company.')
     }
   }
 

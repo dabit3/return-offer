@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads'
 import { Invalid } from '../ledger.ts'
 import { replayBuild, workerFile } from './build.ts'
-import type { ReplayState, Request } from './protocol.ts'
+import type { ReplayResult, Request } from './protocol.ts'
 
 // One city per server, off the HTTP thread. Give the worker neither signing
 // credentials nor DB handles. Serialize batches to preserve input order.
@@ -29,8 +29,8 @@ export class Replay {
     if (ids.length) void this.queue.then(() => this.worker?.postMessage({ forget: ids }))
   }
 
-  play(request: Request): Promise<ReplayState | 'restart'>
-  play(request: Request, build?: string): Promise<ReplayState | 'restart' | 'update'>
+  play(request: Request): Promise<ReplayResult | 'restart'>
+  play(request: Request, build?: string): Promise<ReplayResult | 'restart' | 'update'>
   async play(request: Request, build?: string) {
     if (this.pending >= 64) throw new Invalid(503)
     this.pending++
@@ -45,7 +45,7 @@ export class Replay {
     const worker = this.worker ??= this.spawn()
     // The worker may have loaded a newer build than the one this upload was checked against.
     if (build && build !== this.hash) return 'update' as const
-    return new Promise<ReplayState | 'restart'>((resolve, reject) => {
+    return new Promise<ReplayResult | 'restart'>((resolve, reject) => {
       const cleanup = () => {
         clearTimeout(limit)
         worker.off('exit', failed).off('error', failed).off('message', receive)
@@ -55,9 +55,10 @@ export class Replay {
         this.close()
         reject(new Invalid(503))
       }
-      const receive = (value: ReplayState | 'restart' | null) => {
+      const receive = (value: ReplayResult | 'restart' | 'full' | null) => {
         cleanup()
-        if (value) resolve(value)
+        if (value === 'full') reject(new Invalid(429))
+        else if (value) resolve(value)
         else reject(new Invalid(422))
       }
       const limit = setTimeout(failed, patience)
