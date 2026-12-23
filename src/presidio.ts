@@ -1,10 +1,10 @@
 import * as T from 'three'
 import type { Assets } from './assets'
-import type { City } from './city'
+import { marineSpeedSigns, roadPose, type City } from './city'
+import { marineRail } from './collision'
 import { offset, randomSource } from './math'
 import { Grove } from './groves'
 import { Scenery, ModelBatch, label, placeBatch } from './scenery'
-import { roadPose } from './streets'
 
 export function presidio(city: City, assets: Assets, leaves: T.Material) {
   const group = new T.Group()
@@ -26,8 +26,8 @@ export function presidio(city: City, assets: Assets, leaves: T.Material) {
 
   // Leave the turnaround open where Marine Drive reaches the fort's apron.
   for (let s = 12; s < road.length - 71; s += 2.8) {
-    const p = roadPose(road, s, 8.45)
-    const q = roadPose(road, s + 2.8, 8.45)
+    const p = roadPose(road, s, marineRail)
+    const q = roadPose(road, s + 2.8, marineRail)
     const y = 3.2
     wood.beam([p.x, y - 0.41, p.z], [q.x, y - 0.41, q.z], 0.59, 0x8d877a, 1.17)
     wood.box([p.x, y + 0.52, p.z], [0.19, 1.04, 0.195], 0x5b5142, -p.yaw)
@@ -97,10 +97,11 @@ export function presidio(city: City, assets: Assets, leaves: T.Material) {
     const p = offset(post, post.yaw + 0.12, 0.084, side * 0.76)
     wood.box([p.x, city.ground(p) + 1.45, p.z], [0.105, 2.9, 0.105], 0x594634, -post.yaw)
   }
-  for (const s of [52, 148, 189, 249, 324]) {
-    const p = roadPose(road, s, 4.67)
-    wood.cylinder([p.x, 4.38, p.z], 0.045, 2.38, 0x69665e)
-    const speed = label(0.56, 0.72, 224, (c, w, h) => {
+  for (const p of marineSpeedSigns(road)) {
+    const ground = city.ground(p)
+    const faceHeight = .72
+    wood.cylinder([p.x, ground + 1.18, p.z], 0.045, 2.38, 0x69665e)
+    const speed = label(0.56, faceHeight, 224, (c, w, h) => {
       c.fillStyle = '#eeeee7'
       c.fillRect(0, 0, w, h)
       c.strokeStyle = c.fillStyle = '#242821'
@@ -113,7 +114,7 @@ export function presidio(city: City, assets: Assets, leaves: T.Material) {
       c.fillText('15', w / 2, 254)
     })
     const face = offset(p, p.yaw, -0.061)
-    speed.position.set(face.x, 5.5, face.z)
+    speed.position.set(face.x, ground + p.height - faceHeight / 2, face.z)
     speed.rotation.y = -p.yaw + 0.09
     group.add(speed)
   }

@@ -1,10 +1,9 @@
-// Draw every choice before reshuffling. On a refill, the previous choice
-// can't be first, even when the random source always returns the same value.
+// Draw every choice before reshuffling, with a minimum gap across refills.
 export class Shuffle {
   private remaining: number[] = []
-  private last = -1
+  private recent: number[] = []
 
-  constructor(private size: number, private random = Math.random) {}
+  constructor(private size: number, private random = Math.random, private gap = 1) {}
 
   // A walk-up pitch needs its introduction before the follow-up jokes.
   static pitch(size: number, first = 0) {
@@ -14,22 +13,21 @@ export class Shuffle {
   }
 
   private refill(first?: number) {
-    const choices = Array.from({ length: this.size }, (_, i) => i)
+    const choices = Array.from({ length: this.size }, (_, i) => i).filter(i => !this.recent.includes(i))
     if (first !== undefined) this.remaining.push(...choices.splice(first, 1))
-    if (this.last >= 0) choices.push(...choices.splice(this.last, 1))
-    let available = choices.length
-    if (this.last >= 0 && available > 1) available--
-    while (available) {
-      const index = Math.floor(this.random() * available)
+    // Each draw unlocks the oldest held-back choice from the last round.
+    const available = choices.length
+    choices.push(...this.recent)
+    while (choices.length) {
+      const index = Math.floor(this.random() * Math.min(available, choices.length))
       this.remaining.push(...choices.splice(index, 1))
-      available = choices.length
     }
+    this.recent = this.remaining.slice(Math.max(1, this.size - this.gap))
   }
 
   next() {
     if (!this.remaining.length) this.refill()
-    this.last = this.remaining.shift()!
-    return this.last
+    return this.remaining.shift()!
   }
 
   putBack(choice: number) {

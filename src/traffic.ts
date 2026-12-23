@@ -1,7 +1,7 @@
 import type * as T from 'three'
 import { Vehicle } from './actors'
 import type { Assets, Car } from './assets'
-import { blockId, signalColor } from './city'
+import { blockId, signalColor, stopBar, stopSetback } from './city'
 import type { City, Intersection, Street } from './city'
 import { clearance, overlaps, touches } from './collision'
 import type { Collision } from './collision'
@@ -106,8 +106,20 @@ function end(d: Driver) {
   return d.sign > 0 ? d.street.length : 0
 }
 
+// On wide diagonal crossings the stop line can be more than 24 m
+// from the intersection. Reserve the turn before reaching the line.
+function junctionRange(d: Driver) {
+  const control = d.street.controls[d.sign > 0 ? 1 : 0]
+  return Math.max(24, (control ? stopSetback(control) : 0) + 10)
+}
+
+function stopDistance(d: Driver, control: Intersection | undefined | null) {
+  const setback = control ? stopSetback(control) : d.street.halfWidth
+  return setback + (stopBar + .7) + d.car.halfLength
+}
+
 function betweenCrosswalks(street: Street, car: Vehicle, s: number) {
-  const clearance = (i: number) => (street.controls[i]?.setback ?? street.halfWidth) + 5.4 + car.halfLength
+  const clearance = (i: number) => (street.controls[i] ? stopSetback(street.controls[i]) : street.halfWidth) + 5.4 + car.halfLength
   const low = clearance(0)
   const high = street.length - clearance(1)
   if (low < high) return clamp(s, low, high)
@@ -186,9 +198,13 @@ export class Traffic {
   // A car already turning onto this block can reach the stripes before a
   // pedestrian finishes crossing, even with a red light on this approach.
   crossingBusy(street: Street, s: number) {
-    const node = street.sample(s < street.length / 2 ? 0 : street.length)
+    const end = s < street.length / 2 ? 0 : 1
+    const node = street.sample(end ? street.length : 0)
+    const light = street.controls[end]
     for (const turn of this.traversing.values()) {
-      if ((turn.from === street || turn.into === street) && distance(turn.node, node) < 2) return true
+      if (distance(turn.node, node) >= 2) continue
+      if (turn.from === street || turn.into === street) return true
+      if (light?.sharedStripe && (turn.from.controls.includes(light) || turn.into.controls.includes(light))) return true
     }
     return false
   }
@@ -482,11 +498,10 @@ export class Traffic {
   // Own the turn until the rear wheels pass the far crosswalk. Intersecting
   // approaches otherwise inch into the box and wait on one another's bumpers.
   private yieldAtJunction(d: Driver, left: number, speed: number, time: number) {
-    if (!d.next || left > 24 || this.traversing.has(d.car) || d.street.name === 'The Embarcadero') return speed
+    if (!d.next || left > junctionRange(d) || this.traversing.has(d.car) || d.street.name === 'The Embarcadero') return speed
     const junction = d.street.sample(end(d))
     const control = d.street.controls[d.sign > 0 ? 1 : 0]
-    const line = (control?.setback ?? d.street.halfWidth) + 4.35 + d.car.halfLength
-    const gap = Math.max(0, left - line)
+    const gap = Math.max(0, left - stopDistance(d, control))
     const stop = Math.min(speed, Math.sqrt(7.2 * gap), gap * 1.85)
     for (const occupied of this.traversing.values()) {
       // A following car in the same lane can clear the light on this cycle.
@@ -523,7 +538,7 @@ export class Traffic {
     }
     const control = d.street.controls[d.sign > 0 ? 1 : 0]
     if (!control || d.cleared) return target
-    const gap = left - control.setback - 4.35 - d.car.halfLength
+    const gap = left - stopDistance(d, control)
     const stop = control.phase < 0
     const color = signalColor(control.phase, time)
     // Once committed, clear the crossing even when the signal changes.
@@ -630,7 +645,8 @@ export class Traffic {
     const car = d.car
     const left = (end(d) - d.s) * d.sign
     const median = d.street.name === 'The Embarcadero'
-    if (left < (median ? 70 : 28) && !d.next) {
+    const nearJunction = left < (median ? 70 : junctionRange(d) + 4)
+    if (nearJunction && !d.next) {
       d.next = trip ? trip.route[trip.route.findIndex(leg => leg.street === d.street) + 1] : this.choose(d, opening)
     }
     let target = d.cruise
@@ -638,7 +654,7 @@ export class Traffic {
     if (finalBlock) {
       const gap = Math.max(0, (trip.dropoff - d.s) * d.sign)
       target = Math.min(target, Math.sqrt(5 * gap), 1.7 * gap)
-    } else if (!d.next && left < (median ? 70 : 28) && (median || this.city.nearTracks(d.street.sample(end(d)), 11))) {
+    } else if (!d.next && nearJunction && (median || this.city.nearTracks(d.street.sample(end(d)), 11))) {
       target *= clamp((left - (median ? 36 : 17)) / 11, 0, 1)
     } else if (left < 23 && (!d.next || d.next.street === d.street || d.next.street.name !== d.street.name)) {
       target = mix(d.next ? 4.4 : 0, target, clamp((left - 7) / 16, 0, 1))

@@ -4,7 +4,7 @@ import { Actor } from './actors'
 import type { Vehicle } from './actors'
 import { crowd } from './assets'
 import type { Assets, Character } from './assets'
-import { crossingSeconds, Street, stripeCenter, walkPriority } from './city'
+import { crossingLanes, crossingSeconds, sharedLanes, Street, walkPriority } from './city'
 import type { City } from './city'
 import { touches, type Collision, type Obstacle } from './collision'
 import { staysOnSidewalk, type Directions } from './directions'
@@ -13,6 +13,7 @@ import type { Runner } from './runner'
 import type { Point } from './math'
 import { bearing, clamp, distance, mix, offset, randomSource, segmentT, turn } from './math'
 import { roadPose } from './streets'
+import { streetImpact } from './street-impact'
 import { streetSet, type Crossing, type Traffic } from './traffic'
 import { marketCrowd } from './market'
 
@@ -29,6 +30,7 @@ interface Walker {
   clock: number
   waiting: string
   dodging: boolean
+  impact?: ReturnType<typeof streetImpact>
   flinch?: { at: Point, until: number }
   passing?: { direction: number, remaining: number }
   crossing?: Crossing & { to: number, landing: Point, speed: number, waiting: number }
@@ -138,16 +140,17 @@ export class Pedestrians {
   // intersection, before he steps directly into the path of the car.
   reserveCrosswalk({ position, speed, yaw }: Runner, clock: number) {
     for (const block of this.city.nearby(position, 32)) {
-      for (const pole of block.corners) {
-        const dx = position.x - pole.x, dz = position.z - pole.z
-        const sin = Math.sin(pole.yaw), cos = Math.cos(pole.yaw)
+      for (const crossing of block.crosswalks) {
+        const { center } = crossing
+        const dx = position.x - center.x, dz = position.z - center.z
+        const sin = Math.sin(center.yaw), cos = Math.cos(center.yaw)
         const along = dx * sin - dz * cos
-        if (Math.abs(along + stripeCenter) > 1.65) continue
-        const side = dx * cos + dz * sin + pole.width + 0.62
-        const curb = Math.abs(side) - pole.width
+        if (Math.abs(along) > 1.65) continue
+        const side = dx * cos + dz * sin
+        const curb = Math.abs(side) - crossing.width
         if (curb > 1.1) continue
-        const light = pole.control
-        const approaching = speed * Math.sin(yaw - pole.yaw) * Math.sign(side) < -0.6
+        const light = crossing.control
+        const approaching = speed * Math.sin(yaw - crossing.yaw) * Math.sign(side) < -0.6
         if (curb <= 0.18 || (approaching && (light.phase < 0 || walkPriority(light.phase, clock)))) {
           this.inRoad.push({ light, position })
         }
@@ -194,6 +197,8 @@ export class Pedestrians {
     walker.sign = speed < 0 ? -1 : 1
     walker.waiting = idle
     walker.dodging = false
+    walker.impact = undefined
+    walker.actor.lift = 0
     walker.flinch = undefined
     walker.actor.root.rotation.z = 0
     walker.passing = undefined
@@ -311,7 +316,8 @@ export class Pedestrians {
       const along = (dx * Math.sin(car.yaw) - dz * Math.cos(car.yaw)) * Math.sign(car.speed || 1)
       const side = dx * Math.cos(car.yaw) + dz * Math.sin(car.yaw)
       const clearance = car.radius + 0.96
-      if (along > -car.halfLength - 0.8 && along < car.halfLength + 0.75 + Math.abs(car.speed) * 0.9 && Math.abs(side) < clearance) {
+      // Leave time to sidestep a slow car, but not to outrun a fast bumper.
+      if (along > -car.halfLength - 0.8 && along < car.halfLength + 1.2 + Math.abs(car.speed) * 0.15 && Math.abs(side) < clearance) {
         const away = (side < 0 ? -1 : 1) * clearance - side
         goal = { ...goal, ...offset(goal, car.yaw, 0, away) }
         w.dodging = true
@@ -369,22 +375,26 @@ export class Pedestrians {
 
   private approachCrosswalk(w: Walker, s: number) {
     const { street, sign, side } = w
-    const light = street.controls[sign > 0 ? 1 : 0]
+    const endIndex = sign > 0 ? 1 : 0
+    if (street.mergedEnd === endIndex) return false
+    const light = street.controls[endIndex]
     if (!light || light.phase < 0 || street.reserved || street === this.closed) return false
     // Keep right on the stripes so that walkers in opposite directions pass.
-    const setback = light.setback + stripeCenter
-    const center = sign > 0 ? street.length - setback : setback
+    const center = street.crosswalk(endIndex)
     if (Math.abs(s - center) > 1.6) return false
     // A second row lets a jogger pass someone walking at a slower pace.
-    const lanes = sign * side > 0 ? [0.36, 1.08] : [1.08, 0.36]
+    const offsets = light.sharedStripe ? sharedLanes : crossingLanes
+    const lanes = sign * side > 0 ? offsets : [offsets[1], offsets[0]]
     const lane = lanes.find(d => (s - center - Math.sign(side) * d) * sign >= 0 &&
       (w.s - center - Math.sign(side) * d) * sign <= 0)
     if (!lane) return false
     const at = center + Math.sign(side) * lane
-    const to = -Math.sign(side) * (street.halfWidth + Math.min(1.19, street.sidewalk * 0.64))
-    if (Math.abs(side - to) > 23 || this.city.nearTracks(roadPose(street, at), street.halfWidth + 2)) return false
+    const to = -Math.sign(side) * street.landing
+    if (Math.abs(side - to) > (light.sharedStripe ? 26 : 23) ||
+      this.city.nearTracks(roadPose(street, at), street.halfWidth + 2)) return false
     const start = roadPose(street, at, side)
     const end = roadPose(street, at, to)
+    if (!this.city.clearOfRoads(start) || !this.city.clearOfRoads(end)) return false
     for (const other of this.walkers) {
       if (!other.crossing || !other.actor.root.visible) continue
       // Two perpendicular crossings can use the same curb cut. Leave
@@ -755,7 +765,24 @@ export class Pedestrians {
       actor.detail(span)
       w.elapsed += dt
       w.clock += dt
-      if (span < 44 || w.elapsed > 0.055) {
+      if (!w.impact && car && span < 6) {
+        w.impact = streetImpact(car, actor.root)
+        if (w.impact) {
+          w.blocked = undefined
+          actor.pose('jog', 0.12, 0.12)
+        }
+      }
+      if (w.impact) {
+        w.flinch = undefined
+        const falling = w.impact(dt, this.city, this.collision)
+        actor.lift = falling ? actor.position.y - this.city.ground(actor.position) : 0
+        if (!falling) {
+          w.impact = undefined
+          w.dodging = !w.corner
+          actor.pose('idle')
+        }
+        w.elapsed = 0
+      } else if (span < 44 || w.elapsed > 0.055) {
         this.walk(w, w.elapsed, clock, player, span, dancing, car)
         w.elapsed = 0
       }
