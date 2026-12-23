@@ -297,11 +297,18 @@ export class Hud {
     let y = off ? this.height * (staged ? .76 : .5) : (0.5 - screen.y / 2) * this.height
     const text = metric(data.objective?.beeline ? d : data.remaining || d)
     const w = text.length * 9.5 + 19
-    // MENU, sound, VIEW and the phone button stack down the right side.
-    const inside = this.width - 58 / this.scale - w / 2
-    if (this.tightTouch && x > inside && y - 52 < (innerWidth <= 492 ? 206 : 156) / this.scale) {
-      x = inside
-      if (!off) turn = -Math.atan2(aim - x, 58)
+    if (this.tightTouch) {
+      x = Math.min(x, this.width - 4 - w / 2)
+      if (innerWidth <= 492) {
+        // MENU, sound, VIEW and the phone button stack down the right side. Ease back out below them.
+        const inside = this.width - 58 / this.scale - w / 2
+        const below = clamp((y - 52 - 206 / this.scale) / 48, 0, 1)
+        if (x > inside) x = inside + (x - inside) * below
+        if (!off) turn = -Math.atan2(aim - x, 58)
+      } else if (x + w / 2 > this.width - 208 / this.scale) {
+        // Wider screens put them in a row along the top.
+        y = Math.max(y, 58 / this.scale + 52)
+      }
     }
     const panel = this.missionBounds
     const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
@@ -324,6 +331,8 @@ export class Hud {
         if (!off) turn = -Math.atan2(aim - shown, 58)
         x = shown
       }
+    } else if (gauge && this.tightTouch && x + w / 2 > gauge.x && y + 6 > gauge.y && y - 52 < gauge.y + gauge.h) {
+      y = gauge.y - 8
     }
     if (radio && x + w / 2 > radio.left / k && x - w / 2 < radio.right / k && y > radio.top / k && y - 52 < radio.bottom / k) {
       const below = radio.bottom / k + 58

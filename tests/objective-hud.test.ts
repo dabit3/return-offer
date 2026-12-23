@@ -1037,10 +1037,10 @@ it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 
   })
 
 it.each([[320, 440], [320, 430], [390, 844], [500, 440]])('keeps the route distance out from under the right-hand buttons on a %i×%i touch screen', (width, height) => {
-  const { hud, controls, scale } = passengerHud(width, height)
+  const { hud, scale } = passengerHud(width, height)
   const camera = new PerspectiveCamera(50, width / height)
   const c = hud['c'] as unknown as { translate: ReturnType<typeof vi.fn>, rotate: ReturnType<typeof vi.fn> }
-  for (const up of [.2, .35, .5, .65]) {
+  for (let up = .1; up < .72; up += .02) {
     const target = new Vector3(.88, 1 - 2 * up, .9)
     vi.spyOn(Vector3.prototype, 'project').mockReturnValueOnce(target)
     c.translate.mockClear(); c.rotate.mockClear()
@@ -1048,11 +1048,14 @@ it.each([[320, 440], [320, 430], [390, 844], [500, 440]])('keeps the route dista
       objective: { title: 'Sourdough Founder', goal: 'The Castro', destination: { x: 0, z: -90 } },
       drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
     const [x, y] = c.translate.mock.calls[0].map(n => Number(n) * scale), half = ('90 m'.length * 9.5 + 19) / 2 * scale
-    const view = controls.touchLayout().get('KeyB')!
-    if (y - 52 * scale < view.y + view.radius) {
-      expect(x + half).toBeLessThanOrEqual(view.x - view.radius)
+    const gauge = hud['speedBounds']!, top = y - 52 * scale
+    expect(x + half).toBeLessThanOrEqual(width)
+    // Buttons run down the right side, or along the top on wider screens.
+    if (top < (width <= 492 ? 204 : 54)) {
+      expect(x + half).toBeLessThanOrEqual(width - (width <= 492 ? 54 : 204))
       expect(c.rotate.mock.calls[0][0]).toBeLessThan(0)
     }
+    expect(x + half <= gauge.x * scale || y <= gauge.y * scale || top >= (gauge.y + gauge.h) * scale).toBe(true)
   }
   vi.restoreAllMocks()
 })

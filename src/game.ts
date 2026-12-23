@@ -1914,6 +1914,10 @@ export class Game {
       stuntCompleted: !flight && !!this.stuntBanner,
       tip: this.hint, alert: this.tipTime > 0 && this.alert, reconnecting: this.hint === reconnectMessage, sound: this.sound.state,
     })
+    // The name and the caption can both arrive on this frame.
+    if (this.hud.bannerMeetsRadio && this.radioText.textContent && this.radioPanel.hasAttribute('data-brief')) {
+      this.displayRadio(!!driving.active && !this.active, !!this.active || this.sound.speaking || this.sound.commenting)
+    }
   }
 
   frame = (now: number) => {
