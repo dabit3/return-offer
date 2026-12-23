@@ -188,6 +188,10 @@ canvas {
   [data-brief] .radio-bulletin { width: calc(100vw - 150px); }
   [data-brief] .radio-bulletin strong { display: none; }
 }
+/* On short upright phones the bulletin stays under its button, clear of the route distance and speed. */
+@media (max-width: 492px) and (min-height: 430px) and (max-height: 490px) {
+  [data-brief] .radio-bulletin { width: 147px; }
+}
 @media (max-height: 480px) and (orientation: landscape) {
   #tech-radio:not([hidden]) {
     top: calc(var(--mission-bottom) + 8px);

@@ -1648,13 +1648,15 @@ export class Game {
     const { kind, text } = this.radio.bulletin
     const short = innerHeight <= 320
     // A full bulletin under the star card would reach the speedometer on small portrait phones.
-    const brief = !short && innerWidth <= 492 && innerHeight < 760 && !!this.virality.display(this.heatSuppressed)
+    const small = innerWidth <= 492 && innerHeight >= 430 && innerHeight <= 490
+    const brief = !short && innerWidth <= 492 && innerHeight < 760
+      && (small && !!this.driving.active || !!this.virality.display(this.heatSuppressed))
     this.radioPanel.toggleAttribute('data-brief', brief)
     const show = this.radio.enabled && !(short && (interrupted || this.passengerLine))
     const label = !show ? '' : interrupted ? 'Standby' : kind
     const bulletin = !show ? '' : interrupted ? 'Story audio has priority.' :
       short ? this.radio.caption(Math.max(30, Math.floor((innerWidth - 248) / 4))) :
-        brief ? this.radio.caption(Math.floor((innerWidth - 174) / 7)) : text
+        brief ? this.radio.caption(small ? 26 : Math.floor((innerWidth - 174) / 7)) : text
     if (this.radioKind.textContent !== label) this.radioKind.textContent = label
     if (this.radioText.textContent !== bulletin) this.radioText.textContent = bulletin
     this.hud.radioBounds = bulletin ? this.radioText.parentElement!.getBoundingClientRect() : undefined

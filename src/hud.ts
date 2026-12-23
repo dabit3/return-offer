@@ -306,6 +306,17 @@ export class Hud {
       else y = heat.y + heat.h + 58
     }
     const radio = this.radioBounds, k = this.scale
+    const gauge = data.drive && !data.drive.cockpit && !this.crowded ? this.speedometerBox() : undefined
+    if (gauge?.tucked) {
+      // The radio button sits left of the gauge, so the marker keeps to the gap between them.
+      const top = this.missionBottom + 60 / k, bottom = Math.max(top + 44 / k, gauge.y + gauge.h, radio ? radio.bottom / k : 0)
+      if (y > top && y - 52 < bottom) {
+        const from = 160 / k + w / 2, to = gauge.x - 4 - w / 2
+        const shown = from < to ? clamp(x, from, to) : (from + to) / 2
+        if (!off) turn = -Math.atan2(x - shown, 58)
+        x = shown
+      }
+    }
     if (radio && x + w / 2 > radio.left / k && x - w / 2 < radio.right / k && y > radio.top / k && y - 52 < radio.bottom / k) {
       const below = radio.bottom / k + 58
       if (below < this.height - 60) y = below
@@ -1402,7 +1413,9 @@ export class Hud {
       return { x, y, w, h, lines }
     }
     let box = place(this.bottomLane(), prompt ? this.promptLayout(prompt, promptY).top - bannerGap : bottom)
-    if (driving && this.tightTouch && box.y < this.missionBottom) {
+    const tucked = this.speedBounds && this.speedometerBox().tucked
+    const underView = box.x + box.w > this.width - 58 / this.scale && box.y < 158 / this.scale
+    if (driving && this.tightTouch && (tucked || underView || box.y < this.missionBottom)) {
       const beside = place(this.besideButtons, this.height)
       if (!this.crowded || beside.y >= this.crowded.y + this.crowded.h) box = beside
     }
@@ -1712,7 +1725,10 @@ export class Hud {
       if (data.objective?.cue && x < this.width / 2 + 203) top = Math.max(top, this.width < 1200 ? 214 : 107)
       if (bottom - h >= top) return { x, y: bottom - h, w, h }
     }
-    let bounds = buttons && this.layout.compact && this.width > this.height ? undefined : place(right)
+    const exit = buttons?.get('KeyF')
+    const beside = exit && this.speedBounds && this.speedometerBox().tucked
+      ? (exit.x - exit.radius) / this.scale - 10 - maxSlide : right
+    let bounds = buttons && this.layout.compact && this.width > this.height ? undefined : place(beside)
     if (!bounds && buttons && this.width > this.height) {
       let edge = right
       for (const { x, radius } of buttons.values()) {
@@ -1742,17 +1758,28 @@ export class Hud {
     c.restore()
   }
 
-  private speedometer(drive: NonNullable<Display['drive']>, line?: Subtitle) {
-    const { compact, narrow, short, edge, unit } = this.layout
-    const speed = Math.round(Math.abs(drive.speed) * 2.23694)
-    const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
+  private speedometerBox() {
+    const { compact, narrow, edge, unit } = this.layout
+    const { touch } = this.controls
     const u = compact ? Math.max(unit * .85, .59 / this.scale) : unit
+    // On short upright phones the small gauge fits between the phone button and EXIT.
+    const phoneBottom = 206 / this.scale
+    const tucked = touch && narrow && !this.layout.short && innerWidth <= 492 && innerHeight >= 430
+      && this.height - 100 * u - 210 / this.scale < phoneBottom
+    const short = this.layout.short || tucked
     const w = (short ? 154 : 182) * u
     const h = (short ? 49 : 100) * u
     const x = this.width - edge - w - (narrow && !short && innerHeight < 430 ? 62 / this.scale : 0)
-    const y = !this.controls.touch ? this.height - h - edge :
+    const y = !touch ? this.height - h - edge : tucked ? phoneBottom :
       narrow && !short ? this.height - h - (innerHeight < 430 ? 114 : 210) / this.scale :
         (this.layout.thumb ? this.layout.thumb + 12 : 60) / this.scale
+    return { x, y, w, h, u, short, tucked }
+  }
+
+  private speedometer(drive: NonNullable<Display['drive']>, line?: Subtitle) {
+    const speed = Math.round(Math.abs(drive.speed) * 2.23694)
+    const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
+    const { x, y, w, h, u, short } = this.speedometerBox()
     if (line) {
       // Phones have no room for both, so the gauge gives way until the caption ends.
       const caption = this.subtitleLayout(line)
