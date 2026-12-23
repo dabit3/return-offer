@@ -5,13 +5,13 @@ import { CastroPremiere } from '../src/castro-theatre'
 import { CoitParrots } from '../src/coit-parrots'
 import { CoffeeRun } from '../src/coffee-run'
 import { DeckDrop, deckDropId, deckDropTitle, deckHandoff, deckPickup } from '../src/deck-drop'
-import { FerryDash, ferryDashStart } from '../src/ferry-dash'
+import { FerryDash, ferryDashId, ferryDashStart } from '../src/ferry-dash'
 import { spoken } from '../src/voice'
 import { Guidance, type Directions } from '../src/directions'
 import { FerrySourdough } from '../src/ferry-sourdough'
 import { FounderYacht, founderSpot, ipoBellSpot } from '../src/founder-yacht'
 import type { Place } from '../src/locations'
-import { LombardTrial } from '../src/lombard-trial'
+import { LombardTrial, lombardStart, lombardTrialId } from '../src/lombard-trial'
 import { offset } from '../src/math'
 import { FounderMode } from '../src/matcha-carts'
 import { NeighborhoodBanner } from '../src/neighborhood-banner'
@@ -27,8 +27,8 @@ import { StreetBanter } from '../src/street-banter'
 import { SutroDetox } from '../src/sutro-detox'
 import { satireApproach, satireSites } from '../src/tech-satire'
 import { TransitFounder } from '../src/transit-founder'
-import { TwinPeaksDrift } from '../src/twin-peaks-drift'
-import { ZeroDisengagement } from '../src/zero-disengagement'
+import { TwinPeaksDrift, twinPeaksDriftId, twinPeaksDriftStart } from '../src/twin-peaks-drift'
+import { ZeroDisengagement, demoStart, zeroDisengagementId } from '../src/zero-disengagement'
 import { Rides } from '../src/rides'
 import { Wallet } from '../src/wallet'
 
@@ -278,6 +278,41 @@ it.each([
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it.each([
+  [ferryDashId, ferryDashStart, false],
+  [ferryDashId, { ...ferryDashStart, x: ferryDashStart.x + 14 }, true],
+  [zeroDisengagementId, demoStart, true],
+  [twinPeaksDriftId, twinPeaksDriftStart, true],
+  [lombardTrialId, lombardStart, false],
+] as const)('scores the first %s start from a car at %o (touch: %s), then lets drivers replay in place', async (id, position, touch) => {
+  const { Game } = await import('../src/game')
+  const job = { id, type: 'gig' }
+  const travel = vi.fn()
+  const career = { state: {}, jobs: [job], sideRun: vi.fn(), discover: vi.fn() }
+  const rides = { engaged: true, update: vi.fn() }
+  const game = Object.assign(Object.create(Game.prototype), {
+    career, travel, rides, runner: { position }, driving: { active: position, honked: touch, update: vi.fn() },
+    controls: { touch, pressed: (code: string) => !touch && code === 'KeyE' },
+    sound: { play: vi.fn(), comment: vi.fn(spoken) }, wallet: { owns: () => false, explore: vi.fn() },
+    founderMode: new FounderMode(), coffee: new CoffeeRun(), deckDrop: new DeckDrop(), slalom: slalom(),
+    world: { ferryDash: new FerryDash(), lombardTrial: new LombardTrial(),
+      zeroDisengagement: new ZeroDisengagement(), twinPeaksDrift: new TwinPeaksDrift() },
+  })
+  game.updateRoam(1 / 60)
+  expect(travel).not.toHaveBeenCalled()
+  expect(game.hustling).toBe(false)
+  rides.engaged = false
+  game.updateRoam(1 / 60)
+  expect(travel).toHaveBeenCalledWith(job)
+  expect(career.sideRun).toHaveBeenCalledWith(job)
+
+  game.cancelHustles()
+  career.sideRun.mockReturnValue({ activeMs: 14_500, errors: 0 })
+  game.updateRoam(1 / 60)
+  expect(travel).toHaveBeenCalledOnce()
+  expect(game.hustling).toBe(true)
 })
 
 it('keeps the Deck Drop waypoint until the player picks up the deck', async () => {

@@ -1057,6 +1057,16 @@ export class Game {
     }
   }
 
+  // A road start uses the course's own gate. Until the first clear, travel
+  // resets its timer and stages the same car and starting line as the replay.
+  private startScoredRun(id: string) {
+    const job = this.career.jobs.find(job => job.id === id)
+    if (!job || this.career.sideRun(job)) return false
+    this.started = true
+    void this.travel(job)
+    return true
+  }
+
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
     this.founderMode.tick(dt)
@@ -1112,6 +1122,7 @@ export class Game {
         if (ride || this.rides.engaged || this.hustling) {
           // A rider or a running hustle has the clock. Don't start another under it.
         } else if (accept && demo.start(driving.active)) {
+          if (this.startScoredRun(zeroDisengagementId)) return
           this.coffee.cancel()
           this.deckDrop.cancel()
           this.slalom.cancel()
@@ -1121,6 +1132,7 @@ export class Game {
           if (this.target?.id === zeroDisengagementId) this.target = undefined
           if (!driving.honked) this.sound.play('horn', 0.52)
         } else if (controls.pressed('KeyE') && this.world.lombardTrial.interact(driving.active) === 'start') {
+          if (this.startScoredRun(lombardTrialId)) return
           demo.cancel()
           this.coffee.cancel()
           this.deckDrop.cancel()
@@ -1130,7 +1142,8 @@ export class Game {
           if (this.target?.id === lombardTrialId) this.target = undefined
           this.announce(this.world.lombardTrial.startCallout, 5)
           this.sound.play('take', 0.54)
-        } else if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && drift.start(driving.active)) {
+        } else if (accept && drift.start(driving.active)) {
+          if (this.startScoredRun(twinPeaksDriftId)) return
           demo.cancel()
           this.coffee.cancel()
           this.deckDrop.cancel()
@@ -1139,7 +1152,8 @@ export class Game {
           ferry.cancel()
           if (this.target?.id === twinPeaksDriftId) this.target = undefined
           this.sound.play('take', 0.54)
-        } else if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && ferry.start(driving.active)) {
+        } else if (accept && ferry.start(driving.active)) {
+          if (this.startScoredRun(ferryDashId)) return
           demo.cancel()
           drift.cancel()
           this.coffee.cancel()
