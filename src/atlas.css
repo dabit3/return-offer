@@ -564,6 +564,8 @@
 }
 @media (max-width: 379px) and (max-height: 460px) {
   #menu { --rail: 46vw; }
+}
+@media (max-width: 459px) and (max-height: 460px) {
   #map .section button { white-space: normal; width: 42px; padding: 2px; font-size: 11px; }
   #search { font-size: 12px; padding-inline: 4px; }
   #map aside:focus-within #search:focus { grid-column-end: 3; margin-right: 4px; width: calc(100% - 8px); }
