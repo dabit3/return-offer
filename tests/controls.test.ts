@@ -309,7 +309,7 @@ it('restores a held gamepad brake after the map closes without replaying its pre
   expect(onAction).toHaveBeenCalledExactlyOnceWith('Space')
 })
 
-it.each([[320, 180], [384, 216], [480, 288], [768, 432], [390, 844]])('keeps touch targets separate at %ix%i', (width, height) => {
+it.each([[320, 180], [402, 135], [384, 140], [568, 150], [420, 172], [384, 216], [480, 288], [768, 432], [390, 844]])('keeps touch targets separate at %ix%i', (width, height) => {
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)
   const controls = input()
