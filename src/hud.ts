@@ -1813,6 +1813,12 @@ export class Hud {
     }
   }
 
+  // Keep a number with its unit, and drop a separator left at either end of a row.
+  private resultLines(value: string, font: string, width: number) {
+    const text = value.replace(/\bBest (?=\d)|(?<=\d) (?=s\b|side jobs\b)|\bside (?=jobs\b)/g, part => part.trim() + '\u00a0')
+    return this.lines(text, font, width).map(line => line.replace(/^[·/]\s+|\s+[·/]$/g, '')).filter(line => !/^[·/]$/.test(line))
+  }
+
   private result(data: Display, retryWithAct: boolean, reserve = 0): void {
     const { edge, unit, compact, short } = this.layout
     const fail = !!data.failure
@@ -1838,7 +1844,7 @@ export class Hud {
     }
     if (act) rows.push({ text: act.toUpperCase(), font: meta, color: mint })
     const lines = rows.flatMap(({ text, font, color }) =>
-      this.lines((dense ? text.replace(/ +/g, ' ') : text).replace(/\bBest (?=\d)|(?<=\d) (?=s\b)/g, part => part.trim() + '\u00a0'), font, w - (dense ? 20 : 36) * unit)
+      this.resultLines(dense ? text.replace(/ +/g, ' ') : text, font, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font, color })))
     const header = (dense ? 36 : this.layout.thumb ? 42 : short ? 56 : 90) * unit
     const pad = (dense ? 7 : 14) * unit
@@ -1855,11 +1861,11 @@ export class Hud {
     // Without room for the whole comparison, keep only its best row.
     const full = !dense && !!best && (available - divider) / (lines.length + extra) >= 25 * unit
     if (best && !full) {
-      lines.push(...this.lines(best.label + ': ' + best.gain.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
+      lines.push(...this.resultLines(best.label + ': ' + best.gain.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font: meta, color: yellow })))
     }
     if (!best && card && card.outlook) {
-      lines.push(...this.lines(card.outlook.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
+      lines.push(...this.resultLines(card.outlook.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font: meta, color: mint })))
     }
     const roomy = (dense ? 24 : this.layout.thumb ? 21 : short ? 24 : 31) * unit
