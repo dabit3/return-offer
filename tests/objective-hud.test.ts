@@ -1043,22 +1043,25 @@ it.each([
   const camera = new PerspectiveCamera(50, width / height)
   const { translate } = hud['c'] as unknown as { translate: ReturnType<typeof vi.fn> }
   const project = vi.spyOn(Vector3.prototype, 'project')
-  let last: number[] | undefined, time = 0
+  let last: number[] | undefined, time = 0, opening = false
+  let line: { speaker: string, text: string } | undefined, heat: object | undefined
   const frame = (across: number, down: number) => {
     project.mockReturnValueOnce(new Vector3(2 * across - 1, 1 - 2 * down, .9))
     translate.mockClear()
-    hud.draw({ sound: 'on', camera, yaw: 0, time: time += 1 / 60, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
+    hud.draw({ sound: 'on', camera, yaw: 0, time: time += 1 / 60, line, heat, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
       neighborhoodBanner: named ? { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 } : undefined,
       objective: { title: 'Sourdough Founder', goal: 'The Castro', destination: { x: 0, z: -90 } },
       drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
     const [x, y] = translate.mock.calls[0].map(n => Number(n) * scale), half = ('90 m'.length * 9.5 + 19) / 2 * scale
     const left = x - half, right = x + half, top = y - 52 * scale, bottom = y + 18 * scale
     const clear = (b: { x: number, y: number, w: number, h: number }) => right <= b.x || left >= b.x + b.w || bottom <= b.y || top >= b.y + b.h
-    const bounds = [hud['speedBounds'], hud['bannerBounds'], hud['missionBounds']].filter(b => !!b)
+    const bounds = [hud['speedBounds'], hud['bannerBounds'], hud['missionBounds'], hud['heatBounds']].filter(b => !!b)
       .map(b => ({ x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale }))
     const buttons = [...controls.touchLayout().values()].map(({ x, y, radius }) => ({ x: x - radius, y: y - radius, w: 2 * radius, h: 2 * radius }))
     const radio = { x: width <= 492 ? 12 : 148, y: hud['missionBottom'] * scale + (width <= 492 ? 60 : 8), w: width <= 492 ? 146 : 44, h: 44 }
-    for (const box of time > .1 ? [...bounds, ...buttons, radio] : []) {
+    const bulletin = hud.radioBounds
+    const panel = bulletin ? [{ x: bulletin.left, y: bulletin.top, w: bulletin.right - bulletin.left, h: bulletin.bottom - bulletin.top }] : []
+    for (const box of time > .1 && !opening ? [...bounds, ...buttons, ...panel, radio] : []) {
       expect(clear(box), JSON.stringify({ across, down, marker: { left, right, top, bottom }, box })).toBe(true)
     }
     expect(left).toBeGreaterThanOrEqual(0)
@@ -1068,6 +1071,27 @@ it.each([
   }
   for (const across of [.05, .3, .5, .7, .95]) for (let down = .08; down < .92; down += .004) frame(across, down)
   for (const down of [.2, .4, .6, .8]) for (let across = .05; across < .95; across += .01) frame(across, down)
+  // Cards that open over the marker move it aside at the same speed.
+  const settle = (across: number, down: number) => { for (let i = 0; i < 40; i++) frame(across, down) }
+  const sweep = () => { for (const across of [.3, .95]) for (let down = .08; down < .92; down += .01) frame(across, down) }
+  const open = (change: () => void) => { opening = true; change(); settle(.95, .6); opening = false }
+  settle(.95, .6)
+  if (width <= 492) {
+    // The star card's own drawing needs a full canvas, so keep only its place.
+    Object.assign(hud, { virality: () => {
+      const { right, top } = hud['viralityPlace'](true), w = 184 / scale, h = 44 / scale
+      hud['heatBounds'] = { x: right - w, y: top, w, h }
+      return top + h
+    } })
+    open(() => { heat = { stars: 1, maxStars: 5, heat: 10, label: 'Subtweeted', pulse: 0, cooling: false } })
+    sweep()
+    open(() => { heat = undefined })
+  }
+  const top = hud['missionBottom'] * scale + (width <= 492 ? 108 : 56)
+  open(() => { hud.radioBounds = { left: 12, right: width <= 492 ? width - 84 : width - 140, top, bottom: top + 90 } })
+  sweep()
+  open(() => { line = { speaker: 'Sourdough Founder', text: passengerLine } })
+  open(() => { line = undefined })
   project.mockRestore()
 })
 

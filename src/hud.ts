@@ -357,6 +357,9 @@ export class Hud {
         spot = this.markerLane(data, { x: last.x + dx * share, y: last.y + dy * share }, w, floor)
         if (Math.hypot(spot.x - last.x, spot.y - last.y) <= step) break
       }
+      // A card that just opened over the marker moves it a long way, so cross over at the same speed.
+      const x = spot.x - last.x, y = spot.y - last.y, far = Math.hypot(x, y)
+      if (far > step) spot = { x: last.x + x * step / far, y: last.y + y * step / far }
     }
     this.markerSpot = { ...spot, floor, time: data.time, target: { x: target.x, z: target.z } }
     return spot
@@ -379,7 +382,8 @@ export class Hud {
       return { x: clamp(x, start + w / 2, start + free - w / 2), y: caption.y + caption.h + 58 }
     }
     type Side = { edge: number, top: number, bottom: number }
-    const lefts: Side[] = [], rights: Side[] = []
+    const lefts: Side[] = [{ edge: 4, top: 0, bottom: this.height }]
+    const rights: Side[] = [{ edge: this.width - 4, top: 0, bottom: this.height }]
     const stacked = innerWidth <= 492
     rights.push({ edge: this.width - (stacked ? 58 : 208) / k, top: 0, bottom: (stacked ? 206 : 58) / k })
     if (data.drive) {
@@ -394,18 +398,19 @@ export class Hud {
     if (radio) lefts.push({ edge: radio.right / k + 4, top: radio.top / k, bottom: radio.bottom / k })
     if (heat) rights.push({ edge: heat.x - 4, top: heat.y, bottom: heat.y + heat.h })
     const highest = this.missionBottom + 56
-    // Stay above any row with no room for the marker between its two sides.
+    // Where two sides leave no room to pass between them, stay above the lower one.
     for (const l of lefts) for (const r of rights) {
       const top = Math.max(l.top, r.top)
-      if (top < Math.min(l.bottom, r.bottom) && r.edge - l.edge < w) floor = Math.min(floor, top - 24)
+      if (r.edge - l.edge < w && top - Math.min(l.bottom, r.bottom) < 132) floor = Math.min(floor, top - 24)
     }
+    const reached = (side: Side) => side.top < Math.max(floor, highest) + 20
     y = Math.max(highest, Math.min(y, floor))
     // Open up gradually over the 60 above and below each obstacle.
     const room = (side: Side) => clamp(Math.max(side.top - y - 20, y - 52 - side.bottom) / 60, 0, 1)
-    let from = 4 + w / 2, to = this.width - 4 - w / 2
-    const min = from, max = to
-    for (const l of lefts) from = Math.max(from, l.edge + w / 2 + (min - l.edge - w / 2) * room(l))
-    for (const r of rights) to = Math.min(to, r.edge - w / 2 + (max - r.edge + w / 2) * room(r))
+    const min = 4 + w / 2, max = this.width - 4 - w / 2
+    let from = min, to = max
+    for (const l of lefts.filter(reached)) from = Math.max(from, l.edge + w / 2 + (min - l.edge - w / 2) * room(l))
+    for (const r of rights.filter(reached)) to = Math.min(to, r.edge - w / 2 + (max - r.edge + w / 2) * room(r))
     return { x: from < to ? clamp(x, from, to) : (from + to) / 2, y }
   }
 
