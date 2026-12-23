@@ -331,8 +331,9 @@ export class Hud {
         if (!off) turn = -Math.atan2(aim - shown, 58)
         x = shown
       }
-    } else if (gauge && this.tightTouch && x + w / 2 > gauge.x && y + 6 > gauge.y && y - 52 < gauge.y + gauge.h) {
-      y = gauge.y - 8
+    } else if (gauge && this.tightTouch && x + w / 2 > gauge.x && y + 20 > gauge.y && y - 52 < gauge.y + gauge.h) {
+      // A chevron turned sideways reaches 18 below the marker.
+      y = gauge.y - 20
     }
     if (radio && x + w / 2 > radio.left / k && x - w / 2 < radio.right / k && y > radio.top / k && y - 52 < radio.bottom / k) {
       const below = radio.bottom / k + 58

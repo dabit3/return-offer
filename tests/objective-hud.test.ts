@@ -1055,7 +1055,7 @@ it.each([[320, 440], [320, 430], [390, 844], [500, 440]])('keeps the route dista
       expect(x + half).toBeLessThanOrEqual(width - (width <= 492 ? 54 : 204))
       expect(c.rotate.mock.calls[0][0]).toBeLessThan(0)
     }
-    expect(x + half <= gauge.x * scale || y <= gauge.y * scale || top >= (gauge.y + gauge.h) * scale).toBe(true)
+    expect(x + half <= gauge.x * scale || y + 18 * scale <= gauge.y * scale || top >= (gauge.y + gauge.h) * scale).toBe(true)
   }
   vi.restoreAllMocks()
 })
