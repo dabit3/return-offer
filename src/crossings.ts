@@ -1,10 +1,10 @@
 import * as T from 'three'
 import type { Assets } from './assets'
-import { crossingSeconds, signalColor } from './city'
+import { crossingLanes, crossingSeconds, roadPose, sharedLanes, signalColor } from './city'
 import type { City, Corner } from './city'
 import { clockCorner } from './haight-ashbury'
 import type { Point } from './math'
-import { bearing, clamp, offset } from './math'
+import { angleDelta, bearing, clamp, offset } from './math'
 import { ModelBatch, paintedSurface, Scenery } from './scenery'
 
 const lens = new T.CircleGeometry(0.127, 16)
@@ -77,17 +77,45 @@ function pedestrianLights() {
 
 const walkLight = pedestrianLights()
 
+function walkMount(p: Corner, city: City) {
+  if (p.farSideReach === undefined) return p
+  const anchor = offset(p, p.yaw, 0, -.82 * Math.sign(p.farSideReach))
+  const yaw = bearing(p.center, anchor) - Math.PI / 2
+  const road = city.closestStreet(p.center, r => r.controls.some((c, i) =>
+    c === p.control && i !== r.mergedEnd))?.street
+  if (road) {
+    const at = road.crosswalk(road.controls.indexOf(p.control))
+    const lanes = p.control.sharedStripe ? sharedLanes : crossingLanes
+    const starts = [-1, 1].flatMap(sign => lanes.map(d =>
+      roadPose(road, at + sign * d, sign * road.landing)))
+    const face = offset(anchor, yaw, 0, -.335)
+    // On a bend the nearest lane can be behind a panel aimed at the
+    // stripe midpoint. Pivot the face between the outermost sightlines.
+    if (starts.some(a => Math.cos(bearing(a, face) - yaw - Math.PI / 2) < .4)) {
+      const angles = starts.map(a => angleDelta(yaw, bearing(a, anchor) - Math.PI / 2))
+      const left = Math.min(...angles), right = Math.max(...angles)
+      const aim = yaw + (left + right) / 2
+      // Where the views diverge by over 110 degrees, set the face back
+      // one panel width and run the bracket above the sightline.
+      const wide = right - left > 110 * Math.PI / 180
+      return { ...offset(anchor, aim, 0, .335 + (wide ? .67 : 0)), yaw: aim, wide }
+    }
+  }
+  return { ...anchor, yaw }
+}
+
 function walkPanels(corners: Corner[], city: City, hardware: Scenery) {
   const positions: number[] = []
   const indices: number[] = []
   for (const p of corners) {
     const y = city.ground(p) + 2.27
-    // Keep the display beside the lower vehicle light. On a remote pole
-    // the walking route can lie diagonally behind either side of the arm.
-    const mount = p.farSideReach === undefined ? p : offset(p, p.yaw, 0, -.82 * Math.sign(p.farSideReach))
-    const yaw = mount === p ? p.yaw : bearing(p.center, mount) - Math.PI / 2
+    const mount = walkMount(p, city)
+    const yaw = mount.yaw
     const box = offset(mount, yaw, 0, -0.22)
-    if (mount !== p) hardware.tube([p.x, y, p.z], [box.x, y, box.z], .045, 0x59625c)
+    if (mount !== p) {
+      const arm = 'wide' in mount && mount.wide ? y + .24 : y
+      hardware.tube([p.x, arm, p.z], [box.x, arm, box.z], .045, 0x59625c)
+    }
     hardware.box([box.x, y, box.z], [0.22, 0.48, 0.67], 0x2a312e, -yaw)
     const lip = offset(mount, yaw, 0, -0.32)
     hardware.box([lip.x, y + 0.24, lip.z], [0.47, 0.032, 0.69], 0x2a312e, -yaw)
