@@ -1999,16 +1999,23 @@ export class Hud {
       header = 10 * unit
       pad = 4 * unit
       tucked = thumb ? (thumb + 9) / this.scale : edge
-      const widths = thumb ? [this.width - 2 * edge] : [w]
-      if (thumb && !data.drive!.cockpit) widths.unshift(this.speedometerBox().x - 4 / this.scale - edge)
+      const large = (compact ? 19 : 22) * unit, small = 9.5 / this.scale
       // A ride's heading holds its pay, so keep it in the rows.
       const whole = data.headline ? data.headline + '  ·  ' + message : message
-      const brief = whole.replace(/ \([^)]*\)/, '').replace('Course result ', '')
-      const options = [whole, brief].flatMap(text => widths.map(w => ({ w, lines: this.resultLines(text, font, w - 16 * unit) })))
-      const fit = options.find(({ lines }) => tucked! + header + lines.length * tight + pad <= floor) ?? options.at(-1)!
+      const shorter = whole.replace('Course result ', '')
+      const texts = [whole, shorter, shorter.replace(/ \([^)]*\)/, '')]
+      const fits = (w: number, size: number, step: number) => texts
+        .map(text => ({ w, step, lines: this.resultLines(text, '600 ' + size + 'px ' + sans, w - 16 * unit) }))
+      const options = fits(thumb ? this.width - 2 * edge : w, large, tight)
+      // The car can still be driven, so use shorter or smaller text before covering the speedometer.
+      if (thumb && !data.drive!.cockpit) {
+        const beside = this.speedometerBox().x - 4 / this.scale - edge
+        options.unshift(...fits(beside, large, tight), ...fits(beside, small, small))
+      }
+      const fit = options.find(({ lines, step }) => tucked! + header + lines.length * step + pad <= floor) ?? options.at(-1)!
       w = fit.w
       left = edge
-      const size = clamp((floor - tucked - header - pad) / fit.lines.length, 9.5 / this.scale, (compact ? 19 : 22) * unit)
+      const size = clamp((floor - tucked - header - pad) / fit.lines.length, small, fit.step === small ? small : large)
       lines = fit.lines.map(text => ({ text, font: '600 ' + size + 'px ' + sans, color: fail ? coral : white }))
     }
     const x = left + w / 2

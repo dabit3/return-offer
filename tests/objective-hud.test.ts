@@ -1247,7 +1247,7 @@ it.each([[844, 390], [667, 375], [390, 844], [1280, 720]])('keeps the camera fra
   expect(bottom).toBeLessThan(hud['promptLayout']('Take photo', hud['promptY'](hud['height'])).top)
 })
 
-it.each([[240, 135], [320, 150], [320, 176], [380, 176], [384, 140], [480, 176], [568, 320], [667, 375]])(
+it.each([[240, 135], [256, 144], [280, 140], [320, 150], [320, 176], [380, 176], [384, 140], [480, 176], [568, 320], [667, 375]])(
   'keeps the rows of an in-car result apart and clear of the buttons at %i×%i', (width, height) => {
     for (const [key, value, words, headline] of [
       ['completion', 'Ferry Dash cleared · Course result 22.97 s (−2 s for a clean run) · Best 22.30 s · #3/4  ·  +$95',
@@ -1262,9 +1262,13 @@ it.each([[240, 135], [320, 150], [320, 176], [380, 176], [384, 140], [480, 176],
       c.measureText = s => ({ width: [...s].reduce((sum, letter) => sum + wide(letter), 0) * parseFloat(c.font.match(/([\d.]+)px/)![1]) })
       const { thumb } = hud['layout']
       hud.soundButton.getBoundingClientRect = () => (thumb ? { left: width - 2 * thumb - 15, bottom: thumb + 5 } : { left: width - 104, bottom: 54 }) as DOMRect
-      hud['result']({ title: '', drive: { speed: 12, name: 'Sport coupe', gear: 2, yaw: 0 }, headline, [key]: value } as unknown as Display, false)
+      hud.draw({ title: '', sound: 'on', drive: { speed: 12, name: 'Sport coupe', gear: 2, yaw: 0 }, headline, [key]: value } as unknown as Display)
+      const gauge = hud['speedBounds']!
+      expect(gauge).toBeDefined()
+      expect(text.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['D2', '27', 'MPH']))
       const { x, y, w, h } = hud['resultBounds']!
       const rows = text.mock.calls.filter(([, , , font]) => font.startsWith('600 '))
+      expect(x < gauge.x + gauge.w && x + w > gauge.x && y < gauge.y + gauge.h && y + h > gauge.y).toBe(false)
       const size = parseFloat(rows[0][3].split(' ')[1])
       rows.forEach(([, , row], i) => { if (i) expect(row - rows[i - 1][2]).toBeGreaterThanOrEqual(size) })
       expect(rows[0][2] - size / 2).toBeGreaterThan(y + 4)
