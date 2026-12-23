@@ -255,16 +255,25 @@ it('keeps signals facing drivers across the wide King and Market junctions', () 
   }
 })
 
-it('trims only the extra Market stripes overlapping the controlled crossing at Ellis', () => {
-  const road = city.streets.get('8747202')!
+function stripeProbe(id: string) {
+  const road = city.streets.get(id)!
   const materials = { markings: new MeshStandardMaterial({ side: DoubleSide }), hardware: new MeshStandardMaterial() }
   const decor = streetDecor(city, [{ road, start: 0, end: road.length }], materials, [])
   const paint = decor.children.find(c => c instanceof Mesh && c.material === materials.markings)!
-  function painted(index: number) {
+  return (index: number) => {
     const p = roadPose(road, road.crosswalk(0), -road.halfWidth + .65 + 1.12 * index)
     const ray = new Raycaster(new Vector3(p.x, city.ground(p) + 1, p.z), new Vector3(0, -1, 0))
     return ray.intersectObject(paint).length > 0
   }
+}
+
+it('does not leave a two-stripe stub in Park Presidio at Geary', () => {
+  const painted = stripeProbe('10267101')
+  for (let i = 0; i < 11; i++) expect(painted(i)).toBe(false)
+})
+
+it('trims only the extra Market stripes overlapping the controlled crossing at Ellis', () => {
+  const painted = stripeProbe('8747202')
   expect(painted(6)).toBe(false)
   expect(painted(17)).toBe(true)
 })

@@ -396,15 +396,24 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
         [-1, 1].every(sign => city.clearOfRoads(roadPose(road, s, sign * road.landing), 'paint'))))
       let shared = false
       if (atEighteenth(road.id, i)) lines.rainbow(road, at, i)
-      else for (let side = -width + 0.65; side < width; side += 1.12) {
-        const p = roadPose(road, at, side)
-        if (!separate && nearby.some(c => overlapsCrossing(p.x, p.z, c))) {
-          shared = true
-          continue
-        }
-        const stripe = Math.min(0.53, 2 * (width - side - 0.17))
+      else {
         const half = control?.sharedStripe ? .96 : stripeHalfLength
-        if (stripe >= 0.24) lines.line(road, at - half, at + half, side, stripe, white)
+        const runs: number[][] = [[]]
+        for (let side = -width + .65; side < width; side += 1.12) {
+          const p = roadPose(road, at, side)
+          if (!separate && nearby.some(c => overlapsCrossing(p.x, p.z, c))) {
+            shared = true
+            if (runs.at(-1)!.length) runs.push([])
+          } else if (width - side >= .29) runs.at(-1)!.push(side)
+        }
+        for (const run of runs) {
+          // A detached stripe or pair on a redundant row doesn't span even one lane.
+          if (shared && run.length < 3) continue
+          for (const side of run) {
+            const stripe = Math.min(.53, 2 * (width - side - .17))
+            lines.line(road, at - half, at + half, side, stripe, white)
+          }
+        }
       }
       if (control && !shared) {
         const bar = i ? road.length - setback - stopBar : setback + stopBar
