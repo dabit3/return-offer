@@ -147,7 +147,7 @@ try {
   await start()
   await shot('wide-request')
   assert.equal((await tap(1))[1], 1)
-  assert.match((await tap(2))[2], /oldestPending/)
+  assert.match((await tap(2))[2], /robotaxi/)
   await shot('wide-review')
   await size(390, 844)
   await shot('portrait-review')
@@ -157,13 +157,13 @@ try {
   assert.equal(revised[2], undefined)
   await shot('portrait-revised')
   assert.equal((await tap(0))[1], 0)
-  assert.match((await tap(2))[2], /standups.recent/)
+  assert.match((await tap(2))[2], /ego.dissolve/)
   assert.equal((await tap(2))[0], 'ready')
   await drive()
   await tick('failed')
   console.log(
     'timeout',
-    await p.evaluate(() => [game.active.failure, game.active.obstacles.length, game.active.usePullRequests]),
+    await p.evaluate(() => [game.active.failure, game.active.obstacles.length, game.active.blameRobotaxi]),
   )
   const count = await p.evaluate(() => game.active.obstacles.length)
   await p.evaluate(() => game.restart())
@@ -172,7 +172,7 @@ try {
   await p.keyboard.press('ArrowDown')
   assert.equal((await tick())[1], 1)
   await p.keyboard.press('Enter')
-  assert.match((await tick())[2], /oldestPending/)
+  assert.match((await tick())[2], /robotaxi/)
   await p.keyboard.press('ArrowDown')
   await tick()
   await p.keyboard.press('e')
@@ -180,7 +180,7 @@ try {
   await p.keyboard.press('a')
   await tick()
   await p.keyboard.press('e')
-  assert.match((await tick())[2], /standups.recent/)
+  assert.match((await tick())[2], /ego.dissolve/)
   await p.keyboard.press('Enter')
   assert.equal((await tick())[0], 'ready')
   await drive()
@@ -190,7 +190,7 @@ try {
     lines,
     game.career.state.completed,
     view.gl.getContext().getError(),
-    game.active.usePullRequests,
+    game.active.blameRobotaxi,
   ])
   assert(
     result[0].includes('found11') &&

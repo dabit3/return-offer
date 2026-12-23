@@ -35,20 +35,20 @@ export class Startup extends Assignment {
   private stunned = 0
   private hits = 0
   private nextHurdle = 0
-  private usePullRequests = false
-  private session = new DevinSession('meetings / standup.ts', [
-    'Your work account is connected.',
-    'How should the agent answer questions?',
+  private blameRobotaxi = false
+  private session = new DevinSession('meetings / definitely-miles.ts', [
+    'I’m in your work account. We should discuss your DMs.',
+    'How do I pretend to be you at standup?',
   ], [
     {
-      prompt: 'Use my last ten standup transcripts.',
-      summary: 'I found one answer in seven of the calls.',
-      patch: ['const calls = await standups.recent(10)', 'return mostCommonReply(calls)'],
+      prompt: 'Talk like I just got back from Burning Man.',
+      summary: 'Done. Every blocker is now a gift from the playa.',
+      patch: ['await ego.dissolve({ at: "sunrise" })', 'return blockers.map(toLifeLesson)'],
     },
     {
-      prompt: 'Check my pull requests for blockers.',
-      summary: 'One review has been pending for 19 days.',
-      patch: ['const pr = await reviews.oldestPending()', 'return askForReview(pr.reviewer)'],
+      prompt: 'Say my robotaxi is holding me hostage.',
+      summary: 'Done. Nobody in San Francisco will question this.',
+      patch: ['await robotaxi.circle("Dolores Park")', 'return "Send help. And oat milk."'],
     },
   ])
 
@@ -80,7 +80,7 @@ export class Startup extends Assignment {
   protected begin(progress: Progress) {
     this.phase = 'quit'
     this.session.reset()
-    this.usePullRequests = false
+    this.blameRobotaxi = false
     this.selected = Math.max(0, companies.indexOf(progress.company ?? ''))
     this.brand(companies.length)
     this.hq.unit.visible = true
@@ -315,7 +315,7 @@ export class Startup extends Assignment {
     } else if (phase === 'code') {
       const change = this.code(this.session)
       if (change !== undefined) {
-        this.usePullRequests = change === 1
+        this.blameRobotaxi = change === 1
         sound.play('ding')
         this.change('ready')
       }
@@ -330,7 +330,7 @@ export class Startup extends Assignment {
       if (this.use) {
         this.change('response')
         sound.play('click')
-        if (this.usePullRequests) this.say(14, 15)
+        if (this.blameRobotaxi) this.say(14, 15)
         else this.say(12, 13)
       }
     } else if (phase === 'response' && !sound.speaking) {
