@@ -102,3 +102,37 @@ it('never puts an attacker in a tent', () => {
   expect(spots.some(s => s.hostile)).toBe(true)
   expect(spots.filter(s => s.bedding === 'tent' && s.hostile)).toHaveLength(0)
 })
+
+it.each([
+  ['first person mid-retreat', () => false, 150, false],
+  ['first person while looking around', () => false, 150, true],
+  ['first person on the frame he stops', () => false, 240, false],
+  ['a blocked chase camera', () => true, undefined, false],
+])('keeps the view and heading together after a retreat in %s', (_, blocked, toggle, looking) => {
+  const { fights, runner } = escape(blocked)
+  Object.assign(runner, { head: new Group(), eye: new Vector3(), computer: { visible: false } })
+  const controls = {
+    forward: -1, side: 0, sprint: true, lookX: 0, lookY: 0, turn: 0, zoom: 0, pressed: () => false, down: () => false,
+  }
+  const cam = new PerspectiveCamera(52, 16 / 9, .1, 200)
+  let last: number | undefined
+  let released = 0
+  for (let i = 0; i < 420; i++) {
+    if (i === toggle) runner.firstPerson = true
+    if (i === 180) fights.fight = undefined
+    if (i === 240) controls.forward = 0
+    if (i === 300) Object.assign(controls, { forward: 1, sprint: false })
+    controls.lookX = looking && i >= 200 && i < 210 ? .05 : 0
+    runner.look(1 / 60, controls)
+    runner.move(1 / 60, controls)
+    fights.frame(1 / 60, runner)
+    const eyes = runner.camera(cam, 1 / 60)
+    if (i >= (toggle ?? 0)) expect(eyes).toBe(true)
+    if (last !== undefined && i !== toggle) expect(Math.abs(angleDelta(cam.rotation.y, last))).toBeLessThan(.2)
+    if (i === 299) released = -cam.rotation.y
+    last = cam.rotation.y
+  }
+  expect(Math.abs(angleDelta(-cam.rotation.y, released))).toBeLessThan(.05)
+  expect(Math.abs(angleDelta(runner.yaw, released))).toBeLessThan(.05)
+  expect(runner.swing).toBe(0)
+})

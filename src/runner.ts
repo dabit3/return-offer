@@ -261,9 +261,10 @@ export class Runner extends Actor {
     local.y = 0
     this.model.position.sub(local)
     if (this.computer.visible) this.computer.position.sub(local)
-    const eye = offset(this.position, this.yawView, 0.109, this.sway)
+    const yaw = this.yawView + this.swing
+    const eye = offset(this.position, yaw, 0.109, this.sway)
     cam.position.set(eye.x, this.position.y + 1.655 + this.bob * 0.66 + settle, eye.z)
-    cam.rotation.set(this.pitch + this.bob * .09, -this.yawView, -this.sway * .27, 'YXZ')
+    cam.rotation.set(this.pitch + this.bob * .09, -yaw, -this.sway * .27, 'YXZ')
     cam.fov = 66 + 4.2 * running + 7 * this.zoom + 13 * clamp(1.25 - cam.aspect, 0, 1)
     cam.updateProjectionMatrix()
     return true
