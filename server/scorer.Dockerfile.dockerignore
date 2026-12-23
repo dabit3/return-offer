@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!receipt.html
+!tsconfig.json
+!vite.config.ts
+!server/*.ts
+!server/replay/*.ts
+!scripts/plan-controls.mjs
+!tools/mobile.ts
+!score-viewer/api/score.ts
+!src/**
+!public/city/**
+!public/art/favicon.*
+!public/art/cover.webp
+!public/lead-investor.jpg
