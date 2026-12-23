@@ -28,7 +28,6 @@ export function creditRows({ rank, savedBlake, fastest, toughest, clean, scored 
     ]],
     ['Made by', [
       ['Created by', 'Nader Dabit'],
-      ['Built with', 'Devin'],
       ['Voices', 'ElevenLabs'],
       ['Rendering', 'three.js'],
       ['Aerial imagery', 'USDA NAIP, via USGS'],
@@ -43,6 +42,19 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = ''
   node.textContent = text
   if (className) node.className = className
   return node
+}
+
+export function devinCredit() {
+  const link = element('a', 'Built with ', 'devin-credit')
+  link.href = 'https://devin.ai'
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  link.ariaDescription = 'Opens in a new tab'
+  const logo = element('img')
+  logo.src = import.meta.env.BASE_URL + 'art/devin.svg'
+  logo.alt = 'Devin'
+  link.append(logo)
+  return link
 }
 
 export function creditsRoll(summary: Summary) {
@@ -73,7 +85,7 @@ export function creditsPanel(summary: Summary) {
     const back = element('button', 'Back to Career')
     back.autofocus = true
     back.onclick = () => dialog.close()
-    actions.append(back)
+    actions.append(back, devinCredit())
     dialog.append(roll, actions)
     dialog.onclose = () => dialog.remove()
     panel.append(dialog)

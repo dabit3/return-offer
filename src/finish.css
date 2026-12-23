@@ -53,7 +53,7 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
 .finish-share .campaign > div { margin-bottom: 0.6em; }
 .finish-share .campaign > p + div { margin: 0.8em 0 0; }
 .finish-actions { margin-top: 1.1em; }
-#finish :is(button, a) {
+#finish :is(button, .finish-share a) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -68,7 +68,7 @@ main:has(#photo-mode:not([hidden])) > #finish { display: none; }
   cursor: pointer;
   touch-action: manipulation;
 }
-#finish :is(button, a):hover { background: #21394a; }
+#finish :is(button, .finish-share a):hover { background: #21394a; }
 #finish button.primary { color: var(--slate); background: var(--gold); border-color: transparent; }
 #finish button.primary:hover { background: #ffd57c; }
 #finish :is(button, a, input):focus { outline: 3px solid var(--mint); outline-offset: 3px; }

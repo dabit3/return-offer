@@ -162,20 +162,33 @@ it('keeps controller input inside the history warning and never confirms on a di
   expect(buttons[1].click).toHaveBeenCalledOnce()
 })
 
-it('scrolls open credits with the D-pad and closes them with A', () => {
-  const back = { click: vi.fn() }
+it('scrolls the credits vertically and selects Back or the credit link horizontally', () => {
+  const doc = { activeElement: null as object | null }
+  vi.stubGlobal('document', doc)
+  const [back, link] = ['button', 'a'].map(() => ({
+    focus() { doc.activeElement = this }, click: vi.fn(),
+  }))
   const roll = { scrollBy: vi.fn() }
-  vi.stubGlobal('document', { activeElement: back })
-  const dialog = { querySelectorAll: () => [back], querySelector: () => roll }
+  const dialog = {
+    querySelectorAll: (selector: string) => selector.includes('a[href]') ? [back, link] : [back],
+    querySelector: () => roll,
+  }
   const atlas = Object.assign(Object.create(Atlas.prototype), {
     page: 'career', setGamepadHint: vi.fn(), show: vi.fn(),
     menu: { querySelectorAll: () => [dialog] },
   })
+  back.focus()
   atlas.gamepadInput('next')
   atlas.gamepadInput('previous')
   atlas.gamepadInput('nextTab')
   expect(roll.scrollBy.mock.calls).toEqual([[0, 120], [0, -120]])
   expect(atlas.show).not.toHaveBeenCalled()
+  expect(doc.activeElement).toBe(link)
+  expect(link.click).not.toHaveBeenCalled()
+  atlas.gamepadInput('travel')
+  expect(link.click).toHaveBeenCalledOnce()
+  expect(back.click).not.toHaveBeenCalled()
+  atlas.gamepadInput('previousTab')
   atlas.gamepadInput('travel')
   expect(back.click).toHaveBeenCalledOnce()
 })
