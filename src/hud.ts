@@ -2001,12 +2001,15 @@ export class Hud {
       tucked = thumb ? (thumb + 9) / this.scale : edge
       const widths = thumb ? [this.width - 2 * edge] : [w]
       if (thumb && !data.drive!.cockpit) widths.unshift(this.speedometerBox().x - 4 / this.scale - edge)
-      const brief = message.replace(/ \([^)]*\)/, '').replace('Course result ', '')
-      const options = [message, brief].flatMap(text => widths.map(w => ({ w, lines: this.resultLines(text, font, w - 16 * unit) })))
+      // A ride's heading holds its pay, so keep it in the rows.
+      const whole = data.headline ? data.headline + '  ·  ' + message : message
+      const brief = whole.replace(/ \([^)]*\)/, '').replace('Course result ', '')
+      const options = [whole, brief].flatMap(text => widths.map(w => ({ w, lines: this.resultLines(text, font, w - 16 * unit) })))
       const fit = options.find(({ lines }) => tucked! + header + lines.length * tight + pad <= floor) ?? options.at(-1)!
       w = fit.w
       left = edge
-      lines = fit.lines.map(text => ({ text, font, color: fail ? coral : white }))
+      const size = clamp((floor - tucked - header - pad) / fit.lines.length, 9.5 / this.scale, (compact ? 19 : 22) * unit)
+      lines = fit.lines.map(text => ({ text, font: '600 ' + size + 'px ' + sans, color: fail ? coral : white }))
     }
     const x = left + w / 2
     const gap = (dense ? 6 : 10) * unit

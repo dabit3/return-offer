@@ -1249,10 +1249,11 @@ it.each([[844, 390], [667, 375], [390, 844], [1280, 720]])('keeps the camera fra
 
 it.each([[240, 135], [320, 150], [320, 176], [380, 176], [384, 140], [480, 176], [568, 320], [667, 375]])(
   'keeps the rows of an in-car result apart and clear of the buttons at %i×%i', (width, height) => {
-    for (const [key, value, words] of [
+    for (const [key, value, words, headline] of [
       ['completion', 'Ferry Dash cleared · Course result 22.97 s (−2 s for a clean run) · Best 22.30 s · #3/4  ·  +$95',
         ['Ferry Dash cleared', '22.97 s', 'Best 22.30 s', '#3/4', '+$95']],
       ['failure', 'Ferry Dash clock expired · Try again at Pier 14', ['Ferry Dash clock expired', 'Try again at Pier 14']],
+      ['completion', 'Fort Point Historic Brick Archway · $140 fare + $210 tip', ['$140 fare', '$210 tip'], '+$350'],
     ] as const) {
       const { hud, controls, text, c, scale } = setup({ title: '', goal: '' }, width, height)
       Object.assign(controls, { onFootMission: false, driving: true })
@@ -1261,7 +1262,7 @@ it.each([[240, 135], [320, 150], [320, 176], [380, 176], [384, 140], [480, 176],
       c.measureText = s => ({ width: [...s].reduce((sum, letter) => sum + wide(letter), 0) * parseFloat(c.font.match(/([\d.]+)px/)![1]) })
       const { thumb } = hud['layout']
       hud.soundButton.getBoundingClientRect = () => (thumb ? { left: width - 2 * thumb - 15, bottom: thumb + 5 } : { left: width - 104, bottom: 54 }) as DOMRect
-      hud['result']({ title: '', drive: { speed: 12, name: 'Sport coupe', gear: 2, yaw: 0 }, [key]: value } as unknown as Display, false)
+      hud['result']({ title: '', drive: { speed: 12, name: 'Sport coupe', gear: 2, yaw: 0 }, headline, [key]: value } as unknown as Display, false)
       const { x, y, w, h } = hud['resultBounds']!
       const rows = text.mock.calls.filter(([, , , font]) => font.startsWith('600 '))
       const size = parseFloat(rows[0][3].split(' ')[1])
@@ -1270,6 +1271,7 @@ it.each([[240, 135], [320, 150], [320, 176], [380, 176], [384, 140], [480, 176],
       expect(rows.at(-1)![2] + size / 2).toBeLessThanOrEqual(y + h)
       const shown = rows.map(([s]) => s).join(' ').replace(/[\s·]+/g, ' ')
       for (const word of words) expect(shown).toContain(word)
+      if (headline) expect(text.mock.calls.map(([s]) => s).join(' ')).toContain(headline)
       for (const button of [...controls.touchLayout().values(), ...thumb ? [{ x: width - 3.5 * (thumb + 10), y: thumb / 2 + 5, radius: thumb / 2 }] : [{ x: width - 182, y: 32, radius: 22 }]]) {
         const nx = Math.max(x * scale, Math.min(button.x, (x + w) * scale)), ny = Math.max(y * scale, Math.min(button.y, (y + h) * scale))
         expect(Math.max(Math.abs(nx - button.x), Math.abs(ny - button.y))).toBeGreaterThanOrEqual(button.radius)
