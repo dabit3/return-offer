@@ -1921,9 +1921,8 @@ export class Game {
       stuntCompleted: !flight && !!this.stuntBanner,
       tip: this.hint, alert: this.tipTime > 0 && this.alert, reconnecting: this.hint === reconnectMessage, sound: this.sound.state,
     })
-    // The name and the caption can both arrive on this frame.
-    const { radioBounds } = this.hud
-    if (radioBounds && this.hud.coversText(radioBounds) ||
+    // A name, caption or notice can arrive on this frame, and a taller mission card moves the bulletin down.
+    if (this.hud.radioBounds && this.hud.showsText ||
       this.hud.bannerMeetsRadio && this.radioText.textContent && this.radioPanel.hasAttribute('data-brief')) {
       this.displayRadio(!!driving.active && !this.active, !!this.active || this.sound.speaking || this.sound.commenting)
     }

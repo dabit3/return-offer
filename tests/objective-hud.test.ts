@@ -1182,10 +1182,12 @@ it('reports a radio bulletin that would cover a passenger’s caption at 320×56
   const { hud, show } = passengerHud(320, 568)
   const { boxes: [[x, y]] } = show(passengerLine, false)
   const bulletin = { left: 12, right: 236, top: y - 26, bottom: y + 26 }
+  expect(hud.showsText).toBe(true)
   expect(hud.coversText(bulletin)).toBe(true)
   expect(hud.coversText({ ...bulletin, top: y - 52, bottom: y })).toBe(false)
   expect(hud.coversText({ ...bulletin, left: 0, right: x })).toBe(false)
   show(undefined, false)
+  expect(hud.showsText).toBe(false)
   expect(hud.coversText(bulletin)).toBe(false)
 })
 

@@ -199,9 +199,9 @@ it.each([
   game.display(0.05, false, game.cutaway)
   expect(displayRadio).toHaveBeenCalledOnce()
 
-  // So does a passenger's caption that opens under it.
+  // A passenger's caption that opens on this frame checks the bulletin again, in its new place.
   draw.mockImplementation(() => { game.hud.bannerMeetsRadio = false })
-  Object.assign(game.hud, { radioBounds: {}, coversText: () => true })
+  Object.assign(game.hud, { radioBounds: {}, showsText: true })
   game.display(0.05, false, game.cutaway)
   expect(displayRadio).toHaveBeenCalledTimes(2)
 })

@@ -1776,6 +1776,8 @@ export class Hud {
     return { w: Math.max(w, toastW), h: toastY + toastH }
   }
 
+  get showsText() { return !!(this.captionBounds || this.noticeBounds) }
+
   coversText({ left, right, top, bottom }: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>) {
     const k = this.scale
     return [this.captionBounds, this.noticeBounds].some(b =>
