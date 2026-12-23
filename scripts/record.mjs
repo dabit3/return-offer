@@ -109,6 +109,8 @@ await p.exposeFunction('buttons', async () => {
   }
 })
 await p.addInitScript(installMissionInput)
+// Cuts start from the opening mission, not the first-launch flyover.
+await p.addInitScript(() => localStorage.setItem('return-offer.flyover.v1', '1'))
 if (twinDrift || stunt || cut.endsWith('lombardtrial')) {
   if (twinDrift) await p.addInitScript(installTwinDriftPilot)
   await p.route('**/src/main.ts*', async (route) => {

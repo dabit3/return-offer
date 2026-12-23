@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Career, type Job } from '../src/career'
 import { campaignScore } from '../src/scoring'
-import { activeRun, currentVersion, historyVersion, recordKeys, runPrefix } from '../src/player-history'
+import { activeRun, currentVersion, historyVersion, recordKeys, runPrefix, walletKey } from '../src/player-history'
 import type { Sound } from '../src/sound'
 
 const original = 'return-offer.progress.v1'
@@ -146,7 +146,7 @@ it('erases only gameplay records and prevents old tabs, pagehide and recovery wr
   await controls(old).action.onclick!()
   const run = load()
   const key = runPrefix + localStorage.getItem(activeRun)
-  const other = [original + '.clear', key + '.clear', runPrefix + '5', runPrefix + '14.clear', ...Object.values(recordKeys)]
+  const other = [original + '.clear', key + '.clear', runPrefix + '5', runPrefix + '14.clear', walletKey, ...Object.values(recordKeys)]
   const keep = ['return-offer-weather', 'another-game', original + '.other', runPrefix + '5.notes']
   for (const name of [...other, ...keep]) localStorage.setItem(name, 'value')
   run.startAttempt(jobs[0]).activeMs = 12000

@@ -5,6 +5,8 @@ import { distance } from './math'
 import { tableZ, Trattoria } from './trattoria'
 
 const title = 'Table for Two'
+// The HUD hides a marker this close, so the prompt has to take over here.
+const seatReach = 3.3
 type Phase = 'call' | 'reservation' | 'confirm' | 'patio' | 'dinner' | 'topic' |
   'thursday' | 'send' | 'request' | 'access' | 'answer'
 
@@ -47,14 +49,14 @@ export class Dinner extends Assignment {
   }
 
   private get near() {
-    return distance(this.crew.runner.position, this.patio.aisle) < 1.29
+    return distance(this.crew.runner.position, this.patio.aisle) < seatReach
   }
 
   protected get task(): Objective {
     if (this.phase === 'patio') {
       return {
         title, goal: 'Meet Kim at table 6.', destination: this.patio.aisle,
-        lift: 1.15, direct: true, prompt: this.near ? 'Sit down' : undefined,
+        lift: 1.15, direct: true, prompt: this.near ? 'Sit down at table 6' : undefined,
       }
     }
     const task: Objective = { title, goal: '', dialogue: true }

@@ -2,10 +2,12 @@ export const saveName = 'return-offer.progress.v1'
 export const runPrefix = saveName + '.run.'
 export const activeRun = 'return-offer.active-run.v1'
 export const historyVersion = 'return-offer.history-version.v1'
+export const walletKey = 'return-offer.wallet.v1'
+export const unsavedNotice = 'Storage unavailable. Progress lasts for this session.'
 const initialVersion = '0000000000000'
 
-export function currentVersion() {
-  const version = localStorage.getItem(historyVersion)
+export function currentVersion(storage: Pick<Storage, 'getItem'> = localStorage) {
+  const version = storage.getItem(historyVersion)
   return version === initialVersion ? null : version
 }
 
@@ -20,7 +22,7 @@ export const recordKeys = {
 }
 
 function historyKeys() {
-  const keys = [saveName, saveName + '.clear', activeRun, ...Object.values(recordKeys)]
+  const keys = [saveName, saveName + '.clear', activeRun, walletKey, ...Object.values(recordKeys)]
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)
     if (key?.startsWith(runPrefix) && /^\d+(?:\.clear)?$/.test(key.slice(runPrefix.length))) keys.push(key)
@@ -54,7 +56,7 @@ export function confirmErase(panel: HTMLElement, erase: () => Promise<void>) {
   title.textContent = 'Erase history and restart?'
   const scope = document.createElement('p')
   scope.id = 'erase-scope'
-  scope.textContent = 'This permanently deletes all Return Offer saves, runs and personal bests in this browser profile, ' +
+  scope.textContent = 'This permanently deletes all Return Offer saves, runs, free-roam cash and personal bests in this browser profile, ' +
     'plus its server campaigns and fundraising receipts. Receipt links will stop working. ' +
     'Shared signed score links stay valid. Other players and settings aren’t affected.'
   const status = document.createElement('p')

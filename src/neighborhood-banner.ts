@@ -34,6 +34,9 @@ const districts = [
   district('UNION SQUARE', 'The rent gets more visitors than the store', [
     [3460, -3410], [3935, -3485], [3955, -3110], [3760, -2830], [3440, -2960],
   ]),
+  district('TENDERLOIN', 'The tax break left with Twitter', [
+    [2812, -2898], [3440, -2960], [3535, -3015], [3616, -2586], [3498, -2469], [3328, -2451], [2895, -2382],
+  ]),
   district('FINANCIAL DISTRICT', 'Patagonia vests required past this point', [
     [4075, -4236], [4540, -4310], [4830, -3880], [4960, -3660], [4860, -3370], [4510, -3235],
     [4060, -3120], [3955, -3110], [3935, -3485], [4030, -3930],

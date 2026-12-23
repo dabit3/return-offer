@@ -464,3 +464,21 @@ it('latches a stick click into a sprint until the stick recenters, and rumbles o
   controls.rumble(.5, .2)
   expect(vibrate).toHaveBeenCalledExactlyOnceWith(70)
 })
+
+it('counts a light right-stick push past the dead zone as input, but not drift inside it', () => {
+  const controls = input()
+  const axes = [0, 0, 0, 0]
+  vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, mapping: 'standard', axes, buttons: [] }] })
+  for (const axis of [2, 3]) {
+    for (const [value, moved] of [[0.15, false], [-0.15, false], [0.3, true], [-0.3, true]] as const) {
+      axes.fill(0)
+      axes[axis] = value
+      controls.pollGamepad(1 / 60)
+      expect(controls.anyInput).toBe(moved)
+      controls.endFrame()
+    }
+  }
+  axes.fill(0)
+  controls.pollGamepad(1 / 60)
+  expect(controls.anyInput).toBe(false)
+})

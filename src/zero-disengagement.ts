@@ -6,6 +6,7 @@ import type { Obstacle } from './collision'
 import type { Site } from './landmarks'
 import { distance, offset, type Point } from './math'
 import { label } from './scenery'
+import { hustlePay } from './wallet'
 
 export const zeroDisengagementId = 'zero-disengagement'
 export const zeroDisengagementTitle = 'Zero-Disengagement Demo Run'
@@ -95,7 +96,7 @@ export class ZeroDisengagement {
   checkpoint = 0
   best = loadBest()
   clean = true
-  result?: { text: string, failed: boolean, remaining: number }
+  result?: { text: string, failed: boolean, remaining: number, pay?: number }
   commentary?: { speaker: string, text: string, remaining: number }
 
   private get standing() {
@@ -177,7 +178,7 @@ export class ZeroDisengagement {
     this.result = {
       text: 'Demo cleared  ·  ' + elapsed.toFixed(2) + ' s' +
         (clean ? '  ·  Zero bumps: −' + cleanBonus + ' s' : '') + '  ·  ' + this.standing,
-      failed: false, remaining: 8,
+      pay: hustlePay(score, limit), failed: false, remaining: 8,
     }
     return { kind: 'finish', elapsed, score, clean, record } as const
   }

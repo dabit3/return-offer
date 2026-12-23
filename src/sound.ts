@@ -76,6 +76,10 @@ export function seaLionMix(point: Point, indoors: boolean) {
   return indoors ? 0 : 0.14 * (1 - smoothstep(13, 37, distance(point, seaLionRaft)))
 }
 
+function mouthAt(sample: string, time: number) {
+  return mouthTracks[sample]?.[Math.floor((time + 0.036) * 50)] ?? 'X'
+}
+
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
@@ -101,7 +105,7 @@ export class Sound {
   private queue: Take[] = []
   private sample = ''
   private waiting = 0
-  private aside?: { sample: string, channel?: Channel, until: number }
+  private aside?: { line: Line, sample: string, channel?: Channel, start: number, until: number }
   private clock = 0
   private lineDuration = 0
   storyClock = false
@@ -726,18 +730,19 @@ export class Sound {
   comment(speaker: string, text: string, gain = .8) {
     const [{ line, sample }] = this.director.cast([spoken(speaker, text)])
     if (!this.speaking && this.context && !this.muted && this.playing && mouthTracks[sample]) {
-      void this.playAside(sample, gain)
+      void this.playAside(line, sample, gain)
     }
     return line
   }
 
-  private async playAside(sample: string, gain: number) {
+  private async playAside(line: Line, sample: string, gain: number) {
     this.stopAside()
-    const aside = { sample, until: this.clock + 2 }
+    const aside: NonNullable<Sound['aside']> = { line, sample, start: 0, until: this.clock + 2 }
     this.aside = aside
     await this.loadSamples([sample])
     if (this.aside !== aside) return
     this.aside.channel = this.play(sample, gain)
+    this.aside.start = this.context?.currentTime ?? 0
     this.aside.until = this.clock + (this.buffers.get(sample)?.duration ?? 0)
     this.discard(sample)
   }
@@ -790,8 +795,14 @@ export class Sound {
   }
 
   get mouthShape() {
-    if (!this.line) return 'X'
-    return mouthTracks[this.sample]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
+    return this.line ? mouthAt(this.sample, this.lineTime) : 'X'
+  }
+
+  // Lip sync for whoever is speaking the current comment().
+  get remark() {
+    const { aside, context } = this
+    if (!aside?.channel || !context) return
+    return { line: aside.line, mouthShape: mouthAt(aside.sample, context.currentTime - aside.start) }
   }
 
   private advanceVoice(dt: number) {

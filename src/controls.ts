@@ -86,6 +86,10 @@ export class Controls {
   gamepadMenu = false
   gamepadAtlasInput?: AtlasInput
   gamepadAction = false
+  private tapped = false
+  private padButton = false
+  // Any stick or trigger pushed past its dead zone this frame, apart from device-switch history.
+  private padMoved = false
   private padAtlasHeld = new Set<number>()
   private padActionNeedsRelease = false
   private drag = false
@@ -127,6 +131,7 @@ export class Controls {
       const touchButtonsVisible = this.touch
       this.setDevice(e.pointerType === 'mouse' ? 'keyboard' : 'touch')
       this.onAction?.()
+      this.tapped = true
       canvas.setPointerCapture(e.pointerId)
       const { clientX: x, clientY: y, pointerId: id } = e
       const panel = this.panel
@@ -253,9 +258,11 @@ export class Controls {
       }
     }
     this.pad = pad ?? undefined
+    this.padButton = !!pad?.buttons.some(button => button.pressed)
     if (!pad) {
       this.padSprint = this.padStickHeld = false
       this.padAnalog.fill(0)
+      this.padMoved = false
       this.padActionNeedsRelease = false
       return
     }
@@ -275,6 +282,7 @@ export class Controls {
     const trigger = (index: number) => clamp(((pad.buttons[index]?.value ?? 0) - 0.05) / 0.95, 0, 1)
     const accelerator = this.driving ? trigger(7) : 0, brake = this.driving ? trigger(6) : 0
     const analog = [side, forward, lookX, lookY, accelerator, brake]
+    this.padMoved = !paused && analog.some(value => value !== 0)
     if (!paused && analog.some((value, i) => value !== 0 && Math.abs(value - this.padAnalog[i]) >= 0.08)) {
       this.setDevice('gamepad')
       this.padAnalog = analog
@@ -417,6 +425,15 @@ export class Controls {
     return codes.some(code => this.presses.has(code))
   }
 
+  get anyInput() {
+    return this.presses.size > 0 || this.tapped || !!this.forward || !!this.side || this.padMoved || this.padButton
+  }
+
+  // Drop this frame's presses, so a skip tap on a hidden button does nothing else.
+  consume() {
+    this.presses.clear()
+  }
+
   private get thumb() {
     if (!this.stick) return
     const { dx, dy } = this.stick
@@ -460,6 +477,7 @@ export class Controls {
     if (this.swipe?.ended || !this.dragArea) this.swipe = undefined
     this.choice = undefined
     this.presses.clear()
+    this.tapped = false
     this.lookX = 0
     this.lookY = 0
     this.zoom = 0

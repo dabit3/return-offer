@@ -21,6 +21,7 @@ async function check(touch) {
       if (m.type() === 'error') errors.push(m.text())
       else if (m.type() === 'log') console.log(m.text())
     })
+    await p.addInitScript(() => localStorage.setItem('return-offer.flyover.v1', '1'))
     await p.addInitScript(() => {
       for (const ev of ['pointerdown', 'pointerup', 'click'])
         window.addEventListener(
@@ -124,6 +125,7 @@ async function check(touch) {
         ]),
       )
       assert(await p.evaluate(() => game.atlas.visible))
+      await p.locator('#stops button[data-id=' + id + ']').evaluate(button => { button.closest('details').open = true })
       await click('#stops button[data-id=' + id + ']')
       await click('button[data-action=travel]')
       await wait(() => !game.atlas.visible && !game.busy && game.objective?.prompt === 'Hop on')

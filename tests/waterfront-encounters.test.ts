@@ -532,7 +532,7 @@ it('lists the landmark founders in the live Tracker with independent discovery a
     setGamepadHint: vi.fn(),
   }
   const game = Object.assign(Object.create(Game.prototype), {
-    atlas, career, encounterPlaces: places, controls: { reset: vi.fn(), label: () => 'Y' }, quality: 0,
+    atlas, career, rides: {}, wallet: {}, encounterPlaces: places, controls: { reset: vi.fn(), label: () => 'Y' }, quality: 0,
     runner: { position: govTech.place }, sound: { pause: vi.fn() }, driving: {}, view: { weather: {} },
     neighborhoodBanner: { suppress: vi.fn() }, hud: { clearNeighborhoodBanner: vi.fn(), clearStunt: vi.fn(), soundButton: {} },
     stuntProgress: { best: () => undefined, total: 0 },

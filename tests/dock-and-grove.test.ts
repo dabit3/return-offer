@@ -140,6 +140,15 @@ it('places the Fort Point gate uplight in fort-local coordinates despite the bri
   expect(shader.vertexShader).toContain('fortBrickToFort * vec4(position, 1.0)')
 })
 
+it('keeps both lanes of Marine Drive level where they meet Fort Point', () => {
+  const fort = city.sites.find(site => site.fort)!
+  fortWalk(fort, fort.fort!, city, new Collision(city))
+  const road = city.streets.get('19507000')!
+  for (let s = 485; s < 570; s += .5) for (const side of [-2, 0, 2, 4]) {
+    expect(city.ground(roadPose(road, s, side)), s + ',' + side).toBeCloseTo(3.2, 1)
+  }
+})
+
 it('keeps the landmark solids off the Nob Hill street and Fort Point walking routes', () => {
   const collision = new Collision(city)
   const fort = city.sites.find(site => site.fort)!
