@@ -134,7 +134,7 @@ it('keeps fewer moving cars around the player during rides', () => {
   const count = (light: boolean) => {
     const moving = Array.from({ length: 21 }, (_, i) => ({ car: { root: { visible: i < 8 } } }))
     const traffic = Object.assign(Object.create(Traffic.prototype), {
-      moving, light, park() {}, pickRoad: () => ({ id: 'open' }),
+      feeders: new Set<string>(), moving, light, park() {}, pickRoad: () => ({ id: 'open' }),
       spawn(driver: typeof moving[number]) { driver.car.root.visible = true },
     })
     traffic.populate({ x: 0, z: 0 }, false, false)
@@ -162,7 +162,7 @@ it('keeps parked cars out of the other side of Marina Blvd before that side is i
   const placed: { x: number, z: number }[] = []
   let roll = 0
   const traffic = Object.assign(Object.create(Traffic.prototype), {
-    city, spaces: [], streets: [road], collision: { fits: () => true }, overlapsRails: () => false,
+    feeders: new Set<string>(), city, spaces: [], streets: [road], collision: { fits: () => true }, overlapsRails: () => false,
     parked: Array.from({ length: 40 }, () => ({ root: { visible: false }, halfLength: 2.26, radius: .99 })),
     pickRoad: () => road, seed: () => (roll = (roll + .37) % 1),
     parkAt: (_: unknown, p: { x: number, z: number }) => placed.push(p),
