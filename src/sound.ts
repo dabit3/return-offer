@@ -743,6 +743,7 @@ export class Sound {
   }
 
   private async playAside(line: Line, sample: string, gain: number, played?: (finished: boolean) => void) {
+    if (played && this.stalledFor >= voiceStallLimit) return
     this.stopAside()
     const aside: NonNullable<Sound['aside']> = { line, sample, start: 0, until: this.clock + 2, played }
     this.aside = aside
@@ -818,6 +819,9 @@ export class Sound {
     const now = this.context?.currentTime ?? 0
     if (now !== this.voiceTime || this.context?.state !== 'running' || this.pauses.size) {
       this.stalledFor = 0
+    } else if (this.aside?.played && this.aside.channel) {
+      // A stale driving reply must not resume after its speaker has gone.
+      if ((this.stalledFor += dt) >= voiceStallLimit) this.stopAside()
     } else if (this.voice && (this.stalledFor += dt) >= voiceStallLimit) {
       // A running output can freeze. Continue from the last audible word
       // without replaying it on recovery or moving the replay cue's start.

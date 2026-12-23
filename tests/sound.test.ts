@@ -507,3 +507,35 @@ it('keeps a cue song through a retry that starts while it is still fading', asyn
     vi.unstubAllGlobals()
   }
 })
+
+it('drops a frozen driving reply without counting it as finished or replaying it on recovery', async () => {
+  const { clock } = mockAudio(2)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const played = vi.fn()
+    const point = { x: 0, z: 0 }
+    sound.start()
+    const first = sound.comment('cyclist', streetReplies.cyclist[0], .67, played)
+    await vi.waitFor(() => expect(sound.remark?.line).toEqual(first))
+    clock.time = .5
+    sound.update(.5, point)
+    sound.update(2.9, point)
+    expect(sound.commenting).toBe(true)
+    sound.update(.11, point)
+    expect(sound.commenting).toBe(false)
+    expect(played.mock.calls).toEqual([[false]])
+    sound.comment('cyclist', streetReplies.cyclist[2], .67, played)
+    expect(sound.commenting).toBe(false)
+    clock.time += .2
+    sound.update(.2, point)
+    expect(sound.remark).toBeUndefined()
+    const next = sound.comment('cyclist', streetReplies.cyclist[1], .67, played)
+    await vi.waitFor(() => expect(sound.remark?.line).toEqual(next))
+    clock.time += 2.1
+    sound.update(.1, point)
+    expect(played.mock.calls).toEqual([[false], [true]])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
