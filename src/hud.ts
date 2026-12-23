@@ -384,9 +384,10 @@ export class Hud {
   // The marker covers 52 above its point and, with the chevron turned sideways, 20 below.
   private markerLane(data: Display, { x, y }: { x: number, y: number }, w: number, floor: number): { x: number, y: number } {
     const caption = this.crowded, k = this.scale
-    if (caption && y > caption.y && y - 52 < caption.y + caption.h) {
-      const { x: start, w: free } = this.besideButtons
-      return { x: clamp(x, start + w / 2, start + free - w / 2), y: caption.y + caption.h + 58 }
+    if (caption) {
+      // Stay below the passenger's caption, so the marker never crosses its text.
+      const { x: start, w: free } = this.besideButtons, top = caption.y + caption.h + 58
+      return { x: clamp(x, start + w / 2, start + free - w / 2), y: Math.max(top, Math.min(y, floor)) }
     }
     type Side = { edge: number, top: number, bottom: number }
     const lefts: Side[] = [{ edge: 4, top: 0, bottom: this.height }]
@@ -396,7 +397,7 @@ export class Hud {
     if (data.drive) {
       const top = this.missionBottom + (stacked ? 60 : 8) / k
       lefts.push({ edge: (stacked ? 162 : 198) / k, top, bottom: top + 44 / k })
-      if (!data.drive.cockpit && !caption) {
+      if (!data.drive.cockpit) {
         const gauge = this.speedometerBox()
         rights.push({ edge: gauge.x - 4, top: gauge.y, bottom: gauge.y + gauge.h })
       }

@@ -1055,13 +1055,13 @@ it.each([
     const [x, y] = translate.mock.calls[0].map(n => Number(n) * scale), half = ('90 m'.length * 9.5 + 19) / 2 * scale
     const left = x - half, right = x + half, top = y - 52 * scale, bottom = y + 18 * scale
     const clear = (b: { x: number, y: number, w: number, h: number }) => right <= b.x || left >= b.x + b.w || bottom <= b.y || top >= b.y + b.h
-    const bounds = [hud['speedBounds'], hud['bannerBounds'], hud['missionBounds'], hud['heatBounds']].filter(b => !!b)
+    const bounds = [hud['speedBounds'], hud['bannerBounds'], hud['missionBounds'], hud['heatBounds'], hud['crowded']].filter(b => !!b)
       .map(b => ({ x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale }))
     const buttons = [...controls.touchLayout().values()].map(({ x, y, radius }) => ({ x: x - radius, y: y - radius, w: 2 * radius, h: 2 * radius }))
     const radio = { x: width <= 492 ? 12 : 148, y: hud['missionBottom'] * scale + (width <= 492 ? 60 : 8), w: width <= 492 ? 146 : 44, h: 44 }
     const bulletin = hud.radioBounds
     const panel = bulletin ? [{ x: bulletin.left, y: bulletin.top, w: bulletin.right - bulletin.left, h: bulletin.bottom - bulletin.top }] : []
-    for (const box of time > .1 && !opening ? [...bounds, ...buttons, ...panel, radio] : []) {
+    for (const box of time > .1 && !opening ? [...bounds, ...buttons, ...panel, ...line ? [] : [radio]] : []) {
       expect(clear(box), JSON.stringify({ across, down, marker: { left, right, top, bottom }, box })).toBe(true)
     }
     expect(left).toBeGreaterThanOrEqual(0)
@@ -1090,7 +1090,8 @@ it.each([
   const top = hud['missionBottom'] * scale + (width <= 492 ? 108 : 56)
   open(() => { hud.radioBounds = { left: 12, right: width <= 492 ? width - 84 : width - 140, top, bottom: top + 90 } })
   sweep()
-  open(() => { line = { speaker: 'Sourdough Founder', text: passengerLine } })
+  open(() => { line = { speaker: 'Sourdough Founder', text: passengerLine }; hud.radioBounds = undefined })
+  sweep()
   open(() => { line = undefined })
   project.mockRestore()
 })
