@@ -1971,6 +1971,12 @@ export class Hud {
     const touch = this.controls.touch
     // Keep the opening flyover clear of everything but the skip hint.
     if (data.flyover) {
+      // An invisible texel keeps the radar map decoded and uploaded, so the radar's first frame doesn't stall.
+      if (this.map.naturalWidth) {
+        c.globalAlpha = 1 / 255
+        c.drawImage(this.map, 0, 0, 1, 1, 0, 0, 1, 1)
+        c.globalAlpha = 1
+      }
       if (data.tip) this.tip(this.tipLayout(data.tip))
       return
     }
