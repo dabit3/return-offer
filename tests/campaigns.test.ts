@@ -35,7 +35,7 @@ const dispose: (() => void)[] = []
 // Running straight takes five hits. The sidesteps in the second take miss them all.
 function recording(deliver: number, quit: number, sidesteps: number[][] = []) {
   const use = new Set([721, 853, 1125, deliver])
-  const cues = new Set([381, 477, 569, 889, 997, 1093, 1553, 1770, 1867, 2094, quit, deliver + 247, deliver + 354, deliver + 461])
+  const cues = new Set([381, 495, 701, 889, 997, 1145, 1553, 1770, 1867, 2094, quit, deliver + 247, deliver + 354, deliver + 461])
   const sprinting = (i: number) => i < 721 || (i >= 1221 && i < deliver)
   const tape = Array.from({ length: deliver + 462 }, (_, i) => {
     const sprint = Number(sprinting(i))

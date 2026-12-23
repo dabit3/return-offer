@@ -57,7 +57,7 @@ it('credits this run and the choices made in it', () => {
   expect(run).toEqual([['Fastest clear', 'Series A Room  ·  20.00s'], ['Clean clears', '3 of 5'],
     ['Hardest lesson', 'The Lead Investor  ·  3 errors']])
   expect(cast).toContainEqual(['Miles Chen', 'Engineering intern to Series B founder'])
-  expect(cast).toContainEqual(['Blake', 'Last known good chief executive'])
+  expect(cast).toContainEqual(['Blake', 'Last known good CEO'])
 })
 
 it('does not invent records for a save from before scoring, or a lesson for a clean run', () => {

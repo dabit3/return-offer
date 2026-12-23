@@ -71,7 +71,7 @@ export class NotAFeature extends FounderStation {
     if (!sprint.buyer) return this.succeed('BOTH FIXES LIVE  /  0 WAITING',
       'Both fixes shipped. The buyer walked. We did the right thing, and it cost a hundred and twenty grand. Don’t make it a habit.')
     this.succeed('+$120K  /  ' + sprint.crews + ' WAITING ON ' + sprint.deferred.toUpperCase(),
-      sprint.deferred === 'dispatch' ? 'The buyer paid for his dashboard. We never fixed the double orders, so one guy just got two lunches.'
+      sprint.deferred === 'dispatch' ? 'The buyer paid for his dashboard. We never fixed the double orders, so one guy just got two lunches. He gave us five stars.'
         : 'The buyer paid. Nobody’s signed up for the night shift. It’s like the dishes in a hacker house. Everyone thinks it’s somebody else’s turn.')
   }
 }

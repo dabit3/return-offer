@@ -349,7 +349,7 @@ export class Incident extends Assignment {
     this.left = Math.max(0, this.left - dt)
     if (this.left <= 0) {
       sound.loop('fans', 0)
-      return this.fail('The GPUs became space heaters.', 10)
+      return this.fail('The GPUs overheated. Pull each breaker before time runs out.', 10)
     }
     if (!this.close || !controls.down('KeyE', 'Enter')) {
       this.dash(dt)
