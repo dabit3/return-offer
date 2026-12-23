@@ -8,7 +8,7 @@ import { Ledger } from './ledger.ts'
 import { replayBuild } from './replay/build.ts'
 
 function httpsOrigin(value: string | undefined) {
-  if (!value?.startsWith('https://') || new URL(value).origin !== value) throw new Error('Expected an HTTPS origin')
+  if (!value?.startsWith('https://') || /[*,]/.test(value) || new URL(value).origin !== value) throw new Error('Expected an HTTPS origin')
   return value
 }
 
@@ -17,8 +17,8 @@ export function scorer(env: NodeJS.ProcessEnv) {
   if (!mount || !isAbsolute(mount) || resolve(mount) === '/' || env.SCORE_PRIVATE_KEY || env.SCORE_DB || env.FUNDRAISE_DB) {
     throw new Error('Dedicated scoring volume required; do not import another game’s configuration')
   }
-  const game = httpsOrigin(env.SCORE_GAME_ORIGIN)
-  const gameHost = new URL(game).host
+  const games = new Set([httpsOrigin(env.SCORE_GAME_ORIGIN)])
+  if (env.SCORE_GAME_ALIAS_ORIGIN !== undefined) games.add(httpsOrigin(env.SCORE_GAME_ALIAS_ORIGIN))
   const viewerOrigin = httpsOrigin(env.SCORE_VIEWER_ORIGIN)
   const build = replayBuild()
   const directory = join(mount, 'public-scorer')
@@ -55,10 +55,13 @@ export function scorer(env: NodeJS.ProcessEnv) {
       (audience !== 'public' && !req.headers['user-agent']?.split(' ').includes(audience))) {
       return res.writeHead(404).end()
     }
-    if (req.method === 'POST' && req.headers.origin !== game) return res.writeHead(403).end()
-    // The reverse proxy terminates HTTPS and replaces Host with its upstream target.
-    req.headers.host = gameHost
-    req.headers['x-forwarded-proto'] = 'https'
+    if (req.method === 'POST') {
+      const origin = req.headers.origin
+      if (!origin || !games.has(origin)) return res.writeHead(403).end()
+      // Restore the validated game host for the erase check behind the HTTPS proxy.
+      req.headers.host = new URL(origin).host
+      req.headers['x-forwarded-proto'] = 'https'
+    }
     void api.handle(req, res, () => res.writeHead(404).end())
   })
   if (api) server.once('close', api.close)

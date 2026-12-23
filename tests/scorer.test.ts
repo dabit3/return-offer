@@ -9,6 +9,7 @@ import { scorer } from '../server/scorer'
 
 const marker = 'AutomatedNonEntrant/' + '1'.repeat(32)
 const game = 'https://game.example'
+const alias = 'https://www.other.example'
 const viewer = 'https://viewer.example'
 const cleanup: (() => void)[] = []
 afterEach(() => { for (const dispose of cleanup.splice(0).reverse()) dispose() })
@@ -50,6 +51,9 @@ it('requires a dedicated volume and pinned issuer before accepting play', async 
   expect(() => scorer({ ...config, SCORE_DB: 'foreign.sqlite' })).toThrow()
   expect(() => scorer({ ...config, FUNDRAISE_DB: 'foreign.sqlite' })).toThrow()
   expect(() => scorer({ ...config, SCORE_VIEWER_ORIGIN: 'http://viewer.example' })).toThrow()
+  for (const origin of ['', 'http://www.other.example', alias + '/', alias + '/game', 'https://*.other.example', game + ',' + alias]) {
+    expect(() => scorer({ ...config, SCORE_GAME_ALIAS_ORIGIN: origin })).toThrow()
+  }
   const setup = await open(config)
   const response = await setup.get(status)
   expect(response.status).toBe(503)
@@ -87,7 +91,7 @@ it('limits a rehearsal to the selected browser and retains both ledgers and issu
   for (const path of ['/', '/issuer.pk8', '/public-scorer/scores.sqlite', '/.replay/worker.js']) {
     expect((await test.get(path)).status).toBe(404)
   }
-  expect((await test.post(runs, {}, { origin: 'https://other.example' })).status).toBe(403)
+  expect((await test.post(runs, {}, { origin: alias })).status).toBe(403)
   expect((await test.post(runs, {}, { 'user-agent': marker + 'x' })).status).toBe(404)
   const start = await test.post(runs, {})
   expect(start.status).toBe(201)
@@ -118,3 +122,38 @@ it('limits a rehearsal to the selected browser and retains both ledgers and issu
   expect((await live.get(path, cookie)).status).toBe(404)
   expect((await live.post(raises + '/' + pitch.id, bid, { cookie })).status).toBe(404)
 }, 20000)
+
+it('accepts only the configured game origins and keeps their host-only cookies independent', async () => {
+  const config = volume()
+  const setup = await open(config)
+  const { publicKey } = await (await setup.get(status)).json()
+  await setup.close()
+  const live = await open({ ...config, SCORE_GAME_ALIAS_ORIGIN: alias, SCORE_PUBLIC_KEY: publicKey, SCORE_AUDIENCE: 'public' })
+  for (const origin of ['', 'null', 'https://other.example', alias + '.invalid', alias + ':444', game + '/', viewer]) {
+    const response = await live.post(runs, {}, { origin, 'x-forwarded-host': new URL(game).host })
+    expect(response.status).toBe(403)
+    expect(response.headers.has('set-cookie')).toBe(false)
+  }
+  const players = []
+  for (const origin of [game, alias]) {
+    expect((await live.post(runs, {}, { origin, 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+    const start = await live.post(runs, {}, { origin, 'sec-fetch-site': 'same-origin' })
+    expect(start.status).toBe(201)
+    const set = start.headers.get('set-cookie')!
+    expect(set).not.toMatch(/domain=/i)
+    expect(set).toContain('; Secure')
+    const cookie = set.split(';')[0]
+    const path = runs + '/' + (await start.json()).id
+    expect((await live.get(path, cookie)).status).toBe(200)
+    players.push({ origin, cookie, path })
+  }
+  const [first, second] = players
+  expect((await live.get(first.path, second.cookie)).status).toBe(404)
+  expect((await live.get(second.path, first.cookie)).status).toBe(404)
+  for (const { origin, cookie, path } of players.reverse()) {
+    // Without Fetch Metadata the erase check compares the original Origin and restored host.
+    expect((await live.get(path, cookie)).status).toBe(200)
+    expect((await live.post('/api/history/erase', { confirm: 'erase' }, { origin, cookie })).status).toBe(200)
+    expect((await live.get(path, cookie)).status).toBe(404)
+  }
+})

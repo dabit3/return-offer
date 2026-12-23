@@ -113,10 +113,10 @@ The worker keeps up to 64 live simulations. At capacity it asks new starts to re
 
 Build `server/scorer.Dockerfile` from the repository root at the same revision as the game. Use one replica and a dedicated Railway volume, mounted at runtime (for example, `/data`). Do not supply another installation's signing key or database paths. Deploy a separate Node 24 viewer from `score-viewer/` with `SCORE_VIEWER_HOST=0.0.0.0`.
 
-1. Set `SCORE_GAME_ORIGIN` and `SCORE_VIEWER_ORIGIN` to the two HTTPS origins without trailing slashes. On a fresh volume the scorer creates its issuer under `public-scorer/`. Until pinned, `GET /api/scoring/status` returns 503 with the build, viewer origin and public key; play is disabled.
+1. Set `SCORE_GAME_ORIGIN` and `SCORE_VIEWER_ORIGIN` to exact HTTPS origins without trailing slashes. If the same game is served on a second host, set `SCORE_GAME_ALIAS_ORIGIN` to that exact origin. Don't include redirect-only hosts. On a fresh volume the scorer creates its issuer under `public-scorer/`. Until pinned, `GET /api/scoring/status` returns 503 with the build, viewer origin and public key; play is disabled.
 2. Check the build against the game and set that `SCORE_PUBLIC_KEY` on the scorer and its new viewer. A missing or mismatched issuer stops startup. Keep the volume: it also holds both SQLite databases.
 3. For a limited rehearsal set `SCORE_AUDIENCE` to a space-delimited user-agent token of the form `AutomatedNonEntrant/<32 lowercase hex digits>` and `SCORE_TEST_UNTIL` to an ISO timestamp. This is a rollout filter, not player authentication. Mirror the filter at the proxy. Expiry stops play, not the service. Use `SCORE_AUDIENCE=public` only when opening to everyone.
-4. Proxy the campaign, fundraising, history erase, scoring status and raise receipt paths from the game origin. Preserve cookies, Origin and replay headers. Check status again after a restart. To roll back, remove the proxy routes and stop the scorer, keeping its volume and the independent viewer so existing links still work.
+4. Proxy the campaign, fundraising, history erase, scoring status and raise receipt paths separately on each game host. Require any supplied Origin to match the requested game host. Preserve Origin, replay headers and host-only cookies. Saves stay separate per browser origin. Check status on each host again after a restart. To roll back, remove the proxy routes and stop the scorer, keeping its volume and the independent viewer so existing links still work.
 
 ### Updating the game under open tabs
 
