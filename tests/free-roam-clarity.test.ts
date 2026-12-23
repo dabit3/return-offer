@@ -76,7 +76,7 @@ it('points at an objective until its prompt takes over', async () => {
   const text = vi.fn()
   const hud = Object.assign(Object.create(Hud.prototype), {
     c: new Proxy({}, { get: () => vi.fn(), set: () => true }), text, box: vi.fn(), city: { ground: () => 0 },
-    width: 1600, height: 900,
+    controls: { touch: false }, width: 1600, height: 900,
   })
   Object.defineProperty(hud, 'layout', { value: { short: false } })
   const { PerspectiveCamera } = await import('three')
@@ -94,7 +94,7 @@ it('moves the route distance out from under the star card and the radio', async 
   const translate = vi.fn()
   const hud = Object.assign(Object.create(Hud.prototype), {
     c: new Proxy({}, { get: (_, key) => key === 'translate' ? translate : vi.fn(), set: () => true }),
-    text: vi.fn(), box: vi.fn(), city: { ground: () => 0 }, width: 1150, height: 646,
+    text: vi.fn(), box: vi.fn(), city: { ground: () => 0 }, controls: { touch: false }, width: 1150, height: 646,
   })
   Object.defineProperty(hud, 'layout', { value: { short: false } })
   const side = { person: { x: 0, z: 0 }, yaw: 0, remaining: 0, time: 0, camera: new PerspectiveCamera(), objective: {} }

@@ -105,8 +105,8 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [568, 215], [640, 320],
     expect(top + (hud['layout'].thumb || 44)).toBeLessThanOrEqual(height)
     const [, y, , h] = vi.mocked(hud['box']).mock.calls[0]
     expect((y + h) * hud['scale']).toBeLessThan(top)
-    expect(fillText.mock.calls.map(([text]) => text).join(' ').replace(/ +/g, ' '))
-      .toContain('+61,195 PTS / +$44,349 BONUS 47.00s active · 18 errors · 1,416,195 pts total')
+    expect(fillText.mock.calls.map(([text]) => text).join(' ').replace(/ +[·/] +| +/g, ' '))
+      .toContain('+61,195 PTS +$44,349 BONUS 47.00s active 18 errors 1,416,195 pts total')
   },
 )
 

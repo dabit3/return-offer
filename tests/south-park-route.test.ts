@@ -191,6 +191,13 @@ it.each([
   Object.assign(game, state)
   game.display(0.05, false, game.cutaway)
   expect(update).toHaveBeenCalledWith(player, 0.05, mode !== 'free roam')
+
+  // A name that appears over the radio caption hides it before the frame is shown.
+  const displayRadio = vi.fn()
+  Object.assign(game, { displayRadio, radioText: { textContent: 'Caption' }, radioPanel: { hasAttribute: () => true } })
+  draw.mockImplementation(() => { game.hud.bannerMeetsRadio = true })
+  game.display(0.05, false, game.cutaway)
+  expect(displayRadio).toHaveBeenCalledOnce()
 })
 
 it('keeps a Ferry Dash caption for the selected recording, including a late start', async () => {
@@ -275,6 +282,12 @@ it.each([
     game.displayRadio(true, false)
     expect(game.radioText.textContent).toBe(expected)
     expect(toggleAttribute).toHaveBeenCalledWith('data-brief', expected === 'Short caption')
+    game.hud.bannerMeetsRadio = true
+    game.displayRadio(true, false)
+    expect(game.radioText.textContent).toBe(expected === 'Short caption' ? '' : expected)
+    game.hud.bannerMeetsRadio = false
+    game.displayRadio(true, false)
+    expect(game.radioText.textContent).toBe(expected)
   } finally {
     vi.unstubAllGlobals()
   }
