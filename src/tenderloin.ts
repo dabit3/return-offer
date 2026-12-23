@@ -55,7 +55,7 @@ const CHASE_LIMIT = 15
 const DOWN_TIME = 3.4
 const LIE = 2.25
 const grime = [0x7d7462, 0x6b7258, 0x8a7560, 0x5e6878, 0x7a6670, 0x8c8676]
-const sleepers: Character[] = ['lou', 'isaac', 'nik', 'toni', 'snatcher', 'gabe', 'lou', 'isaac']
+const sleepers: Character[] = ['lou', 'isaac', 'nik', 'toni', 'kyle', 'gabe', 'lou', 'isaac']
 
 export function inTenderloin(p: Point) {
   return neighborhoodAt(p)?.name === 'TENDERLOIN'
@@ -156,6 +156,7 @@ function sprawl(actor: Actor) {
 export class StreetFights {
   readonly root = new T.Group()
   line?: StreetLine
+  private speaker?: Actor
   hits = 0
   private slots: Slot[] = []
   private streets = new Map<string, Spot[]>()
@@ -177,7 +178,7 @@ export class StreetFights {
     const bag = new T.MeshStandardMaterial({ color: 0x3e4d5f, roughness: 0.85 })
     for (let i = 0; i < SLOTS; i++) {
       const name = sleepers[i] ?? crowd[i]
-      const actor = new Actor(assets, name, grime[i % grime.length])
+      const actor = new Actor(assets, name, grime[i % grime.length], 'drifter')
       sprawl(actor)
       actor.root.visible = false
       this.root.add(actor.root)
@@ -215,7 +216,7 @@ export class StreetFights {
     if (this.fight) this.settle(this.fight)
     this.fight = undefined
     this.down = this.hits = this.punchTimer = 0
-    this.line = undefined
+    this.line = this.speaker = undefined
     this.scan = 0
   }
 
@@ -248,7 +249,7 @@ export class StreetFights {
 
   update(dt: number, runner: Runner, roaming: boolean, clock: number): FightEvent[] {
     this.clock = clock
-    if (this.line && clock >= this.line.until) this.line = undefined
+    if (this.line && clock >= this.line.until) this.line = this.speaker = undefined
     const events = this.events
     this.events = []
     const near = roaming || !!this.fight ? this.nearTenderloin(runner.position) : false
@@ -261,7 +262,10 @@ export class StreetFights {
     if (this.fight) this.updateFight(dt, runner, events)
     else if (roaming && this.down <= 0) this.wake(runner, events)
     this.frame(dt, runner)
-    for (const slot of this.slots) if (slot.actor.root.visible) slot.actor.animate(dt)
+    const remark = this.speaker && this.assets.speech?.remark
+    for (const { actor } of this.slots) {
+      if (actor.root.visible) actor.animate(dt, actor === this.speaker && remark?.line.text === this.line?.text ? remark : undefined)
+    }
     return events
   }
 
@@ -301,6 +305,7 @@ export class StreetFights {
     if (!deck) this.decks.set(kind, deck = new Shuffle(lines.length))
     const text = lines[deck.next()]
     const at = actor.position
+    this.speaker = actor
     this.line = { kind: 'drifter', at: { x: at.x, y: at.y, z: at.z }, text, reaction: true, until: this.clock + Math.max(2.4, spoken('drifter', text).duration + 0.3) }
   }
 
@@ -369,6 +374,7 @@ export class StreetFights {
   }
 
   private hide(slot: Slot) {
+    if (slot.actor === this.speaker) this.speaker = undefined
     slot.spot = undefined
     slot.actor.root.visible = slot.bed.visible = slot.tent.visible = slot.pile.visible = false
   }
