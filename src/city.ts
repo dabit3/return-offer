@@ -135,10 +135,17 @@ interface ControlPlan {
 // Hash decoded inputs before decodeDEM mutates them, so hosts serving the
 // .gz files with Content-Encoding and the replay worker use the same plan.
 async function streetPlan(inputs: ArrayBuffer[], record?: ControlPlan): Promise<ControlPlan | undefined> {
-  const hashes = globalThis.crypto?.subtle ? await Promise.all(inputs.map(async bytes => {
-    const digest = await crypto.subtle.digest('SHA-256', bytes)
-    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
-  })) : []
+  let hashes: string[] = []
+  try {
+    const subtle = globalThis.crypto?.subtle
+    if (!subtle) throw new Error('Web Crypto required to verify street controls')
+    hashes = await Promise.all(inputs.map(async bytes => {
+      const digest = await subtle.digest('SHA-256', bytes)
+      return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+    }))
+  } catch (error) {
+    if (record) throw error
+  }
   if (record) {
     record.inputs = hashes
     record.setbacks = {}

@@ -43,3 +43,27 @@ it('reproduces the full curb search with the bundled control plan', async () => 
     warn.mockRestore()
   }
 }, 30000)
+
+it('falls back on a rejected placement digest but fails generation', async () => {
+  const expected = layout(await City.load(load))
+  const error = new DOMException('Digest failed', 'OperationError')
+  const digest = vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(error)
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    expect(layout(await City.load(load))).toBe(expected)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('searching for street controls'))
+    await expect(City.load(load, { inputs: [], setbacks: {}, mounts: {} })).rejects.toBe(error)
+  } finally {
+    digest.mockRestore()
+    warn.mockRestore()
+  }
+}, 30000)
+
+it('cannot generate a plan without Web Crypto', async () => {
+  vi.stubGlobal('crypto', undefined)
+  try {
+    await expect(City.load(load, { inputs: [], setbacks: {}, mounts: {} })).rejects.toThrow(/Web Crypto/)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}, 30000)
