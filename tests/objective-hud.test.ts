@@ -1036,28 +1036,39 @@ it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 
     expect(pin[0] - half >= 157 || pin[1] <= radioTop || pin[1] - 52 * scale >= radioTop + 44).toBe(true)
   })
 
-it.each([[320, 440], [320, 430], [390, 844], [500, 440]])('keeps the route distance out from under the right-hand buttons on a %i×%i touch screen', (width, height) => {
-  const { hud, scale } = passengerHud(width, height)
+it.each([
+  [320, 440, false], [320, 440, true], [320, 430, true], [360, 480, true], [360, 640, true], [390, 844, false], [390, 844, true], [480, 440, true], [500, 440, false], [500, 440, true],
+])('slides the route marker around the buttons, speed and neighborhood name on a %i×%i touch screen (name showing %s)', (width, height, named) => {
+  const { hud, controls, scale } = passengerHud(width, height)
   const camera = new PerspectiveCamera(50, width / height)
-  const c = hud['c'] as unknown as { translate: ReturnType<typeof vi.fn>, rotate: ReturnType<typeof vi.fn> }
-  for (let up = .1; up < .72; up += .02) {
-    const target = new Vector3(.88, 1 - 2 * up, .9)
-    vi.spyOn(Vector3.prototype, 'project').mockReturnValueOnce(target)
-    c.translate.mockClear(); c.rotate.mockClear()
-    hud.draw({ sound: 'on', camera, yaw: 0, time: 0, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
+  const { translate } = hud['c'] as unknown as { translate: ReturnType<typeof vi.fn> }
+  const project = vi.spyOn(Vector3.prototype, 'project')
+  let last: number[] | undefined, time = 0
+  const frame = (across: number, down: number) => {
+    project.mockReturnValueOnce(new Vector3(2 * across - 1, 1 - 2 * down, .9))
+    translate.mockClear()
+    hud.draw({ sound: 'on', camera, yaw: 0, time: time += 1 / 60, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
+      neighborhoodBanner: named ? { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 } : undefined,
       objective: { title: 'Sourdough Founder', goal: 'The Castro', destination: { x: 0, z: -90 } },
       drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
-    const [x, y] = c.translate.mock.calls[0].map(n => Number(n) * scale), half = ('90 m'.length * 9.5 + 19) / 2 * scale
-    const gauge = hud['speedBounds']!, top = y - 52 * scale
-    expect(x + half).toBeLessThanOrEqual(width)
-    // Buttons run down the right side, or along the top on wider screens.
-    if (top < (width <= 492 ? 204 : 54)) {
-      expect(x + half).toBeLessThanOrEqual(width - (width <= 492 ? 54 : 204))
-      expect(c.rotate.mock.calls[0][0]).toBeLessThan(0)
+    const [x, y] = translate.mock.calls[0].map(n => Number(n) * scale), half = ('90 m'.length * 9.5 + 19) / 2 * scale
+    const left = x - half, right = x + half, top = y - 52 * scale, bottom = y + 18 * scale
+    const clear = (b: { x: number, y: number, w: number, h: number }) => right <= b.x || left >= b.x + b.w || bottom <= b.y || top >= b.y + b.h
+    const bounds = [hud['speedBounds'], hud['bannerBounds'], hud['missionBounds']].filter(b => !!b)
+      .map(b => ({ x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale }))
+    const buttons = [...controls.touchLayout().values()].map(({ x, y, radius }) => ({ x: x - radius, y: y - radius, w: 2 * radius, h: 2 * radius }))
+    const radio = { x: width <= 492 ? 12 : 148, y: hud['missionBottom'] * scale + (width <= 492 ? 60 : 8), w: width <= 492 ? 146 : 44, h: 44 }
+    for (const box of time > .1 ? [...bounds, ...buttons, radio] : []) {
+      expect(clear(box), JSON.stringify({ across, down, marker: { left, right, top, bottom }, box })).toBe(true)
     }
-    expect(x + half <= gauge.x * scale || y + 18 * scale <= gauge.y * scale || top >= (gauge.y + gauge.h) * scale).toBe(true)
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect(right).toBeLessThanOrEqual(width)
+    if (last) expect(Math.hypot(x - last[0], y - last[1]), JSON.stringify({ across, down, last, x, y })).toBeLessThan(width / 18)
+    last = [x, y]
   }
-  vi.restoreAllMocks()
+  for (const across of [.05, .3, .5, .7, .95]) for (let down = .08; down < .92; down += .004) frame(across, down)
+  for (const down of [.2, .4, .6, .8]) for (let across = .05; across < .95; across += .01) frame(across, down)
+  project.mockRestore()
 })
 
 it.each([[320, 440], [320, 430], [360, 480], [480, 440]])('keeps the exit warning off the speed, route distance and buttons after the caption on a %i×%i touch screen', (width, height) => {
