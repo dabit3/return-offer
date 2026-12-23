@@ -1,6 +1,6 @@
 import * as T from 'three'
-import type { Block, City, Fixture, Street, StreetSection } from './city'
-import { crossingLanes, minMarkedSpan, roadPose, stopBar, stripeCenter } from './city'
+import type { City, Fixture, Street, StreetSection } from './city'
+import { minMarkedSpan, overlapsCrossing, roadPose, stopBar, stopSetback, stripeHalfLength } from './city'
 import type { Assets } from './assets'
 import { distance, offset, randomSource } from './math'
 import { contactTexture, ModelBatch, Scenery, type XYZ } from './scenery'
@@ -172,21 +172,6 @@ export function sidewalk(city: City, items: Fixture[], assets: Assets) {
   const group = models.build(assets)
   group.add(shadows, racks.build())
   return group
-}
-
-const stripeHalfLength = 1.38
-
-// One-way carriageways can overlap at a junction. Leave the whole
-// controlled crossing (including its stop bar) clear of extra stripes.
-function overlapsCrossing(x: number, z: number, { center, width }: Block['crosswalks'][number]) {
-  const dx = x - center.x, dz = z - center.z
-  const sin = Math.sin(center.yaw), cos = Math.cos(center.yaw)
-  const along = dx * sin - dz * cos
-  const side = dx * cos + dz * sin
-  const padding = 1.6 // stripe radius plus clearance for the stop bar
-  // Don't leave a second row under a car waiting at the stop line.
-  return along > stripeCenter - stopBar - padding - 3 && along < padding + stripeHalfLength &&
-    Math.abs(side) < width + padding
 }
 
 class Paint {
@@ -385,15 +370,9 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
     for (const [i, control] of road.controls.entries()) {
       if (road.mergedEnd === i) continue
       if (!control && (!major || road.length < 42)) continue
-      const setback = control?.setback ?? buffer
       const at = road.crosswalk(i)
       if (at < section.start || at >= section.end) continue
-      const nearby = city.nearby(road.sample(at), 48).flatMap(b => b.crosswalks)
-        .filter(c => !control || (control.phase >= 0 && c.control.phase === control.phase &&
-          c.control.cross === control.cross && c.width > width))
-      // Only trim duplicate paint where every path ends inside another lane.
-      const separate = nearby.length > 0 && crossingLanes.some(d => [at - d, at + d].some(s =>
-        [-1, 1].every(sign => city.clearOfRoads(roadPose(road, s, sign * road.landing), 'paint'))))
+      const nearby = city.crossingPeers(road, i)
       let shared = false
       if (atEighteenth(road.id, i)) lines.rainbow(road, at, i)
       else {
@@ -401,7 +380,7 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
         const runs: number[][] = [[]]
         for (let side = -width + .65; side < width; side += 1.12) {
           const p = roadPose(road, at, side)
-          if (!separate && nearby.some(c => overlapsCrossing(p.x, p.z, c))) {
+          if (nearby.some(c => overlapsCrossing(p, c))) {
             shared = true
             if (runs.at(-1)!.length) runs.push([])
           } else if (width - side >= .29) runs.at(-1)!.push(side)
@@ -415,10 +394,12 @@ export function streetDecor(city: City, sections: StreetSection[], materials: Re
           }
         }
       }
-      if (control && !shared) {
-        const bar = i ? road.length - setback - stopBar : setback + stopBar
+      if (control && (!shared || control.bar)) {
+        const cut = stopSetback(control) + stopBar
+        const bar = i ? road.length - cut : cut
         const span = road.oneWay ? 2 * width : width
-        lines.line(road, bar - 0.16, bar + 0.16, road.oneWay ? 0 : (i ? 1 : -1) * width / 2, span - 0.32, white)
+        const side = road.oneWay ? 0 : (i ? 1 : -1) * width / 2
+        lines.line(road, bar - .16, bar + .16, control.bar?.side ?? side, control.bar?.span ?? span - .32, white)
       }
     }
     if (castroPromenade(road.id)) {

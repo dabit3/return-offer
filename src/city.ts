@@ -1,4 +1,5 @@
-import { bearing, clamp, distance, mix, offset, segmentT } from './math'
+import { lane } from './vehicle-motion'
+import { angleDelta, bearing, clamp, distance, mix, offset, segmentT } from './math'
 import type { Point } from './math'
 import { Collision, marineRail, type Obstacle } from './collision'
 import type { Prop } from './assets'
@@ -72,6 +73,7 @@ export interface Intersection {
   cross: string
   setback: number
   sharedStripe?: number
+  bar?: { back: number, side: number, span: number }
 }
 
 function signalTime(phase: number, clock: number) {
@@ -97,6 +99,10 @@ export function walkPriority(phase: number, clock: number) {
   return t >= 15 && t < 19
 }
 
+export function stopSetback(control: Intersection) {
+  return control.setback + (control.bar?.back ?? 0)
+}
+
 export const stripeCenter = 1.72
 export const crossingLanes = [.36, 1.08]
 // A constricted shared crossing has two walking directions but no room
@@ -104,6 +110,20 @@ export const crossingLanes = [.36, 1.08]
 export const sharedLanes = [.36, .66]
 export const stopBar = 3.65
 export const minMarkedSpan = 15
+
+// Search curb sites nearest the stop line first, refining only if the
+// metre grid misses a narrow gap. Prefer the right curb at equal distance.
+const stopSites = [1, .5].flatMap(step => {
+  const sites = []
+  for (let ahead = -3.5; ahead <= 20; ahead += step) {
+    for (let side = 0; side <= 20; side += step) {
+      sites.push({ ahead, side, cost: (ahead + stopBar - stripeCenter) ** 2 + side ** 2 })
+    }
+  }
+  return sites.sort((a, b) => a.cost - b.cost)
+})
+
+type Approaches = Map<Intersection, { road: Street, end: number }>
 
 type WalkingBand = { lanes: ReturnType<typeof roadPose>[], landing: number }
 
@@ -121,9 +141,25 @@ function inBand(p: Point, { lanes, landing }: WalkingBand, margin = .5) {
 
 export interface Corner extends Point {
   yaw: number
+  center: ReturnType<typeof roadPose>
   control: Intersection
   width: number
   farSideReach?: number
+}
+
+export const stripeHalfLength = 1.38
+
+// One-way carriageways can overlap at a junction. Leave the whole
+// controlled crossing (including its stop bar) clear of extra stripes.
+export function overlapsCrossing({ x, z }: Point, { center, width }: Corner) {
+  const dx = x - center.x, dz = z - center.z
+  const sin = Math.sin(center.yaw), cos = Math.cos(center.yaw)
+  const along = dx * sin - dz * cos
+  const side = dx * cos + dz * sin
+  const padding = 1.6 // stripe radius plus clearance for the stop bar
+  // Don't leave a second row under a car waiting at the stop line.
+  return along > stripeCenter - stopBar - padding - 3 && along < padding + stripeHalfLength &&
+    Math.abs(side) < width + padding
 }
 
 type StreetscapeRow = [number, Intersection | null, Intersection | null, [Fixture['model'], number, number][]]
@@ -156,7 +192,7 @@ export interface Block {
   streets: Street[]
   sections: StreetSection[]
   fixtures: Fixture[]
-  crosswalks: (Corner & { center: ReturnType<typeof roadPose>, band?: WalkingBand })[]
+  crosswalks: (Corner & { band?: WalkingBand })[]
   corners: Corner[]
   poles: (Point & { height?: number })[]
   tracks: Street[]
@@ -410,9 +446,11 @@ export class City {
     city.readBuildings(buildings)
     city.readTrees(trees)
     castroTrees(city)
-    city.readStreetscape(JSON.parse(new TextDecoder().decode(streetscape)))
+    const collision = new Collision(city)
+    city.readStreetscape(JSON.parse(new TextDecoder().decode(streetscape)), collision)
     city.indexCurbs()
     city.readTransit(JSON.parse(new TextDecoder().decode(transit)))
+    city.completeControls(collision)
     for (const sign of marineSpeedSigns(city.streets.get('19507000')!)) city.addPole(sign)
     city.readLakes(JSON.parse(new TextDecoder().decode(lakes)))
     city.sites = JSON.parse(new TextDecoder().decode(sites))
@@ -630,7 +668,7 @@ export class City {
     return [-3, -1, 1, 3].every(i => this.clearOfRoads(offset(p, p.yaw, i * span), margin))
   }
 
-  private readStreetscape(rows: StreetscapeRow[]) {
+  private readStreetscape(rows: StreetscapeRow[], collision: Collision) {
     const displaced: { road: Street, model: Fixture['model'], s: number, curb: number }[] = []
     for (const [id, start, end, items] of rows) {
       const road = this.streets.get(String(id))
@@ -643,7 +681,6 @@ export class City {
         else displaced.push({ road, model, s, curb })
       }
     }
-    const collision = new Collision(this)
     this.shareCrossings(collision)
     for (const road of this.streets.values()) {
       for (const [i, control] of road.controls.entries()) {
@@ -762,7 +799,175 @@ export class City {
       for (let ahead = junction + 3; ahead <= junction + 19; ahead++) {
         const p = offset(corner, corner.yaw, ahead, reach)
         if (!this.clearPoleSite(p) || collision.building(p, .25)) continue
-        this.ensureBlock(p.x, p.z).corners.push({ ...corner, ...p, farSideReach: reach })
+        const farSideReach = clamp(corner.width - .95, 2.8, 7.6) + reach
+        this.ensureBlock(p.x, p.z).corners.push({ ...corner, ...p, farSideReach })
+        return
+      }
+    }
+  }
+
+  // Rail clearance can also remove a light. After all tracks and routes
+  // are fixed, reach in from either curb without moving the crossing.
+  private completeControls(collision: Collision) {
+    const mounted = new Set<Intersection>()
+    for (const block of this.blocks.values()) for (const p of block.corners) mounted.add(p.control)
+    const approaches: Approaches = new Map()
+    for (const road of this.streets.values()) for (const [end, control] of road.controls.entries()) {
+      if (control && road.mergedEnd !== end) approaches.set(control, { road, end })
+    }
+    for (const [control, { road, end }] of approaches) {
+      if (!mounted.has(control)) this.mountControl(road, end, control, collision, approaches)
+    }
+    for (const block of this.blocks.values()) for (const { road, start, end } of block.sections) {
+      if (road.grade === 1 || road.name === 'Marine Dr') continue
+      const [a, b] = road.controls
+      const first = Math.max(start, a ? a.setback + stopBar : road.buffer)
+      const last = Math.min(end, road.length - (b ? b.setback + stopBar : road.buffer))
+      if (last - first < minMarkedSpan) continue
+      for (const [i, control] of road.controls.entries()) {
+        if (!control || control.phase < 0 || road.mergedEnd === i) continue
+        const at = road.crosswalk(i)
+        if (at >= start && at < end) this.fitStopBar(road, i, control, approaches)
+      }
+    }
+  }
+
+  crossingPeers(road: Street, end: number) {
+    const at = road.crosswalk(end)
+    const control = road.controls[end]
+    const nearby = this.nearby(road.sample(at), 48).flatMap(b => b.crosswalks)
+      .filter(c => !control || (control.phase >= 0 && c.control.phase === control.phase &&
+        c.control.cross === control.cross && c.width > road.halfWidth))
+    // Trim duplicate paint only where every path ends inside another lane.
+    if (nearby.length && crossingLanes.some(d => [at - d, at + d].some(s =>
+      [-1, 1].every(sign => this.clearOfRoads(roadPose(road, s, sign * road.landing), 'paint'))))) return []
+    return nearby
+  }
+
+  // Adjacent approaches can share stripes without sharing a traffic lane.
+  // Fit a bar to the incoming lane, backing up only when paint cuts across it.
+  private fitStopBar(road: Street, end: number, control: Intersection, approaches: Approaches) {
+    const width = road.halfWidth
+    const sign = end ? 1 : -1
+    const at = road.crosswalk(end)
+    const peers = this.crossingPeers(road, end)
+    if (!peers.length) return
+    let shared = false
+    for (let side = -width + .65; side < width && !shared; side += 1.12) {
+      const p = roadPose(road, at, side)
+      shared = peers.some(c => overlapsCrossing(p, c))
+    }
+    if (!shared) return
+    const bars = peers.map(c => {
+      const { road, end } = approaches.get(c.control)!
+      const s = stopSetback(c.control) + stopBar
+      const side = road.oneWay ? 0 : c.width / 2
+      const pose = roadPose(road, end ? road.length - s : s, c.control.bar?.side ?? (end ? side : -side))
+      if (!end) pose.yaw += Math.PI
+      return { pose, control: c.control, end, offset: side, half: c.control.bar ? c.control.bar.span / 2 : c.width - side - .16 }
+    })
+    const side = road.oneWay ? 0 : lane(width)
+    const s = control.setback + stopBar
+    const atBar = (back: number, across: number) =>
+      roadPose(road, end ? road.length - s - back : s + back, sign * across)
+    const origin = atBar(0, side)
+    for (const bar of bars) {
+      const { pose, half } = bar
+      if (sign * Math.cos(pose.yaw - origin.yaw) <= .7 || !inBand(origin, { lanes: [pose], landing: half }, .23)) continue
+      // An aligned bar can just clip the lane centre at a fork. Extend that
+      // same stroke across both wheels instead of drawing a second line.
+      const across = (origin.x - pose.x) * Math.cos(pose.yaw) + (origin.z - pose.z) * Math.sin(pose.yaw)
+      const extra = Math.abs(across) + 1.1 - half
+      if (extra > 0) {
+        const direction = bar.end ? 1 : -1
+        const offset = bar.control.bar?.side ?? direction * bar.offset
+        const side = offset + direction * Math.sign(across) * extra / 2
+        bar.control.bar = { back: bar.control.bar?.back ?? 0, side, span: 2 * half + extra }
+      }
+      return
+    }
+    const other = road.controls[1 - end]
+    const limit = road.length - (other ? stopSetback(other) + stopBar : road.buffer) - s - minMarkedSpan
+    for (let back = 0; back <= Math.min(6, limit); back += .25) {
+      const blocked = (across: number) => {
+        const p = atBar(back, across)
+        return peers.some(c => inBand(p, { lanes: [c.center], landing: c.width }, 1.68)) ||
+          bars.some(({ pose, half }) => inBand(p, { lanes: [pose], landing: half }, .48))
+      }
+      if (blocked(side)) continue
+      // Count decimetres to avoid rounding away a 2.2 m fit.
+      const reach = (direction: number, room: number) => {
+        let n = 0
+        while ((n + 1) / 10 <= room - .16 && !blocked(side + direction * (n + 1) / 10)) n++
+        return n
+      }
+      const left = reach(-1, road.oneWay ? width : side)
+      const right = reach(1, width - side)
+      if (left < 11 || right < 11) continue
+      control.bar = { back, side: sign * (side + (right - left) / 20), span: (right + left) / 10 }
+      return
+    }
+  }
+
+  private clearSight(from: Point, to: Point, collision: Collision, height = 1.6) {
+    const length = distance(from, to)
+    const yaw = bearing(from, to)
+    for (let d = 0; d < length; d += .4) {
+      if (collision.building(offset(from, yaw, d), .25, height)) return false
+    }
+    return true
+  }
+
+  private mountControl(road: Street, end: number, control: Intersection, collision: Collision, approaches: Approaches) {
+    const at = road.crosswalk(end)
+    const center = roadPose(road, at)
+    if (!end) center.yaw += Math.PI
+    const width = road.halfWidth
+    // Divided approaches bend sharply at the junction. Face the incoming
+    // lane, not the short segment that joins it to the intersection node.
+    const side = road.oneWay ? 0 : lane(width)
+    const driver = roadPose(road, at + (end ? -12 : 12), end ? side : -side)
+    const yaw = driver.yaw + (end ? 0 : Math.PI)
+    const clear = (p: Point) => this.clearPoleSite(p) &&
+      !this.nearTracks(p, 2.08) && !collision.blocked(p, .4) &&
+      !this.nearby(p, 32).some(b => b.crosswalks.some(c => {
+        const { road, end } = approaches.get(c.control)!
+        // Walkers can start farther back on a wide sidewalk than they land.
+        if (distance(p, c.center) > c.width + road.sidewalk + 4) return false
+        if (inBand(p, { lanes: [c.center], landing: c.width + 1.2 }, 1.7)) return true
+        const band = c.band ?? walkingBand(road, road.crosswalk(end), crossingLanes)
+        if (inBand(p, band)) return true
+        if (c.control.phase < 0) return false
+        const landing = c.width + .52 + Math.max(.46, road.sidewalk - .94)
+        return band.lanes.some(lane => {
+          if (!inBand(p, { lanes: [lane], landing })) return false
+          const side = (p.x - lane.x) * Math.cos(lane.yaw) + (p.z - lane.z) * Math.sin(lane.yaw)
+          return this.clearOfRoads(offset(lane, lane.yaw, 0, -Math.sign(side) * road.landing))
+        })
+      }))
+    if (control.phase < 0) {
+      const original = roadPose(road, end ? road.length - control.setback : control.setback,
+        (end ? 1 : -1) * (width + .62))
+      if (this.nearTracks(original, 2.08)) return
+      for (const site of stopSites) for (const sign of [1, -1]) {
+        const p = offset(center, yaw, site.ahead, side + sign * site.side)
+        const facing = bearing(driver, p)
+        if (Math.cos(facing - yaw) < .65 || !clear(p) || !this.clearSight(driver, p, collision)) continue
+        this.ensureBlock(p.x, p.z).corners.push({ ...p, yaw: yaw + angleDelta(yaw, facing) / 2, width, control, center })
+        return
+      }
+      return
+    }
+    for (let length = 3; length <= 26; length += .5) {
+      for (let ahead = 3; ahead <= 36; ahead++) for (const reach of [length, -length]) {
+        const p = offset(center, yaw, ahead, side + reach)
+        if (!clear(p)) continue
+        const head = offset(p, yaw, 0, -reach)
+        if (this.ground(p) < this.ground(head) - 1 || collision.building(head, .4)) continue
+        if (!this.clearSight(head, p, collision, 5) || !this.clearSight(driver, head, collision)) continue
+        const display = offset(p, yaw, 0, -.82 * Math.sign(reach))
+        if (!this.clearSight(center, display, collision)) continue
+        this.ensureBlock(p.x, p.z).corners.push({ ...p, yaw, width, control, center, farSideReach: reach })
         return
       }
     }

@@ -171,3 +171,27 @@ it('keeps parked cars out of the other side of Marina Blvd before that side is i
   expect(placed.length).toBeGreaterThan(0)
   for (const p of placed) expect(other.closest(p).distance).toBeGreaterThanOrEqual(other.halfWidth)
 })
+
+it('brakes and reserves the junction at the painted line on overlapping approaches', async () => {
+  const city = await City.load(async path => new Response(await readFile(`public/${path}`)))
+  let checked = 0
+  for (const street of city.streets.values()) for (const [i, control] of street.controls.entries()) {
+    if (!control?.bar?.back) continue
+    const car = { halfLength: 2.2, speed: 4 }
+    const driver = { street, sign: i ? 1 : -1, car, next: { street, sign: i ? 1 : -1 } }
+    const traffic = Object.assign(Object.create(Traffic.prototype), {
+      collision: { objects: [] }, traversing: new Map(), crossing: [{ light: control }],
+    })
+    const line = control.setback + control.bar.back + 4.35 + car.halfLength
+    const green = 32 - (control.phase >= 12 ? control.phase + 4 : control.phase)
+    expect(traffic.approachSpeed(driver, line + .04, green + 17, 10)).toBe(0)
+    expect(traffic.approachSpeed(driver, line + .4, green + 17, 10)).toBeCloseTo(.4 * 2)
+    expect(traffic.yieldAtJunction(driver, line + .4, 10, green)).toBeCloseTo(.4 * 1.85)
+    expect(traffic.traversing.has(car)).toBe(false)
+    traffic.crossing = []
+    traffic.yieldAtJunction(driver, line + 1.3, 10, green)
+    expect(traffic.traversing.has(car)).toBe(true)
+    checked++
+  }
+  expect(checked).toBe(15)
+}, 20000)

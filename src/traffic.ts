@@ -1,7 +1,7 @@
 import type * as T from 'three'
 import { Vehicle } from './actors'
 import type { Assets, Car } from './assets'
-import { blockId, signalColor } from './city'
+import { blockId, signalColor, stopBar, stopSetback } from './city'
 import type { City, Intersection, Street } from './city'
 import { clearance, overlaps, touches } from './collision'
 import type { Collision } from './collision'
@@ -110,11 +110,16 @@ function end(d: Driver) {
 // from the intersection. Reserve the turn before reaching the line.
 function junctionRange(d: Driver) {
   const control = d.street.controls[d.sign > 0 ? 1 : 0]
-  return Math.max(24, (control?.setback ?? 0) + 10)
+  return Math.max(24, (control ? stopSetback(control) : 0) + 10)
+}
+
+function stopDistance(d: Driver, control: Intersection | undefined | null) {
+  const setback = control ? stopSetback(control) : d.street.halfWidth
+  return setback + (stopBar + .7) + d.car.halfLength
 }
 
 function betweenCrosswalks(street: Street, car: Vehicle, s: number) {
-  const clearance = (i: number) => (street.controls[i]?.setback ?? street.halfWidth) + 5.4 + car.halfLength
+  const clearance = (i: number) => (street.controls[i] ? stopSetback(street.controls[i]) : street.halfWidth) + 5.4 + car.halfLength
   const low = clearance(0)
   const high = street.length - clearance(1)
   if (low < high) return clamp(s, low, high)
@@ -496,8 +501,7 @@ export class Traffic {
     if (!d.next || left > junctionRange(d) || this.traversing.has(d.car) || d.street.name === 'The Embarcadero') return speed
     const junction = d.street.sample(end(d))
     const control = d.street.controls[d.sign > 0 ? 1 : 0]
-    const line = (control?.setback ?? d.street.halfWidth) + 4.35 + d.car.halfLength
-    const gap = Math.max(0, left - line)
+    const gap = Math.max(0, left - stopDistance(d, control))
     const stop = Math.min(speed, Math.sqrt(7.2 * gap), gap * 1.85)
     for (const occupied of this.traversing.values()) {
       // A following car in the same lane can clear the light on this cycle.
@@ -534,7 +538,7 @@ export class Traffic {
     }
     const control = d.street.controls[d.sign > 0 ? 1 : 0]
     if (!control || d.cleared) return target
-    const gap = left - control.setback - 4.35 - d.car.halfLength
+    const gap = left - stopDistance(d, control)
     const stop = control.phase < 0
     const color = signalColor(control.phase, time)
     // Once committed, clear the crossing even when the signal changes.

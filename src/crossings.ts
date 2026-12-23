@@ -4,7 +4,7 @@ import { crossingSeconds, signalColor } from './city'
 import type { City, Corner } from './city'
 import { clockCorner } from './haight-ashbury'
 import type { Point } from './math'
-import { clamp, offset } from './math'
+import { bearing, clamp, offset } from './math'
 import { ModelBatch, paintedSurface, Scenery } from './scenery'
 
 const lens = new T.CircleGeometry(0.127, 16)
@@ -82,13 +82,18 @@ function walkPanels(corners: Corner[], city: City, hardware: Scenery) {
   const indices: number[] = []
   for (const p of corners) {
     const y = city.ground(p) + 2.27
-    const box = offset(p, p.yaw, 0, -0.22)
-    hardware.box([box.x, y, box.z], [0.22, 0.48, 0.67], 0x2a312e, -p.yaw)
-    const lip = offset(p, p.yaw, 0, -0.32)
-    hardware.box([lip.x, y + 0.24, lip.z], [0.47, 0.032, 0.69], 0x2a312e, -p.yaw)
+    // Keep the display beside the lower vehicle light. On a remote pole
+    // the walking route can lie diagonally behind either side of the arm.
+    const mount = p.farSideReach === undefined ? p : offset(p, p.yaw, 0, -.82 * Math.sign(p.farSideReach))
+    const yaw = mount === p ? p.yaw : bearing(p.center, mount) - Math.PI / 2
+    const box = offset(mount, yaw, 0, -0.22)
+    if (mount !== p) hardware.tube([p.x, y, p.z], [box.x, y, box.z], .045, 0x59625c)
+    hardware.box([box.x, y, box.z], [0.22, 0.48, 0.67], 0x2a312e, -yaw)
+    const lip = offset(mount, yaw, 0, -0.32)
+    hardware.box([lip.x, y + 0.24, lip.z], [0.47, 0.032, 0.69], 0x2a312e, -yaw)
     const i = positions.length / 3
     for (const side of [-0.312, 0.312]) {
-      const q = offset(p, p.yaw, -side, -0.335)
+      const q = offset(mount, yaw, -side, -0.335)
       positions.push(q.x, y - 0.205, q.z, q.x, y + 0.205, q.z)
     }
     indices.push(i, i + 2, i + 1, i + 1, i + 2, i + 3)
@@ -221,10 +226,10 @@ export class Crossings extends T.Group {
       hardware.cylinder([x, y + height / 2, z], stop ? 0.049 : 0.106, height, steel)
       if (stop) continue
       hardware.cylinder([x, y + 0.44, z], 0.166, 0.93, 0x424b49)
-      const reach = clamp(p.width - 0.95, 2.8, 7.6) + (p.farSideReach ?? 0)
+      const reach = p.farSideReach ?? clamp(p.width - 0.95, 2.8, 7.6)
       const end = offset(p, yaw, 0, -reach)
       hardware.tube([x, y + 5.9, z], [end.x, y + 5.9, end.z], 0.088, steel)
-      const brace = offset(p, yaw, 0, -1.56)
+      const brace = offset(p, yaw, 0, -1.56 * Math.sign(reach))
       hardware.tube([x, y + 5.26, z], [brace.x, y + 5.9, brace.z], 0.068, steel)
       for (const [mount, base] of [[p, y + 2.27], [end, y + 5.21]] as const) {
         const housing = offset(mount, yaw, -0.264)
@@ -232,7 +237,7 @@ export class Crossings extends T.Group {
         this.heads.push({ ...offset(housing, yaw, -0.023), yaw, base, phase: control.phase })
       }
     }
-    const controlled = corners.filter(p => p.control.phase >= 0 && p.farSideReach === undefined)
+    const controlled = corners.filter(p => p.control.phase >= 0)
     if (controlled.length) {
       this.panels = walkPanels(controlled, city, hardware)
       this.add(this.panels.mesh)

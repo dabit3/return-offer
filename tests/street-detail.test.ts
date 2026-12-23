@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { Box3, DoubleSide, Group, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3 } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
+import type { Assets } from '../src/assets'
 import { atEighteenth, castroPromenade } from '../src/castro-block'
-import { City, crossingLanes, marineSpeedSigns, roadPose, sharedLanes } from '../src/city'
+import { City, crossingLanes, marineSpeedSigns, roadPose, sharedLanes, stopBar } from '../src/city'
 import { Collision } from '../src/collision'
 import { grantCorner, pagoda } from '../src/grant-avenue'
 import { clockCorner, doolanLarson, haightHouse } from '../src/haight-ashbury'
@@ -14,6 +15,7 @@ import { distance, offset, type Point } from '../src/math'
 import { Scenery } from '../src/scenery'
 import { ShopSigns, shopStreet } from '../src/shop-signs'
 import { streetDecor } from '../src/streets'
+import { lane } from '../src/vehicle-motion'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
@@ -206,6 +208,114 @@ it('keeps signal bases, stop signs and transit poles outside every overlapping s
   }
   expect(signals).toBeGreaterThan(3800)
   expect(poles).toBeGreaterThan(6000)
+})
+
+it('keeps a mounted control for each approach without putting signs back on tracks', () => {
+  const corners = [...city.blocks.values()].flatMap(block => block.corners)
+  const mounted = new Map(corners.map(p => [p.control, p]))
+  expect(mounted.size).toBe(corners.length)
+  for (const block of city.blocks.values()) for (const row of block.crosswalks) {
+    const pole = mounted.get(row.control)
+    if (pole || (row.control.phase < 0 && city.nearTracks(row, 2.08))) continue
+    throw Error('Missing control at ' + JSON.stringify(row.center))
+  }
+  for (const id of ['13714201', '4640103']) {
+    const road = city.streets.get(id)!
+    const control = road.controls[1]!
+    const pole = mounted.get(control)!
+    const driver = roadPose(road, road.crosswalk(1) - 12, road.oneWay ? 0 : lane(road.halfWidth))
+    const head = offset(pole, pole.yaw, 0, -(pole.farSideReach ?? 0))
+    expect(Math.cos(pole.yaw - driver.yaw)).toBeGreaterThan(.85)
+    expect(city.nearTracks(pole, 2.08)).toBe(false)
+    expect(collision.blocked(pole, .01)).toBe(true)
+    expect(collision.building(pole, .4)).toBeUndefined()
+    for (let t = 0; t <= 1; t += .01) {
+      const p = { x: driver.x + t * (head.x - driver.x), z: driver.z + t * (head.z - driver.z) }
+      expect(collision.building(p, .1, 1.6)).toBeUndefined()
+    }
+    if (control.phase >= 0) {
+      expect(pole.farSideReach).toBeDefined()
+      expect(distance(head, offset(driver, driver.yaw, distance(driver, head)))).toBeLessThan(2)
+    }
+  }
+})
+
+it('paints the incoming lane even where a wider crossing clips the stripes', () => {
+  const materials = { markings: new MeshStandardMaterial({ side: DoubleSide }), hardware: new MeshStandardMaterial() }
+  for (const [id, end] of [['9095101', 0], ['9095202', 1], ['3169201', 0], ['6041204', 1]] as const) {
+    const road = city.streets.get(id)!
+    const control = road.controls[end]!
+    const decor = streetDecor(city, [{ road, start: 0, end: road.length }], materials, [])
+    const paint = decor.children.find(c => c instanceof Mesh && c.material === materials.markings)!
+    const back = control.bar!.back
+    if (id === '6041204') expect(back).toBeGreaterThan(0)
+    else expect(back).toBe(0)
+    const cut = control.setback + stopBar + back
+    for (const delta of [-1, 0, 1]) {
+      const side = (road.oneWay ? 0 : lane(road.halfWidth)) + delta
+      const p = roadPose(road, end ? road.length - cut : cut, end ? side : -side)
+      const ray = new Raycaster(new Vector3(p.x, city.ground(p) + 1, p.z), new Vector3(0, -1, 0))
+      expect(ray.intersectObject(paint).length).toBeGreaterThan(0)
+    }
+  }
+  expect(city.streets.get('2864002')!.controls[1]!.bar).toBeUndefined()
+})
+
+it('covers both Treat wheels with a single shared bar at 16th', () => {
+  const road = city.streets.get('12681000')!
+  const owner = city.streets.get('6744000')!
+  expect(road.controls[1]!.bar).toBeUndefined()
+  expect(owner.controls[1]!.bar!.back).toBe(0)
+  const materials = { markings: new MeshStandardMaterial({ side: DoubleSide }), hardware: new MeshStandardMaterial() }
+  const decor = streetDecor(city, [{ road: owner, start: 0, end: owner.length }], materials, [])
+  const paint = decor.children.find(c => c instanceof Mesh && c.material === materials.markings)!
+  const at = road.length - road.controls[1]!.setback - stopBar
+  for (const delta of [-.8, 0, .8]) {
+    const hit = [-.4, -.2, 0, .2, .4].some(d => {
+      const p = roadPose(road, at + d, lane(road.halfWidth) + delta)
+      const ray = new Raycaster(new Vector3(p.x, city.ground(p) + 1, p.z), new Vector3(0, -1, 0))
+      return ray.intersectObject(paint).length > 0
+    })
+    expect(hit).toBe(true)
+  }
+})
+
+it('aims the shared Highland countdown at both landings and advances it with the walk phase', async () => {
+  const ctx = new Proxy({}, { get: () => () => {} })
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) })
+  try {
+    const { Crossings } = await import('../src/crossings')
+    const road = city.streets.get('9144000')!
+    const control = road.controls[0]!
+    const corners = [...city.blocks.values()].flatMap(b => b.corners)
+    const poles = [control, city.streets.get('6910000')!.controls[0]].map(light => corners.find(c => c.control === light)!)
+    const model = new Crossings(city, poles, { object: () => new Group() } as unknown as Assets)
+    const panel = model['panels']!.mesh
+    const uv = panel.geometry.getAttribute('uv')
+    for (const [phase, cell] of [[16, 10], [19, 9], [24, 4], [28, 0]]) {
+      model.update(phase - control.phase)
+      expect(uv.getX(0)).toBeCloseTo(cell / 11)
+    }
+    const vertices = panel.geometry.getAttribute('position')
+    const center = (i: number) => new Vector3().fromBufferAttribute(vertices, i)
+      .lerp(new Vector3().fromBufferAttribute(vertices, i + 3), .5)
+    const target = center(0)
+    expect(target.distanceTo(center(4))).toBeGreaterThan(.7)
+    for (const sign of [-1, 1]) for (const d of sharedLanes) {
+      const p = roadPose(road, road.crosswalk(0) + sign * d, sign * road.landing)
+      const eye = new Vector3(p.x, city.ground(p) + 1.6, p.z)
+      const ray = new Raycaster(eye, target.clone().sub(eye).normalize())
+      const hit = ray.intersectObject(panel)[0]
+      expect(hit.faceIndex).toBeLessThan(2)
+      expect(hit.distance).toBeLessThan(ray.intersectObject(model.children[2])[0].distance)
+      for (let t = 0; t < 1; t += .01) {
+        const q = eye.clone().lerp(target, t)
+        expect(collision.building(q, .15, q.y - city.ground(q))).toBeUndefined()
+      }
+    }
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('uses a far-side signal when moving the Market crossing would strand walkers in the other carriageway', () => {
