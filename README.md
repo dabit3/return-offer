@@ -109,6 +109,15 @@ Run `npm run build` before starting the Node server. Keep the resulting `.replay
 
 The worker keeps up to 64 live simulations. At capacity it asks new starts to retry (HTTP 429) rather than displacing active players. It can reclaim a slot after ten minutes without an upload. The displaced player keeps their time and errors, and that forced restart adds no error. Voluntarily restarting during play still costs an error.
 
+### Separate scoring for a static game
+
+Build `server/scorer.Dockerfile` from the repository root at the same revision as the game. Use one replica and a dedicated Railway volume, mounted at runtime (for example, `/data`). Do not supply another installation's signing key or database paths. Deploy a separate Node 24 viewer from `score-viewer/` with `SCORE_VIEWER_HOST=0.0.0.0`.
+
+1. Set `SCORE_GAME_ORIGIN` and `SCORE_VIEWER_ORIGIN` to exact HTTPS origins without trailing slashes. If the same game is served on a second host, set `SCORE_GAME_ALIAS_ORIGIN` to that exact origin. Don't include redirect-only hosts. On a fresh volume the scorer creates its issuer under `public-scorer/`. Until pinned, `GET /api/scoring/status` returns 503 with the build, viewer origin and public key; play is disabled.
+2. Check the build against the game and set that `SCORE_PUBLIC_KEY` on the scorer and its new viewer. A missing or mismatched issuer stops startup. Keep the volume: it also holds both SQLite databases.
+3. For a limited rehearsal set `SCORE_AUDIENCE` to a space-delimited user-agent token of the form `AutomatedNonEntrant/<32 lowercase hex digits>` and `SCORE_TEST_UNTIL` to an ISO timestamp. This is a rollout filter, not player authentication. Mirror the filter at the proxy. Expiry stops play, not the service. Use `SCORE_AUDIENCE=public` only when opening to everyone.
+4. Proxy the campaign, fundraising, history erase, scoring status and raise receipt paths separately on each game host. Require any supplied Origin to match the requested game host. Preserve Origin, replay headers and host-only cookies. Saves stay separate per browser origin. Check status on each host again after a restart. To roll back, remove the proxy routes and stop the scorer, keeping its volume and the independent viewer so existing links still work.
+
 ### Updating the game under open tabs
 
 `npm run build` stamps the page with a hash of the replay worker, scoring rules and city data. Each upload names that build. If a gameplay update changes that build while a tab is open, the server commits nothing from the old page and the game offers a reload. Verified missions stay, and the current mission starts again with its time kept. A server restart within ten minutes of the last upload doesn’t count as an error. Changes to art, sound or menus alone keep the same build.
