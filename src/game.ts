@@ -1385,8 +1385,8 @@ export class Game {
         sound.play('bump', 0.85, 0.85)
         controls.rumble(0.8, 0.25)
       } else if (event === 'won') sound.play('foley', 0.6, 0.8)
-      else if (event === 'robbed') this.notify('You got jumped. Your AirPods are gone.', 4)
-      else if (event === 'escaped') this.notify('You got away.', 2.4)
+      else if (event === 'robbed') this.notify('You got jumped. Your AirPods are gone.', 4, true)
+      else if (event === 'escaped') this.notify('You got away.', 2.4, true)
     }
     const line = streetFights.line
     if (line && line !== this.fightLine) sound.comment('drifter', line.text, 0.85)
