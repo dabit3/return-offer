@@ -112,10 +112,10 @@ function walkingBand(road: Street, center: number, offsets: number[]): WalkingBa
   return { lanes, landing: road.landing }
 }
 
-function inBand(p: Point, { lanes, landing }: WalkingBand) {
+function inBand(p: Point, { lanes, landing }: WalkingBand, margin = .5) {
   return lanes.some(lane => {
     const side = (p.x - lane.x) * Math.cos(lane.yaw) + (p.z - lane.z) * Math.sin(lane.yaw)
-    return distance(p, offset(lane, lane.yaw, 0, clamp(side, -landing, landing))) < .5
+    return distance(p, offset(lane, lane.yaw, 0, clamp(side, -landing, landing))) < margin
   })
 }
 
@@ -246,6 +246,10 @@ export class Street {
   sidewalk: number
   oneWay: boolean
   points: Point[] = []
+  private minX = Infinity
+  private maxX = -Infinity
+  private minZ = Infinity
+  private maxZ = -Infinity
   lengths = [0]
   length = 0
   controls: [Intersection | null, Intersection | null] = [null, null]
@@ -273,7 +277,16 @@ export class Street {
         this.lengths.push(this.length)
       }
       this.points.push(p)
+      this.minX = Math.min(this.minX, p.x)
+      this.maxX = Math.max(this.maxX, p.x)
+      this.minZ = Math.min(this.minZ, p.z)
+      this.maxZ = Math.max(this.maxZ, p.z)
     }
+  }
+
+  nearBounds(p: Point, radius: number) {
+    return p.x >= this.minX - radius && p.x <= this.maxX + radius &&
+      p.z >= this.minZ - radius && p.z <= this.maxZ + radius
   }
 
   get buffer() {
@@ -552,17 +565,19 @@ export class City {
     return block?.tracks.some(track => track.closest(p).distance < radius) ?? false
   }
 
-  clearOfRoads(p: Point, use: 'walking' | 'paint' = 'walking') {
+  clearOfRoads(p: Point, margin: number | 'paint' = .35) {
     // The nearest centerline can be a narrow street beside a wider one.
-    // Include half the sampling interval plus the widest road and pole base.
-    for (const block of this.nearby(p, BLOCK / 6 + 14)) {
+    // Include half the sampling interval plus the widest road and obstacle.
+    const padding = margin === 'paint' ? 0 : margin
+    for (const block of this.nearby(p, BLOCK / 6 + 14 + padding)) {
       for (const road of block.streets) {
+        if (!road.nearBounds(p, road.halfWidth + padding)) continue
         if (road.grade === 7 || road.name.endsWith(' Tunl')) continue
         const hit = road.closest(p)
         // A road's rounded endpoint is a safety margin for people and posts,
         // not evidence of duplicate stripes past the end of the asphalt.
-        if (use === 'paint' && (hit.s <= 0 || hit.s >= road.length)) continue
-        if (hit.distance < road.halfWidth + (use === 'paint' ? 0 : .35)) return false
+        if (margin === 'paint' && (hit.s <= 0 || hit.s >= road.length)) continue
+        if (hit.distance < road.halfWidth + padding) return false
       }
     }
     return true
@@ -606,7 +621,17 @@ export class City {
     }
   }
 
+  private clearFixture(model: Fixture['model'], p: ReturnType<typeof roadPose>) {
+    // Cover the whole footprint, splitting long bikes and shelters along the curb.
+    const [, radius, length] = fixtureSizes[model]
+    if (this.clearOfRoads(p, Math.hypot(radius, length))) return true
+    const span = length / 4
+    const margin = Math.hypot(radius, span)
+    return [-3, -1, 1, 3].every(i => this.clearOfRoads(offset(p, p.yaw, i * span), margin))
+  }
+
   private readStreetscape(rows: StreetscapeRow[]) {
+    const displaced: { road: Street, model: Fixture['model'], s: number, curb: number }[] = []
     for (const [id, start, end, items] of rows) {
       const road = this.streets.get(String(id))
       if (!road) continue
@@ -614,7 +639,8 @@ export class City {
       for (const [model, s, side] of items) {
         const curb = castroPromenade(road.id) ? Math.sign(side) * (road.halfWidth + .54) : side
         const p = roadPose(road, s, curb)
-        this.addFixture(model, p, p.yaw + (side > 0 ? Math.PI : 0))
+        if (this.clearFixture(model, p)) this.addFixture(model, p, p.yaw + (side > 0 ? Math.PI : 0))
+        else displaced.push({ road, model, s, curb })
       }
     }
     const collision = new Collision(this)
@@ -625,6 +651,22 @@ export class City {
         if (road.name === '18th St' && atEighteenth(road.id, i)) control.setback = 7.2
         this.placeCorner(road, i, control, collision)
       }
+    }
+    // Give signals and crossing landings priority. Omit props with no safe space nearby.
+    for (const { road, model, s, curb } of displaced) this.moveFixture(road, model, s, curb, collision)
+  }
+
+  private moveFixture(road: Street, model: Fixture['model'], s: number, curb: number, collision: Collision) {
+    const [, radius, length] = fixtureSizes[model]
+    const reach = Math.hypot(radius, length)
+    for (let step = 1; step <= 20; step++) for (const at of [s - step, s + step]) {
+      if (at < road.buffer + length || at > road.length - road.buffer - length) continue
+      const p = roadPose(road, at, curb)
+      if (!this.clearFixture(model, p) || collision.blocked(p, reach + .65)) continue
+      if (this.nearby(p, 32).some(block => block.crosswalks.some(({ center, width, band }) =>
+        band ? inBand(p, band, reach + .5) : inBand(p, { lanes: [center], landing: width + 1.2 }, reach + 2)))) continue
+      this.addFixture(model, p, p.yaw + (curb > 0 ? Math.PI : 0))
+      return
     }
   }
 

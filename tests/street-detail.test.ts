@@ -157,6 +157,39 @@ it('connects both widened Castro sidewalks to four clear crossings at 18th, and 
   expect(count).toBe(4)
 })
 
+it('keeps curb fixtures out of overlapping streets, including the ends of long shelters', () => {
+  let checked = 0
+  for (const block of city.blocks.values()) for (const item of block.fixtures) {
+    checked++
+    for (const nearby of city.nearby(item, 64)) for (const road of nearby.streets) {
+      if (road.grade === 7 || road.name.endsWith(' Tunl')) continue
+      const gap = road.closest(item).distance - road.halfWidth
+      if (gap >= Math.hypot(item.radius, item.halfLength)) continue
+      expect(gap).toBeGreaterThanOrEqual(item.radius)
+      for (const end of [-1, 1]) for (const side of [-1, 1]) {
+        const p = offset(item, item.yaw, end * item.halfLength, side * item.radius)
+        expect(road.closest(p).distance).toBeGreaterThanOrEqual(road.halfWidth)
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(41000)
+})
+
+it('moves the Market hydrant off southbound 101 and leaves the Octavia crossing open', () => {
+  const market = city.streets.get('8760101')!
+  const old = { x: 2346.566, z: -1301.317 }
+  const car = { ...old, yaw: 2.82, radius: 1.02, halfLength: 2.32 }
+  expect(collision.fits(car, old, car.yaw)).toBe(true)
+  const hydrant = city.nearby(old, 12).flatMap(b => b.fixtures)
+    .find(f => f.model === 'hydrant' && distance(f, old) < 12)!
+  expect(market.closest(hydrant).distance - market.halfWidth).toBeCloseTo(.54, 1)
+  expect(collision.blocked(hydrant)).toBe(true)
+  for (const lane of crossingLanes) for (const sign of [-1, 1]) {
+    const p = roadPose(market, market.crosswalk(1) + sign * lane)
+    walk(offset(p, p.yaw, 0, -market.landing), offset(p, p.yaw, 0, market.landing), .15)
+  }
+})
+
 it('keeps signal bases, stop signs and transit poles outside every overlapping street', () => {
   let signals = 0, poles = 0
   for (const block of city.blocks.values()) {
