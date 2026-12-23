@@ -306,8 +306,9 @@ export class Hud {
     const w = text.length * 9.5 + 19
     if (this.tightTouch) {
       const shown = this.glide(data, target, { x, y }, w)
-      const caption = this.crowded, below = caption && shown.y > caption.y + caption.h && y < shown.y - 58
-      if (!off) turn = -Math.atan2(x - shown.x, below ? y - shown.y : Math.max(0, y - shown.y) + 58)
+      // A caption can push the marker below its target. The chevron is drawn 10 above the marker's point.
+      const caption = this.crowded, tip = shown.y - 10, below = caption && shown.y > caption.y + caption.h && y < tip
+      if (!off) turn = -Math.atan2(x - shown.x, below ? y - tip : Math.max(0, y - shown.y) + 58)
       x = shown.x
       y = shown.y
     } else {
@@ -1776,11 +1777,11 @@ export class Hud {
     return { w: Math.max(w, toastW), h: toastY + toastH }
   }
 
-  get showsText() { return !!(this.captionBounds || this.noticeBounds || this.bannerBounds) }
+  get showsText() { return !!(this.captionBounds || this.noticeBounds || this.bannerBounds || this.resultBounds) }
 
   coversText({ left, right, top, bottom }: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>) {
     const k = this.scale
-    return [this.captionBounds, this.noticeBounds, this.bannerBounds].some(b =>
+    return [this.captionBounds, this.noticeBounds, this.bannerBounds, this.resultBounds].some(b =>
       !!b && left < (b.x + b.w) * k && right > b.x * k && top < (b.y + b.h) * k && bottom > b.y * k)
   }
 
@@ -1973,9 +1974,8 @@ export class Hud {
       touch && short ? (thumb ? 2 * (thumb + 10) : 112) / this.scale : edge
     const column = this.controls.touch && this.layout.narrow && !short ? 66 / this.scale : 0
     const space = Math.max(margin, reserve)
-    const w = Math.min(610 * unit, this.width - edge - space)
-    const left = clamp((this.width - w) / 2, edge, this.width - space - w)
-    const x = left + w / 2
+    let w = Math.min(610 * unit, this.width - edge - space)
+    let left = clamp((this.width - w) / 2, edge, this.width - space - w)
     const message = retryWithAct && data.objective?.cue?.footer ? data.objective.goal : data.failure || data.completion!
     const meta = '500 ' + Math.max(17 * unit, 10 / this.scale) + 'px ' + mono
     const rows = [{ text: message, font, color: white }]
@@ -1984,11 +1984,31 @@ export class Hud {
         { text: card.detail, font: meta, color: white })
     }
     if (act) rows.push({ text: act.toUpperCase(), font: meta, color: mint })
-    const lines = rows.flatMap(({ text, font, color }) =>
+    let lines = rows.flatMap(({ text, font, color }) =>
       this.resultLines(dense ? text.replace(/ +/g, ' ') : text, font, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font, color })))
-    const header = (dense ? 36 : this.layout.thumb ? 42 : short ? 56 : 90) * unit
-    const pad = (dense ? 7 : 14) * unit
+    let header = (dense ? 36 : this.layout.thumb ? 42 : short ? 56 : 90) * unit
+    let pad = (dense ? 7 : 14) * unit
+    // The lower half of the screen holds the driving buttons.
+    const floor = Math.min(...[...this.controls.touchLayout().values()].filter(({ y }) => y > innerHeight / 2)
+      .map(({ y, radius }) => y - radius - 4)) / this.scale
+    const tight = 21 * unit
+    let tucked: number | undefined
+    if (topRow && edge + header + lines.length * tight + pad > floor) {
+      // Too many rows for the space beside the top buttons, so drop the heading and use the space below them on the smallest phones.
+      header = 10 * unit
+      pad = 4 * unit
+      tucked = thumb ? (thumb + 9) / this.scale : edge
+      const widths = thumb ? [this.width - 2 * edge] : [w]
+      if (thumb && !data.drive!.cockpit) widths.unshift(this.speedometerBox().x - 4 / this.scale - edge)
+      const brief = message.replace(/ \([^)]*\)/, '').replace('Course result ', '')
+      const options = [message, brief].flatMap(text => widths.map(w => ({ w, lines: this.resultLines(text, font, w - 16 * unit) })))
+      const fit = options.find(({ lines }) => tucked! + header + lines.length * tight + pad <= floor) ?? options.at(-1)!
+      w = fit.w
+      left = edge
+      lines = fit.lines.map(text => ({ text, font, color: fail ? coral : white }))
+    }
+    const x = left + w / 2
     const gap = (dense ? 6 : 10) * unit
     const actions = (this.layout.thumb || 44) / this.scale + gap
     const available = this.height - 2 * edge - header - pad - actions
@@ -2009,15 +2029,12 @@ export class Hud {
       lines.push(...this.resultLines(card.outlook.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font: meta, color: mint })))
     }
-    // The lower half of the screen holds the driving buttons.
-    const floor = Math.min(...[...this.controls.touchLayout().values()].filter(({ y }) => y > innerHeight / 2)
-      .map(({ y, radius }) => y - radius - 4)) / this.scale
     const roomy = (dense ? 24 : this.layout.thumb ? 21 : short ? 24 : 31) * unit
     const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) :
-      topRow ? Math.min(roomy, (floor - edge - header - pad) / lines.length) : roomy
+      topRow ? Math.min(roomy, (floor - (tucked ?? edge) - header - pad) / lines.length) : roomy
     const height = header + lines.length * row + (full ? extra * row + divider : 0) + pad
     const centered = Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
-    const top = short || docked ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered
+    const top = tucked ?? (short || docked ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered)
     // Move the card left only if it would run under the sound or touch buttons.
     const sound = this.soundButton.getBoundingClientRect()
     const clear = 8 / this.scale
@@ -2027,14 +2044,14 @@ export class Hud {
     const beside = !!column && [...this.controls.touchLayout()].some(([key, { y, radius }]) =>
       (key === 'KeyM' || !retry || retryWithAct) &&
       (y + radius) / this.scale + clear > top && (y - radius) / this.scale - clear < top + height)
-    if (!reserve && (covered || beside)) {
+    if (!reserve && tucked === undefined && (covered || beside)) {
       return this.result(data, retryWithAct, Math.max(column, covered ? this.width - sound.left / this.scale + clear : 0))
     }
     this.resultBounds = { x: left, y: top, w, h: height }
     if (docked) this.missionBounds = this.resultBounds
     this.box(left, top, w, height, ink, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
-    this.text(data.headline ?? (fail ? 'MISSION FAILED' : 'MISSION COMPLETE'), x, top + header * .56,
+    if (tucked === undefined) this.text(data.headline ?? (fail ? 'MISSION FAILED' : 'MISSION COMPLETE'), x, top + header * .56,
       'italic 800 ' + (dense ? 28 : short ? 39 : 58) * unit + 'px ' + condensed, accent, 'center', w - 26 * unit)
     let y = top + header + row / 2
     for (const line of lines) {

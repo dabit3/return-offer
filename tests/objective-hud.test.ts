@@ -994,7 +994,7 @@ function passengerHud(width: number, height: number) {
     return { boxes, controls: setProperty.mock.calls.findLast(([name]) => name === '--crowded-controls')![1],
       pin: translate.mock.calls[0]?.map(n => Number(n) * scale), turn: rotate.mock.calls[0]?.[0] }
   }
-  return { hud, controls, scale, show }
+  return { hud, controls, camera, scale, show }
 }
 
 it.each([[320, 440], [420, 440], [480, 440], [500, 440]])('keeps the ride card, caption, exit warning and route marker apart on a %i×%i touch screen', (width, height) => {
@@ -1180,6 +1180,14 @@ it('points a marker moved beside the buttons toward the drop-off', () => {
   }
 })
 
+it('points the arrow up at a drop-off just above a marker that a caption pushed down', () => {
+  const { camera, show } = passengerHud(320, 440)
+  camera.rotation.x = 0.06983241274151204
+  camera.updateMatrixWorld()
+  const { turn } = show(passengerLine, false, -12)
+  expect(Math.cos(turn)).toBeLessThan(0)
+})
+
 it('reports a radio bulletin that would cover a passenger’s caption at 320×568, until the caption closes', () => {
   const { hud, show } = passengerHud(320, 568)
   const { boxes: [[x, y]] } = show(passengerLine, false)
@@ -1238,6 +1246,37 @@ it.each([[844, 390], [667, 375], [390, 844], [1280, 720]])('keeps the camera fra
   const bottom = cy + Math.max(...moveTo.mock.calls.map(call => call[1]))
   expect(bottom).toBeLessThan(hud['promptLayout']('Take photo', hud['promptY'](hud['height'])).top)
 })
+
+it.each([[240, 135], [320, 150], [320, 176], [380, 176], [384, 140], [480, 176], [568, 320], [667, 375]])(
+  'keeps the rows of an in-car result apart and clear of the buttons at %i×%i', (width, height) => {
+    for (const [key, value, words] of [
+      ['completion', 'Ferry Dash cleared · Course result 22.97 s (−2 s for a clean run) · Best 22.30 s · #3/4  ·  +$95',
+        ['Ferry Dash cleared', '22.97 s', 'Best 22.30 s', '#3/4', '+$95']],
+      ['failure', 'Ferry Dash clock expired · Try again at Pier 14', ['Ferry Dash clock expired', 'Try again at Pier 14']],
+    ] as const) {
+      const { hud, controls, text, c, scale } = setup({ title: '', goal: '' }, width, height)
+      Object.assign(controls, { onFootMission: false, driving: true })
+      // Close to the widths of Inter 600.
+      const wide = (letter: string) => /[ .·()’]/.test(letter) ? .3 : /\d/.test(letter) ? .64 : .58
+      c.measureText = s => ({ width: [...s].reduce((sum, letter) => sum + wide(letter), 0) * parseFloat(c.font.match(/([\d.]+)px/)![1]) })
+      const { thumb } = hud['layout']
+      hud.soundButton.getBoundingClientRect = () => (thumb ? { left: width - 2 * thumb - 15, bottom: thumb + 5 } : { left: width - 104, bottom: 54 }) as DOMRect
+      hud['result']({ title: '', drive: { speed: 12, name: 'Sport coupe', gear: 2, yaw: 0 }, [key]: value } as unknown as Display, false)
+      const { x, y, w, h } = hud['resultBounds']!
+      const rows = text.mock.calls.filter(([, , , font]) => font.startsWith('600 '))
+      const size = parseFloat(rows[0][3].split(' ')[1])
+      rows.forEach(([, , row], i) => { if (i) expect(row - rows[i - 1][2]).toBeGreaterThanOrEqual(size) })
+      expect(rows[0][2] - size / 2).toBeGreaterThan(y + 4)
+      expect(rows.at(-1)![2] + size / 2).toBeLessThanOrEqual(y + h)
+      const shown = rows.map(([s]) => s).join(' ').replace(/[\s·]+/g, ' ')
+      for (const word of words) expect(shown).toContain(word)
+      for (const button of [...controls.touchLayout().values(), ...thumb ? [{ x: width - 3.5 * (thumb + 10), y: thumb / 2 + 5, radius: thumb / 2 }] : [{ x: width - 182, y: 32, radius: 22 }]]) {
+        const nx = Math.max(x * scale, Math.min(button.x, (x + w) * scale)), ny = Math.max(y * scale, Math.min(button.y, (y + h) * scale))
+        expect(Math.max(Math.abs(nx - button.x), Math.abs(ny - button.y))).toBeGreaterThanOrEqual(button.radius)
+      }
+    }
+  },
+)
 
 it.each([[320, 440], [320, 568], [360, 640], [390, 844], [430, 932], [480, 176], [568, 320], [667, 375], [844, 390]])(
   'keeps an in-car result clear of the speed, stars, caption and buttons at %i×%i', (width, height) => {
