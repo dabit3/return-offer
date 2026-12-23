@@ -11,10 +11,12 @@ import type { Controls } from './controls'
 import { Route } from './directions'
 import type { Sound } from './sound'
 import { openingLines } from './dialogue'
-import { bearing, clamp, damp, distance, offset, smoothstep, turn } from './math'
+import { bearing, clamp, damp, distance, mix, offset, segmentT, smoothstep, turn } from './math'
+import type { Point } from './math'
 import { roadPose } from './streets'
 import { Scenery } from './scenery'
 import { Liftgate } from './liftgate'
+import { Recall } from './recall'
 
 export type Stage = 'ready' | 'chase' | 'verify' | 'dance' | 'unlocked' | 'take' | 'return' | 'pitch' | 'done'
 
@@ -28,13 +30,14 @@ export class Opening {
   road: Street
   private taxiAt = 47
   private gate: Liftgate
+  private recall: Recall
   private scanner: T.Mesh
   private runner: Runner
   private sound: Sound
   private city: City
   private drop
+  private corner
   private approach: Route
-  private danceAngle = 0
   private collision: Collision
   private props = new T.Group()
 
@@ -47,6 +50,8 @@ export class Opening {
     const plaza = city.streets.get('hut-approach')!
     const entrance = city.streets.get('park-store')!
     this.drop = entrance.points.at(-1)!
+    // Priya waits around the end of the store, so lead the player there first.
+    this.corner = entrance.points[1]
     this.approach = new Route([
       { street: this.road, from: 30, to: 0 },
       { street: plaza, from: 0, to: plaza.length },
@@ -54,6 +59,7 @@ export class Opening {
     ], this.drop)
     this.taxi = new Vehicle(assets, 'car', true)
     this.gate = new Liftgate(this.taxi)
+    this.recall = new Recall(assets, city, this.road, plaza, this.taxi, runner, sound, () => this.attempt.errors++)
     this.priya = new Actor(assets, 'priya')
     this.gabe = new Actor(assets, 'gabe')
     this.priya.place(city, this.drop, .92)
@@ -74,7 +80,7 @@ export class Opening {
     const stripe = new T.Mesh(new T.CylinderGeometry(0.1, 0.136, 0.16, 18), new T.MeshStandardMaterial({ color: 0xfcf3de }))
     stripe.position.y = 0.11
     obstacle.add(stripe)
-    this.props.add(this.taxi.root, this.priya.root, this.gabe.root, this.scanner, stand.build(), obstacle)
+    this.props.add(this.taxi.root, this.priya.root, this.gabe.root, this.scanner, stand.build(), obstacle, this.recall.root)
     scene.add(this.props)
     this.restart()
   }
@@ -105,6 +111,7 @@ export class Opening {
     this.taxi.speed = 0
     this.park()
     this.gate.reset()
+    this.recall.reset()
     this.scanner.visible = false
     const start = roadPose(this.road, 35, 1.77)
     this.runner.focusAhead = 0
@@ -148,11 +155,23 @@ export class Opening {
       case 'take':
         return { title, goal: 'Recover the demo laptop.', dialogue: true }
       case 'return':
-        return { title, goal: 'Bring the laptop to Priya.', destination: this.drop, lift: 2.24,
-          prompt: distance(this.drop, this.runner.position) < 3.3 ? 'Deliver laptop' : undefined }
+        return { title, goal: 'Bring the laptop to Priya.', ...this.delivery, lift: 2.24, cue: this.recall.cue,
+          prompt: distance(this.drop, this.runner.position) < 5.5 ? 'Deliver laptop' : undefined }
       case 'pitch': return { title, goal: 'Find out if you got the job.' }
       case 'done': return { title, goal: 'Second interview secured.' }
     }
+  }
+
+  // Off the road, street directions loop back to Marine Drive and make the distance jump.
+  private get delivery() {
+    const { s, index, distance } = this.approach.closest(this.runner.position)
+    const turn = this.approach.closest(this.corner)
+    const bend = turn.s - 40
+    const destination = s < bend - 6 ? this.approach.sample(bend) : s < turn.s - 3 ? this.corner : this.drop
+    // Count the whole walk, not just the leg to the next marker, so it never jumps up.
+    const remaining = this.approach.length - s + (s > 0 ? 0 : distance)
+    if (s <= turn.s - 85) return { destination, remaining }
+    return { destination, direct: true, remaining, path: this.approach.points.slice(index) }
   }
 
   get locked() {
@@ -164,9 +183,15 @@ export class Opening {
     if (this.stage !== 'chase' && this.stage !== 'return') return
     const nearest = this.road.closest(this.runner.position)
     if (this.stage === 'return') {
-      if (nearest.s > 20) return nearest.distance < 7 ? roadPose(this.road, nearest.s - 14, 1.75) : undefined
+      if (nearest.s > 20) {
+        // Follow the road from the player's own lane, so a sidestep isn't undone.
+        const at = this.road.sample(nearest.s)
+        const { x, z } = this.runner.position
+        const side = (x - at.x) * Math.cos(at.yaw) + (z - at.z) * Math.sin(at.yaw)
+        return nearest.distance < 9 ? roadPose(this.road, nearest.s - 8, clamp(side, -3.6, 4.6)) : undefined
+      }
       const approach = this.approach.closest(this.runner.position)
-      if (approach.distance > 7) return
+      if (approach.distance > 12) return
       // Shorten the turn at walking speed to stay clear of the store sign.
       const ahead = Math.min(10, 5.6 + this.runner.speed * .55)
       return this.approach.sample(approach.s + ahead)
@@ -188,7 +213,6 @@ export class Opening {
         this.enter('verify')
         break
       case 'verify':
-        this.danceAngle = runner.yawView
         runner.pose('dance', 0.16)
         this.sound.play('whoosh', 0.5)
         this.enter('dance')
@@ -204,6 +228,8 @@ export class Opening {
         this.enter('take')
         break
       case 'return':
+        this.sound.clear()
+        this.sound.score('cruise')
         runner.carry(false)
         // Cut to the same stretch of clear pavement from any approach.
         runner.travel(offset(this.drop, this.priya.yaw, 1.95), this.priya.yaw + Math.PI)
@@ -220,7 +246,7 @@ export class Opening {
   step(dt: number, controls: Controls) {
     if (!this.locked) this.runner.look(dt, controls)
     this.update(dt, controls.pressed('KeyE'))
-    if (!this.locked) this.runner.move(dt, controls, this.guide())
+    if (!this.locked) this.runner.move(dt, controls, this.guide(), 1, this.stage === 'return' ? this.recall.pace : undefined)
   }
 
   update(dt: number, use: boolean) {
@@ -247,9 +273,6 @@ export class Opening {
       case 'dance': {
         runner.freeze(bearing(runner.position, this.taxi), dt)
         const q = this.clock / 3.36
-        const angle = 1.46 * smoothstep(0, 0.37, q) * (1 - smoothstep(0.69, 1, q))
-        runner.focusAhead = 1.94 * smoothstep(0, 0.35, q) * (1 - smoothstep(0.69, 1, q))
-        runner.yawView = this.danceAngle + angle
         this.scanner.position.copy(runner.position)
         this.scanner.position.y += 0.08 + 1.62 * Math.sin(q * Math.PI) ** 2
         if (q >= 1) {
@@ -274,13 +297,17 @@ export class Opening {
         if (this.clock >= .53 && this.clock - dt < .53) this.sound.play('take')
         if (this.clock > 1.54) {
           runner.carry(true)
+          // Step clear of the bumper, so the follow camera isn't pressed against it.
+          runner.travel(offset(this.taxi, this.taxi.yaw, -7), this.taxi.yaw + Math.PI)
+          runner.pose('idle', 0)
           this.sound.say(openingLines[6])
-          this.sound.score('cruise')
+          this.recall.start(this.taxiAt, 1.83)
           this.enter('return')
         }
         break
       }
       case 'return':
+        this.recall.update(dt)
         if (distance(runner.position, this.trunk) > 1.25 && this.gate.close(dt)) this.sound.play('door', .46, 1.12)
         if (distance(runner.position, this.drop) < 30) this.priya.pose('wave')
         break
@@ -303,7 +330,33 @@ export class Opening {
     this.gabe.animate(dt, this.sound, this.sound.line?.speaker === 'Priya' ? this.priya : runner)
   }
 
+  // The founders stand still, so an overshooting player can put one in front of the camera.
+  clearCamera(camera?: Point) {
+    const { position } = this.runner
+    for (const { root, position: p } of [this.priya, this.gabe]) {
+      if (!camera) root.visible = true
+      else {
+        const t = segmentT(p, camera, position)
+        const between = { x: mix(camera.x, position.x, t), z: mix(camera.z, position.z, t) }
+        root.visible = distance(p, camera) > 1.15 && (t === 1 || distance(p, between) > .9)
+      }
+    }
+  }
+
   camera(cam: T.PerspectiveCamera) {
+    if (this.stage === 'dance') {
+      // Watch from the open lane, or from up the curb when the taxi would stand between.
+      const { taxi, runner: { position } } = this
+      const angle = bearing(taxi, position) - taxi.yaw
+      const beside = Math.sin(angle) > 0 && Math.cos(angle) * distance(taxi, position) > .25 - taxi.halfLength
+      const move = smoothstep(0, 3.36, this.clock)
+      const eye = beside
+        ? offset(position, taxi.yaw, 3.2 - move * .3, 2 - move * .4)
+        : offset(position, taxi.yaw, -1.5 + move * .8, -3.5 + move * .3)
+      const focus = offset(position, taxi.yaw, beside ? 0 : .45)
+      return frameShot(cam, eye, position.y + 1.38, focus, position.y + 1.02,
+        38 * clamp(1.3 / cam.aspect, 1, 1.6))
+    }
     if (this.stage === 'take' || (this.stage === 'unlocked' && this.locked)) {
       const taking = this.stage === 'take'
       const move = smoothstep(0, taking ? 1.54 : 1.15, this.clock)

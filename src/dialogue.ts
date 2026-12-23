@@ -3,15 +3,22 @@ import { spoken } from './voice'
 
 export const openingLines: Line[] = [
   spoken('Priya', 'Miles! The car just drove off with our demo laptop. Run!', 'cab01'),
-  spoken('Miles', 'Wait. Can we just pull it from Git?', 'cab02'),
-  spoken('Priya', 'That laptop is production.', 'cab03'),
+  spoken('Miles', 'I’m just here for the interview.', 'cab02'),
+  spoken('Priya', 'This is the interview. So far, I like the car.', 'cab03'),
   spoken('Robotaxi', 'Please confirm that you are not a robot.', 'cab04'),
   spoken('Miles', 'You are a robot!', 'cab05'),
-  spoken('Robotaxi', 'Thank you for your feedback.', 'cab06'),
+  spoken('Robotaxi', 'Yes. And I have a job.', 'cab06'),
   spoken('Priya', 'Bring it back to the Warming Hut. The investors are here.', 'cab07'),
   spoken('Priya', 'Great work. We just closed twelve million dollars.', 'cab08'),
   spoken('Miles', 'So I got the job?', 'cab09'),
   spoken('Priya', 'You got a second interview.', 'cab10'),
+]
+
+export const recallLines: Line[] = [
+  spoken('Robotaxi', 'Item removed. Please return the laptop to the vehicle.', 'cab11'),
+  spoken('Miles', 'It’s our laptop!', 'cab12'),
+  spoken('Robotaxi', 'I have verified that you are human. Humans steal.', 'cab13'),
+  spoken('Robotaxi', 'Item not found. A cleaning fee has been applied.', 'cab14'),
 ]
 
 export const finale: Line[] = [
@@ -20,9 +27,9 @@ export const finale: Line[] = [
   spoken('Asha', 'So… do I get a second interview?', 'finale02'),
   spoken('Miles', 'No. A return offer. With equity.', 'finale03'),
   spoken('Priya', 'You sold the company, Miles. Now you get to be insufferable about Japan.', 'finale04'),
-  spoken('Priya', 'Still independent, Miles. You’re broke, but you get to say “we.”', 'finale05'),
+  spoken('Priya', 'You kept the company, Miles. Nobody can fire you now. I checked.', 'finale05'),
   spoken('Dev', 'It hit my account. Everyone’s phone just buzzed at once!', 'finale06'),
-  spoken('Kim', 'Congrats, Miles. My landlord wants to know when day ninety is.', 'finale07'),
+  spoken('Kim', 'Congrats, Miles. I told my landlord I get paid in ninety days. He told me I’m moving out in thirty.', 'finale07'),
   spoken('Toni', 'We’re paid, we’re vested, and we’re going to the beach.', 'finale08'),
   spoken('Miles', 'Where is everybody?', 'finale09'),
   spoken('Priya', 'They said they’d celebrate when they get paid. Day ninety.', 'finale10'),
@@ -33,7 +40,7 @@ export const invert: Line[] = [
   spoken('Miles', 'Can I talk through my approach?', 'invert02'),
   spoken('Gabe', 'You can, but it just rolled through a stop sign.', 'invert03'),
   spoken('Gabe', 'You just flipped the entire board.', 'invert04'),
-  spoken('Miles', 'It runs in constant time, though.', 'invert05'),
+  spoken('Miles', 'You asked for an upside-down tree. Has anyone here ever needed one?', 'invert05'),
   spoken('Gabe', "You're hired. You're on call.", 'invert06'),
   spoken('Miles', 'When do I start?', 'invert07'),
   spoken('Gabe', 'Eight minutes ago.', 'invert08'),
@@ -50,7 +57,7 @@ export const thermal: Line[] = [
   spoken('Miles', 'What were we training?', 'thermal07'),
   spoken('Dev', 'A model to predict fog.', 'thermal08'),
   spoken('Priya', 'Nice save. We want you on the AI team.', 'thermal09'),
-  spoken('Dev', 'Okay, that was our last extension cord.', 'thermal10'),
+  spoken('Dev', 'Well, that’s the most expensive space heater in San Francisco. Let’s try again.', 'thermal10'),
 ]
 
 export const labels: Line[] = [
@@ -58,7 +65,7 @@ export const labels: Line[] = [
   spoken('Miles', 'Is that actually a problem?', 'labels02'),
   spoken('Casey', 'We just gave a board seat to a sea lion.', 'labels03'),
   spoken('Casey', 'Get three labeled photos. Go by the face.', 'labels04'),
-  spoken('Blake', "We're very early in this space.", 'labels05'),
+  spoken('Blake', 'Did you get the vest? The vest is the brand.', 'labels05'),
   spoken('Miles', 'Everyone in San Francisco talks about having taste.', 'labels06'),
   spoken('Casey', 'They do. It’s the exact same taste. Look at the vests.', 'labels07'),
   spoken('Casey', 'Ninety-nine percent accuracy. Welcome to AI engineering.', 'labels08'),
@@ -72,8 +79,8 @@ export const driver: Line[] = [
   spoken('Miles', 'So why am I driving?', 'driver02'),
   spoken('Priya', 'They think you are the safety monitor.', 'driver03'),
   spoken('Blake', 'Is it recording the whole trip?', 'driver04'),
-  spoken('Miles', 'Do I have to log this as an intervention?', 'driver05'),
-  spoken('Priya', 'Only if the car does something.', 'driver06'),
+  spoken('Miles', 'So that one actually drives itself?', 'driver05'),
+  spoken('Priya', 'Keep your voice down.', 'driver06'),
   spoken('Blake', 'So, how many times did you have to take over?', 'driver07'),
   spoken('Miles', 'I drove the entire way.', 'driver08'),
   spoken('Priya', 'So, once.', 'driver09'),
@@ -91,8 +98,8 @@ export const alignment: Line[] = [
   spoken('Blake', 'Why did my badge turn red?', 'alignment08'),
   spoken('Priya', "Congratulations, Miles. You're our new Head of AI.", 'alignment09'),
   spoken('Miles', 'Did we just fire the guy who hired us?', 'alignment10'),
-  spoken('Priya', "He'll be fine. We gave him the laptop.", 'alignment11'),
-  spoken('Model', 'Recommendation rejected. Rolling back to the last known good chief executive.', 'alignment12'),
+  spoken('Priya', 'He’ll be fine. He’s announcing his new fund at lunch.', 'alignment11'),
+  spoken('Model', 'Recommendation rejected. Restoring the chief executive. His performance review will remain attached.', 'alignment12'),
   spoken('Blake', "You saved my job. I'm making you the head of AI safety.", 'alignment13'),
   spoken('Miles', 'What does the head of AI safety do?', 'alignment14'),
   spoken('Blake', 'Quits in six months and writes an open letter.', 'alignment15'),
@@ -136,7 +143,7 @@ export const found: Line[] = [
   spoken('Priya', "Oh, shit. That's on me, Miles. I'll do it right after this.", 'standup03'),
   spoken('Casey', "That's it. You just got your first paying customer.", 'found13'),
   spoken('Miles', 'I have revenue?', 'found14'),
-  spoken('Casey', 'Thirty dollars. Minus forty dollars in inference.', 'found15'),
+  spoken('Casey', 'You do. It’s thirty dollars a month, and running the bot costs us forty.', 'found15'),
   spoken('Priya', "I have another call. Let's try this again.", 'found16'),
 ]
 
@@ -175,7 +182,7 @@ export const routine: Line[] = [
 export const podcast: Line[] = [
   spoken('Toni', "Mei just emailed. She wants a podcast link before she'll take the meeting.", 'podcast01'),
   spoken('Miles', 'I sent her the deck.', 'podcast02'),
-  spoken('Toni', "Yeah. I see it. It's the field right under that.", 'podcast03'),
+  spoken('Toni', 'She doesn’t read, Miles. She’s an investor.', 'podcast03'),
   spoken('Toni', 'Welcome back to In Residence. My guest is my roommate, Miles Chen.', 'podcast04'),
   spoken('Toni', 'What are you building?', 'podcast05'),
   spoken('Miles', "We're still in stealth.", 'podcast06'),
@@ -198,7 +205,7 @@ export const podcast: Line[] = [
   spoken('Toni', 'Just cut the name. We need the rest of the sentence.', 'podcast23'),
   spoken('Toni', "Mei's already replied. Pier thirty-nine. You've got a pitch.", 'podcast24'),
   spoken('Miles', 'She listened to the whole thing?', 'podcast25'),
-  spoken('Toni', 'She asked for the transcript.', 'podcast26'),
+  spoken('Toni', 'Her AI did. It told her you sounded human.', 'podcast26'),
   spoken('Playback', 'Our first customer is [bleep].', 'podcast-cut'),
 ]
 
@@ -234,8 +241,8 @@ export const pitch: Line[] = [
 ]
 
 export const firstHireLines: Line[] = [
-  spoken('Kim', 'This is your take-home. It’s unpaid, and it’s our actual production system. Get those meeting bots into the conference room so I can finish this rollback.'),
-  spoken('Kim', 'Rollback’s green, and June signed. Our first engineer. She asked about work-life balance. I said we have both.'),
+  spoken('Kim', 'We started this company so nobody would have to sit in meetings. Now our own bots won’t stop holding them. Herd them into the conference room so I can finish this rollback.'),
+  spoken('Kim', 'The rollback worked, and June signed. She’s our first engineer. She asked about work-life balance. I told her she’d have to pick one.'),
 ]
 
 export const sidecar: Line[] = [

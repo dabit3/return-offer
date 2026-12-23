@@ -185,12 +185,18 @@ function skin(material: T.MeshStandardMaterial, name: Character, eyes: T.Vector3
           // skin tones as the face turns into the late-afternoon sun.
           reflectedLight.directDiffuse *= mix(vec3(1.),vec3(0.61,0.66,0.75),flesh);
           reflectedLight.directSpecular *= 1.0-0.34*flesh;
+          // Loose strands modelled into the hair catch a low sun behind the
+          // head at a grazing angle, and each one glints as a bright speck.
+          float behind = smoothstep(-0.3,0.4,-dot(geometryViewDir,directLight.direction)) * (1.0-coverage);
+          float stray = smoothstep(0.04,0.4,length(fwidth(normal)));
+          reflectedLight.directSpecular *= 1.0-0.97*behind;
+          reflectedLight.directDiffuse *= 1.0-0.75*stray*behind;
           float angle = dot(normal,directLight.direction);
           float wrap = max(0.0,1.0 - abs(angle)*2.1);
           vec3 softness = vec3(0.042,0.021,0.015) * wrap * flesh;
           reflectedLight.directDiffuse += diffuseColor.rgb * directLight.color * softness;
           reflectedLight.directSpecular += edge*edge*edge * directLight.color * smoothstep(-0.1,0.35,angle)
-            * mix(0.042,0.013,flesh);
+            * mix(0.042,0.013,flesh) * (1.0-0.6*behind);
         #endif
       `)
   }

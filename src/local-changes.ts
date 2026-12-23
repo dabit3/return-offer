@@ -101,6 +101,11 @@ export class LocalChanges extends Assignment {
   private get atWindow() { return distance(this.crew.runner.position, this.window) < 2.16 }
   private get range() { return distance(this.crew.runner.position, this.drop) }
 
+  protected override get interactive() {
+    return ['photo', 'return', 'locate'].includes(this.phase) ||
+      (!this.crew.sound.speaking && ['lock', 'offline', 'identify'].includes(this.phase))
+  }
+
   protected get task(): Objective {
     switch (this.phase) {
       case 'photo':
@@ -179,6 +184,7 @@ export class LocalChanges extends Assignment {
     }
     if (this.clock >= battery) {
       this.change('offline')
+      this.mistake()
       runner.freeze(runner.yaw, dt)
       runner.pose('text')
       this.say(21, 22)
@@ -212,6 +218,7 @@ export class LocalChanges extends Assignment {
     if (!this.select(2) || sound.speaking) return
     if (this.selected === 1) {
       this.wrong = true
+      this.mistake()
       this.say(23)
       sound.play('locate', 0.64, 1, false, -0.6)
       return

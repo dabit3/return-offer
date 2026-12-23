@@ -5,7 +5,6 @@ import type { Assets } from './assets'
 import type { Assignment, Crew, Objective } from './assignment'
 import { Atlas, dialogInput } from './atlas'
 import type { MenuAction, Page } from './atlas'
-import { Attendance } from './attendance'
 import { CameraObscura } from './camera-obscura'
 import { replayPrompt } from './campaign'
 import { reconnectMessage } from './reconnect-notice'
@@ -14,19 +13,16 @@ import { historyVersion } from './player-history'
 import { tick } from './story-input'
 import { Pitch } from './pitch'
 import type { Job } from './career'
-import { ChairRace } from './chair-race'
-import { Checkout } from './checkout'
 import { CoffeeRun, coffeeRunId } from './coffee-run'
 import { ScooterSlalom } from './scooter-slalom'
+import { sideJobs } from './side-jobs'
+import { isTimedRun, TimedRun } from './timed-run'
 import type { City } from './city'
-import { Collision } from './collision'
+import { Collision, type Obstacle } from './collision'
 import type { Controls } from './controls'
 import { DeckDrop, deckDropId } from './deck-drop'
 import { ferryDashId, ferryDashTitle } from './ferry-dash'
 import { lombardTrialId } from './lombard-trial'
-import { Delivery } from './delivery'
-import { Dinner } from './dinner'
-import { Angel } from './angel'
 import { Directions, Guidance } from './directions'
 import { Driving } from './driving'
 import { DrivingEffects } from './driving-effects'
@@ -34,12 +30,10 @@ import { PressDrone } from './press-drone'
 import { FounderPhone, type PhoneAction, type PhoneContext } from './founder-phone'
 import { dollars } from './fundraising'
 import { BoulderingGym } from './gym'
-import { Routine } from './routine'
 import { Hud } from './hud'
 import { Marina } from './marina'
 import { arrival, neighborhoods } from './locations'
 import type { Place } from './locations'
-import { LocalChanges } from './local-changes'
 import { bearing, distance, type Point } from './math'
 import { FounderMode } from './matcha-carts'
 import { follow, nearFade } from './near-fade'
@@ -62,7 +56,8 @@ import { satireDialogue, satireEncounter, satireSites } from './tech-satire'
 import { surfFounderEncounter, surfFounderLines, surfFounderStop } from './surf-founder'
 import { trackerPanel } from './tracker'
 import { SutroOverlook, sutroBridgeOverlook, sutroOverlook } from './sutro-detox'
-import { overhearDistance, reactionDistance, StreetBanter } from './street-banter'
+import { overhearDistance, reactionDistance, StreetBanter, type StreetLine } from './street-banter'
+import { StreetFights } from './tenderloin'
 import { StreetRiders } from './street-riders'
 import { StuntProgress, type JumpTelemetry } from './stunt-jumps'
 import { Traffic } from './traffic'
@@ -104,6 +99,8 @@ export class Game {
   private traffic: Traffic
   private railway: Railway
   private pedestrians: Pedestrians
+  private streetFights: StreetFights
+  private fightLine?: StreetLine
   private streetRiders: StreetRiders
   private streetBanter = new StreetBanter()
   private passenger?: { speaker: string, text: string }
@@ -120,6 +117,8 @@ export class Game {
   private hud: Hud
   private atlas: Atlas
   private readonly encounterPlaces: Place[]
+  private readonly encounterIds: ReadonlySet<string>
+  private readonly runIds: ReadonlySet<string>
   private finish: Finish
   private photo: PhotoMode
   private phone: FounderPhone
@@ -133,6 +132,7 @@ export class Game {
   private twinPeaks: TwinPeaks
   private obscura: CameraObscura
   private viewer?: TwinPeaks | CameraObscura | AlcatrazDock | SutroOverlook
+  private sideWalls = new Map<string, Pick<Collision, 'interiors'> & { objects: Obstacle[] }>()
   private coffee = new CoffeeRun()
   private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
@@ -205,6 +205,7 @@ export class Game {
     this.railway = new Railway(assets, city, this.collision, sound, this.runner, view.lamps)
     scene.add(this.railway.root)
     this.pedestrians = new Pedestrians(scene, assets, city, directions, this.collision, this.traffic)
+    this.streetFights = new StreetFights(scene, assets, city, this.collision)
     this.streetRiders = new StreetRiders(scene, assets, city, this.collision)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
     this.driving.paint(this.wallet.paint)
@@ -220,11 +221,12 @@ export class Game {
     const interiors = this.collision.interiors.length
     this.house = new Residence(crew)
     this.course.interiors.push(...this.collision.interiors.slice(interiors))
+    const gymWalls = this.collision.interiors.length
     this.gym = new BoulderingGym(crew)
+    this.sideWalls.set('routine', { objects: [], interiors: this.collision.interiors.slice(gymWalls) })
     this.assignments = [
       ...story.map(create => create(this.storyCrew, this.marina, this.house)),
-      new Attendance(crew), new Delivery(crew), new ChairRace(crew), new Checkout(crew),
-      new Routine(crew, this.house, this.gym, this.traffic), new Dinner(crew), new Angel(crew), new LocalChanges(crew),
+      ...Object.entries(sideJobs).map(([id, create]) => this.sideJob(id, create)),
     ]
     const cityPlaces = neighborhoods(city)
     const localEncounters = [
@@ -233,15 +235,21 @@ export class Game {
     ]
     const encounterIds = new Set([surfFounderStop.id, 'south-park', ...satireSites.filter(site => site.encounter).map(site => site.id)])
     this.encounterPlaces = [...localEncounters, ...cityPlaces.filter(place => encounterIds.has(place.id))]
+    this.encounterIds = new Set(this.encounterPlaces.map(place => place.id))
+    this.runIds = new Set([
+      coffeeRunId, deckDropId, this.slalom.place.id, lombardTrialId, zeroDisengagementId, twinPeaksDriftId, ferryDashId,
+    ])
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...cityPlaces, ...localEncounters,
-      sutroOverlook, sutroBridgeOverlook, this.slalom.place,
+      sutroOverlook, sutroBridgeOverlook,
     ])
     this.rides = new Rides(scene, assets, city, directions, this.collision,
       this.career.places.filter(place => place.type === 'place' && !place.platform && !place.id.startsWith('stunt-')))
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
-    this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
+    // The map already lists timed runs as side jobs.
+    const landmarks = this.career.places.filter(place => !isTimedRun(place.id))
+    this.atlas = new Atlas(city, assets.map, directions, landmarks, (action, place) => this.menuAction(action, place))
     this.photo = new PhotoMode(view, p => city.ground(p),
       (p, height, subject) => !!this.collision.cameraBlocked(p, height, subject), () => this.closePhoto())
     this.phone = new FounderPhone(canvas, () => this.phoneContext, open => {
@@ -458,6 +466,10 @@ export class Game {
     this.atlas.open(page, {
       player: runner.position, yaw: runner.yawView, driving: !!this.driving.active,
       activities: career.available, pay: place => this.placePay(place), locked: this.locked, stakes: this.stakes,
+      kinds: {
+        done: new Set(career.available.filter(job => career.done(job)).map(job => job.id)),
+        runs: this.runIds, encounters: this.encounterIds,
+      },
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
       career: career.profile(place => this.atlas.locate(place), {
@@ -466,7 +478,7 @@ export class Game {
           this.active?.status === 'running',
       }),
       tracker: travel => {
-        const places = new Map(career.places.map(place => [place.id, place]))
+        const places = new Map(neighborhoods(this.city).map(place => [place.id, place]))
         const trials = this.world.lombardTrial
         const demo = this.world.zeroDisengagement
         const drift = this.world.twinPeaksDrift
@@ -567,6 +579,26 @@ export class Game {
     // path the verifier sees. Keep city geometry and the mission's own bodies.
     this.storyCrew.collision = this.runner.collision = this.driving.collision = this.course
     if (job === this.firstJob) this.course.objects.add(this.opening.taxi)
+    const walls = this.sideWalls.get(job.id)
+    if (!walls) return
+    for (const body of walls.objects) this.course.objects.add(body)
+    this.course.interiors.push(...walls.interiors)
+  }
+
+  // The verifier builds only the side job being played, so the course gets
+  // its walls and props while it runs and loses them afterward.
+  private sideJob(id: string, create: typeof sideJobs[string]) {
+    const { collision, house, gym, traffic, coffee, slalom, deckDrop } = this
+    const { lombardTrial, zeroDisengagement, twinPeaksDrift, ferryDash } = this.world
+    const before = new Set(collision.objects)
+    const interiors = collision.interiors.length
+    const assignment = create(this.storyCrew, { house, gym, traffic,
+      runs: { coffee, slalom, deckDrop, lombardTrial, zeroDisengagement, twinPeaksDrift, ferryDash } })
+    this.sideWalls.set(id, {
+      objects: [...collision.objects].filter(body => !before.has(body)),
+      interiors: [...this.sideWalls.get(id)?.interiors ?? [], ...collision.interiors.slice(interiors)],
+    })
+    return assignment
   }
 
   private interruptOnExit() {
@@ -634,10 +666,14 @@ export class Game {
       this.active.leave()
       this.sound.releaseMissionDialogue()
       this.active = undefined
-      this.traffic.closedStreet = undefined
     }
     if (leaving) {
+      this.traffic.closeRoad()
       this.course.objects.delete(this.opening.taxi)
+      for (const { objects, interiors } of this.sideWalls.values()) {
+        for (const body of objects) this.course.objects.delete(body)
+        this.course.interiors = this.course.interiors.filter(room => !interiors.includes(room))
+      }
       this.storyCrew.collision = this.runner.collision = this.driving.collision = this.collision
     }
     this.career.state.assignment = undefined
@@ -733,6 +769,7 @@ export class Game {
     this.traffic.clear()
     this.railway.reset(place.platform)
     this.pedestrians.clear()
+    this.streetFights.clear()
     this.streetRiders.clear()
     this.streetBanter.clear(this.time)
     this.peakCarPitch = undefined
@@ -792,12 +829,13 @@ export class Game {
   }
 
   private settle(job: Job, complete: () => void) {
-    if (!this.campaign.online || job !== this.career.next) return complete()
+    const verifying = () => job.type === 'gig' ? this.campaign.verifying(job) : job === this.career.next
+    if (!this.campaign.online || !verifying()) return complete()
     // An evicted simulation can request a restart even on its final frame.
     // Don't advance Career.next before the verifier has answered.
     this.busy = true
     const save = () => {
-      if (!this.campaign.needsRestart && job === this.career.next) complete()
+      if (!this.campaign.needsRestart && (job.type === 'gig' || job === this.career.next)) complete()
     }
     // A cached page may be discarded without another callback.
     window.addEventListener('pagehide', save)
@@ -827,6 +865,8 @@ export class Game {
     const before = opening.stage
     this.campaign.input(controls, this.sound)
     opening.step(dt, controls)
+    // The dance and pickup cameras stand in the road. Each cut hides the cars leaving it.
+    if (opening.stage !== before && (opening.stage === 'dance' || opening.stage === 'take')) this.traffic.closeRoad(opening.road.id)
     this.campaign.flush(this.sound, opening.stage === 'done' ? 'ready' : undefined)
     if (opening.stage === 'done') {
       if (before !== 'done') this.settle(this.firstJob, () => {
@@ -865,7 +905,9 @@ export class Game {
         this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
       }
       if (job.type === 'gig') {
-        const cash = this.wallet.completeJob(job.id)
+        const timed = assignment instanceof TimedRun
+        const cash = timed ? assignment.collect() : this.wallet.completeJob(job.id)
+        if (timed && cash) this.wallet.earn(cash)
         this.award += '   ·   ' + (cash ? 'Garage cash +$' + cash : 'Already paid')
       }
     })
@@ -875,7 +917,7 @@ export class Game {
   private placePay(place: Place) {
     if (place.type !== 'gig') return ''
     // Timed routes share the side job marker, but the finish time sets their pay.
-    if (!this.career.jobs.some(job => job.id === place.id)) return 'Faster pays more'
+    if (isTimedRun(place.id)) return 'Faster pays more'
     const cash = this.wallet.owed(place.id)
     return cash ? '$' + cash + ' Garage cash' : 'Already paid'
   }
@@ -883,7 +925,9 @@ export class Game {
   private nearJob() {
     if (this.inOpening || this.driving.active || this.railway.aboard || this.active || this.hustling) return
     const target = this.missionTarget
-    return this.career.available.find(place => distance(place, this.runner.position) < 5 &&
+    return this.career.available.find(place => distance(place, this.runner.position) < (isTimedRun(place.id) ? 9 : 5) &&
+      // Once it has counted, a timed run starts in place, on the open street.
+      !(isTimedRun(place.id) && this.career.sideRun(place)) &&
       (!target || place === target || !this.career.done(place)))
   }
 
@@ -1013,6 +1057,16 @@ export class Game {
     }
   }
 
+  // A road start uses the course's own gate. Until the first clear, travel
+  // resets its timer and stages the same car and starting line as the replay.
+  private startScoredRun(id: string) {
+    const job = this.career.jobs.find(job => job.id === id)
+    if (!job || this.career.sideRun(job)) return false
+    this.started = true
+    void this.travel(job)
+    return true
+  }
+
   private updateRoam(dt: number) {
     const { runner, controls, driving, career } = this
     this.founderMode.tick(dt)
@@ -1068,6 +1122,7 @@ export class Game {
         if (ride || this.rides.engaged || this.hustling) {
           // A rider or a running hustle has the clock. Don't start another under it.
         } else if (accept && demo.start(driving.active)) {
+          if (this.startScoredRun(zeroDisengagementId)) return
           this.coffee.cancel()
           this.deckDrop.cancel()
           this.slalom.cancel()
@@ -1077,6 +1132,7 @@ export class Game {
           if (this.target?.id === zeroDisengagementId) this.target = undefined
           if (!driving.honked) this.sound.play('horn', 0.52)
         } else if (controls.pressed('KeyE') && this.world.lombardTrial.interact(driving.active) === 'start') {
+          if (this.startScoredRun(lombardTrialId)) return
           demo.cancel()
           this.coffee.cancel()
           this.deckDrop.cancel()
@@ -1086,7 +1142,8 @@ export class Game {
           if (this.target?.id === lombardTrialId) this.target = undefined
           this.announce(this.world.lombardTrial.startCallout, 5)
           this.sound.play('take', 0.54)
-        } else if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && drift.start(driving.active)) {
+        } else if (accept && drift.start(driving.active)) {
+          if (this.startScoredRun(twinPeaksDriftId)) return
           demo.cancel()
           this.coffee.cancel()
           this.deckDrop.cancel()
@@ -1095,7 +1152,8 @@ export class Game {
           ferry.cancel()
           if (this.target?.id === twinPeaksDriftId) this.target = undefined
           this.sound.play('take', 0.54)
-        } else if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && ferry.start(driving.active)) {
+        } else if (accept && ferry.start(driving.active)) {
+          if (this.startScoredRun(ferryDashId)) return
           demo.cancel()
           drift.cancel()
           this.coffee.cancel()
@@ -1143,12 +1201,13 @@ export class Game {
       if (driftRunning && drift.seconds !== undefined) tickDrift()
     } else {
       if (driftRunning) tickDrift()
-      const job = this.nearJob()
+      const punched = !this.railway.aboard && controls.pressed('KeyE') && this.streetFights.punch(runner)
+      const job = punched ? undefined : this.nearJob()
       if (job && controls.pressed('KeyE', 'Enter')) {
         this.started = true
         return void this.travel(job)
       }
-      const interact = controls.pressed('KeyE')
+      const interact = !punched && controls.pressed('KeyE')
       const busy = this.hustling
       const lombard = interact && !busy && !this.railway.aboard ? this.world.lombardTrial.interact(runner.position) : undefined
       const deck = !lombard && interact && !this.railway.aboard && (!busy || this.deckDrop.seconds !== undefined) ? this.deckDrop.interact(runner.position) : undefined
@@ -1208,7 +1267,8 @@ export class Game {
         }
       }
       runner.look(dt, controls)
-      if (!this.railway.aboard) {
+      if (this.streetFights.downed) runner.freeze(runner.yaw, dt)
+      else if (!this.railway.aboard) {
         runner.move(dt, controls, undefined, this.founderMode.sprintMultiplier)
         const step = this.world.lombardTrial.advance(runner.position)
         if (step?.kind === 'checkpoint') {
@@ -1356,11 +1416,36 @@ export class Game {
       this.pedestrians.reserveCrosswalk(runner, this.time)
     }
     this.traffic.light = this.rides.engaged
-    this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
+    // A scored timed run can't hit traffic or people, so don't draw any on it.
+    const emptied = this.campaign.recording && this.active instanceof TimedRun
+    if (!emptied && !(this.campaign.recording && this.active?.ride)) this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
       this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, this.indoors)
-    this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
+    if (!emptied) this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
       this.driving.active, this.active)
     if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
+  }
+
+  private brawl(dt: number) {
+    const { runner, controls, sound, streetFights } = this
+    const roaming = !this.inOpening && !this.active && !this.driving.active && !this.railway.aboard && !this.viewer &&
+      !this.hustling && !this.rides.engaged
+    for (const event of streetFights.update(dt, runner, roaming, this.time)) {
+      if (event === 'start') this.notify(`${controls.actionLabel}  Fight back   ·   Sprint to get away`, 4)
+      else if (event === 'swing') sound.play('whoosh', 0.22, 1.7)
+      else if (event === 'whiff') sound.play('whoosh', 0.26, 1.9)
+      else if (event === 'landed') {
+        sound.play('bump', 0.72, 1.35)
+        controls.rumble(0.35, 0.12)
+      } else if (event === 'hit') {
+        sound.play('bump', 0.85, 0.85)
+        controls.rumble(0.8, 0.25)
+      } else if (event === 'won') sound.play('foley', 0.6, 0.8)
+      else if (event === 'robbed') this.notify('You got jumped. Your AirPods are gone.', 4, true)
+      else if (event === 'escaped') this.notify('You got away.', 2.4, true)
+    }
+    const line = streetFights.line
+    if (line && line !== this.fightLine) sound.comment('drifter', line.text, 0.85)
+    this.fightLine = line
   }
 
   private updateStreetBanter(quiet: boolean) {
@@ -1411,7 +1496,7 @@ export class Game {
     const { controls, opening, runner, driving } = this
     if (this.campaign.needsRestart) {
       const job = this.inOpening && opening.stage !== 'ready' ? this.firstJob : this.active?.job
-      if (job && job === this.career.next) return void this.travel(job)
+      if (job && (job === this.career.next || this.campaign.restarts(job))) return void this.travel(job)
     }
     this.time += dt
     this.tipTime -= dt
@@ -1452,7 +1537,7 @@ export class Game {
         runner.lastLook = 0
       }
     }
-    if (controls.pressed('KeyF') && !this.locked && !this.active && !this.railway.aboard && !this.viewer) {
+    if (controls.pressed('KeyF') && !this.locked && !this.active && !this.railway.aboard && !this.viewer && !this.streetFights.downed) {
       if (this.inOpening && opening.stage !== 'ready' && opening.stage !== 'done') {
         this.notify('Chase on foot   ·   M  for free roam')
       } else this.leaveOrEnterCar()
@@ -1532,6 +1617,7 @@ export class Game {
     biotechLongevity.update(this.sound.line)
     courtside.update(this.sound.line)
     this.populate(dt)
+    this.brawl(dt)
     this.virality.update(dt, this.heatSuppressed)
     this.checkHeatAntics(dt)
     this.pressDrone.update(dt, this.virality.stars, this.heatSuppressed, runner.position,
@@ -1553,7 +1639,7 @@ export class Game {
     }
     const previousBubble = this.streetBanter.line
     this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking || this.passenger ||
-      this.railway.aboard || this.career.state.assignment))
+      this.railway.aboard || this.career.state.assignment || this.streetFights.line))
     const bubble = this.streetBanter.line
     if (bubble && bubble !== previousBubble && !this.radio.enabled && !this.sound.commenting) {
       this.sound.comment(bubble.kind, bubble.text, bubble.reaction ? .67 : .48)
@@ -1574,6 +1660,9 @@ export class Game {
     this.view.uniforms.speed.value = Math.max(0, (Math.abs(driving.active?.speed ?? 0) - 9) / 32)
     this.world.update(runner.position, this.time)
     this.marina.update(runner.position, this.time)
+    const openingCamera = this.inOpening && !cutaway ? this.view.camera.position : undefined
+    this.pedestrians.clearCamera(openingCamera)
+    if (this.inOpening) this.opening.clearCamera(openingCamera)
     // The cockpit can also see pedestrians in its rear-view mirror.
     if (!this.inOpening && !(eyes && car)) this.pedestrians.recycleBlocked(runner.position, this.time, this.view.camera)
     if (!this.inOpening && !this.active && !this.viewer && !(eyes && car)) this.streetRiders.recycleBlocked(this.view.camera)
@@ -1602,13 +1691,15 @@ export class Game {
     const { kind, text } = this.radio.bulletin
     const short = innerHeight <= 320
     // A full bulletin under the star card would reach the speedometer on small portrait phones.
-    const brief = !short && innerWidth <= 492 && innerHeight < 760 && !!this.virality.display(this.heatSuppressed)
+    const small = innerWidth <= 492 && innerHeight >= 430 && innerHeight <= 490
+    const brief = !short && innerWidth <= 492 && innerHeight < 760
+      && (small && !!this.driving.active || !!this.virality.display(this.heatSuppressed))
     this.radioPanel.toggleAttribute('data-brief', brief)
     const show = this.radio.enabled && !(short && (interrupted || this.passengerLine))
     const label = !show ? '' : interrupted ? 'Standby' : kind
     const bulletin = !show ? '' : interrupted ? 'Story audio has priority.' :
       short ? this.radio.caption(Math.max(30, Math.floor((innerWidth - 248) / 4))) :
-        brief ? this.radio.caption(Math.floor((innerWidth - 174) / 7)) : text
+        brief ? this.radio.caption(small ? 26 : Math.floor((innerWidth - 174) / 7)) : text
     if (this.radioKind.textContent !== label) this.radioKind.textContent = label
     if (this.radioText.textContent !== bulletin) this.radioText.textContent = bulletin
     this.hud.radioBounds = bulletin ? this.radioText.parentElement!.getBoundingClientRect() : undefined
@@ -1798,11 +1889,11 @@ export class Game {
         : this.viewer === this.world.optionalEncounters.alcatraz ? this.viewer.reading : undefined,
       obscura: this.viewer === this.obscura,
       camera: this.view.camera, person: player, yaw: objective?.tracking?.yaw ?? runner.yawView,
-      objective, route: objective?.direct && objective.destination ? [objective.destination] : route.points,
-      remaining: route.remaining, turn: route.turn,
+      objective, route: objective?.path ?? (objective?.direct && objective.destination ? [objective.destination] : route.points),
+      remaining: objective?.remaining ?? route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line ?? this.passengerLine,
-      streetLine: this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready' && !this.flyover.active, flyover: this.flyover.active,
+      streetLine: this.streetFights.line ?? this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready' && !this.flyover.active, flyover: this.flyover.active,
       title: this.career.rank, street: road?.street.name || '', district: this.district,
       missionLabel, actComplete, scorecard: this.scorecard,
       mood: this.view.weather.mood,

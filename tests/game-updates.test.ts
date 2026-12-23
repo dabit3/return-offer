@@ -31,7 +31,7 @@ const resume = () => new Career(jobs, [])
 
 // The start of the recorded opening in campaigns.test.ts: sprint out, verify and dance.
 const use = new Set([721, 853, 1125])
-const cues = new Set([381, 477, 569, 889, 997, 1093])
+const cues = new Set([381, 495, 701, 889, 997, 1145])
 const length = batchSize * 7
 
 let dir: string

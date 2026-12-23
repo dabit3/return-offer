@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Career, type Job, type Progress } from '../src/career'
 import { creditRows } from '../src/credits'
 import { endingCopy, Finish } from '../src/finish'
+import { missionPoints } from '../src/scoring'
 
 const place = { x: 0, z: 0, yaw: 0, type: 'story', area: 'SoMa', payout: 0, result: '', brief: '' } as const
 const jobs: Job[] = [
@@ -57,7 +58,7 @@ it('credits this run and the choices made in it', () => {
   expect(run).toEqual([['Fastest clear', 'Series A Room  ·  20.00s'], ['Clean clears', '3 of 5'],
     ['Hardest lesson', 'The Lead Investor  ·  3 errors']])
   expect(cast).toContainEqual(['Miles Chen', 'Engineering intern to Series B founder'])
-  expect(cast).toContainEqual(['Blake', 'Last known good chief executive'])
+  expect(cast).toContainEqual(['Blake', 'Last known good CEO'])
 })
 
 it('does not invent records for a save from before scoring, or a lesson for a clean run', () => {
@@ -85,6 +86,21 @@ it.each([true, false])('offers a new verified run only if the finish was saved (
   career.stored = stored
   await career.campaign.uploaded
   expect(buttons.map(button => button.textContent)).toEqual(stored ? ['Start a verified run'] : [])
+})
+
+it('includes side jobs in the Career page total', () => {
+  const nodes: { textContent: string }[] = []
+  vi.stubGlobal('document', { createElement() {
+    const node = { textContent: '', append: vi.fn(), appendChild: vi.fn(), addEventListener: vi.fn(), setAttribute: vi.fn() }
+    nodes.push(node)
+    return node
+  } })
+  const run = { activeMs: 30_000, errors: 0 }
+  const career = load({ completed: ['alignment'], runs: { alignment: run }, side: { runs: { coffeerun: run }, attempts: {} } })
+  career.profile(vi.fn())
+  const text = nodes.map(node => node.textContent)
+  expect(text.some(line => line.startsWith((2 * missionPoints(run)).toLocaleString('en-US') + ' pts   /'))).toBe(true)
+  expect(text.some(line => line.includes('1/15 side jobs') && line.includes('1m 0.00s'))).toBe(true)
 })
 
 it('offers the credits from Career only once every mission is done', () => {

@@ -139,7 +139,7 @@ export class FerryDash {
     }
     this.cancel()
     this.result = {
-      text: 'Ferry Dash cleared · ' + elapsed.toFixed(2) + ' s' + (clean ? ' · Clean run: −' + cleanBonus + ' s' : '') +
+      text: 'Ferry Dash cleared · Course result ' + score.toFixed(2) + ' s' + (clean ? ' (−' + cleanBonus + ' s for a clean run)' : '') +
         ' · ' + this.standing,
       pay: hustlePay(score, ferryDashLimit), failed: false, remaining: 8,
     }

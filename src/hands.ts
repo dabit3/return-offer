@@ -15,6 +15,7 @@ export class Hand {
   private weights: number[]
   private shapes: Record<string, number>
   private left: boolean
+  private mesh: T.Mesh
 
   constructor(assets: Assets, model: T.Object3D, side: 'Left' | 'Right', root: T.Matrix4, player: boolean) {
     this.left = side === 'Left'
@@ -28,8 +29,15 @@ export class Hand {
     material.onBeforeCompile = shader => fadeNear(shader, player, root)
     mesh.material = material
     wrist.add(mesh)
+    this.mesh = mesh
     this.weights = mesh.morphTargetInfluences!
     this.shapes = mesh.morphTargetDictionary!
+  }
+
+  // A posable hand has as many triangles as the rest of a distant pedestrian.
+  detail(range: number) {
+    this.mesh.castShadow = range < 28
+    this.mesh.visible = range < 72
   }
 
   animate(dt: number, pose: string, time: number, holding: boolean, gripping: boolean | 'support') {

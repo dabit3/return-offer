@@ -1,11 +1,125 @@
 import * as T from 'three'
 import type { Assets } from './assets'
 import type { City, Tree } from './city'
-import { clamp, offset, randomSource } from './math'
+import { clamp, offset, randomSource, smoothstep } from './math'
 import { fadeNear, fadeWhole } from './near-fade'
-import { ModelBatch } from './scenery'
+import { alphaFringe, ModelBatch } from './scenery'
 
 const trees = ['cypress', 'hillcedar', 'eucalyptus', 'palmtree', 'sycamore', 'laurel'] as const
+
+// Heavy limbs start on the trunk's axis but are nearly as wide as the trunk, so
+// their open lower ends break through its far side. Tuck those ends inside.
+export function seatLimbs(geometry: T.BufferGeometry) {
+  const { position, normal, color, uv } = geometry.attributes
+  const index = geometry.index!
+  const parent = Array.from({ length: position.count }, (_, i) => i)
+  const root = (i: number) => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]]
+    return i
+  }
+  for (let i = 0; i < index.count; i += 3) {
+    const a = root(index.getX(i))
+    parent[root(index.getX(i + 1))] = a
+    parent[root(index.getX(i + 2))] = a
+  }
+  const parts = new Map<number, number[]>()
+  const points: T.Vector3[] = []
+  for (let i = 0; i < position.count; i++) {
+    points.push(new T.Vector3().fromBufferAttribute(position, i))
+    const part = parts.get(root(i))
+    if (part) part.push(i)
+    else parts.set(root(i), [i])
+  }
+  const [trunk, ...limbs] = [...parts.values()].sort((a, b) => b.length - a.length)
+  const heights = 128
+  const rings = Array.from({ length: heights + 1 }, (): T.Vector3[] => [])
+  const wood = root(trunk[0])
+  for (let i = 0; i < index.count; i++) {
+    const a = index.getX(i)
+    if (root(a) !== wood) continue
+    const b = index.getX(i % 3 === 2 ? i - 2 : i + 1)
+    const [low, high] = points[a].y < points[b].y ? [points[a], points[b]] : [points[b], points[a]]
+    for (let k = Math.ceil((low.y + 1) / 2 * heights); k <= Math.min(heights, (high.y + 1) / 2 * heights); k++) {
+      if (k < 0 || high.y === low.y) continue
+      rings[k].push(low.clone().lerp(high, (k / heights * 2 - 1 - low.y) / (high.y - low.y)))
+    }
+  }
+  const slices = rings.map(ring => {
+    const x = ring.reduce((sum, p) => sum + p.x, 0) / ring.length
+    const z = ring.reduce((sum, p) => sum + p.z, 0) / ring.length
+    return { x, z, radius: ring.reduce((sum, p) => sum + Math.hypot(p.x - x, p.z - z), 0) / ring.length }
+  })
+  // The trunk stops short of the crown's top. Reuse its last slice above that.
+  const sections = slices.filter(slice => slice.radius > 0)
+  const first = slices.indexOf(sections[0])
+  const section = (y: number) => sections[clamp(Math.round((y + 1) / 2 * heights) - first, 0, sections.length - 1)]
+  // Seams duplicate vertices along each limb. Match them by position so that
+  // edges used by a single triangle only occur around the open ends.
+  const welded = new Map<string, number>()
+  const weld = points.map((p, i) => {
+    const key = p.toArray().join()
+    if (!welded.has(key)) welded.set(key, i)
+    return welded.get(key)!
+  })
+  const edges = new Map<string, number>()
+  for (let i = 0; i < index.count; i++) {
+    const a = weld[index.getX(i)]
+    const b = weld[index.getX(i % 3 === 2 ? i - 2 : i + 1)]
+    if (a === b) continue
+    const edge = Math.min(a, b) + ',' + Math.max(a, b)
+    edges.set(edge, (edges.get(edge) ?? 0) + 1)
+  }
+  const open = new Set([...edges].filter(([, uses]) => uses === 1).flatMap(([edge]) => edge.split(',').map(Number)))
+  const spread = (i: number) => {
+    const { x, z, radius } = section(points[i].y)
+    return Math.hypot(points[i].x - x, points[i].z - z) / radius
+  }
+  for (const limb of limbs) {
+    // One wide or slanted end can straddle the trunk, so seat all of it.
+    const ends = limb.filter(i => open.has(weld[i]))
+    if (!ends.length) continue
+    const nearest = ends.reduce((a, b) => spread(b) < spread(a) ? b : a, ends[0])
+    const reach = Math.max(...limb.map(i => points[i].distanceTo(points[limb[0]]))) * .25
+    const base = new Set(ends.filter(i => points[i].distanceTo(points[nearest]) < reach))
+    const seated = limb.filter(i => points[i].y > -.75 && (spread(i) < 1.4 || (base.has(i) && spread(nearest) < 1)))
+    if (!seated.length || seated.length === limb.length) continue
+    // Upright limbs leave the trunk slowly, so their joint covers more bark.
+    const heading = limb.reduce((sum, i) => sum.add(points[i]), new T.Vector3())
+      .divideScalar(limb.length).sub(points[nearest]).normalize()
+    const rise = heading.y
+    const fade = 2.6 + 4 * smoothstep(.6, .95, rise)
+    // Slide the limb's bark so its light and dark streaks run on from the trunk's.
+    const { x: ax, z: az } = section(points[nearest].y)
+    const outward = (i: number) => (points[i].x - ax) * heading.x + (points[i].z - az) * heading.z
+    const front = seated.reduce((a, b) => outward(b) > outward(a) ? b : a)
+    const beside = trunk.reduce((a, b) => points[b].distanceToSquared(points[front]) < points[a].distanceToSquared(points[front]) ? b : a)
+    const du = uv.getX(beside) - uv.getX(front)
+    const dv = uv.getY(beside) - uv.getY(front)
+    for (const i of limb) uv.setXY(i, uv.getX(i) + du, uv.getY(i) + dv)
+    for (const i of limb) {
+      const point = points[i]
+      const { x, z, radius } = section(point.y)
+      const blend = point.y > -.75 ? 1 - smoothstep(1.4, fade, spread(i)) : 0
+      if (!blend) continue
+      // Shade and tint the joint like the bark beside it, or the shallow angle
+      // of an upright limb leaves a hard-edged end lying on the trunk.
+      const bark = trunk.reduce((a, b) => points[b].distanceToSquared(point) < points[a].distanceToSquared(point) ? b : a)
+      const facing = new T.Vector3().fromBufferAttribute(normal, i)
+        .lerp(new T.Vector3(point.x - x, 0, point.z - z).normalize(), blend).normalize()
+      normal.setXYZ(i, facing.x, facing.y, facing.z)
+      if (color) for (let k = 0; k < 3; k++) {
+        color.setComponent(i, k, color.getComponent(i, k) + (color.getComponent(bark, k) - color.getComponent(i, k)) * blend)
+      }
+      if (!seated.includes(i)) continue
+      const scale = Math.min(1, radius * (base.has(i) ? .35 : .6) / Math.hypot(point.x - x, point.z - z))
+      position.setXYZ(i, x + (point.x - x) * scale, point.y, z + (point.z - z) * scale)
+    }
+  }
+  if (color) color.needsUpdate = true
+  uv.needsUpdate = true
+  normal.needsUpdate = true
+  position.needsUpdate = true
+}
 
 export function prepareTrees(assets: Assets, time: { value: number }) {
   const leaves = new T.MeshLambertMaterial({
@@ -57,13 +171,17 @@ export function prepareTrees(assets: Assets, time: { value: number }) {
         #endif
       `)
   }
+  alphaFringe(leaves, 24)
   for (const name of [...trees, 'ficus'] as const) {
     const root = assets.models[name].scene
     if (name !== 'palmtree') root.userData.trunkOrigin = true
     root.traverse(node => {
       if (!(node instanceof T.Mesh)) return
       if (node.material.name === 'Canopy') node.material = leaves
-      else node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => fadeNear(shader)
+      else {
+        if (node.material.name === 'Bark') seatLimbs(node.geometry)
+        node.material.onBeforeCompile = (shader: T.WebGLProgramParametersWithUniforms) => fadeNear(shader)
+      }
       fadeWhole(node.material)
     })
   }
@@ -150,6 +268,7 @@ export function foliageMaterial(map: T.Texture, time: { value: number }) {
         normal = normalize(normal*0.16+mat3(viewMatrix)*vec3(0.,0.87,0.));
       `)
   }
+  alphaFringe(material, 24)
   return material
 }
 
@@ -238,6 +357,12 @@ export class Grove {
     mesh.castShadow = close
     mesh.receiveShadow = true
     group.add(mesh)
+    if (close && material.userData.fringe) {
+      const edge = new T.Mesh(geometry, material.userData.fringe)
+      edge.renderOrder = 1
+      edge.receiveShadow = true
+      group.add(edge)
+    }
     return group
   }
 }

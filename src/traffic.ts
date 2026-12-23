@@ -123,6 +123,7 @@ const lightTraffic = 12
 
 export class Traffic {
   closedStreet?: string
+  private feeders = new Set<string>()
   dropoff?: Point
   // Fewer moving cars, so a timed ride isn't spent in a queue.
   light = false
@@ -131,7 +132,7 @@ export class Traffic {
   private crossing: readonly Crossing[] = []
   private traversing = new Map<Vehicle, { node: Point, from: Street, into: Street }>()
   private city: City
-  private collision: Collision
+  collision: Collision
   private sound: Sound
   private ears = new TrafficEars<Vehicle>()
   private directions: Directions
@@ -143,12 +144,13 @@ export class Traffic {
   private streets: Street[] = []
   private spaces: (Point & { yaw: number })[]
 
-  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, sound: Sound) {
+  constructor(scene: T.Scene, assets: Assets, city: City, directions: Directions, collision: Collision, sound: Sound, populated = true) {
     this.city = city
     this.collision = collision
     this.sound = sound
     this.directions = directions
     this.spaces = city.sites.flatMap(site => (site.parking ?? []).map(([x, z, yaw]) => ({ x, z, yaw })))
+    if (!populated) return
     const make = (kind: Car, slot: number) => {
       const color = kind === 'car' || kind === 'bus' || slot % 3 === 0 ? undefined : finishes[slot % finishes.length]
       const car = new Vehicle(assets, kind, false, color)
@@ -243,6 +245,20 @@ export class Traffic {
     car.place(this.city, pose, turn(car.yaw, pose.yaw, 4, dt))
   }
 
+  // Also close the streets meeting it, so no car waits in a junction the player has to cross.
+  closeRoad(id?: string) {
+    this.closedStreet = id
+    this.feeders.clear()
+    const road = id ? this.city.streets.get(id) : undefined
+    if (!road) return
+    for (const at of [0, road.length]) for (const { street } of this.directions.exits(road, at)) this.feeders.add(street.id)
+    for (const d of this.moving) if (d.car.root.visible && this.closed(d.street)) this.hide(d.car)
+  }
+
+  private closed(street: Street) {
+    return street.id === this.closedStreet || this.feeders.has(street.id)
+  }
+
   clear() {
     for (const car of this.parked) this.hide(car)
     for (const d of this.moving) this.hide(d.car)
@@ -265,7 +281,7 @@ export class Traffic {
     for (const car of this.parked) {
       if (car.root.visible) continue
       const road = this.pickRoad(count++)
-      if (!road || road.id === this.closedStreet || road.halfWidth < 4.65 || road.name === 'Marine Dr') continue
+      if (!road || this.closed(road) || road.halfWidth < 4.65 || road.name === 'Marine Dr') continue
       if (road.reserved) continue
       const near = road.closest(center)
       const sign = this.seed() < 0.5 ? 1 : -1
@@ -385,7 +401,7 @@ export class Traffic {
     for (const driver of this.moving) {
       if (driver.car.root.visible || room-- <= 0) continue
       const road = this.pickRoad(count++)
-      if (road && !road.reserved && road.id !== this.closedStreet) this.spawn(driver, center, road, initial, opening)
+      if (road && !road.reserved && !this.closed(road)) this.spawn(driver, center, road, initial, opening)
     }
   }
 
@@ -394,7 +410,7 @@ export class Traffic {
       street !== d.street && !street.reserved && localStreet(street) && (!street.oneWay || from === 0)
       && (street.name !== 'The Embarcadero' || d.street.name === street.name)
       && street.length > 9 && (d.car.kind !== 'bus' || street.halfWidth >= 5.5)
-      && street.id !== this.closedStreet && (!opening || street.id !== '19507000'))
+      && !this.closed(street) && (!opening || street.id !== '19507000'))
     // Turn around at a dead end rather than blocking everyone behind.
     if (!choices.length) return opening || d.street.oneWay || d.street.name === 'The Embarcadero' || d.street.halfWidth < 3.25 || d.car.kind === 'bus'
       ? undefined : { street: d.street, sign: -d.sign }

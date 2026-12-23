@@ -22,7 +22,6 @@ export class Attendance extends Assignment {
   private wifi = false
   private verified = false
   private remaining = windowSeconds
-  private retry = false
   private session = new DevinSession('workplace / attendance.ts', [
     'I found two data sources for attendance.',
     'What counts as a day in the office?',
@@ -74,8 +73,7 @@ export class Attendance extends Assignment {
   }
 
   protected begin() {
-    this.phase = this.retry ? 'code' : 'brief'
-    this.retry = false
+    this.phase = this.failedBefore ? 'code' : 'brief'
     this.session.reset()
     this.wifi = false
     this.remaining = windowSeconds
@@ -106,6 +104,10 @@ export class Attendance extends Assignment {
   override get result() {
     const source = this.wifi ? 'devices' : 'badges'
     return 'Reported attendance   ' + (100 * this.attendance / this.cars.length) + '%   ·   ' + this.attendance + ' ' + source
+  }
+
+  protected override get interactive() {
+    return this.phase === 'code' || ((this.phase === 'read' || this.phase === 'open') && this.admitted < this.cars.length)
   }
 
   protected get task(): Objective {
@@ -148,7 +150,6 @@ export class Attendance extends Assignment {
     if (this.admitted < this.cars.length) {
       this.remaining -= dt
       if (this.remaining <= 0) {
-        this.retry = true
         sound.loop('engine', 0)
         return this.fail('9:00 AM   ·   ' + this.admitted + ' of 4 checked in.', 10)
       }

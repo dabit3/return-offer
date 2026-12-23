@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Assignment, Crew } from '../src/assignment'
 import { Controls } from '../src/controls'
 import type { Progress } from '../src/career'
-import { offset, type Point } from '../src/math'
+import { bearing, offset, type Point } from '../src/math'
 import { AcquiHireRumor } from '../src/acqui-hire-rumor'
 import { TermSheetWar } from '../src/term-sheet-war'
 import { shots } from '../src/keynote-shot'
@@ -192,8 +192,8 @@ it('does not count a late intercept or carry any saved teammates into a retry', 
   expect(mission.objective?.destination).toBe(mission.site.getObjectByName('kim')!.position)
   expect(mission.objective?.seconds).toBeCloseTo(16.9)
   mission.step(16.8, 0)
-  expect(mission.objective?.cue).toBeUndefined()
-  expect(mission.objective?.goal).toContain('in any order')
+  expect(mission.objective?.cue?.text).toBe('HOLD SHIFT TO SPRINT')
+  expect(mission.objective?.goal).toBe('Run to whoever leaves next')
   expect(mission.objective?.detail).toContain('Kim leaves next')
   runner.position = { ...mission.objective!.destination! }
   mission.step(.1, 0)
@@ -205,7 +205,26 @@ it('does not count a late intercept or carry any saved teammates into a retry', 
   mission.step(.1, 0)
   expect(mission.objective).toMatchObject({ seconds: 12, progress: 0 })
   expect(mission.objective?.detail).toContain('Dev leaves next')
+  expect(mission.objective?.cue?.text).toBe('HOLD SHIFT TO SPRINT')
+})
+
+it.each([
+  ['keyboard', 'HOLD SHIFT TO SPRINT'], ['gamepad', 'HOLD RB TO SPRINT'], ['touch', 'PUSH STICK FULLY TO SPRINT'],
+])('teaches the %s sprint until the player uses it', (device, text) => {
+  const { mission, controls, clearDialogue } = station(AcquiHireRumor)
+  Object.assign(controls, { [device]: true, sprint: false })
   expect(mission.objective?.cue).toBeUndefined()
+  clearDialogue()
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe(text)
+  Object.assign(controls, { sprint: true })
+  mission.step(.1, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  Object.assign(controls, { sprint: false })
+  mission.step(.3, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  mission.step(.2, 0)
+  expect(mission.objective?.cue?.text).toBe(text)
 })
 
 it.each([
@@ -229,6 +248,263 @@ it.each([
   mission.step(mission.objective!.seconds!, 0)
   mission.step(2, 0)
   expect(mission.failure).toBe(failure)
+})
+
+it.each([
+  ['keyboard', 'HOLD O OR DRAG MOUSE', 'hold O or drag mouse'],
+  ['gamepad', 'USE RIGHT STICK', 'use right stick'],
+  ['touch', 'USE RIGHT THUMB', 'use right thumb'],
+])('teaches the %s turn until the player has faced the next marker', (device, cue, advice) => {
+  const { mission, runner, controls, clearDialogue } = station(AcquiHireRumor)
+  Object.assign(controls, { [device]: true, sprint: true })
+  const face = (actor: string, angle: number) => {
+    Object.assign(runner, { yawView: bearing(runner.position, mission.site.getObjectByName(actor)!.position) - angle })
+  }
+  clearDialogue()
+  mission.step(.1, 0)
+  face('dev', 0)
+  controls.lookX = .1
+  mission.step(.1, 0)
+  controls.lookX = 0
+  expect(mission.objective?.cue).toBeUndefined()
+  runner.position = { ...mission.objective!.destination! }
+  mission.step(.1, 0)
+  face('kim', 1.5)
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe('TURN RIGHT TO KIM: ' + cue)
+  face('kim', -1.5)
+  mission.step(3, 0)
+  expect(mission.objective?.cue?.text).toContain('TURN LEFT TO KIM: ')
+  face('kim', 2.9)
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe('TURN RIGHT TO KIM: ' + cue)
+  face('kim', -2.9)
+  mission.step(.1, 0)
+  controls.lookX = .1
+  mission.step(.1, 0)
+  controls.lookX = 0
+  expect(mission.objective?.cue?.text).toContain('TURN LEFT TO KIM: ')
+  face('kim', .3)
+  mission.step(.1, 0)
+  expect(mission.objective?.cue?.text).toBe('CATCH KIM NEXT')
+  mission.step(1.5, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  face('kim', 2.2)
+  mission.step(.1, 0)
+  expect(mission.objective?.cue).toBeUndefined()
+  mission.step(mission.objective!.seconds!, 0)
+  mission.step(2, 0)
+  expect(mission.failure).toMatch(/^Kim left with Parallax. After Dev, turn (left|right) to face Kim: /)
+  expect(mission.failure.replace('hold I', 'hold O')).toContain(advice)
+})
+
+it('points to whoever leaves next right after a save, not to the teammate just delayed', () => {
+  const { mission, runner, clearDialogue } = station(AcquiHireRumor)
+  clearDialogue()
+  mission.step(.1, 0)
+  const at = (name: string) => mission.site.getObjectByName(name)!.position
+  runner.position = { ...mission.objective!.destination! }
+  const facing = bearing(runner.position, at('kim')) - Math.PI / 2
+  Object.assign(runner, { yawView: facing - .8 })
+  mission.step(.1, 0)
+  expect(mission.objective?.goal).toBe('Dev stayed  ·  Toni +6s')
+  expect(mission.objective?.cue?.text).toBe('TURN RIGHT TO KIM: HOLD O OR DRAG MOUSE')
+  mission.step(mission.objective!.seconds!, 0)
+  mission.step(2, 0)
+  expect(mission.failure).toBe('Kim left with Parallax. After Dev, turn right to face Kim: hold O or drag mouse.')
+})
+
+it('says how to find Dev again after running away from him', () => {
+  const { mission, runner, clearDialogue } = station(AcquiHireRumor)
+  clearDialogue()
+  mission.step(.1, 0)
+  Object.assign(runner, { yawView: bearing(runner.position, mission.objective!.destination!) + 2 })
+  mission.step(12, 0)
+  mission.step(2, 0)
+  expect(mission.failure).toBe('Dev left with Parallax. Keep the Dev marker in front of you. To turn, hold I / O or drag mouse.')
+})
+
+it('names the turn and its key again for Toni once the player has already turned to Kim', () => {
+  const { mission, runner, controls, clearDialogue } = station(AcquiHireRumor)
+  const position = (name: string) => mission.site.getObjectByName(name)!.position
+  clearDialogue()
+  mission.step(.1, 0)
+  runner.position = { ...position('dev') }
+  mission.step(.1, 0)
+  Object.assign(runner, { yawView: bearing(runner.position, position('kim')) - 1.5 })
+  controls.lookX = .1
+  mission.step(.1, 0)
+  controls.lookX = 0
+  Object.assign(runner, { yawView: bearing(runner.position, position('kim')) })
+  mission.step(.1, 0)
+  runner.position = { ...position('kim') }
+  mission.step(.1, 0)
+  for (const [angle, cue] of [[2.5, 'TURN RIGHT TO TONI: HOLD O'], [-2.5, 'TURN LEFT TO TONI: HOLD I']] as const) {
+    Object.assign(runner, { yawView: bearing(runner.position, position('toni')) - angle })
+    expect(mission.objective?.cue?.text).toBe(cue + ' OR DRAG MOUSE')
+  }
+})
+
+function rescue() {
+  const { mission, runner, controls, clearDialogue, start } = station(AcquiHireRumor)
+  Object.assign(controls, { touch: true, sprint: true })
+  const position = (name: string) => mission.site.getObjectByName(name)!.position
+  const catchNext = () => {
+    runner.position = { ...mission.objective!.destination! }
+    mission.step(1 / 60, 0)
+  }
+  const begin = () => {
+    clearDialogue()
+    mission.step(1 / 60, 0)
+    catchNext()
+  }
+  // Holds a view, in radians off the marker, and counts the frames each cue is drawn for.
+  const look = (name: string, angle: number, seconds: number) => {
+    const shown: Record<string, number> = {}
+    for (let i = 0; i < Math.round(seconds * 60); i++) {
+      Object.assign(runner, { yawView: bearing(runner.position, position(name)) - angle })
+      mission.step(1 / 60, 0)
+      const text = mission.objective?.cue?.text ?? 'none'
+      shown[text] = (shown[text] ?? 0) + 1
+    }
+    return shown
+  }
+  begin()
+  return { mission, runner, controls, look, catchNext, start, begin }
+}
+const turnTo = (name: string) => `TURN RIGHT TO ${name}: USE RIGHT THUMB`
+
+it.each([0, .5, 1.9, 2.1, 2.19, 2.3, 4])('gives time to read who to catch when the player turns %d seconds after a save', wait => {
+  const { look } = rescue()
+  if (wait) expect(look('kim', 1.5, wait)).toEqual({ [turnTo('KIM')]: Math.round(wait * 60) })
+  const shown = look('kim', .5, 4)
+  expect(Object.keys(shown)).toEqual(['CATCH KIM NEXT', 'none'])
+  expect(shown['CATCH KIM NEXT'] / 60).toBeGreaterThan(1.4)
+  expect(shown['CATCH KIM NEXT'] / 60).toBeLessThan(2.3)
+})
+
+it('shows the turn again whenever the player looks away before reading who to catch', () => {
+  const { look } = rescue()
+  look('kim', 1.5, 2.5)
+  expect(look('kim', .5, .5)).toEqual({ 'CATCH KIM NEXT': 30 })
+  expect(look('kim', 1.5, 1)).toEqual({ [turnTo('KIM')]: 60 })
+  const shown = look('kim', .5, 2)
+  expect(shown['CATCH KIM NEXT'] / 60).toBeCloseTo(1, 1)
+  expect(shown.none).toBeGreaterThan(0)
+  expect(look('kim', .5, 1)).toEqual({ none: 60 })
+})
+
+it.each([['kim', 0], ['toni', 1]] as const)('shows the turn again when the player runs past %s after turning', (name, caught) => {
+  const { mission, runner, controls, look, catchNext, start, begin } = rescue()
+  const turnTo = (name: string) => {
+    controls.lookX = .1
+    look(name, 1.5, .5)
+    controls.lookX = 0
+    look(name, 0, 2)
+  }
+  if (caught) {
+    turnTo('kim')
+    catchNext()
+  }
+  const cue = () => mission.objective?.cue?.text
+  const target = mission.site.getObjectByName(name)!.position
+  turnTo(name)
+  expect(cue()).toBeUndefined()
+
+  // Runs by 3 m to the side, just out of reach, without turning.
+  const run = (ahead: number) => {
+    runner.position = { x: target.x + 3, z: target.z - ahead }
+    Object.assign(runner, { yawView: bearing({ x: 0, z: 1 }, { x: 0, z: 0 }) })
+    mission.step(1 / 60, 0)
+  }
+  for (let ahead = -8; ahead < 2; ahead += .1) {
+    run(ahead)
+    expect(cue()).toBeUndefined()
+  }
+  for (let ahead = 4; ahead < 12; ahead += .1) {
+    run(ahead)
+    expect(cue()).toMatch(new RegExp(`^TURN (LEFT|RIGHT) TO ${name.toUpperCase()}: USE RIGHT THUMB$`))
+  }
+  expect(look(name, 0, .5)).toEqual({ none: 30 })
+  expect(look(name, 2, .5)).toEqual({ none: 30 })
+
+  run(4)
+  run(12)
+  expect(cue()).toMatch(/^TURN/)
+  // Running back toward them still facing away keeps the cue up.
+  run(4)
+  expect(cue()).toMatch(/^TURN/)
+  catchNext()
+  expect(cue() ?? '').not.toContain(name.toUpperCase())
+  mission.leave()
+  start()
+  begin()
+  look('kim', 0, .5)
+  expect(look('kim', 0, 3)).toEqual({ 'CATCH KIM NEXT': expect.any(Number), none: expect.any(Number) })
+})
+
+it('holds the turn cue steady straight behind the player and at the edge of view', () => {
+  const { mission, look } = rescue()
+  const cue = () => mission.objective?.cue?.text
+  look('kim', 3, .1)
+  const first = cue()
+  for (const angle of [3.1, -3.1, 3.05, -3.05]) expect(look('kim', angle, .1)).toEqual({ [first!]: 6 })
+  look('kim', -2, .1)
+  expect(cue()).toBe('TURN LEFT TO KIM: USE RIGHT THUMB')
+  for (const angle of [-.74, -.7, -.74, -.65]) expect(look('kim', angle, .1)).toEqual({ [cue()!]: 6 })
+  for (const angle of [-.55, -.7, -.65]) expect(look('kim', angle, .1)).toEqual({ 'CATCH KIM NEXT': 6 })
+  look('kim', -.8, 1 / 60)
+  const shown = look('kim', -.5, .6)
+  expect(shown['TURN LEFT TO KIM: USE RIGHT THUMB'] / 60).toBeCloseTo(.4, 1)
+  expect(shown['CATCH KIM NEXT']).toBeGreaterThan(0)
+})
+
+it('keeps a turn cue that starts on the frame of a save up long enough to read', () => {
+  const { mission, runner, look, catchNext } = rescue()
+  look('kim', 0, 2)
+  const at = (name: string) => mission.site.getObjectByName(name)!.position
+  Object.assign(runner, { yawView: bearing(at('kim'), at('toni')) - .8 })
+  catchNext()
+  expect(mission.objective?.cue?.text).toBe(turnTo('TONI'))
+  expect(look('toni', .5, .3)).toEqual({ [turnTo('TONI')]: 18 })
+})
+
+it('starts over for each new teammate and each retry', () => {
+  const { mission, look, catchNext, start, begin } = rescue()
+  look('kim', .5, 3)
+  catchNext()
+  expect(look('toni', 1.5, 3)).toEqual({ [turnTo('TONI')]: 180 })
+  const shown = look('toni', .5, 2)
+  expect(Object.keys(shown)).toEqual(['CATCH TONI NEXT', 'none'])
+  expect(shown['CATCH TONI NEXT'] / 60).toBeGreaterThan(1.4)
+
+  mission.leave()
+  start()
+  begin()
+  expect(look('kim', 1.5, 3)).toEqual({ [turnTo('KIM')]: 180 })
+  expect(look('kim', .5, 1)).toEqual({ 'CATCH KIM NEXT': 60 })
+})
+
+it('keeps the next name clear of saved teammates', () => {
+  const { mission, runner, clearDialogue } = station(AcquiHireRumor)
+  const tags = () => {
+    const found: { visible: boolean, renderOrder: number }[] = []
+    mission.site.traverse(o => { if ('isSprite' in o) found.push(o) })
+    return found
+  }
+  clearDialogue()
+  mission.step(.1, 0)
+  runner.position = { ...mission.objective!.destination! }
+  mission.step(.1, 0)
+  mission.step(.1, 0)
+  expect(tags().map(t => t.renderOrder)).toEqual([0, 1, 2])
+  expect(tags().every(t => t.visible)).toBe(true)
+  mission.step(2.2, 0)
+  expect(tags().map(t => t.visible)).toEqual([false, true, true])
+  runner.position = { ...mission.objective!.destination! }
+  mission.step(.1, 0)
+  mission.step(.1, 0)
+  expect(tags().map(t => t.visible)).toEqual([false, true, true])
 })
 
 function keynote() {

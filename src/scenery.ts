@@ -34,7 +34,32 @@ interface Instance {
   matrix: T.Matrix4
 }
 
-function instances(template: T.Object3D, matrices: T.Matrix4[], shadow: boolean) {
+// Without multisampling an alpha cutout steps along every leaf. Cover the
+// last pixel outside the cutoff in a second, blended pass near the camera.
+export function alphaFringe(material: T.Material, reach: number) {
+  const cutoff = material.alphaTest.toFixed(3)
+  const fringe = material.clone()
+  fringe.alphaTest = 0
+  fringe.transparent = true
+  fringe.depthWrite = false
+  // Split passes flip back-face normals differently from the opaque leaf.
+  fringe.forceSinglePass = true
+  const base = material.onBeforeCompile
+  fringe.onBeforeCompile = (shader, renderer) => {
+    base.call(fringe, shader, renderer)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+      float slope = clamp(fwidth(diffuseColor.a), .02, ${cutoff} * .8);
+      if (diffuseColor.a >= ${cutoff}) discard;
+      diffuseColor.a = clamp(1. + (diffuseColor.a - ${cutoff}) / slope, 0., 1.)
+        * (1. - smoothstep(${(reach * .7).toFixed(1)}, ${reach.toFixed(1)}, length(vViewPosition)));
+      if (diffuseColor.a < .02) discard;
+    `)
+  }
+  fringe.customProgramCacheKey = () => material.customProgramCacheKey() + ':fringe'
+  material.userData.fringe = fringe
+}
+
+function instances(template: T.Object3D, matrices: T.Matrix4[], shadow: boolean, near = false) {
   const group = new T.Group()
   template.traverse(part => {
     if (!(part instanceof T.Mesh)) return
@@ -48,6 +73,13 @@ function instances(template: T.Object3D, matrices: T.Matrix4[], shadow: boolean)
     mesh.receiveShadow = true
     group.add(mesh)
     if (part.material.userData.ghost) group.add(ghostOf(mesh, part.material.userData.ghost))
+    const fringe = near && part.material.userData.fringe
+    if (!fringe) return
+    const edge = new T.InstancedMesh(part.geometry, fringe, matrices.length)
+    edge.instanceMatrix = mesh.instanceMatrix
+    edge.renderOrder = 1
+    edge.receiveShadow = true
+    group.add(edge)
   })
   return group
 }
@@ -58,7 +90,7 @@ export function placeBatch(group: T.Group, template: T.Group, matrices: T.Matrix
   template.updateMatrixWorld(true)
   const distant = template.getObjectByName('distant')
   if (!distant) {
-    group.add(instances(template, matrices, shadow))
+    group.add(instances(template, matrices, shadow, true))
     return
   }
   distant.removeFromParent()
@@ -83,7 +115,7 @@ export function placeBatch(group: T.Group, template: T.Group, matrices: T.Matrix
     }
     lod.position.multiplyScalar(1 / patch.length)
     const level = (source: T.Object3D, distance: number, cast: boolean) => {
-      const batch = instances(source, patch, cast)
+      const batch = instances(source, patch, cast, distance === 0)
       batch.position.copy(lod.position).negate()
       lod.addLevel(batch, distance, 0.08)
     }

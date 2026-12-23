@@ -73,6 +73,10 @@ export class Delivery extends Assignment {
     return distance(this.crew.runner.position, this.robot.root.position) <= 3.1
   }
 
+  protected override get interactive() {
+    return this.phase === 'chase' || (this.phase === 'locked' && !this.crew.sound.speaking)
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     const { sound, controls } = this.crew

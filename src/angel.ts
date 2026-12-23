@@ -167,6 +167,11 @@ export class Angel extends Assignment {
 
   private get nearIsaac() { return distance(this.crew.runner.position, isaac) < 2.3 }
 
+  protected override get interactive() {
+    return ['chase', 'return', 'lost'].includes(this.phase) ||
+      (!this.crew.sound.speaking && ['books', 'wire', 'post'].includes(this.phase))
+  }
+
   protected get task(): Objective {
     if (this.phase === 'chase') {
       return {
@@ -262,6 +267,7 @@ export class Angel extends Assignment {
     if (this.clock >= wind) {
       for (const page of this.pages) page.visible = false
       this.phase = 'lost'
+      this.mistake()
       sound.play('fail', 0.53)
       this.say(42)
     }
@@ -290,6 +296,7 @@ export class Angel extends Assignment {
         sound.play('page', 0.83)
         if (this.selected === 2) this.startChase()
         else {
+          this.mistake()
           this.checked.add(this.selected)
           if (this.selected === 0) this.say(39, 41)
           else this.say(12, 19)

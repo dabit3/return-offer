@@ -108,6 +108,7 @@ export class Hud {
   radioBounds?: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
   private streetAnchor = new T.Vector3()
   private bannerBounds?: Bounds
+  private cueBounds?: Bounds
   private stuntBounds?: Bounds
   private reconnectNotice = new ReconnectNotice()
 
@@ -305,6 +306,17 @@ export class Hud {
       else y = heat.y + heat.h + 58
     }
     const radio = this.radioBounds, k = this.scale
+    const gauge = data.drive && !data.drive.cockpit && !this.crowded ? this.speedometerBox() : undefined
+    if (gauge?.tucked) {
+      // The radio button sits left of the gauge, so the marker keeps to the gap between them.
+      const top = this.missionBottom + 60 / k, bottom = Math.max(top + 44 / k, gauge.y + gauge.h, radio ? radio.bottom / k : 0)
+      if (y > top && y - 52 < bottom) {
+        const from = 160 / k + w / 2, to = gauge.x - 4 - w / 2
+        const shown = from < to ? clamp(x, from, to) : (from + to) / 2
+        if (!off) turn = -Math.atan2(x - shown, 58)
+        x = shown
+      }
+    }
     if (radio && x + w / 2 > radio.left / k && x - w / 2 < radio.right / k && y > radio.top / k && y - 52 < radio.bottom / k) {
       const below = radio.bottom / k + 58
       if (below < this.height - 60) y = below
@@ -1085,13 +1097,25 @@ export class Hud {
       const panel = this.missionBounds
       const font = 'italic 800 ' + (compact ? 24 : 29) * unit + 'px ' + condensed
       this.c.font = font
-      const w = Math.min(lane.w, 420 * unit, this.c.measureText(task.cue.text).width + 40 * unit)
+      const natural = Math.min(420 * unit, this.c.measureText(task.cue.text).width + 40 * unit)
+      let w = Math.min(lane.w, natural)
       const h = this.cueHeight
       const center = this.width / 2
       const beside = !compact && (!panel || center - w / 2 > panel.x + panel.w + 14)
-      const x = beside ? center : lane.x + lane.w / 2
+      let x = beside ? center : lane.x + lane.w / 2
       const y = this.portraitPager(task) ? this.missionBottom + bannerGap + h / 2 :
         beside ? 77 : promptTop - h / 2 - (task.prompt ? 9 * unit : 0)
+      const { stick } = this.controls
+      const reach = (stickTravel + thumbRadius + 3) / this.scale
+      if (stick && task.cue.footer === undefined && Math.abs(stick.y / this.scale - y) < reach + h / 2 &&
+        Math.abs(stick.x / this.scale - x) < reach + w / 2) {
+        const before = stick.x / this.scale - reach, after = stick.x / this.scale + reach
+        const end = lane.x + lane.w
+        const [left, right] = end - after >= Math.min(natural, before - lane.x) ? [after, end] : [lane.x, before]
+        w = Math.min(natural, right - left)
+        x = clamp(x, left + w / 2, right - w / 2)
+      }
+      this.cueBounds = { x: x - w / 2, y: y - h / 2, w, h }
       this.box(x - w / 2, y - h / 2, w, h, task.cue.warning ? coral : mint, 5)
       this.text(task.cue.text, x, y, font, ink, 'center', w - 20)
     }
@@ -1389,7 +1413,9 @@ export class Hud {
       return { x, y, w, h, lines }
     }
     let box = place(this.bottomLane(), prompt ? this.promptLayout(prompt, promptY).top - bannerGap : bottom)
-    if (driving && this.tightTouch && box.y < this.missionBottom) {
+    const tucked = this.speedBounds && this.speedometerBox().tucked
+    const underView = box.x + box.w > this.width - 58 / this.scale && box.y < 158 / this.scale
+    if (driving && this.tightTouch && (tucked || underView || box.y < this.missionBottom)) {
       const beside = place(this.besideButtons, this.height)
       if (!this.crowded || beside.y >= this.crowded.y + this.crowded.h) box = beside
     }
@@ -1490,7 +1516,7 @@ export class Hud {
     const visible = Math.abs(screen.x) < 0.94 && Math.abs(screen.y) < 0.9 &&
       screen.z > (camera.reversedDepth ? 0 : -1) && screen.z < 1
     if (!visible && !reaction) return
-    const heading = reaction ? { pedestrian: 'PEDESTRIAN', driver: 'DRIVER', scooter: 'SCOOTER RIDER', cyclist: 'CYCLIST' }[kind] : 'OVERHEARD'
+    const heading = reaction ? { pedestrian: 'PEDESTRIAN', driver: 'DRIVER', scooter: 'SCOOTER RIDER', cyclist: 'CYCLIST', drifter: 'LOCAL' }[kind] : 'OVERHEARD'
     const accent = reaction ? yellow : mint
     const anchorX = (0.5 + screen.x * 0.5) * this.width
     if (this.controls.touch && this.controls.compactTouchLayout) {
@@ -1691,13 +1717,18 @@ export class Hud {
           bottom = Math.min(bottom, (stick.y - 60) / this.scale - 10)
         }
       }
-      if (bubble && x + w > bubble.x - 10 && x < bubble.x + bubble.w + 10 &&
-        bottom > bubble.y - 10 && bottom - h < bubble.y + bubble.h + 10) bottom = bubble.y - 10
+      for (const b of [bubble, this.cueBounds]) {
+        if (b && x + w > b.x - 10 && x < b.x + b.w + 10 &&
+          bottom > b.y - 10 && bottom - h < b.y + b.h + 10) bottom = b.y - 10
+      }
       if (data.objective && x < 458) top = Math.max(top, 205)
       if (data.objective?.cue && x < this.width / 2 + 203) top = Math.max(top, this.width < 1200 ? 214 : 107)
       if (bottom - h >= top) return { x, y: bottom - h, w, h }
     }
-    let bounds = buttons && this.layout.compact && this.width > this.height ? undefined : place(right)
+    const exit = buttons?.get('KeyF')
+    const beside = exit && this.speedBounds && this.speedometerBox().tucked
+      ? (exit.x - exit.radius) / this.scale - 10 - maxSlide : right
+    let bounds = buttons && this.layout.compact && this.width > this.height ? undefined : place(beside)
     if (!bounds && buttons && this.width > this.height) {
       let edge = right
       for (const { x, radius } of buttons.values()) {
@@ -1727,17 +1758,28 @@ export class Hud {
     c.restore()
   }
 
-  private speedometer(drive: NonNullable<Display['drive']>, line?: Subtitle) {
-    const { compact, narrow, short, edge, unit } = this.layout
-    const speed = Math.round(Math.abs(drive.speed) * 2.23694)
-    const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
+  private speedometerBox() {
+    const { compact, narrow, edge, unit } = this.layout
+    const { touch } = this.controls
     const u = compact ? Math.max(unit * .85, .59 / this.scale) : unit
+    // On short upright phones the small gauge fits between the phone button and EXIT.
+    const phoneBottom = 206 / this.scale
+    const tucked = touch && narrow && !this.layout.short && innerWidth <= 492 && innerHeight >= 430
+      && this.height - 100 * u - 210 / this.scale < phoneBottom
+    const short = this.layout.short || tucked
     const w = (short ? 154 : 182) * u
     const h = (short ? 49 : 100) * u
     const x = this.width - edge - w - (narrow && !short && innerHeight < 430 ? 62 / this.scale : 0)
-    const y = !this.controls.touch ? this.height - h - edge :
+    const y = !touch ? this.height - h - edge : tucked ? phoneBottom :
       narrow && !short ? this.height - h - (innerHeight < 430 ? 114 : 210) / this.scale :
         (this.layout.thumb ? this.layout.thumb + 12 : 60) / this.scale
+    return { x, y, w, h, u, short, tucked }
+  }
+
+  private speedometer(drive: NonNullable<Display['drive']>, line?: Subtitle) {
+    const speed = Math.round(Math.abs(drive.speed) * 2.23694)
+    const gear = drive.speed < -0.24 ? 'R' : speed === 0 ? 'N' : 'D' + drive.gear
+    const { x, y, w, h, u, short } = this.speedometerBox()
     if (line) {
       // Phones have no room for both, so the gauge gives way until the caption ends.
       const caption = this.subtitleLayout(line)
@@ -1815,6 +1857,10 @@ export class Hud {
     if (best && !full) {
       lines.push(...this.lines(best.label + ': ' + best.gain.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font: meta, color: yellow })))
+    }
+    if (!best && card && card.outlook) {
+      lines.push(...this.lines(card.outlook.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
+        .map(text => ({ text, font: meta, color: mint })))
     }
     const roomy = (dense ? 24 : this.layout.thumb ? 21 : short ? 24 : 31) * unit
     const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) : roomy
@@ -1920,7 +1966,7 @@ export class Hud {
     if (showNotice) this.reconnectNotice.watch(c, Math.min(devicePixelRatio, 2))
     this.bannerBounds = undefined
     this.stuntBounds = undefined
-    this.missionBounds = undefined
+    this.missionBounds = this.cueBounds = undefined
     this.speedBounds = undefined
     this.crowded = undefined
     this.controls.panel = undefined
@@ -1929,6 +1975,12 @@ export class Hud {
     const touch = this.controls.touch
     // Keep the opening flyover clear of everything but the skip hint.
     if (data.flyover) {
+      // An invisible texel keeps the radar map decoded and uploaded, so the radar's first frame doesn't stall.
+      if (this.map.naturalWidth) {
+        c.globalAlpha = 1 / 255
+        c.drawImage(this.map, 0, 0, 1, 1, 0, 0, 1, 1)
+        c.globalAlpha = 1
+      }
       if (data.tip) this.tip(this.tipLayout(data.tip))
       return
     }
@@ -2032,7 +2084,8 @@ export class Hud {
       this.challenge(data.objective, promptY, bannerBottom)
     }
     if (data.ready && !data.objective?.prompt) this.prompt(touch ? 'GO' : this.controls.gamepad ? 'LS' : 'W',
-      touch ? 'Drag left to run and right to look' : 'Run after the car', promptY)
+      touch ? 'Drag left to run and right to look'
+        : 'Run after the car. ' + (this.controls.gamepad ? 'Use right stick to turn' : 'Hold I / O or drag mouse to turn'), promptY)
     const wide = !touch && this.width > 900
     let tip = data.tip && !result && wide ? this.tipLayout(data.tip) : undefined
     if (tip && showNotice && !this.tipFits(tip)) tip = undefined

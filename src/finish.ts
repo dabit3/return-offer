@@ -59,7 +59,7 @@ export class Finish {
   open(career: Career, first: boolean, better?: BetterRun) {
     const { summary } = career
     const { title, detail } = endingCopy(summary)
-    const { score, scored, missions, time, errors, earned, bonus } = summary
+    const { score, scored, missions, time, errors, earned, bonus, sideGoal } = summary
     this.score = score
     const find = (name: string) => this.results.querySelector<HTMLElement>('.finish-' + name)!
     find('title').textContent = title
@@ -74,7 +74,7 @@ export class Finish {
       }))
     find('note').textContent = scored < missions
       ? scored + '/' + missions + ' missions scored. Earlier clears on this save have no recorded time.'
-      : first ? 'Includes ' + dollars(bonus) + ' score bonus' : 'Replay finished. Your campaign score is unchanged.'
+      : first ? 'Includes ' + dollars(bonus) + ' score bonus. ' + sideGoal + '.' : 'Replay finished. Your campaign score is unchanged.'
     find('better').textContent = first && better ? better.label + ': ' + better.gain.replace(/ +/g, ' ') : ''
     const sharing = career.campaign.panel(career)
     find('share').replaceChildren(...(sharing ? [sharing] : []))

@@ -258,6 +258,11 @@ export class Pedestrians {
     return true
   }
 
+  // Mission crowds are not solid, so the follow camera can pass through one.
+  clearCamera(camera?: Point) {
+    for (const { actor } of this.walkers) actor.model.visible = !camera || distance(actor.position, camera) > 1.15
+  }
+
   recycleBlocked(player: Point, clock: number, camera: T.PerspectiveCamera) {
     if (clock < this.nextRecycle) return
     this.nextRecycle = clock + 0.55
@@ -747,6 +752,7 @@ export class Pedestrians {
         actor.root.visible = false
         continue
       }
+      actor.detail(span)
       w.elapsed += dt
       w.clock += dt
       if (span < 44 || w.elapsed > 0.055) {
