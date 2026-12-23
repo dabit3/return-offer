@@ -294,7 +294,7 @@ export class World {
       const edges = curbs(this.city, block.sections, this.curb)
       if (edges) next.roads.add(edges)
       if (block.corners.length) {
-        next.crossings = new Crossings(this.city, block.corners, this.assets)
+        next.crossings = new Crossings(this.city, block.corners, this.assets, this.collision)
         next.crossings.update(this.time.value)
         next.roads.add(next.crossings)
         this.crossings.add(next.crossings)

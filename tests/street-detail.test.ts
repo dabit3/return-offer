@@ -285,6 +285,7 @@ it.each([
   ['8050201', 1, 'Higuera'],
   ['8772101', 1, 'Douglass'],
   ['9151101', 1, 'Trumbull'],
+  ['8456101', 1, 'Octavia'],
 ] as const)('shows the walk phase from both lanes on both curbs at %s:%i (%s)', async (id, end, cross) => {
   const ctx = new Proxy({}, { get: () => () => {} })
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) })
@@ -300,7 +301,7 @@ it.each([
       const neighbor = city.streets.get('6910000')!.controls[0]
       poles.push(corners.find(c => c.control === neighbor)!)
     }
-    const model = new Crossings(city, poles, { object: () => new Group() } as unknown as Assets)
+    const model = new Crossings(city, poles, { object: () => new Group() } as unknown as Assets, collision)
     const panel = model['panels']!.mesh
     const uv = panel.geometry.getAttribute('uv')
     for (const [phase, cell] of [[16, 10], [19, 9], [24, 4], [28, 0]]) {
