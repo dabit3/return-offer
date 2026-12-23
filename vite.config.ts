@@ -12,7 +12,7 @@ export default defineConfig({
   plugins: [{
     name: 'return-offer-mobile-textures',
     async config(_config, { isPreview, mode }) {
-      if (!isPreview && mode !== 'test') await mobileAssets()
+      if (!isPreview && mode !== 'test' && mode !== 'scorer') await mobileAssets()
     },
   }, {
     name: 'return-offer-fundraises',
