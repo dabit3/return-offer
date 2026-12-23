@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { verifiedFinish } from '../score-viewer/api/score.ts'
-import { campaignScore, totalScore } from '../src/scoring.ts'
+import { allSideJobsPoints, campaignScore, missionCents, pointsPerCent, sideJobCount, totalScore } from '../src/scoring.ts'
 import { batchSize, tick, validFrame } from '../src/story-input.ts'
 import { digest, Invalid, type Ledger } from './ledger.ts'
 import { Replay } from './replay/client.ts'
@@ -148,14 +148,22 @@ export class Campaigns {
     return (JSON.parse(row.state) as ReplayState).side ? { ...status, phase: 'ready' as const } : status
   }
 
-  private finalScore(progress: ReplayState['progress']) {
+  private finalScore(progress: ReplayState['progress'], scale: 'current' | 'v62') {
     const ids = progress.completed
     const runs = ids.map(id => progress.runs?.[id])
     if (ids.length !== missionCount || new Set(ids).size !== missionCount ||
         ids[0] !== 'localhost' || ids.at(-1) !== 'returnoffer' ||
         runs.some(run => !run || !Number.isSafeInteger(run.activeMs) || run.activeMs <= 0 ||
           !Number.isSafeInteger(run.errors) || run.errors < 0)) throw new Invalid(422)
-    return totalScore(runs.map(run => run!), progress.side)
+    const missions = runs.map(run => run!)
+    const total = totalScore(missions, progress.side)
+    if (scale === 'current') return total
+
+    // v62 serves the stored link verbatim. It rounded each clear, not the final total.
+    const jobs = Object.values(progress.side?.runs ?? {})
+    const sweep = jobs.length >= sideJobCount ? allSideJobsPoints / pointsPerCent : 0
+    const score = [...missions, ...jobs].reduce((sum, run) => sum + missionCents(run), sweep)
+    return { ...total, score }
   }
 
   private receipt(link: string) {
@@ -169,7 +177,7 @@ export class Campaigns {
     if (phase !== 'ready') throw new Invalid(422)
     const id = previous ? this.receipt(previous)?.id : uid()
     if (!id) throw new Invalid(422)
-    return this.signedLink(id, this.finalScore(progress), finishedAt)
+    return this.signedLink(id, this.finalScore(progress, 'v62'), finishedAt)
   }
 
   // Rescore a previously signed finish from the server's first clears only.
@@ -177,7 +185,7 @@ export class Campaigns {
   private currentLink(link: string, progress: ReplayState['progress']) {
     const prior = this.receipt(link)
     if (!prior) return null
-    const score = this.finalScore(progress)
+    const score = this.finalScore(progress, 'current')
     if (prior.activeMs !== score.activeMs || prior.errors !== score.errors || prior.bonus !== score.bonus) return null
     if (prior.score === score.score && link.startsWith(this.origin + '/score/')) return link
     return this.signedLink(prior.id, score, prior.finishedAt)
