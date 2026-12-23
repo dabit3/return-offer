@@ -3,7 +3,8 @@ import { mkdirSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { campaignScore, totalScore } from '../src/scoring.ts'
+import { verifiedFinish } from '../score-viewer/api/score.ts'
+import { allSideJobsPoints, campaignScore, missionCents, pointsPerCent, sideJobCount, totalScore } from '../src/scoring.ts'
 import { batchSize, tick, validFrame } from '../src/story-input.ts'
 import { digest, Invalid, type Ledger } from './ledger.ts'
 import { Replay } from './replay/client.ts'
@@ -124,7 +125,9 @@ export class Campaigns {
 
   private status(row: Row, restart = false): Status {
     const state: ReplayState = JSON.parse(row.state)
-    return { ...summary(row, state, restart, this.interrupted(row, state)), build: this.replay.build }
+    const status = summary(row, state, restart, this.interrupted(row, state))
+    if (row.link) status.link = this.currentLink(row.link, state.progress)
+    return { ...status, build: this.replay.build }
   }
 
   // The next accepted batch replaces both the displacement flag and the timestamp.
@@ -145,17 +148,50 @@ export class Campaigns {
     return (JSON.parse(row.state) as ReplayState).side ? { ...status, phase: 'ready' as const } : status
   }
 
-  // Side jobs finished after the campaign sign a higher score for the same run ID.
-  private finish({ progress, phase }: ReplayState, finishedAt: number, previous: string | null) {
-    if (progress.completed.length < missionCount) return null
+  private finalScore(progress: ReplayState['progress'], scale: 'current' | 'v62') {
     const ids = progress.completed
     const runs = ids.map(id => progress.runs?.[id])
-    if (phase !== 'ready' || ids.length !== missionCount || new Set(ids).size !== missionCount ||
+    if (ids.length !== missionCount || new Set(ids).size !== missionCount ||
         ids[0] !== 'localhost' || ids.at(-1) !== 'returnoffer' ||
         runs.some(run => !run || !Number.isSafeInteger(run.activeMs) || run.activeMs <= 0 ||
           !Number.isSafeInteger(run.errors) || run.errors < 0)) throw new Invalid(422)
-    const score = totalScore(runs.map(run => run!), progress.side)
-    const id = previous ? new URL(previous).pathname.slice('/score/'.length) : uid()
+    const missions = runs.map(run => run!)
+    const total = totalScore(missions, progress.side)
+    if (scale === 'current') return total
+
+    // v62 serves the stored link verbatim. It rounded each clear, not the final total.
+    const jobs = Object.values(progress.side?.runs ?? {})
+    const sweep = jobs.length >= sideJobCount ? allSideJobsPoints / pointsPerCent : 0
+    const score = [...missions, ...jobs].reduce((sum, run) => sum + missionCents(run), sweep)
+    return { ...total, score }
+  }
+
+  private receipt(link: string) {
+    const url = URL.parse(link)
+    if (url?.protocol === 'https:') return verifiedFinish(url.pathname + url.search, this.key)
+  }
+
+  // Side jobs finished after the campaign sign a higher score for the same run ID.
+  private finish({ progress, phase }: ReplayState, finishedAt: number, previous: string | null) {
+    if (progress.completed.length < missionCount) return null
+    if (phase !== 'ready') throw new Invalid(422)
+    const id = previous ? this.receipt(previous)?.id : uid()
+    if (!id) throw new Invalid(422)
+    return this.signedLink(id, this.finalScore(progress, 'v62'), finishedAt)
+  }
+
+  // Rescore a previously signed finish from the server's first clears only.
+  // Preserve the public ID and time, and leave the stored proof untouched.
+  private currentLink(link: string, progress: ReplayState['progress']) {
+    const prior = this.receipt(link)
+    if (!prior) return null
+    const score = this.finalScore(progress, 'current')
+    if (prior.activeMs !== score.activeMs || prior.errors !== score.errors || prior.bonus !== score.bonus) return null
+    if (prior.score === score.score && link.startsWith(this.origin + '/score/')) return link
+    return this.signedLink(prior.id, score, prior.finishedAt)
+  }
+
+  private signedLink(id: string, score: ReturnType<typeof totalScore>, finishedAt: number) {
     const record = { v: 1, id, ...score, missions: missionCount, finishedAt }
     const payload = Buffer.from(JSON.stringify(record)).toString('base64url')
     const signature = sign(null, Buffer.from('return-offer:finish:v1:' + payload), this.key).toString('base64url')

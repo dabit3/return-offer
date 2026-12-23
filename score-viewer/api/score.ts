@@ -22,7 +22,7 @@ function verificationKey() {
   } catch { /* Missing and invalid configuration both fail closed. */ }
 }
 
-function verifiedFinish(url: string, key: KeyObject): Finish | undefined {
+export function verifiedFinish(url: string, key: KeyObject): Finish | undefined {
   // Only the path identifies a run. Never take the ID or score from query parameters.
   const path = /^\/score\/([0-9a-f]{32})\?/.exec(url)
   if (!path) return

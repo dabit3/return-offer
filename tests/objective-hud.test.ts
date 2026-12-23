@@ -182,8 +182,8 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
   'reserves room for Fast travel and Share fundraise below a scored act at %i×%i', (width, height) => {
     const { hud, controls, box, text, scale } = setup({ title: 'Pitch', goal: '' }, width, height)
     const completion = '$3,500,000 raised   ·   New personal best'
-    const scorecard = { heading: '+56,821 pts   /   +$8,400 bonus', detail: '22.80s active   ·   2 errors   ·   522,000 pts total',
-      better: [{ label: 'No errors', gain: '+18,182 pts   /   +$4,545' }, { label: 'No errors, 10s faster', gain: '+30,682 pts   /   +$7,670' }],
+    const scorecard = { heading: '+568,210,457 pts   /   +$8,400 bonus', detail: '22.800s active   ·   2 errors   ·   5,220,004,579 pts total',
+      better: [{ label: 'No errors', gain: '+181,820,149 pts   /   +$4,545' }, { label: 'No errors, 10s faster', gain: '+306,820,149 pts   /   +$7,670' }],
       outlook: 'Worth +$7,670 by mission 25' }
     hud.draw({ title: '', sound: 'on', completion, scorecard, actComplete: 'Act I complete' } as Display)
     const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +[·/] +| +/g, ' ')
@@ -191,7 +191,7 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
       .join(' ').replace(/ +[·/] +| +/g, ' ')
     expect(labels.startsWith(summary)).toBe(true)
     expect(labels).toContain('No errors, 10s faster')
-    expect(labels).toContain('+30,682 pts +$7,670')
+    expect(labels).toContain('+306,820,149 pts +$7,670')
     const [left, top, w, h] = box.mock.calls[0]
     const map = controls.touchLayout().get('KeyM')!
     expect((left + w) * scale < map.x - map.radius || top * scale > map.y + map.radius).toBe(true)
@@ -206,8 +206,8 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
 
 it.each([[320, 568], [390, 844], [568, 320], [844, 390], [1280, 720]])('explains the side job bonus on the result card at %i×%i', (width, height) => {
   const { hud, box, text, scale } = setup({ title: '', goal: '' }, width, height)
-  const scorecard = { heading: '+52,113 pts', detail: '27.57s active   ·   0 errors   ·   5,686,672 pts total', better: [],
-    outlook: '+3,900,000 pts for finishing all 15 side jobs' }
+  const scorecard = { heading: '+521,130,697 pts', detail: '27.570s active   ·   0 errors   ·   56,866,722,703 pts total', better: [],
+    outlook: '+39,000,000,000 pts for finishing all 15 side jobs' }
   hud.draw({ title: '', sound: 'on', completion: 'Ferry Dash cleared · Course result 25.57 s (−2 s for a clean run) · Best 25.57 s · #4/4', scorecard } as unknown as Display)
   const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/\s+/g, ' ')
   expect(labels).toContain(scorecard.outlook)
@@ -219,14 +219,14 @@ it.each([[320, 568], [390, 844], [568, 320], [844, 390], [1280, 720]])('explains
 
 it.each([[240, 135], [320, 568], [390, 844], [844, 390], [1024, 649], [1280, 720]])('keeps result times and side job counts whole, with no separator at a row end, at %i×%i', (width, height) => {
   const { hud, text } = setup({ title: '', goal: '' }, width, height)
-  const scorecard = { heading: '+63,739 pts', detail: '17.07s active   ·   0 errors   ·   6,963,736 pts total', better: [] }
+  const scorecard = { heading: '+637,390,509 pts', detail: '17.070s active   ·   0 errors   ·   69,637,360,048 pts total', better: [] }
   const words = (value: string) => value.replace(/[\s·]+/g, ' ')
   // Different lengths put the line break at every point in the result.
   for (let i = 0; i < 40; i++) {
     for (const completion of ['Course result 17.07 s · Best 17.07 s · #1/4   ·   Garage cash +$145',
       'Course result 25.57 s (−2 s for a clean run)  ·  Best 25.57 s  ·  #4/4']) {
       text.mockClear()
-      const outlook = 'x'.repeat(i) + ' +3,900,000 pts for finishing all 15 side jobs'
+      const outlook = 'x'.repeat(i) + ' +39,000,000,000 pts for finishing all 15 side jobs'
       hud.draw({ title: '', sound: 'on', completion: 'x'.repeat(i) + ' ' + completion, scorecard: { ...scorecard, outlook } } as unknown as Display)
       const lines = text.mock.calls.map(([s]) => s)
       expect(lines.some(line => line.replace(/\s/g, ' ').includes('15 side jobs'))).toBe(true)
@@ -1286,8 +1286,8 @@ it.each([[240, 135], [256, 144], [280, 140], [320, 150], [320, 176], [380, 176],
 
 it.each([[320, 440], [320, 568], [360, 640], [390, 844], [430, 932], [480, 176], [568, 320], [667, 375], [844, 390]])(
   'keeps an in-car result clear of the speed, stars, caption and buttons at %i×%i', (width, height) => {
-    const scorecard = { heading: '+55,247 pts', detail: '24.30s active   ·   0 errors   ·   55,247 pts total', better: [],
-      outlook: 'Finish 14 more side jobs for +3,900,000 pts' }
+    const scorecard = { heading: '+552,470,428 pts', detail: '24.300s active   ·   0 errors   ·   552,470,428 pts total', better: [],
+      outlook: 'Finish 14 more side jobs for +39,000,000,000 pts' }
     const line = { speaker: 'VC passenger', text: 'You beat the ferry. I’m calling it a liquidity event, and so will my limited partners on Monday.' }
     for (const result of [
       { completion: 'Ferry Dash cleared · Course result 22.97 s (−2 s for a clean run) · Best 22.30 s · #3/4  ·  +$95' },

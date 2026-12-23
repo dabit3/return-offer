@@ -195,7 +195,9 @@ try {
    } : undefined
    let guidanceShots=0
    let bidding, wire
-   for(let i=0;i<fps*105;i++){
+   // Longer standup takes can push Mission 7's post-clear wait past 105s.
+   const limit=site==='found'?120:105
+   for(let i=0;i<fps*limit;i++){
      const time=i/fps
      if(site==='pitch'&&action>=14&&action<26){
        bidding??=performance.now()-time*1000

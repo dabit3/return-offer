@@ -1,4 +1,4 @@
-import { generateKeyPairSync, verify } from 'node:crypto'
+import { generateKeyPairSync, sign, verify } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Campaigns } from '../server/campaigns'
@@ -87,6 +87,15 @@ const finished = (side?: Progress['side']): ReplayState =>
   ({ phase: 'ready', progress: { completed: [...story], discovered: [], runs: storyRuns, side } })
 const sideRuns = (jobs: string[]) => ({ runs: Object.fromEntries(jobs.map(id => [id, { activeMs: 30_000, errors: 0 }])), attempts: {} })
 
+function oldLink(extraMs = 0) {
+  // 25 × 30,000 story points, 15 × 50,000 side points and the old sweep bonus.
+  const record = { v: 1, id: 'a'.repeat(32), score: 5_400_000, bonus: 600_000,
+    activeMs: 1_950_000 + extraMs, errors: 25, missions: 25, finishedAt: now }
+  const payload = Buffer.from(JSON.stringify(record)).toString('base64url')
+  const signature = sign(null, Buffer.from('return-offer:finish:v1:' + payload), privateKey).toString('base64url')
+  return 'https://scores.example/score/' + record.id + '?proof=' + payload + '.' + signature
+}
+
 describe('side jobs in the verified score', () => {
   it('has 15, and finishing them all beats a perfect run that skipped one', () => {
     expect(ids).toHaveLength(sideJobCount)
@@ -95,8 +104,45 @@ describe('side jobs in the verified score', () => {
     const flawless = story.map(() => ({ activeMs: 1, errors: 0 }))
     const poor = story.map(() => ({ activeMs: 9e9, errors: 99 }))
     expect(totalScore(poor, { runs: slow, attempts: {} }).score)
-      .toBeGreaterThanOrEqual(totalScore(flawless, { runs: perfect(14), attempts: {} }).score)
+      .toBeGreaterThan(totalScore(flawless, { runs: perfect(14), attempts: {} }).score)
     expect(totalScore(flawless)).toEqual(campaignScore(flawless))
+  })
+
+  it('stores v62 points rounded per clear and returns the precise score for the same finish', async () => {
+    const { save, scores, id } = setup()
+    const state = finished()
+    state.progress.runs = Object.fromEntries(story.map(job => [job, { activeMs: 60_001, errors: 1 }]))
+    const stored = scores['finish'](state, now, null)!
+    save(state, stored)
+    const shared = proof((await scores.resume('owner', id)).link!)
+    expect(shared).toMatchObject({ score: 7_499_925_000, bonus: 187_500, finishedAt: now })
+    expect(proof(stored)).toEqual({ ...shared, score: 750_000 })
+    expect(scores['find']('owner', id).link).toBe(stored)
+  })
+
+  it('rescores a signed save from recorded times without changing its public identity, proof or cash', async () => {
+    const { save, scores, id } = setup()
+    const original = oldLink(1)
+    const state = finished(sideRuns(ids))
+    state.progress.runs = { ...storyRuns, localhost: { activeMs: 60_001, errors: 1 } }
+    save(state, original)
+    const { link } = await scores.resume('owner', id)
+    expect(proof(link!)).toEqual({ ...proof(original), score: 53_999_997_000 })
+    expect(scores.read('owner', id).link).toBe(link)
+    expect(scores['find']('owner', id).link).toBe(original)
+    expect(proof(original).score).toBe(5_400_000)
+  })
+
+  it('never issues a new proof from an invalid or mismatched old finish', async () => {
+    const { save, scores, id } = setup()
+    for (const invalid of ['missing', oldLink().split('?')[0], oldLink().replace(/\..{86}$/, '.' + 'A'.repeat(86))]) {
+      const state = finished(sideRuns(ids))
+      save(state, invalid)
+      expect((await scores.resume('owner', id)).link).toBeNull()
+      expect(() => scores['finish'](state, now, invalid)).toThrow()
+    }
+    save(finished(), oldLink())
+    expect((await scores.resume('owner', id)).link).toBeNull()
   })
 
   it.each(ids)('replays %s from its inputs alone', async job => {
@@ -173,10 +219,12 @@ describe('side jobs in the verified score', () => {
 
   it('signs a higher score under the same run ID when side jobs follow the finale', async () => {
     const { save, finish, scores, id, send, saved } = setup()
-    const first = scores['finish'](finished(), now, null)!
-    save(finished(), first)
+    const stored = () => proof(scores['find']('owner', id).link!)
+    save(finished(), scores['finish'](finished(), now, null))
+    const first = scores.read('owner', id).link!
     const before = proof(first)
     expect(before.score).toBe(campaignScore(Object.values(storyRuns)).score)
+    expect(stored()).toEqual({ ...before, score: 750_000 })
     // A campaign finished before side jobs counted has no side state and no mission left to play.
     await expect(send({ action: 'begin' })).rejects.toMatchObject({ status: 409 })
     await finish('coffeerun')
@@ -184,7 +232,10 @@ describe('side jobs in the verified score', () => {
     const after = proof(second)
     expect(second).not.toBe(first)
     expect(after.id).toBe(before.id)
-    expect(after.score).toBe(before.score + missionPoints(saved().progress.side!.runs.coffeerun))
+    const coffee = saved().progress.side!.runs.coffeerun
+    const coffeePoints = Math.round(3_000_000_000 / (30_000 + coffee.activeMs + coffee.errors * 10_000))
+    expect(after.score).toBe(before.score + missionPoints(coffee))
+    expect(stored()).toEqual({ ...after, score: 750_000 + coffeePoints })
     expect(proof(first)).toEqual(before)
 
     save(finished(sideRuns(ids.filter(job => job !== 'coffeerun'))), second)
@@ -192,12 +243,13 @@ describe('side jobs in the verified score', () => {
     const all = proof(scores.read('owner', id).link!)
     expect(all.id).toBe(before.id)
     expect(all.score).toBeGreaterThan(allSideJobsPoints)
+    expect(stored()).toEqual({ ...all, score: 750_000 + 14 * 50_000 + coffeePoints + 3_900_000 })
   }, 60_000)
 
   it('accepts side jobs on a signed career after more than 90 days away', async () => {
     const { save, finish, scores, id, saved, clock, send } = setup()
-    const first = scores['finish'](finished(), now, null)!
-    save(finished(), first)
+    save(finished(), scores['finish'](finished(), now, null))
+    const first = scores.read('owner', id).link!
     const before = proof(first)
     clock.time += 91 * day
     scores.start('someone else', clock.time)

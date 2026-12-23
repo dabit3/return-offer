@@ -354,7 +354,7 @@ describe('Career saves', () => {
     const fresh = resume()
     expect(fresh.state.runs?.[lab.id]).toEqual({ activeMs: 4000, errors: 1 })
     fetch.mockResolvedValueOnce(Response.json({ ...status, completed: 1, sequence: 2, phase: 'ready',
-      performance: { score: 68182, bonus: 682, activeMs: 4000, errors: 1 } }))
+      performance: { score: 681_818_182, bonus: 682, activeMs: 4000, errors: 1 } }))
     await fresh.campaign.connect(fresh)
     expect(fresh.campaign.online).toBe(true)
     expect(fresh.next).toBe(found)
@@ -409,17 +409,25 @@ describe('Career saves', () => {
     const saved = resume()
     expect(saved.state.attempt).toBeUndefined()
     expect(saved.state.runs).toEqual({ alignment: { activeMs: 30_000, errors: 3 } })
-    expect(saved.performance).toEqual({ score: 33_333, bonus: 333, errors: 3, activeMs: 30_000 })
+    expect(saved.performance).toEqual({ score: 333_333_333, bonus: 333, errors: 3, activeMs: 30_000 })
     expect(saved.earnings).toBe(lab.payout + 333)
     const practice = saved.startAttempt(lab)
     practice.activeMs = 1000
     expect(saved.complete(lab, position, 0)).toBe(false)
     const card = saved.scorecard(lab, { activeMs: 30_000, errors: 1 }, false, 333)
     expect(card?.heading).toContain('Practice')
-    expect(card?.better).toEqual([{ label: 'No errors', gain: '+7,143 pts' }, { label: 'No errors, 10s faster', gain: '+17,143 pts' }])
+    expect(card?.better).toEqual([{ label: 'No errors', gain: '+71,428,571 pts' }, { label: 'No errors, 10s faster', gain: '+171,428,571 pts' }])
     expect(card?.outlook).toBeUndefined()
     expect(resume().performance).toEqual(last.performance)
     expect(resume().earnings).toBe(last.earnings)
+  })
+
+  it('projects future cash from rounded cents rather than the more precise points', () => {
+    const career = resume()
+    const run = career.startAttempt(lab)
+    run.activeMs = 31_567
+    career.complete(lab, position, 0)
+    expect(career.scorecard(lab, run, true, 0)?.outlook).toBe('Worth +$284 by mission 3')
   })
 
   it('keeps gigs and fundraising separate and preserves a pending story run during detours', () => {
@@ -435,16 +443,16 @@ describe('Career saves', () => {
     next.complete(found, position, 0, false, { company: companies[1] })
     const card = next.scorecard(found, run, true, 500)
     expect(card?.heading).toContain('+$1,500 bonus')
-    expect(card?.better).toEqual([{ label: '10s faster', gain: '+10,000 pts   /   +$200' }])
+    expect(card?.better).toEqual([{ label: '10s faster', gain: '+100,000,000 pts   /   +$200' }])
     expect(card?.outlook).toBe('Worth +$300 by mission 3')
     const final = next.startAttempt(pitch)
     final.activeMs = 30_000
     next.complete(pitch, position, 0, false, { round: 1 })
     const finale = next.scorecard(pitch, final, true, 2000)
-    expect(finale?.better).toEqual([{ label: '10s faster each', gain: '+30,000 pts   /   +$900' }])
+    expect(finale?.better).toEqual([{ label: '10s faster each', gain: '+300,000,000 pts   /   +$900' }])
     expect(finale?.outlook).toBeUndefined()
-    expect(next.summary).toMatchObject({ earned: 9100, score: 150_000, scored: 3, missions: 3, time: '1m 30.00s', rank: pitch.promotion })
-    expect(resume().performance.score).toBe(150_000)
+    expect(next.summary).toMatchObject({ earned: 9100, score: 1_500_000_000, scored: 3, missions: 3, time: '1m 30.000s', rank: pitch.promotion })
+    expect(resume().performance.score).toBe(1_500_000_000)
     expect(resume().state.best).toBe(offers[1].cash)
     expect(resume().earnings).toBe(lab.payout + gig.payout + 4500)
   })
@@ -467,19 +475,19 @@ describe('Career saves', () => {
     expect(saved.state.side).toEqual({ runs: { gig: { activeMs: 30_000 - errorPenaltyMs, errors: 1 } }, attempts: {} })
     expect(saved.state.failed ?? []).toEqual([])
     expect(saved.state.attempt).toBeUndefined()
-    expect(saved.performance).toMatchObject({ score: score + 50_000, errors: 1 })
+    expect(saved.performance).toMatchObject({ score: score + 500_000_000, errors: 1 })
     saved.startAttempt(gig).activeMs = 1
     saved.complete(gig, position, 0)
-    expect(resume().performance.score).toBe(score + 50_000)
+    expect(resume().performance.score).toBe(score + 500_000_000)
     career.checkpoint(position, 0)
-    expect(resume().performance.score).toBe(score + 50_000)
+    expect(resume().performance.score).toBe(score + 500_000_000)
     // The server's record wins: a side job it never saw can be played again to count.
     saved.adoptSide({ runs: {}, attempts: {} })
     expect(saved.performance.score).toBe(score)
     expect(saved.state.side).toBeUndefined()
   })
 
-  it.each([[13, 'Finish the last side job for +3,900,000 pts'], [14, '+3,900,000 pts for finishing all 15 side jobs']])(
+  it.each([[13, 'Finish the last side job for +39,000,000,000 pts'], [14, '+39,000,000,000 pts for finishing all 15 side jobs']])(
     'shows the bonus for every side job on the card with %i already done', (done, outlook) => {
       const career = resume()
       const runs = Object.fromEntries(Array.from({ length: done as number }, (_, i) => ['side' + i, { activeMs: 30_000, errors: 0 }]))
@@ -489,7 +497,7 @@ describe('Career saves', () => {
       expect(career.complete(gig, position, 0)).toBe(true)
       expect(career.scorecard(gig, { activeMs: 30_000, errors: 0 }, true, 0)?.outlook).toBe(outlook)
       const { score } = career.performance
-      expect(score - before).toBe(missionPoints({ activeMs: 30_000, errors: 0 }) + (done === 14 ? 3_900_000 : 0))
+      expect(score - before).toBe(missionPoints({ activeMs: 30_000, errors: 0 }) + (done === 14 ? 39_000_000_000 : 0))
       career.startAttempt(gig).activeMs = 1000
       expect(career.complete(gig, position, 0)).toBe(false)
       expect(career.scorecard(gig, { activeMs: 1000, errors: 0 }, false, 0)?.outlook).toBeUndefined()

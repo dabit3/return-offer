@@ -105,11 +105,11 @@ export const retakes: Record<string, readonly [string, string]> = {
   standup01: ['I’ll ask Devin to connect my work account.', 'Devin can hook it up to my work calendar.'],
 
   found10: ['Morning. Miles, anything blocking you?', 'Quick standup. Miles, what’s stuck?'],
-  found11: ['I think I was muted. What was the question?', 'Sorry, I was on mute. Did somebody say my name?'],
+  found11: ['Sorry, I just got back from the desert. I don’t have blockers anymore. I have teachers.', 'I was on mute, but I was holding space for everyone. What was the question?'],
   found12: ['That sounded exactly like Miles.', 'That’s Miles, all right.'],
 
-  standup02: ['Still waiting on that pull request. Priya, can you review it?', 'Priya, my pull request’s still in your queue. Any chance today?'],
-  standup03: ['Oh, that’s mine. I’ll get to it after standup, Miles.', 'Right. Sorry, Miles. I’ll review it as soon as we hang up.'],
+  standup02: ['I’m stuck in a robotaxi. It won’t let me out until I rate it.', 'I’m blocked. My robotaxi locked the doors and put on a podcast about stoicism.'],
+  standup03: ['Give it five stars, Miles. I gave mine four, and now it drives past my house at night.', 'Oh, my God. Just agree with it, Miles. That’s how I got out.'],
 
   found13: ['Someone just paid us. That’s customer number one.', 'We’ve got a paying customer.'],
   found14: ['How much did we make?', 'We’re profitable?'],
