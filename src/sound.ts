@@ -8,6 +8,7 @@ import loopPoints from './loop-points.json'
 import { mouthTracks, shortestCue, spoken, type Take, VoiceDirector } from './voice'
 
 const voiceGain = 1.05
+const voiceStallLimit = 3
 const tracks = ['chase', 'cruise', 'mission', 'incident', 'valley', 'launch', 'supper', 'equity', 'steiner',
   'cruise2', 'cruise3'] as const
 export type Music = Exclude<typeof tracks[number], 'cruise2' | 'cruise3'>
@@ -111,7 +112,10 @@ export class Sound {
   storyClock = false
   endedCues = 0
   private lineStart = 0
+  private captionStart = 0
   private voiceStart = 0
+  private voiceTime = 0
+  private stalledFor = 0
   private playing = false
   private activated = false
   private pauses = new Set<'menu' | 'webgl'>()
@@ -503,6 +507,7 @@ export class Sound {
     const paused = this.pauses.size > 0
     if (paused === wasPaused || !this.playing || !this.context) return
     if (paused) {
+      this.stalledFor = 0
       this.activated ||= this.context.state === 'running'
       void this.context.suspend().catch(() => {})
     } else this.resume()
@@ -781,7 +786,7 @@ export class Sound {
     // Prefer the playback clock when rendering can't keep up with the audio.
     // Muted and subtitles-only play can advance on simulation time.
     return this.context && this.voice && this.context.state === 'running'
-      ? this.context.currentTime - this.voiceStart : this.clock - this.lineStart
+      ? this.context.currentTime - this.voiceStart : this.clock - this.captionStart
   }
 
   setVoicePickup(level: number, muteAt?: number) {
@@ -806,6 +811,17 @@ export class Sound {
   }
 
   private advanceVoice(dt: number) {
+    const now = this.context?.currentTime ?? 0
+    if (now !== this.voiceTime || this.context?.state !== 'running' || this.pauses.size) {
+      this.stalledFor = 0
+    } else if (this.voice && (this.stalledFor += dt) >= voiceStallLimit) {
+      // A running output can freeze. Continue from the last audible word
+      // without replaying it on recovery or moving the replay cue's start.
+      this.captionStart = this.clock - (now - this.voiceStart)
+      this.voice.source.stop()
+      this.voice = undefined
+    }
+    this.voiceTime = now
     if (this.line && this.lineTime < this.lineDuration) return
     if (this.line && this.storyClock && this.clock - this.lineStart < shortestCue(this.line)) return
     if (this.line) this.endedCues++
@@ -819,9 +835,12 @@ export class Sound {
     this.queue.shift()
     this.line = take.line
     this.sample = take.sample
-    this.lineStart = this.clock
-    this.voiceStart = this.context?.currentTime ?? 0
-    this.voice = this.play(take.sample, voiceGain)
+    this.lineStart = this.captionStart = this.clock
+    this.voiceStart = now
+    if (this.stalledFor < voiceStallLimit) {
+      this.stalledFor = 0
+      this.voice = this.play(take.sample, voiceGain)
+    }
     this.lineDuration = Math.max(take.line.duration, this.buffers.get(take.sample)?.duration ?? 0) + 0.14
     this.discard(take.sample)
   }
