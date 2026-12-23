@@ -164,7 +164,7 @@ function skin(material: T.MeshStandardMaterial, name: Character, eyes: T.Vector3
         ${name === 'kyle' ? `// The sides of his head were scanned grey. Match them to his face.
         float shade = dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
         float ashen = smoothstep(.012,.05,shade) * (1.-smoothstep(1.4,2.4,diffuseColor.r/max(diffuseColor.g,.001)));
-        float frames = smoothstep(.014,.009,abs(head.y-.88-.2*head.z)) * smoothstep(.17,.23,shade);
+        float frames = (1.-smoothstep(.009,.014,abs(head.y-.88-.2*head.z))) * smoothstep(.17,.23,shade);
         ashen *= (1.-frames) * (1.-smoothstep(.3,.42,shade));
         diffuseColor.rgb = mix(diffuseColor.rgb,shade*vec3(1.95,.78,.42),.8*ashen);` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb,detail,coverage);

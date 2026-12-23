@@ -20,8 +20,8 @@ const creases: Partial<Record<Character, string>> = {
 // Max's scan bled flecks of the white jacket into the leggings, tinted
 // the yoke, and left a scrap of blue on a sleeve.
 const leggings = `
-      float leggings = smoothstep(.066,.058,cloth.y) * smoothstep(-.74,-.7,cloth.y) * step(abs(cloth.x),.3);
-      float yoke = smoothstep(.46,.52,cloth.y) * smoothstep(0.,-.04,cloth.z) * (1.-smoothstep(.69,.7,cloth.y));
+      float leggings = (1.-smoothstep(.058,.066,cloth.y)) * smoothstep(-.74,-.7,cloth.y) * step(abs(cloth.x),.3);
+      float yoke = smoothstep(.46,.52,cloth.y) * (1.-smoothstep(-.04,0.,cloth.z)) * (1.-smoothstep(.69,.7,cloth.y));
       yoke = max(yoke, fabricMask * smoothstep(1.3,1.7,diffuseColor.b/max(diffuseColor.r,.01)) * step(.05,cloth.y));
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.58,.67,.65),yoke);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.018,.018,.021),leggings * smoothstep(.024,.04,diffuseColor.g));`
@@ -40,7 +40,7 @@ function repair(material: T.MeshStandardMaterial, name: Character) {
       ${seams.creases}`)
       .replace(seams.dye, `${name === 'max' ? leggings : ''}
       // Dark trousers were scanned as smooth as leather.
-      float dull = fabricMask * smoothstep(.07,${name === 'max' ? '.055' : '-.01'},cloth.y) * (1.-smoothstep(.02,.12,diffuseColor.g));
+      float dull = fabricMask * (1.-smoothstep(${name === 'max' ? '.055' : '-.01'},.07,cloth.y)) * (1.-smoothstep(.02,.12,diffuseColor.g));
       roughnessFactor = mix(roughnessFactor,max(roughnessFactor,.84),dull);
       ${seams.dye}`)
       .replace(seams.sheen, `reflectedLight.directSpecular *= 1.-.45*dull;
