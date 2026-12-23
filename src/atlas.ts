@@ -85,6 +85,7 @@ export function dialogInput(dialog: HTMLDialogElement, action: AtlasInput) {
 export class Atlas {
   private menu = element('#menu')
   private canvas = element<HTMLCanvasElement>('#streets')
+  private magnify = element('#magnify')
   private ctx = this.canvas.getContext('2d')!
   private city: City
   private map: HTMLImageElement
@@ -504,7 +505,9 @@ export class Atlas {
     const map = this.canvas.getBoundingClientRect()
     const card = element('#destination').getBoundingClientRect()
     const beside = card.left >= map.right
-    const height = beside ? map.height : Math.min(map.height, card.top - map.top)
+    // On tall phones the zoom buttons sit under the line instead of beside it.
+    const { offsetTop } = this.magnify
+    const height = beside ? map.height : Math.min(map.height, card.top - map.top, offsetTop > map.height / 2 ? offsetTop : Infinity)
     const width = beside ? map.width - 48 : Math.max(map.width * .6, map.width - 140)
     const span = beside ? height - 90 : Math.max(height * .6, height - 90)
     const fit = Math.min(width / (right - left), span / (bottom - top))
@@ -547,11 +550,18 @@ export class Atlas {
     this.select(pin, false)
   }
 
-  private get fit() {
-    return Math.min(this.canvas.clientWidth / 12500, this.canvas.clientHeight / 11300)
+  // The map's width without the strip a column of zoom buttons covers.
+  private get openWidth() {
+    const { clientWidth } = this.canvas
+    const { offsetLeft, offsetWidth, offsetHeight } = this.magnify
+    return offsetHeight > offsetWidth ? Math.min(clientWidth, offsetLeft - 10) : clientWidth
   }
 
-  private get midX() { return this.canvas.clientWidth * 0.5 }
+  private get fit() {
+    return Math.min(this.openWidth / 12500, this.canvas.clientHeight / 11300)
+  }
+
+  private get midX() { return this.openWidth * 0.5 }
   private get midY() {
     const h = this.canvas.clientHeight
     return h < 130 ? (h + 36) / 2 : h * .43
@@ -564,7 +574,7 @@ export class Atlas {
     this.canvas.height = this.canvas.clientHeight * ratio
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
     if (this.selected?.platform) return this.frameService(this.selected.platform.line)
-    const { clientWidth: w, clientHeight: h } = this.canvas
+    const h = this.canvas.clientHeight
     this.search.placeholder = this.search.clientWidth < 180 ? 'Search' : 'Search places and jobs'
     if (this.overview && this.selected) {
       // On a very short map the whole-city overview is a pile of pins.
@@ -573,7 +583,7 @@ export class Atlas {
       const target = this.selected
       this.center = local ? { x: target.x, z: target.z } : { ...focus }
       const p = this.project(target)
-      this.center.x += (p.x - clamp(p.x, 24, w - 24)) / this.scale
+      this.center.x += (p.x - clamp(p.x, 24, this.openWidth - 24)) / this.scale
       if (!local) this.center.z += (p.y - clamp(p.y, 54, h - 24)) / this.scale
     } else this.scale = Math.max(this.scale, this.fit)
     this.paint()
@@ -708,7 +718,7 @@ export class Atlas {
   private streetNames() {
     const c = this.ctx
     const displayed = new Set<string>()
-    const roads = this.city.nearby(this.center, Math.min(1700, this.midX / this.scale + 150))
+    const roads = this.city.nearby(this.center, Math.min(1700, (this.canvas.clientWidth - this.midX) / this.scale + 150))
     c.font = '600 12px Inter'
     c.fillStyle = '#ebf0ef'
     c.strokeStyle = '#142327'
@@ -764,18 +774,49 @@ export class Atlas {
     c.restore()
     if (y < size + 34 || this.canvas.clientHeight < 150 && !(selected && place.platform)) return
     if (!selected && (this.scale < 0.23 || this.selected.platform)) return
-    c.font = (selected ? '700 15' : '600 12') + 'px Inter'
     const stop = place.platform
     const text = stop?.line.stops.find(([s]) => s === stop.s)?.[1] ?? place.name
-    const width = c.measureText(text).width + 16
-    if (width > this.canvas.clientWidth - 8) return
-    const cx = clamp(x, width / 2 + 4, this.canvas.clientWidth - width / 2 - 4)
-    if (Math.abs(cx - x) > width / 2) return
+    const measure = (font: string) => {
+      c.font = font
+      return c.measureText(text).width + 16
+    }
+    const room = this.canvas.clientWidth - 8
+    let width = selected ? 0 : measure('600 12px Inter')
+    let spot: number[] | undefined
+    if (selected) {
+      // A long name may only clear the zoom buttons in smaller type.
+      for (const px of [15, 13, 12]) {
+        width = measure('700 ' + px + 'px Inter')
+        if (spot = this.labelSpot(x, y, size, width)) break
+      }
+      if (!spot) width = measure('700 15px Inter')
+    }
+    if (!spot) {
+      if (width > room) return
+      const cx = clamp(x, width / 2 + 4, room + 4 - width / 2)
+      if (Math.abs(cx - x) > width / 2) return
+      spot = [cx, y - size - 34]
+    }
+    const [cx, top] = spot
     c.fillStyle = selected ? dark : '#12191ad9'
-    const left = cx - width / 2, top = y - size - 34
+    const left = cx - width / 2
     c.fillRect(left, top, width, 24)
     c.fillStyle = colors[place.type]
     c.fillText(text, cx, top + 12)
     if (selected) return { left, top, right: left + width, bottom: top + 24 }
+  }
+
+  // Where the selected place's name fits, clear of the zoom buttons.
+  private labelSpot(x: number, y: number, size: number, width: number) {
+    const { clientWidth, clientHeight } = this.canvas
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = this.magnify
+    const cx = clamp(x, width / 2 + 4, clientWidth - width / 2 - 4)
+    const beside = offsetLeft - width / 2 - 4
+    const above = y - size - 34, below = y + size + 12
+    if (width > clientWidth - 8) return
+    const covered = (cx: number, top: number) => cx + width / 2 > offsetLeft - 2 && cx - width / 2 < offsetLeft + offsetWidth + 2 &&
+      top < offsetTop + offsetHeight + 2 && top + 24 > offsetTop - 2
+    return [[cx, above], [cx, below], [beside, above], [beside, below]].find(([cx, top]) => !covered(cx, top) &&
+      cx >= width / 2 + 4 && Math.abs(cx - x) <= width / 2 && top + 24 <= clientHeight)
   }
 }
