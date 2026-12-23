@@ -1,22 +1,20 @@
-import { type BufferGeometry, Vector3 } from 'three'
+import { type BufferGeometry, MathUtils, Vector3 } from 'three'
 import { smoothstep } from './math'
 
 const reach = .06
 const thickness = .025
 const lining = .008
+const collar = .69
+const step = .02
+const { lerp } = MathUtils
 
 type Panel = { center: Vector3, facing: Vector3, corners: number[] }
 
-// The back of Kim's coat is modelled as crumpled sheets that cross each other,
-// so the lining shows through as torn flakes. Press the outer sheet onto one
-// smooth surface and tuck the others behind it. fabric() leaves
-// out the matching part of the normal map.
-export function pressCoat(geometry: BufferGeometry) {
-  const { position, normal, tangent } = geometry.attributes
+// Finds the outermost of the overlapping sheets behind the body as one smooth surface.
+function outerSheet(geometry: BufferGeometry) {
+  const { position } = geometry.attributes
   const index = geometry.index!
   const points = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i))
-  const back = (p: Vector3) => smoothstep(.06, .1, -p.z) * smoothstep(.25, .2, Math.abs(p.x)) *
-    smoothstep(.66, .58, p.y) * smoothstep(.12, .2, p.y)
 
   const cells = new Map<string, Panel[]>()
   const near = (p: Vector3) => {
@@ -53,6 +51,18 @@ export function pressCoat(geometry: BufferGeometry) {
     }
     return total ? { z: z / total, facing: facing.normalize() } : undefined
   }
+  return { points, panels, near, surface }
+}
+
+// The back of Kim's coat is modelled as crumpled sheets that cross each other,
+// so the lining shows through as torn flakes. Press the outer sheet onto one
+// smooth surface and tuck the others behind it. fabric() leaves
+// out the matching part of the normal map.
+export function pressCoat(geometry: BufferGeometry) {
+  const { position, normal, tangent } = geometry.attributes
+  const { points, panels, near, surface } = outerSheet(geometry)
+  const back = (p: Vector3) => smoothstep(.06, .1, -p.z) * smoothstep(.25, .2, Math.abs(p.x)) *
+    smoothstep(.66, .58, p.y) * smoothstep(.12, .2, p.y)
 
   const place = (p: Vector3) => [p.x, p.y, p.z].join()
   const covered = ({ center }: Panel) => near(center).some(other => {
@@ -71,6 +81,42 @@ export function pressCoat(geometry: BufferGeometry) {
     const z = flat.z + (outer.has(place(p)) ? 0 : lining)
     position.setZ(i, p.z + (z - p.z) * amount)
     n.fromBufferAttribute(normal, i).lerp(flat.facing, amount).normalize()
+    normal.setXYZ(i, n.x, n.y, n.z)
+    t.fromBufferAttribute(tangent, i)
+    t.addScaledVector(n, -t.dot(n)).normalize()
+    tangent.setXYZ(i, t.x, t.y, t.z)
+  })
+  position.needsUpdate = normal.needsUpdate = tangent.needsUpdate = true
+}
+
+// Max's scan left a tangle of splinters where her ponytail met her jacket, and
+// spikes around the collar. Lay the splinters flat on the jacket and cut the
+// spikes down to the collar.
+export function mendJacket(geometry: BufferGeometry) {
+  const { position, normal, tangent } = geometry.attributes
+  const { points, surface } = outerSheet(geometry)
+  const torn = (p: Vector3) => smoothstep(1, .8, Math.hypot(p.x / .15, (p.y - .59) / .13)) * smoothstep(.02, .05, -p.z)
+  // Sampled once on a grid, since thousands of splinters overlap here.
+  const samples = new Map<string, number | undefined>()
+  const sample = (column: number, row: number) => {
+    const key = column + ',' + row
+    if (!samples.has(key)) samples.set(key, surface(new Vector3(column * step, row * step, 0))?.z)
+    return samples.get(key)
+  }
+  const n = new Vector3(), t = new Vector3(), facing = new Vector3()
+  points.forEach((p, i) => {
+    if (p.y > collar && p.z < 0) position.setY(i, collar + (p.y - collar) * .1)
+    const amount = torn(p)
+    if (!amount) return
+    const column = Math.floor(p.x / step), row = Math.floor(p.y / step)
+    const u = p.x / step - column, v = p.y / step - row
+    const a = sample(column, row), b = sample(column + 1, row), c = sample(column, row + 1), d = sample(column + 1, row + 1)
+    if (a === undefined || b === undefined || c === undefined || d === undefined) return
+    const z = lerp(lerp(a, b, u), lerp(c, d, u), v)
+    if (Math.abs(p.z - z) > thickness * 1.6) return
+    position.setZ(i, lerp(p.z, z, amount))
+    facing.set(lerp(b - a, d - c, v), lerp(c - a, d - b, u), -step).normalize()
+    n.fromBufferAttribute(normal, i).lerp(facing, amount).normalize()
     normal.setXYZ(i, n.x, n.y, n.z)
     t.fromBufferAttribute(tangent, i)
     t.addScaledVector(n, -t.dot(n)).normalize()

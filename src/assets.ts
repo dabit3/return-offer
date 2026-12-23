@@ -4,7 +4,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { fetchAsset } from './city'
-import { pressCoat } from './coat'
+import { mendJacket, pressCoat } from './coat'
 import type { Sound } from './sound'
 import { fadeNear, fadeWhole } from './near-fade'
 import { materialScan, relief } from './patina'
@@ -25,7 +25,9 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
   const cuff = name === 'otto' ? .38 : ['gabe', 'dev'].includes(name) ? .288 : .57
   const cut = new T.Vector4(jersey ? 1 : name === 'asha' ? 2 : 0,
     ['miles', 'priya', 'gabe', 'toni', 'isaac', 'carmen'].includes(name) ? 2 : 0,
-    shorts ? -.313 : -.875, cuff)
+    shorts ? -.313 : name === 'lou' ? -.44 : -.875, cuff)
+  // The shader's text differs for scans that need repairs.
+  material.customProgramCacheKey = () => 'fabric' + (['kim', 'max'].includes(name) ? name : '')
   material.onBeforeCompile = function (shader) {
     fadeNear(shader, name === 'miles')
     const tone = this.userData.clothingTone as T.Vector4 | undefined
@@ -49,6 +51,10 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
       ${name === 'kim' ? `float pressed = smoothstep(.02,.08,-cloth.z) * (1.-smoothstep(.2,.27,abs(cloth.x))) *
         smoothstep(.02,.1,cloth.y) * (1.-smoothstep(.62,.7,cloth.y));
       normal = normalize(mix(normal,nonPerturbedNormal*faceDirection,pressed));` : ''}
+      ${name === 'max' ? `float mended = (1.-smoothstep(.8,1.,length((cloth.xy-vec2(0.,.59))/vec2(.17,.15)))) * smoothstep(.02,.05,-cloth.z);
+      normal = normalize(mix(normal,nonPerturbedNormal,mended));` : ''}
+      // Creased cloth can wind backwards while its normal still faces out.
+      if (!gl_FrontFacing && dot(vNormal,vViewPosition) > 0.) normal = -normal;
       float sleeve = smoothstep(.22,.32,abs(cloth.x));
       float fabricMask = (1.-smoothstep(cut.w-.035,cut.w,abs(cloth.x))) *
         smoothstep(cut.z,cut.z+.04,cloth.y) *
@@ -58,6 +64,16 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
         (1.-smoothstep(.17,.28,abs(cloth.x)));
       float clothShade = max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));
       diffuseColor.rgb = mix(diffuseColor.rgb,clothShade * clothingTone.rgb,torso * clothingTone.a);` : ''}
+      ${name === 'max' ? `// Her scan bled flecks of the white jacket into the leggings, tinted
+      // the yoke, and left a scrap of blue on a sleeve.
+      float leggings = smoothstep(.066,.058,cloth.y) * smoothstep(-.74,-.7,cloth.y) * step(abs(cloth.x),.3);
+      float yoke = smoothstep(.46,.52,cloth.y) * smoothstep(0.,-.04,cloth.z) * (1.-smoothstep(.69,.7,cloth.y));
+      yoke = max(yoke, fabricMask * smoothstep(1.3,1.7,diffuseColor.b/max(diffuseColor.r,.01)) * step(.05,cloth.y));
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.58,.67,.65),yoke);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.018,.018,.021),leggings * smoothstep(.024,.04,diffuseColor.g));` : ''}
+      // Dark trousers were scanned as smooth as leather.
+      float dull = fabricMask * smoothstep(.07,-.01,cloth.y) * (1.-smoothstep(.02,.12,diffuseColor.g));
+      roughnessFactor = mix(roughnessFactor,max(roughnessFactor,.84),dull);
       if (vViewPosition.z < 6.5) {
         // Oxford, jersey and twill occupy the upper row of the sheet.
         float pants = step(cloth.y,-.017) * (1.-step(.5,sleeve));
@@ -75,6 +91,8 @@ function fabric(material: T.MeshStandardMaterial, name: Character, sheet: T.Text
     `).replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
       float edge = pow(1.-clamp(dot(geometryViewDir,normal),0.,1.),3.) * fabricMask;
+      reflectedLight.directSpecular *= 1.-.45*dull;
+      reflectedLight.indirectSpecular *= 1.-.35*dull;
       vec3 nap = 0.12 + 0.42*sqrt(diffuseColor.rgb);
       reflectedLight.indirectSpecular += edge*nap*vec3(0.067,0.083,0.11);
       #if NUM_SUN_LIGHTS == 1 && NUM_DIR_LIGHTS == 0
@@ -331,6 +349,8 @@ export class Assets {
           node.material.shadowSide = T.DoubleSide
           if (node.name !== 'crowd') pressCoat(node.geometry)
         }
+        // The crowd version shares these vertices.
+        if (name === 'max' && node.material.name === 'Material_0' && node.name !== 'crowd') mendJacket(node.geometry)
       })
       for (const mesh of hair) strandFringe(mesh, name, atlas)
     }

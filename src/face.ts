@@ -78,6 +78,7 @@ export class Face {
 // and teeth. UV1 is aligned to the eyes and lip line in pupil-distance units.
 function skin(material: T.MeshStandardMaterial, name: Character, eyes: T.Vector3, lips: T.Vector2, brow: T.Vector2,
   reaction: T.Vector2, concernMap: T.Texture) {
+  if (name === 'kyle') material.customProgramCacheKey = () => 'kyle'
   material.onBeforeCompile = shader => {
     fadeNear(shader, name === 'miles')
     shader.uniforms.eyes = { value: eyes }
@@ -91,8 +92,10 @@ function skin(material: T.MeshStandardMaterial, name: Character, eyes: T.Vector3
       #endif
       uniform vec2 lips;
       varying vec2 portrait;
+      ${name === 'kyle' ? 'varying vec3 head;' : ''}
     ` + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
+      ${name === 'kyle' ? 'head = position;' : ''}
       portrait = uv1 * 2.5 - vec2(1.25, 0.823);
       transformed.yz -= color.b * lips.x * vec2(0.0104, 0.0021);
     `)
@@ -103,6 +106,7 @@ function skin(material: T.MeshStandardMaterial, name: Character, eyes: T.Vector3
       uniform vec2 reaction;
       uniform sampler2D concernMap;
       varying vec2 portrait;
+      ${name === 'kyle' ? 'varying vec3 head;' : ''}
     ` + shader.fragmentShader
       .replace('#include <color_fragment>', `
         float coverage = vColor.r;
@@ -157,6 +161,12 @@ function skin(material: T.MeshStandardMaterial, name: Character, eyes: T.Vector3
           vec3 teeth = texture2D(map,uv,-0.6).rgb;
           detail = mix(detail,teeth * (0.53+0.69*bulge) * (1.0-0.63*rounding),interior);
         }
+        ${name === 'kyle' ? `// The sides of his head were scanned grey. Match them to his face.
+        float shade = dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+        float ashen = smoothstep(.012,.05,shade) * (1.-smoothstep(1.4,2.4,diffuseColor.r/max(diffuseColor.g,.001)));
+        float frames = smoothstep(.014,.009,abs(head.y-.88-.2*head.z)) * smoothstep(.17,.23,shade);
+        ashen *= (1.-frames) * (1.-smoothstep(.3,.42,shade));
+        diffuseColor.rgb = mix(diffuseColor.rgb,shade*vec3(1.95,.78,.42),.8*ashen);` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb,detail,coverage);
       `)
       .replace('#include <roughnessmap_fragment>', `
