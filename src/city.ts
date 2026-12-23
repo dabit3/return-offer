@@ -959,7 +959,7 @@ export class City {
     }
   }
 
-  private clearSight(from: Point, to: Point, collision: Collision, height = 1.6) {
+  clearSight(from: Point, to: Point, collision: Collision, height = 1.6) {
     const length = distance(from, to)
     const yaw = bearing(from, to)
     for (let d = 0; d < length; d += .4) {
