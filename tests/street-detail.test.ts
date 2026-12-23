@@ -280,33 +280,47 @@ it('covers both Treat wheels with a single shared bar at 16th', () => {
   }
 })
 
-it('aims the shared Highland countdown at both landings and advances it with the walk phase', async () => {
+it.each([
+  ['9144000', 0, 'Highland'],
+  ['8050201', 1, 'Higuera'],
+  ['8772101', 1, 'Douglass'],
+  ['9151101', 1, 'Trumbull'],
+] as const)('shows the walk phase from both lanes on both curbs at %s:%i (%s)', async (id, end, cross) => {
   const ctx = new Proxy({}, { get: () => () => {} })
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => ctx }) })
   try {
     const { Crossings } = await import('../src/crossings')
-    const road = city.streets.get('9144000')!
-    const control = road.controls[0]!
+    const road = city.streets.get(id)!
+    const control = road.controls[end]!
+    expect(control.cross).toContain(cross)
     const corners = [...city.blocks.values()].flatMap(b => b.corners)
-    const poles = [control, city.streets.get('6910000')!.controls[0]].map(light => corners.find(c => c.control === light)!)
+    const poles = [corners.find(c => c.control === control)!]
+    if (cross === 'Highland') {
+      expect(control.sharedStripe).toBeDefined()
+      const neighbor = city.streets.get('6910000')!.controls[0]
+      poles.push(corners.find(c => c.control === neighbor)!)
+    }
     const model = new Crossings(city, poles, { object: () => new Group() } as unknown as Assets)
     const panel = model['panels']!.mesh
     const uv = panel.geometry.getAttribute('uv')
     for (const [phase, cell] of [[16, 10], [19, 9], [24, 4], [28, 0]]) {
-      model.update(phase - control.phase)
+      model.update(32 + phase - control.phase - (control.phase >= 12 ? 4 : 0))
       expect(uv.getX(0)).toBeCloseTo(cell / 11)
     }
     const vertices = panel.geometry.getAttribute('position')
     const center = (i: number) => new Vector3().fromBufferAttribute(vertices, i)
       .lerp(new Vector3().fromBufferAttribute(vertices, i + 3), .5)
     const target = center(0)
-    expect(target.distanceTo(center(4))).toBeGreaterThan(.7)
-    for (const sign of [-1, 1]) for (const d of sharedLanes) {
-      const p = roadPose(road, road.crosswalk(0) + sign * d, sign * road.landing)
+    if (poles.length > 1) expect(target.distanceTo(center(4))).toBeGreaterThan(.7)
+    const lanes = control.sharedStripe ? sharedLanes : crossingLanes
+    for (const sign of [-1, 1]) for (const d of lanes) {
+      const p = roadPose(road, road.crosswalk(end) + sign * d, sign * road.landing)
       const eye = new Vector3(p.x, city.ground(p) + 1.6, p.z)
       const ray = new Raycaster(eye, target.clone().sub(eye).normalize())
       const hit = ray.intersectObject(panel)[0]
+      expect(hit).toBeDefined()
       expect(hit.faceIndex).toBeLessThan(2)
+      expect(-hit.face!.normal.dot(ray.ray.direction)).toBeGreaterThan(.35)
       expect(hit.distance).toBeLessThan(ray.intersectObject(model.children[2])[0].distance)
       for (let t = 0; t < 1; t += .01) {
         const q = eye.clone().lerp(target, t)
