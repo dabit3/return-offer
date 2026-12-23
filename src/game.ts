@@ -123,6 +123,8 @@ export class Game {
   private hud: Hud
   private atlas: Atlas
   private readonly encounterPlaces: Place[]
+  private readonly encounterIds: ReadonlySet<string>
+  private readonly runIds: ReadonlySet<string>
   private finish: Finish
   private photo: PhotoMode
   private phone: FounderPhone
@@ -237,6 +239,10 @@ export class Game {
     ]
     const encounterIds = new Set([surfFounderStop.id, 'south-park', ...satireSites.filter(site => site.encounter).map(site => site.id)])
     this.encounterPlaces = [...localEncounters, ...cityPlaces.filter(place => encounterIds.has(place.id))]
+    this.encounterIds = new Set(this.encounterPlaces.map(place => place.id))
+    this.runIds = new Set([
+      coffeeRunId, deckDropId, this.slalom.place.id, lombardTrialId, zeroDisengagementId, twinPeaksDriftId, ferryDashId,
+    ])
     this.career = new Career([this.firstJob, ...this.assignments.map(item => item.job)], [
       ...cityPlaces, ...localEncounters,
       sutroOverlook, sutroBridgeOverlook, this.slalom.place,
@@ -462,6 +468,10 @@ export class Game {
     this.atlas.open(page, {
       player: runner.position, yaw: runner.yawView, driving: !!this.driving.active,
       activities: career.available, pay: place => this.placePay(place), locked: this.locked, stakes: this.stakes,
+      kinds: {
+        done: new Set(career.available.filter(job => career.done(job)).map(job => job.id)),
+        runs: this.runIds, encounters: this.encounterIds,
+      },
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
       career: career.profile(place => this.atlas.locate(place), {

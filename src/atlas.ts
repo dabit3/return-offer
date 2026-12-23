@@ -5,6 +5,7 @@ import { clamp, distance } from './math'
 import type { Point } from './math'
 import type { Place } from './locations'
 import { atStop, metric } from './locations'
+import { placeSections, sectionOf, type PlaceKinds, type SectionId } from './place-list'
 import { Directions, Route } from './directions'
 import { moodNames, type Mood } from './weather'
 
@@ -17,6 +18,7 @@ export interface SessionMap {
   yaw: number
   driving: boolean
   activities: Place[]
+  kinds: PlaceKinds
   pay: (place: Place) => string
   target?: Place
   locked: boolean
@@ -60,7 +62,6 @@ const districts: [string, number, number, number][] = [
 ]
 const colors = { story: '#ffc34f', gig: '#89f5c7', place: '#e1eae6', pin: '#8cd3ff' }
 const badges = { story: '◆', gig: '✦', place: '○', pin: '●' }
-const labels = { story: 'Mission', gig: 'Side job', place: '', pin: 'GPS pin' }
 const dark = '#0d1316'
 const focus = { x: 100, z: -1360 }
 
@@ -89,6 +90,7 @@ export class Atlas {
   private map: HTMLImageElement
   private roads: Directions
   private landmarks: Place[]
+  private expanded?: SectionId
   private list: Place[] = []
   private options!: SessionMap
   private selected!: Place
@@ -117,6 +119,15 @@ export class Atlas {
     this.search.addEventListener('input', () => {
       const matches = this.filter()
       if (matches.length) this.select(matches[0], true)
+    })
+    element('#stops').addEventListener('click', e => {
+      const summary = (e.target as HTMLElement).closest('summary')
+      if (!summary || this.search.value.trim()) return
+      e.preventDefault()
+      const { section } = summary.parentElement!.dataset
+      this.expanded = this.expanded === section ? undefined : section as SectionId
+      this.filter()
+      summary.scrollIntoView({ block: 'nearest' })
     })
     this.menu.addEventListener('click', e => {
       const button = (e.target as HTMLElement).closest('button')
@@ -180,8 +191,8 @@ export class Atlas {
         return
       }
       if (isTyping(e.target) && e.code !== 'Escape') return
-      if (e.code === 'Enter' && document.activeElement?.matches('button, a')) return
-      if (e.code === 'Space' && document.activeElement instanceof HTMLButtonElement) return
+      if (e.code === 'Enter' && document.activeElement?.matches('button, a, summary')) return
+      if (e.code === 'Space' && document.activeElement?.matches('button, summary')) return
       if (e.ctrlKey || e.metaKey) return
       if (this.page === 'tracker' && /^(Arrow|Page|Home|End|Space)/.test(e.code)) return
       e.preventDefault()
@@ -312,7 +323,7 @@ export class Atlas {
     this.center = { ...focus }
     this.show(page)
     const target = this.list.find(item => item.id === options.target?.id)
-    this.select(options.target?.platform ? options.target : target ?? this.list[0], false)
+    this.select(options.target?.platform ? options.target : target ?? options.activities[0] ?? this.list[0], false)
     this.resize()
   }
 
@@ -342,7 +353,14 @@ export class Atlas {
       return [item.name, item.area, terms].join(' ').toLowerCase().replace(/[-–]/g, ' ').includes(query)
     })
     const ids = new Set(matches.map(item => item.id))
-    for (const btn of element('#stops').querySelectorAll('button')) btn.hidden = !ids.has(btn.dataset.id!)
+    for (const section of element('#stops').querySelectorAll('details')) {
+      const buttons = [...section.querySelectorAll('button')]
+      for (const button of buttons) button.hidden = !ids.has(button.dataset.id!)
+      const count = buttons.filter(button => !button.hidden).length
+      section.hidden = !count
+      section.open = !!query || section.dataset.section === this.expanded
+      section.querySelector('summary small')!.textContent = String(count)
+    }
     return matches
   }
 
@@ -368,25 +386,40 @@ export class Atlas {
   private buildList() {
     const stops = element('#stops')
     stops.replaceChildren()
-    for (const place of this.list) {
-      const button = document.createElement('button')
-      button.dataset.type = place.type
-      button.dataset.id = place.id
+    const sections = placeSections(this.list, this.options.kinds)
+    this.list = sections.flatMap(section => section.places)
+    for (const { id, title, places } of sections) {
+      const section = document.createElement('details')
+      section.dataset.section = id
+      const heading = document.createElement('summary')
       const icon = document.createElement('b')
-      icon.textContent = badges[place.type]
+      icon.textContent = id === 'done' ? '✓' : badges[places[0].type]
       icon.setAttribute('aria-hidden', 'true')
-      const name = document.createElement('span')
-      if (place.type !== 'place') {
-        const category = document.createElement('sup')
-        category.textContent = [labels[place.type], this.options.pay(place)].filter(Boolean).join(' · ')
-        name.appendChild(category)
-      }
-      name.append(place.name)
-      const label = document.createElement('small')
-      label.textContent = directDistance(this.options.player, place)
-      button.append(icon, name, label)
-      stops.appendChild(button)
+      const count = document.createElement('small')
+      heading.append(icon, title, count)
+      section.append(heading, ...places.map(place => this.row(place)))
+      stops.append(section)
     }
+    this.filter()
+  }
+
+  private row(place: Place) {
+    const button = document.createElement('button')
+    button.dataset.type = place.type
+    button.dataset.id = place.id
+    const name = document.createElement('span')
+    name.append(place.name)
+    const area = place.platform ? 'Muni' : place.area
+    const facts = [area !== place.name && area, this.options.pay(place)].filter(Boolean)
+    if (facts.length) {
+      const detail = document.createElement('sub')
+      detail.textContent = facts.join(' · ')
+      name.append(detail)
+    }
+    const label = document.createElement('small')
+    label.textContent = directDistance(this.options.player, place)
+    button.append(name, label)
+    return button
   }
 
   private selectAction(action: string) {
@@ -429,7 +462,8 @@ export class Atlas {
     const index = this.list.findIndex(item => item.id === place.id)
     if (index >= 0) {
       this.list[index] = place
-      const label = element('#stops').children[index]?.querySelector('small')
+      const row = [...element('#stops').querySelectorAll('button')].find(button => button.dataset.id === place.id)
+      const label = row?.querySelector('small')
       if (label) label.textContent = directDistance(this.options.player, place)
     }
   }
@@ -445,6 +479,8 @@ export class Atlas {
     element('#trip-distance').textContent = points.length > 1
       ? 'Route ' + metric(distance(me, points[0]) + length)
       : directDistance(me, place)
+    this.expanded = sectionOf(place, this.options.kinds)
+    this.filter()
     for (const button of element('#stops').querySelectorAll('button')) {
       const current = button.dataset.id === place.id
       button.classList.toggle('selected', current)
