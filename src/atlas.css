@@ -350,7 +350,7 @@
   color: var(--mint);
   font: var(--mono);
 }
-#career .score-runs button:focus { outline: 3px solid var(--mint); outline-offset: 2px; }
+#career .score-runs :is(button, .devin-credit):focus { outline: 3px solid var(--mint); outline-offset: 2px; }
 #career .score-runs button {
   min-height: 44px;
   padding: 0.65em 1em;

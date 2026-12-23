@@ -74,12 +74,12 @@ function element<T extends HTMLElement = HTMLElement>(selector: string) {
 }
 
 export function dialogInput(dialog: HTMLDialogElement, action: AtlasInput) {
-  const buttons = dialog.querySelectorAll<HTMLButtonElement>('button:enabled')
+  const choices = dialog.querySelectorAll<HTMLElement>('button:enabled, a[href]')
   if (action === 'travel') {
-    for (const button of buttons) {
-      if (button === document.activeElement) button.click()
+    for (const choice of choices) {
+      if (choice === document.activeElement) choice.click()
     }
-  } else buttons[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
+  } else choices[action === 'previous' || action === 'previousTab' ? 0 : 1]?.focus()
 }
 
 export class Atlas {
