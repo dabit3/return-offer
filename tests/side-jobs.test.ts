@@ -16,6 +16,7 @@ const { start } = await import(/* @vite-ignore */ pathToFileURL(workerFile).href
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const key = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
 const now = 1_800_000_000_000
+const day = 86_400_000
 const idle = [0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0]
 const ids = ['attendance', 'burrito', 'chairs', 'tip', 'routine', 'dinner', 'exit', 'theft', 'coffeerun',
   'scooter-slalom', 'deck-drop', 'lombard-trial', 'zero-disengagement', 'twin-peaks-drift', 'ferry-dash']
@@ -191,6 +192,44 @@ describe('side jobs in the verified score', () => {
     const all = proof(scores.read('owner', id).link!)
     expect(all.id).toBe(before.id)
     expect(all.score).toBeGreaterThan(allSideJobsPoints)
+  }, 60_000)
+
+  it('accepts side jobs on a signed career after more than 90 days away', async () => {
+    const { save, finish, scores, id, saved, clock, send } = setup()
+    const first = scores['finish'](finished(), now, null)!
+    save(finished(), first)
+    const before = proof(first)
+    clock.time += 91 * day
+    scores.start('someone else', clock.time)
+    expect(scores.read('owner', id).link).toBe(first)
+    await expect(send({ action: 'begin', job: 'tip' }, 'someone else')).rejects.toMatchObject({ status: 404 })
+    await finish('coffeerun')
+    const second = scores.read('owner', id).link!
+    expect(proof(second)).toMatchObject({
+      id: before.id, score: before.score + missionPoints(saved().progress.side!.runs.coffeerun),
+    })
+    expect(proof(first)).toEqual(before)
+
+    // Leaving partway through and coming back later keeps the attempt and the signed score.
+    await send({ action: 'begin', job: 'tip' })
+    clock.time += 91 * day
+    scores['replay'].close()
+    expect((await send({})).restart).toMatchObject({ id: 'tip' })
+    expect(scores.read('owner', id).link).toBe(second)
+  }, 60_000)
+
+  it('still expires an unfinished career after 90 days', async () => {
+    const { save, scores, id, saved, clock, send } = setup()
+    save({ phase: 'ready', progress: { completed: ['localhost'], discovered: [] } })
+    clock.time += 90 * day - 4000
+    await send({ action: 'begin', job: 'coffeerun' })
+    const state = saved()
+    clock.time += 90 * day
+    await expect(send({})).rejects.toMatchObject({ status: 410 })
+    await expect(send({ action: 'begin', job: 'tip' })).rejects.toMatchObject({ status: 410 })
+    expect(saved()).toEqual(state)
+    scores.start('someone else', clock.time)
+    expect(() => scores.read('owner', id)).toThrow()
   }, 60_000)
 
   it('credits each side job once', async () => {

@@ -190,7 +190,8 @@ export class Campaigns {
     // Batches queued behind the one that found the newer worker are outdated too.
     if (build && build !== this.replay.build) return { ...this.status(row, true), update: true }
     if (batch.sequence !== row.sequence) throw new Invalid(409)
-    if (now - row.updated > expiry) throw new Invalid(410)
+    // Signed careers are kept for good, and can still add side jobs.
+    if (!row.link && now - row.updated > expiry) throw new Invalid(410)
     // Spend one server-clock tick per input. Bound both catch-up after a
     // pause and how far a jittery connection can run ahead of real time.
     const due = Math.max(now - 10_000, row.due) + batch.frames.length * tick * 1000
