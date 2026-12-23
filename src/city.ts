@@ -1,6 +1,6 @@
 import { bearing, clamp, distance, mix, offset, segmentT } from './math'
 import type { Point } from './math'
-import { Collision, type Obstacle } from './collision'
+import { Collision, marineRail, type Obstacle } from './collision'
 import type { Prop } from './assets'
 import type { Site } from './landmarks'
 import { lobbyPlan } from './tower-bases'
@@ -158,7 +158,7 @@ export interface Block {
   fixtures: Fixture[]
   crosswalks: (Corner & { center: ReturnType<typeof roadPose>, band?: WalkingBand })[]
   corners: Corner[]
-  poles: Point[]
+  poles: (Point & { height?: number })[]
   tracks: Street[]
   lakes: WaterPatch[]
 }
@@ -324,6 +324,10 @@ export function roadPose(road: Street, s: number, side = 0) {
   return { ...offset(road.sample(t), yaw, 0, side), yaw }
 }
 
+export function marineSpeedSigns(road: Street) {
+  return [52, 148, 189, 249, 324].map(s => ({ ...roadPose(road, s, marineRail), height: 2.66 }))
+}
+
 export async function fetchAsset(file: string) {
   const response = await fetch(import.meta.env.BASE_URL + file)
   if (!response.ok) throw new Error('Could not load ' + file)
@@ -396,6 +400,7 @@ export class City {
     city.readStreetscape(JSON.parse(new TextDecoder().decode(streetscape)))
     city.indexCurbs()
     city.readTransit(JSON.parse(new TextDecoder().decode(transit)))
+    for (const sign of marineSpeedSigns(city.streets.get('19507000')!)) city.addPole(sign)
     city.readLakes(JSON.parse(new TextDecoder().decode(lakes)))
     city.sites = JSON.parse(new TextDecoder().decode(sites))
     return city
@@ -511,7 +516,7 @@ export class City {
     this.ensureBlock(p.x, p.z).fixtures.push({ ...p, model, yaw, height, radius, halfLength, rotation: angle - yaw })
   }
 
-  addPole(p: Point) {
+  addPole(p: Point & { height?: number }) {
     this.ensureBlock(p.x, p.z).poles.push(p)
   }
 

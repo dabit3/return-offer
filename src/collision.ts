@@ -3,6 +3,8 @@ import type { Point } from './math'
 import { clamp, distance, offset } from './math'
 import { podium, pyramid, towerContact } from './tower-bases'
 
+export const marineRail = 8.45
+
 export interface Obstacle extends Point {
   yaw: number
   radius: number
@@ -132,7 +134,7 @@ export class Collision {
     }
     for (const block of this.city.nearby(p, radius + 2.2)) {
       for (const pylon of block.poles) {
-        if (height < 7 && (pylon.x - p.x) ** 2 + (pylon.z - p.z) ** 2 < (radius + 0.14) ** 2) return true
+        if (height < (pylon.height ?? 7) && (pylon.x - p.x) ** 2 + (pylon.z - p.z) ** 2 < (radius + 0.14) ** 2) return true
       }
       for (const pole of block.corners) {
         if ((pole.x - p.x) ** 2 + (pole.z - p.z) ** 2 < (radius + 0.12) ** 2) return true
@@ -185,7 +187,7 @@ export class Collision {
       if (s > 12 && s < road.length - 69 && d > 4.7 && d < 10) {
         const center = road.sample(s)
         const side = Math.cos(center.yaw) * (p.x - center.x) + Math.sin(center.yaw) * (p.z - center.z)
-        if (Math.abs(side - 8.45) < radius + 0.18 || Math.abs(side + 5.68) < radius + 0.09) return true
+        if (Math.abs(side - marineRail) < radius + 0.18 || Math.abs(side + 5.68) < radius + 0.09) return true
       }
     }
     return false

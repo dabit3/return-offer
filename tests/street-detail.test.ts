@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { Box3, DoubleSide, Group, Mesh, MeshStandardMaterial, Raycaster, Vector2, Vector3 } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { atEighteenth, castroPromenade } from '../src/castro-block'
-import { City, crossingLanes, roadPose, sharedLanes } from '../src/city'
+import { City, crossingLanes, marineSpeedSigns, roadPose, sharedLanes } from '../src/city'
 import { Collision } from '../src/collision'
 import { grantCorner, pagoda } from '../src/grant-avenue'
 import { clockCorner, doolanLarson, haightHouse } from '../src/haight-ashbury'
@@ -47,6 +47,26 @@ function walk(a: Point, b: Point, stride: number) {
   }
   expect(distance(at, b)).toBeLessThan(.001)
 }
+
+it('keeps the Marine Drive speed signs on the rail and the shoulder walkable', () => {
+  const road = city.streets.get('19507000')!
+  const signs = marineSpeedSigns(road)
+  expect(signs).toHaveLength(5)
+  for (const sign of signs) {
+    const { s, distance } = road.closest(sign)
+    expect(distance).toBeCloseTo(8.45, 1)
+    expect(collision.blocked(sign, .3, undefined, true)).toBe(true)
+    expect(collision.cameraBlocked(sign, 2.66)).toBe(true)
+    expect(collision.cameraBlocked(sign, 2.75)).toBe(false)
+    const taxi = roadPose(road, s, 1.83)
+    const car = { ...taxi, radius: 1.02, halfLength: 2.32 }
+    expect(collision.fits(car, taxi, taxi.yaw)).toBe(true)
+    expect(collision.fits(car, sign, sign.yaw)).toBe(false)
+    for (const side of [4.67, 5.28, 7.21]) {
+      walk(roadPose(road, s - 2, side), roadPose(road, s + 2, side), .1)
+    }
+  }
+})
 
 it('lets Miles walk up and down both Lombard stairways and across Montclair Terrace', () => {
   for (const d of [-10.55, 10.98]) {
