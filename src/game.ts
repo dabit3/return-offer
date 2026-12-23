@@ -1705,7 +1705,12 @@ export class Game {
         brief ? this.radio.caption(small ? 26 : Math.floor((innerWidth - 174) / 7)) : text
     if (this.radioKind.textContent !== label) this.radioKind.textContent = label
     if (this.radioText.textContent !== bulletin) this.radioText.textContent = bulletin
-    this.hud.radioBounds = bulletin ? this.radioText.parentElement!.getBoundingClientRect() : undefined
+    // The bulletin waits while it would cover a caption or notice. Hidden, it keeps its place to measure.
+    const panel = this.radioText.parentElement!
+    const bounds = bulletin ? panel.getBoundingClientRect() : undefined
+    const covers = !!bounds && this.hud.coversText(bounds)
+    if (panel.style.visibility !== (covers ? 'hidden' : '')) panel.style.visibility = covers ? 'hidden' : ''
+    this.hud.radioBounds = covers ? undefined : bounds
   }
 
   private get nearViewer() {
@@ -1917,7 +1922,9 @@ export class Game {
       tip: this.hint, alert: this.tipTime > 0 && this.alert, reconnecting: this.hint === reconnectMessage, sound: this.sound.state,
     })
     // The name and the caption can both arrive on this frame.
-    if (this.hud.bannerMeetsRadio && this.radioText.textContent && this.radioPanel.hasAttribute('data-brief')) {
+    const { radioBounds } = this.hud
+    if (radioBounds && this.hud.coversText(radioBounds) ||
+      this.hud.bannerMeetsRadio && this.radioText.textContent && this.radioPanel.hasAttribute('data-brief')) {
       this.displayRadio(!!driving.active && !this.active, !!this.active || this.sound.speaking || this.sound.commenting)
     }
   }

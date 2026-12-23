@@ -1178,6 +1178,17 @@ it('points a marker moved beside the buttons toward the drop-off', () => {
   }
 })
 
+it('reports a radio bulletin that would cover a passenger’s caption at 320×568, until the caption closes', () => {
+  const { hud, show } = passengerHud(320, 568)
+  const { boxes: [[x, y]] } = show(passengerLine, false)
+  const bulletin = { left: 12, right: 236, top: y - 26, bottom: y + 26 }
+  expect(hud.coversText(bulletin)).toBe(true)
+  expect(hud.coversText({ ...bulletin, top: y - 52, bottom: y })).toBe(false)
+  expect(hud.coversText({ ...bulletin, left: 0, right: x })).toBe(false)
+  show(undefined, false)
+  expect(hud.coversText(bulletin)).toBe(false)
+})
+
 it.each([[480, 320], [568, 320], [667, 375], [844, 390]])(
   'leaves the radio and phone buttons up and the exit warning off the caption on a %i×%i touch screen', (width, height) => {
     const { boxes, controls } = passengerHud(width, height).show(passengerLine)

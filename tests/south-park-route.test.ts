@@ -198,6 +198,36 @@ it.each([
   draw.mockImplementation(() => { game.hud.bannerMeetsRadio = true })
   game.display(0.05, false, game.cutaway)
   expect(displayRadio).toHaveBeenCalledOnce()
+
+  // So does a passenger's caption that opens under it.
+  draw.mockImplementation(() => { game.hud.bannerMeetsRadio = false })
+  Object.assign(game.hud, { radioBounds: {}, coversText: () => true })
+  game.display(0.05, false, game.cutaway)
+  expect(displayRadio).toHaveBeenCalledTimes(2)
+})
+
+it('holds the radio bulletin back while it would cover a passenger’s caption', async () => {
+  const { Game } = await import('../src/game')
+  const bounds = { left: 12, right: 236, top: 268, bottom: 320 }, style = { visibility: '' }
+  const coversText = vi.fn(() => false)
+  const game = Object.assign(Object.create(Game.prototype), {
+    driving: { active: true }, radio: { enabled: true, bulletin: { kind: 'Tech flash', text: 'Full bulletin' } },
+    virality: { display: () => undefined }, radioPanel: { toggleAttribute: vi.fn() }, radioButton: { getAttribute: () => 'true' }, radioKind: {},
+    hud: { coversText }, radioText: { parentElement: { style, getBoundingClientRect: () => bounds } },
+  })
+  vi.stubGlobal('innerWidth', 320)
+  vi.stubGlobal('innerHeight', 568)
+  try {
+    for (const covered of [false, true, true, false]) {
+      coversText.mockReturnValue(covered)
+      game.displayRadio(true, true)
+      expect(coversText).toHaveBeenLastCalledWith(bounds)
+      expect(style.visibility).toBe(covered ? 'hidden' : '')
+      expect(game.hud.radioBounds).toBe(covered ? undefined : bounds)
+    }
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('keeps a Ferry Dash caption for the selected recording, including a late start', async () => {
@@ -235,7 +265,7 @@ it('gives the short-screen radio caption lane to Ferry Dash until the passenger 
     flyover: { active: false },
     world: { ferryDash, twinPeaksDrift: {}, zeroDisengagement: {} }, sound: { comment: spoken },
     radio: { enabled: true, bulletin: { kind: 'Tech flash', text: 'Full bulletin' }, caption: () => 'Short caption' },
-    virality: { display: () => undefined }, radioPanel: { toggleAttribute() {} }, radioButton: { getAttribute: () => 'true' }, radioKind: {}, hud: {}, radioText: { parentElement: { getBoundingClientRect: () => ({}) } },
+    virality: { display: () => undefined }, radioPanel: { toggleAttribute() {} }, radioButton: { getAttribute: () => 'true' }, radioKind: {}, hud: { coversText: () => false }, radioText: { parentElement: { style: {}, getBoundingClientRect: () => ({}) } },
   })
   vi.stubGlobal('innerWidth', 480)
   vi.stubGlobal('innerHeight', 176)
@@ -273,8 +303,8 @@ it.each([
   const toggleAttribute = vi.fn()
   const game = Object.assign(Object.create(Game.prototype), {
     driving: { active }, radio: { enabled: true, bulletin: { kind: 'Tech flash', text: 'Full bulletin' }, caption: () => 'Short caption' },
-    virality: { display: () => undefined }, radioPanel: { toggleAttribute }, radioButton: { getAttribute: () => 'true' }, radioKind: {}, hud: {},
-    radioText: { parentElement: { getBoundingClientRect: () => ({}) } },
+    virality: { display: () => undefined }, radioPanel: { toggleAttribute }, radioButton: { getAttribute: () => 'true' }, radioKind: {}, hud: { coversText: () => false },
+    radioText: { parentElement: { style: {}, getBoundingClientRect: () => ({}) } },
   })
   vi.stubGlobal('innerWidth', width)
   vi.stubGlobal('innerHeight', height)

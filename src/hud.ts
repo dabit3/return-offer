@@ -106,6 +106,8 @@ export class Hud {
   private speedBounds?: Bounds
   private resultBounds?: Bounds
   private crowded?: Bounds
+  private captionBounds?: Bounds
+  private noticeBounds?: Bounds
   private heatBounds?: Bounds
   // The radio bulletin is a page element, so these are CSS pixels.
   radioBounds?: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
@@ -1495,6 +1497,7 @@ export class Hud {
       if (!this.crowded || beside.y >= this.crowded.y + this.crowded.h) box = beside
     }
     const { x, y, w, h, lines } = box
+    this.noticeBounds = { x, y, w, h }
     this.box(x, y, w, h, black, 8)
     lines.forEach((s, i) => this.text(s, x + w / 2, y + pad / 2 + row * (i + .5), font, white, 'center'))
     return y
@@ -1526,6 +1529,7 @@ export class Hud {
   private subtitle(line: Subtitle, seconds?: number) {
     const { unit } = this.layout
     const { x, y, width, h, pad, label, row, lines, font } = this.subtitleLayout(line)
+    this.captionBounds = { x, y, w: width, h }
     const color = line.speaker === 'Priya' ? yellow : line.speaker === 'Miles' ? white : mint
     this.box(x, y, width, h, black, 8)
     const baseline = y + label * .6
@@ -1770,6 +1774,12 @@ export class Hud {
     })
     c.restore()
     return { w: Math.max(w, toastW), h: toastY + toastH }
+  }
+
+  coversText({ left, right, top, bottom }: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>) {
+    const k = this.scale
+    return [this.captionBounds, this.noticeBounds].some(b =>
+      !!b && left < (b.x + b.w) * k && right > b.x * k && top < (b.y + b.h) * k && bottom > b.y * k)
   }
 
   // Short radio captions start 108px under the mission card and run to three lines.
@@ -2115,7 +2125,7 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.missionBounds = this.markerBounds = this.cueBounds = undefined
-    this.speedBounds = this.resultBounds = undefined
+    this.speedBounds = this.resultBounds = this.captionBounds = this.noticeBounds = undefined
     this.crowded = undefined
     this.controls.panel = undefined
     const result = !!(data.failure || data.completion)
