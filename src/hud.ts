@@ -1838,7 +1838,7 @@ export class Hud {
     }
     if (act) rows.push({ text: act.toUpperCase(), font: meta, color: mint })
     const lines = rows.flatMap(({ text, font, color }) =>
-      this.lines(dense ? text.replace(/ +/g, ' ') : text, font, w - (dense ? 20 : 36) * unit)
+      this.lines((dense ? text.replace(/ +/g, ' ') : text).replace(/\bBest (?=\d)|(?<=\d) (?=s\b)/g, part => part.trim() + '\u00a0'), font, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font, color })))
     const header = (dense ? 36 : this.layout.thumb ? 42 : short ? 56 : 90) * unit
     const pad = (dense ? 7 : 14) * unit

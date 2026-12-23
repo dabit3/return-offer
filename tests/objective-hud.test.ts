@@ -217,6 +217,25 @@ it.each([[320, 568], [390, 844], [568, 320], [844, 390], [1280, 720]])('explains
   expect((top + h) * scale).toBeLessThanOrEqual(height)
 })
 
+it.each([[240, 135], [320, 568], [390, 844], [844, 390], [1024, 649], [1280, 720]])('keeps result times and their units together at %i×%i', (width, height) => {
+  const { hud, text } = setup({ title: '', goal: '' }, width, height)
+  const scorecard = { heading: '+63,739 pts', detail: '17.07s active', better: [] }
+  // Different lengths put the line break at every point in the result.
+  for (let i = 0; i < 40; i++) {
+    for (const completion of ['Course result 17.07 s · Best 17.07 s · #1/4   ·   Garage cash +$145',
+      'Course result 25.57 s (−2 s for a clean run)  ·  Best 25.57 s  ·  #4/4']) {
+      text.mockClear()
+      hud.draw({ title: '', sound: 'on', completion: 'x'.repeat(i) + ' ' + completion, scorecard } as unknown as Display)
+      const lines = text.mock.calls.map(([s]) => s)
+      expect(lines.join(' ').replace(/\s+/g, ' ')).toContain(completion.replace(/\s+/g, ' '))
+      for (const line of lines) {
+        expect(line).not.toMatch(/^s\b/)
+        expect(line).not.toMatch(/\bBest$/)
+      }
+    }
+  }
+})
+
 it.each(['completion', 'failure'] as const)('hides scene text behind the %s card', key => {
   const { hud, box } = setup({ title: 'Whiteboard Interview', goal: '' }, 1280, 720)
   hud.draw({ title: '', sound: 'on', [key]: 'Software engineer' } as Partial<Display> as Display)
