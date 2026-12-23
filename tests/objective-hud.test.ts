@@ -1186,3 +1186,42 @@ it.each([[844, 390], [667, 375], [390, 844], [1280, 720]])('keeps the camera fra
   const bottom = cy + Math.max(...moveTo.mock.calls.map(call => call[1]))
   expect(bottom).toBeLessThan(hud['promptLayout']('Take photo', hud['promptY'](hud['height'])).top)
 })
+
+it.each([[320, 440], [320, 568], [360, 640], [390, 844], [430, 932], [480, 176], [568, 320], [667, 375], [844, 390]])(
+  'keeps an in-car result clear of the speed, stars, caption and buttons at %i×%i', (width, height) => {
+    const scorecard = { heading: '+55,247 pts', detail: '24.30s active   ·   0 errors   ·   55,247 pts total', better: [],
+      outlook: 'Finish 14 more side jobs for +3,900,000 pts' }
+    const line = { speaker: 'VC passenger', text: 'You beat the ferry. I’m calling it a liquidity event, and so will my limited partners on Monday.' }
+    for (const result of [
+      { completion: 'Ferry Dash cleared · Course result 22.97 s (−2 s for a clean run) · Best 22.30 s · #3/4  ·  +$95' },
+      { failure: 'Ferry Dash clock expired · Try again at Pier 14' },
+      { completion: 'Ferry Dash cleared', scorecard },
+    ]) {
+      for (const spoken of [undefined, line]) {
+        const { hud, controls, box, scale } = setup({ title: '', goal: '' }, width, height)
+        Object.assign(controls, { onFootMission: false, driving: true })
+        const speed = vi.spyOn(hud as unknown as { speedometer: Hud['speedometer'] }, 'speedometer')
+        const virality = vi.spyOn(hud as unknown as { virality: Hud['virality'] }, 'virality').mockReturnValue(0)
+        const wide = width > 492 || controls.compactTouchLayout, { thumb } = hud['layout']
+        hud.soundButton.getBoundingClientRect = () => (!wide ? { left: width - 54, bottom: 104 }
+          : thumb ? { left: width - 2 * thumb - 15, bottom: thumb + 5 } : { left: width - 104, bottom: 54 }) as DOMRect
+        hud.draw({ title: '', sound: 'on', drive: { speed: 12, name: 'Sport coupe', gear: 2, yaw: 0 }, heat: { stars: 5 },
+          line: spoken, ...result } as unknown as Display)
+        const { x, y, w, h } = hud['resultBounds']!
+        const later = box.mock.calls.slice(box.mock.calls.findIndex(([left, top]) => left === x && top === y) + 2)
+        for (const [left, top, wide, high] of later) {
+          expect(left < x + w && left + wide > x && top < y + h && top + high > y).toBe(false)
+        }
+        expect(speed).toHaveBeenCalledOnce()
+        expect(virality).not.toHaveBeenCalled()
+        // The phone button is fourth from the right along the top.
+        if (wide && !('scorecard' in result)) expect((x + w) * scale).toBeLessThanOrEqual(width - (thumb ? 4 * thumb + 35 : 204))
+        for (const button of controls.touchLayout().values()) {
+          const nx = Math.max(x * scale, Math.min(button.x, (x + w) * scale)), ny = Math.max(y * scale, Math.min(button.y, (y + h) * scale))
+          expect(Math.max(Math.abs(nx - button.x), Math.abs(ny - button.y))).toBeGreaterThanOrEqual(button.radius)
+        }
+        if (!('scorecard' in result) && !spoken) expect(hud['speedBounds']).toBeDefined()
+      }
+    }
+  },
+)

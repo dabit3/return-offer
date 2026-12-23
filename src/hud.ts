@@ -104,6 +104,7 @@ export class Hud {
   private missionBounds?: Bounds
   private markerBounds?: Bounds
   private speedBounds?: Bounds
+  private resultBounds?: Bounds
   private crowded?: Bounds
   private heatBounds?: Bounds
   // The radio bulletin is a page element, so these are CSS pixels.
@@ -1908,6 +1909,8 @@ export class Hud {
       const caption = this.subtitleLayout(line)
       if (caption.x + caption.width > x && caption.y + caption.h > y && caption.y < y + h) return
     }
+    const card = this.resultBounds
+    if (card && card.x + card.w > x && card.y + card.h > y && card.y < y + h) return
     const mid = y + (short ? 25 : 37) * u
     this.speedBounds = { x, y, w, h }
     this.box(x, y, w, h, black, 10)
@@ -1951,8 +1954,14 @@ export class Hud {
     const card = !fail && data.scorecard
     const dense = card && short
     const font = '600 ' + (compact ? 19 : 22) * unit + 'px ' + sans
-    const margin = dense ? ((this.layout.thumb || 54) + 12) / this.scale : this.controls.touch && short ?
-      (this.layout.thumb ? 2 * (this.layout.thumb + 10) : 112) / this.scale : edge
+    // In a car, dock where the mission card sits, clear of the speedometer and the driving buttons.
+    const { touch, compactTouchLayout, lowScreen } = this.controls
+    const docked = !!data.drive && !card && touch && (innerWidth <= 492 || lowScreen)
+    // Wide phones line up four buttons along the top right.
+    const topRow = docked && (innerWidth > 492 || compactTouchLayout)
+    const { thumb } = this.layout
+    const margin = topRow ? (thumb ? 4 * thumb + 43 : 212) / this.scale : dense ? ((thumb || 54) + 12) / this.scale :
+      touch && short ? (thumb ? 2 * (thumb + 10) : 112) / this.scale : edge
     const column = this.controls.touch && this.layout.narrow && !short ? 66 / this.scale : 0
     const space = Math.max(margin, reserve)
     const w = Math.min(610 * unit, this.width - edge - space)
@@ -1991,15 +2000,19 @@ export class Hud {
       lines.push(...this.resultLines(card.outlook.replace(/ +/g, ' '), meta, w - (dense ? 20 : 36) * unit)
         .map(text => ({ text, font: meta, color: mint })))
     }
+    // The lower half of the screen holds the driving buttons.
+    const floor = Math.min(...[...this.controls.touchLayout().values()].filter(({ y }) => y > innerHeight / 2)
+      .map(({ y, radius }) => y - radius - 4)) / this.scale
     const roomy = (dense ? 24 : this.layout.thumb ? 21 : short ? 24 : 31) * unit
-    const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) : roomy
+    const row = card ? Math.min(roomy, full ? (available - divider) / (lines.length + extra) : available / lines.length) :
+      topRow ? Math.min(roomy, (floor - edge - header - pad) / lines.length) : roomy
     const height = header + lines.length * row + (full ? extra * row + divider : 0) + pad
     const centered = Math.max(edge + (compact ? 66 / this.scale : 0), (this.height - height) * .36)
-    const top = short ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered
+    const top = short || docked ? edge : card ? Math.max(edge, Math.min(centered, this.height - edge - actions - height)) : centered
     // Move the card left only if it would run under the sound or touch buttons.
     const sound = this.soundButton.getBoundingClientRect()
     const clear = 8 / this.scale
-    const high = short || Math.min(centered, this.height - edge - actions - height) < sound.bottom / this.scale + clear
+    const high = short || docked || Math.min(centered, this.height - edge - actions - height) < sound.bottom / this.scale + clear
     const covered = high && left + w > sound.left / this.scale - clear
     // The retry button replaces every touch button except MAP.
     const beside = !!column && [...this.controls.touchLayout()].some(([key, { y, radius }]) =>
@@ -2008,6 +2021,8 @@ export class Hud {
     if (!reserve && (covered || beside)) {
       return this.result(data, retryWithAct, Math.max(column, covered ? this.width - sound.left / this.scale + clear : 0))
     }
+    this.resultBounds = { x: left, y: top, w, h: height }
+    if (docked) this.missionBounds = this.resultBounds
     this.box(left, top, w, height, ink, 12)
     this.box(left + 15, top, w - 30, 4, accent, 2)
     this.text(data.headline ?? (fail ? 'MISSION FAILED' : 'MISSION COMPLETE'), x, top + header * .56,
@@ -2097,7 +2112,7 @@ export class Hud {
     this.bannerBounds = undefined
     this.stuntBounds = undefined
     this.missionBounds = this.markerBounds = this.cueBounds = undefined
-    this.speedBounds = undefined
+    this.speedBounds = this.resultBounds = undefined
     this.crowded = undefined
     this.controls.panel = undefined
     const result = !!(data.failure || data.completion)
@@ -2161,11 +2176,17 @@ export class Hud {
       this.box(edge, edge, 182 * unit, 40 * unit, black, 7)
       this.routeLabel(data.missionLabel.toUpperCase(), edge + 15 * unit, edge + 20 * unit, unit)
     }
-    const line = !captioned && !task?.cue?.caption && !task?.boom && !(result && short) ? data.line : undefined
+    let line = !captioned && !task?.cue?.caption && !task?.boom && !(result && short) ? data.line : undefined
+    const card = data.drive && this.resultBounds as Bounds | undefined
+    if (line && card) {
+      const { x, y, width, h } = this.subtitleLayout(line)
+      if (x < card.x + card.w && x + width > card.x && y < card.y + card.h && y + h > card.y) line = undefined
+    }
     if (data.drive && !data.drive.cockpit) this.speedometer(data.drive, line)
     this.heatBounds = undefined
     let bannerTop = 0
-    if (data.heat && !data.telescope && !data.obscura && !data.objective?.dialogue) {
+    // On touch screens the stars wait for the result to close.
+    if (!(result && touch) && data.heat && !data.telescope && !data.obscura && !data.objective?.dialogue) {
       bannerTop = this.virality(data.heat, data.time, !!data.drive) + 10
     }
     this.canvas.parentElement!.style.setProperty('--stars-bottom', data.drive ? bannerTop * this.scale + 'px' : '0px')
