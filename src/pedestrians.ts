@@ -223,8 +223,8 @@ export class Pedestrians {
       if (stand && distance(stand, p) < 106 && (initial || distance(stand, p) > 43)) {
         if (!this.walkers.some(w => w.street === stand.line && w.actor.root.visible)) {
           this.start(walker, stand.line, 8, 0, 0, stand.pose, stand.yaw)
+          return
         }
-        return
       }
     }
     const assigned = initial && i < promenade.length && this.streets[0]?.id === '19507000'
@@ -232,6 +232,7 @@ export class Pedestrians {
     if (!road) return
     if (road.id === '19507000' && i < promenade.length && initial && road.closest(p).s < 180) {
       const [, s, side, speed, pose] = promenade[i]
+      if (this.onCourse(roadPose(road, s, side))) return
       this.start(walker, road, s, side, speed, pose)
       return
     }
@@ -239,7 +240,7 @@ export class Pedestrians {
     const first = Math.max(7, (road.controls[0]?.setback ?? 0) + 3)
     const last = road.length - Math.max(7, (road.controls[1]?.setback ?? 0) + 3)
     if (last < first) return
-    const s = clamp(near.s + (this.seed() - 0.5) * 190, first, last)
+    const s = clamp(near.s + (this.seed() - 0.5) * (initial ? 110 : 160), first, last)
     const direction = this.seed() > 0.49 ? 1 : -1
     const space = road.grade === 7 ? this.seed() * 0.64 : road.halfWidth + 0.52 + this.seed() * Math.max(0.46, road.sidewalk - 0.94)
     const side = road.id === '19507000' ? 5.3 + this.seed() * 1.91 : space * direction
@@ -251,7 +252,9 @@ export class Pedestrians {
     if (this.collision.blocked(q, 0.35) || this.walkers.some(w => w.actor.root.visible && distance(w.actor.position, q) < 2.8)) return
     const runner = walker.actor.name === 'max' || walker.actor.name === 'kyle'
     const speed = runner ? 3.27 + this.seed() : 1.06 + this.seed() * 0.63
-    this.start(walker, road, s, side, this.seed() > 0.49 ? speed : -speed)
+    // Most people head past the player, so a street fills up instead of draining.
+    const toward = s < near.s ? 1 : -1
+    this.start(walker, road, s, side, (this.seed() < 0.72 ? toward : -toward) * speed)
     return true
   }
 
@@ -740,7 +743,7 @@ export class Pedestrians {
       const actor = w.actor
       if (!actor.root.visible) continue
       const span = distance(actor.position, player)
-      if (span > 128 || this.reserved.has(actor.name)) {
+      if (span > 116 || this.reserved.has(actor.name)) {
         actor.root.visible = false
         continue
       }

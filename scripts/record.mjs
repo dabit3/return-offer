@@ -105,6 +105,8 @@ await p.exposeFunction('buttons', async () => {
   }
 })
 await p.addInitScript(installMissionInput)
+// Cuts start from the opening mission, not the first-launch flyover.
+await p.addInitScript(() => localStorage.setItem('return-offer.flyover.v1', '1'))
 if (twinDrift || stunt || cut.endsWith('lombardtrial')) {
   if (twinDrift) await p.addInitScript(installTwinDriftPilot)
   await p.route('**/src/main.ts*', async (route) => {
@@ -130,7 +132,8 @@ await p.addInitScript(
           completed, discovered: [], company: 'SyncHole',
           sprint: cut.endsWith('buyer-runwayweather') ? { buyer: true, deferred: 'shift', crews: 28 } : undefined,
           ...(completed.includes('termsheetwar') && (cut.includes('acquired')
-            ? { outcome: 'acquired', terms: 'founder' } : { outcome: 'independent', terms: 'team' })),
+            ? { outcome: 'acquired', terms: cut.includes('team') ? 'team' : 'founder' }
+            : { outcome: 'independent', terms: cut.includes('founder') ? 'founder' : 'team' })),
         }),
       )
     if (twinDrift || stunt || cut === 'clarionglove' || cut === 'checkclarionglove' || cut.endsWith('dragontea'))

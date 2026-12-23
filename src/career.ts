@@ -7,7 +7,8 @@ import { companies, dollars, maxExtra, offers, seriesA, termSheet } from './fund
 import { fundingPanel } from './fundraiser'
 import { Campaign, replayPrompt } from './campaign'
 import type { Choices } from './campaign'
-import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
+import { unsavedFinish } from './update-notice'
+import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName, unsavedNotice } from './player-history'
 import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
@@ -739,8 +740,8 @@ export class Career {
       notice.textContent = this.campaign.online
         ? 'Verification active.' + (this.unverified ? ' ' + replayPrompt(this.unverified) : '') : this.state.campaign ?
         this.campaign.notice ? this.campaign.message : 'Verification unavailable. Reload to retry or continue for a local score.' : 'Scoring locally.'
+      if (!this.stored) notice.textContent = unsavedFinish
       if (inMission) notice.textContent += ' Switching restarts this mission.'
-      if (!this.stored) notice.textContent += ' Your latest progress hasn’t been saved.'
       button.textContent = 'Return to original career'
       button.onclick = () => select()
       return panel
@@ -775,7 +776,7 @@ export class Career {
     return panel
   }
 
-  profile(locate: (place: Place) => void, { inMission = false } = {}) {
+  profile(locate: (place: Place) => void, { inMission = false, cash = 0 } = {}) {
     const { outcome, terms, sprint } = this.state
     const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
       : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
@@ -789,7 +790,7 @@ export class Career {
     const details = document.createElement('div')
     details.className = 'stats'
     const count = this.places.filter(place => this.state.discovered.includes(place.id)).length
-    for (const [label, value] of [['Earned', dollars(this.earnings)], ['Places visited', count + ' / ' + this.places.length]]) {
+    for (const [label, value] of [['Career earnings', dollars(this.earnings)], ['Garage cash', dollars(cash)], ['Places visited', count + ' / ' + this.places.length]]) {
       const stat = document.createElement('dl')
       const name = document.createElement('dt')
       const total = document.createElement('dd')
@@ -800,7 +801,7 @@ export class Career {
     }
     const saved = document.createElement('small')
     saved.textContent = this.stale ? 'Another tab saved newer progress. This tab won’t overwrite it.' :
-      this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
+      this.stored ? 'Saves on this device' : unsavedNotice
     details.append(saved)
     const history = document.createElement('div')
     history.className = 'history'

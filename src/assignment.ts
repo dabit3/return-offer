@@ -26,9 +26,13 @@ export interface Objective {
   invoiceTotal?: string
   prompt?: string
   destination?: Point
+  // Measure to the marker itself, while the map still follows the road.
+  beeline?: boolean
   tracking?: Point & { yaw: number }
   locator?: { point: Point, pulse: number }
   lift?: number
+  // Keep the marker up when the target is already close by.
+  pinned?: boolean
   progress?: number
   seconds?: number
   boom?: BoomCue

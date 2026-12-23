@@ -31,7 +31,7 @@ const districts = [
     [3410, -4130], [3670, -4170], [4075, -4236], [4030, -3930], [3935, -3485],
     [3935, -3359], [3898, -3359], [3825, -3380], [3520, -3420],
   ]),
-  district('UNION SQUARE', 'Flagship rent. Beta foot traffic.', [
+  district('UNION SQUARE', 'The rent gets more visitors than the store', [
     [3460, -3410], [3935, -3485], [3955, -3110], [3760, -2830], [3440, -2960],
   ]),
   district('TENDERLOIN', 'The tax break left with Twitter', [

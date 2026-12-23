@@ -69,6 +69,8 @@ Press T or tap **SF Tech Radio** while driving to tune in or switch off. Leaving
 
 In free roam, search the map for **AI Indie Film Premiere** to meet the Prompt Auteur outside the Castro Theatre. At **E-Scooter Slalom** on Valencia Street, press E to start, then sprint through the green markers in order. You have 20 seconds; your three fastest finishes are saved in this browser.
 
+Free roam has its own cash, saved in this browser and separate from career earnings and verified scores. Reaching a new place on your own pays a finder’s fee, and timed routes pay more for faster finishes. Press Tab for the Founder Phone: **Rides** puts you on duty to drive passengers across the city, where time left and clean driving raise the tip, and **Garage** sells coupe paint and ride perks.
+
 Open **Stunt Jumps** in the Tracker to fast travel to five SF hill approaches. Press F for a car and accelerate through the amber chevrons. Clear the landing without a collision to log your distance and raise your Virality Heat.
 
 For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and the production build generate smaller mobile assets from the committed models and textures. The first run takes longer.

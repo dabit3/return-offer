@@ -1,6 +1,7 @@
 import { recordKeys } from './player-history'
 import type { Objective } from './assignment'
 import { bearing, distance, type Point } from './math'
+import { hustlePay } from './wallet'
 
 export const deckDropId = 'deck-drop'
 export const deckDropTitle = 'Stealth Deck Drop'
@@ -17,9 +18,9 @@ const leaderboard = [
   { name: 'Sand Hill Scooter', seconds: 29.5 },
 ]
 const checkpoints = [
-  { seconds: 25, text: '25s · 4.2 GB of uncropped Figma screenshots. We call that data gravity.' },
+  { seconds: 25, text: '25s · The deck is 4.2 GB of Figma screenshots. Nobody’s going to read it.' },
   { seconds: 15, text: '15s · The term sheet expires at the bottom of the hill.' },
-  { seconds: 5, text: '5s · If anyone asks, the USB is air-gapped by gravity.' },
+  { seconds: 5, text: '5s · If anyone asks, you found that USB on the ground.' },
 ]
 
 function loadBest() {
@@ -35,7 +36,7 @@ function loadBest() {
 export class DeckDrop {
   seconds?: number
   best = loadBest()
-  result?: { text: string, failed: boolean, remaining: number }
+  result?: { text: string, failed: boolean, remaining: number, pay?: number }
 
   get rank() {
     if (this.best === undefined) return
@@ -100,7 +101,7 @@ export class DeckDrop {
     this.cancel()
     this.result = {
       text: 'Deck dropped  ·  ' + elapsed.toFixed(1) + ' s  ·  ' + this.standing,
-      failed: false, remaining: 8,
+      pay: hustlePay(elapsed, limit), failed: false, remaining: 8,
     }
     return { elapsed, record }
   }

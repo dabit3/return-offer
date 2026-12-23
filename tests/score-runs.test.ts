@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Career, type Job } from '../src/career'
 import { campaignScore } from '../src/scoring'
-import { activeRun, currentVersion, historyVersion, recordKeys, runPrefix } from '../src/player-history'
+import { activeRun, currentVersion, historyVersion, recordKeys, runPrefix, walletKey } from '../src/player-history'
 import type { Sound } from '../src/sound'
 
 const original = 'return-offer.progress.v1'
@@ -146,7 +146,7 @@ it('erases only gameplay records and prevents old tabs, pagehide and recovery wr
   await controls(old).action.onclick!()
   const run = load()
   const key = runPrefix + localStorage.getItem(activeRun)
-  const other = [original + '.clear', key + '.clear', runPrefix + '5', runPrefix + '14.clear', ...Object.values(recordKeys)]
+  const other = [original + '.clear', key + '.clear', runPrefix + '5', runPrefix + '14.clear', walletKey, ...Object.values(recordKeys)]
   const keep = ['return-offer-weather', 'another-game', original + '.other', runPrefix + '5.notes']
   for (const name of [...other, ...keep]) localStorage.setItem(name, 'value')
   run.startAttempt(jobs[0]).activeMs = 12000
@@ -271,6 +271,18 @@ it.each(['disabled', 'no cookie', 'quota', 'closed menu'])('keeps the original s
   expect(localStorage.getItem(original)).toBe(legacy)
   expect(load().isScoreRun).toBe(false)
   if (reason !== 'closed menu') expect(notice.textContent).toMatch(/unavailable|storage/)
+})
+
+it('does not suggest a reload in Career after a disconnected score run failed to save', async () => {
+  await controls().action.onclick!()
+  const run = load()
+  run.campaign.notice = { kind: 'restart', completed: 0, forgiven: false }
+  run.campaign.message = 'Reload to keep your verified run going. Your progress is saved here.'
+  vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw Error('Full') })
+  run.complete(jobs[0], { x: 1, z: 2 }, 0)
+  const { notice } = controls(run)
+  expect(notice.textContent).toContain('Keep this tab open')
+  expect(notice.textContent).not.toMatch(/reload|is saved/i)
 })
 
 it('never overwrites an unreadable career, even if storage becomes available later', () => {

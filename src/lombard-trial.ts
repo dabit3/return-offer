@@ -5,6 +5,7 @@ import type { City } from './city'
 import type { Site } from './landmarks'
 import { distance, offset, type Point } from './math'
 import { label, Scenery } from './scenery'
+import { hustlePay } from './wallet'
 
 export const lombardTrialId = 'lombard-trial'
 export const lombardTrialTitle = 'Lombard Hairpin Time Trial'
@@ -43,7 +44,7 @@ const ringCallouts = [
 ]
 const clockCallouts = [
   { seconds: 10, text: '10s · The Russian Hill HOA just filed a restraining order against your tires.' },
-  { seconds: 5, text: '5s · Five seconds left! Even a stalled robotaxi is faster.' },
+  { seconds: 5, text: '5s · Even a stalled robotaxi is faster.' },
 ]
 
 function loadBest() {
@@ -64,7 +65,7 @@ export class LombardTrial {
   seconds?: number
   checkpoint = 0
   best = loadBest()
-  result?: { text: string, failed: boolean, remaining: number }
+  result?: { text: string, failed: boolean, remaining: number, pay?: number }
 
   get rank() {
     if (this.best === undefined) return
@@ -149,7 +150,7 @@ export class LombardTrial {
     this.cancel()
     this.result = {
       text: 'Lombard cleared  ·  ' + elapsed.toFixed(1) + ' s  ·  ' + this.standing,
-      failed: false,
+      pay: hustlePay(elapsed, limit), failed: false,
       remaining: 8,
     }
     return { kind: 'finish', elapsed, record }

@@ -47,10 +47,10 @@ const bolt = { from: 7, wait: 1.4, pace: 1.8, limit: 10.4 }
 const past = 'He has billed you. Now run right past him.'
 const stroll = .1
 
-const intro = spoken('Mei', 'Redwood and Harbor want to invest. Apex wants the whole company. One extension, Miles. A bigger cut for you, or cash for the team today. Founders skip this part on podcasts.')
+const intro = spoken('Mei', 'Redwood and Harbor want to invest. Apex wants the whole company. You can add one thing to the deal, Miles. Take a bigger cut, or get the team paid today. Founders skip this part on podcasts.')
 const outros = {
   independent: spoken('Mei', 'Clean Series B. You still own the company, so you still have to go to the meetings. Priya’s by the Golden Gate.'),
-  founder: spoken('Mei', 'Apex signed. You got the premium. The team gets a calendar invite for ninety days from now. Priya’s by the Golden Gate.'),
+  founder: spoken('Mei', 'Apex signed. You got the bigger cut. The team gets paid in ninety days. We sent them a calendar invite. Priya’s by the Golden Gate.'),
   team: spoken('Mei', 'Sold, and the team gets paid today. Nobody knew what to do with that. One of the lawyers asked if it was legal. Priya’s by the Golden Gate.'),
 }
 
@@ -319,7 +319,7 @@ export class TermSheetWar extends Assignment {
     if (this.phase === 'extension') {
       const { terms } = this.nearExtension ?? {}
       return {
-        ...base, goal: 'Pick one extension. It goes in both deals.',
+        ...base, goal: 'Pick one thing to add. It goes in both deals.',
         detail: !terms ? 'Left: a bigger cut for you. Right: the team gets paid today.' :
           this.bidders.map(b => b.name + ' pays you ' + dollars(dealSplit(b.outcome, terms).founder)).join('. ') +
           (terms === 'founder' ? '. Team waits 90 days.' : '. Team paid today.'),
@@ -338,10 +338,12 @@ export class TermSheetWar extends Assignment {
     }
     if (this.phase === 'papers') {
       const ready = distance(this.crew.runner.position, this.contact.position) < desk
+      // On a narrow screen this tag would cover the price on the board Miles is reading.
+      const reading = this.narrow && Math.abs(local(this.crew.runner.position).side) > 3
       return {
         ...base, goal: 'Compare both deals, then meet Mei.',
         detail: this.narrow ? this.bidders.map(bidder => bidder.name + ': ' + this.split(bidder)).join('. ') + '.' : 'Payouts are final. You can only sign one.', destination: this.contact.position, direct: true, staged: true, lift: 2.1,
-        prompt: ready ? 'Take final papers' : undefined, cue: ready ? undefined : cue('MEET MEI'),
+        prompt: ready ? 'Take final papers' : undefined, cue: ready || reading ? undefined : cue('MEET MEI'),
       }
     }
     const at = this.nearby
@@ -356,7 +358,7 @@ export class TermSheetWar extends Assignment {
     const progress = this.bidders.reduce((sum, bidder) => sum + bidder.raised, 0) / (raises * 2)
     const target = this.target
     if (!target) return {
-      ...base, goal: 'Show your extension to either side.', detail: 'Lawyers follow the red dots. Cross behind them.', progress,
+      ...base, goal: 'Show what you added to either side.', detail: 'Lawyers follow the red dots. Cross behind them.', progress,
       prompt: at && 'Show ' + at.name + ' your terms', cue: at ? undefined : cue('← SERIES B   ·   APEX →'),
     }
     const rival = this.bidders[1 - this.next!]
@@ -542,7 +544,7 @@ export class TermSheetWar extends Assignment {
     const { reading } = this
     const both = this.narrow ? lens : Math.max(lens, 2 * Math.atan(.9 / cam.aspect) * 180 / Math.PI)
     const fov = lens + (both - lens) * reading
-    const target = low + (cam.aspect > 2 ? .6 * reading : 0)
+    const target = low + (this.narrow ? .65 : cam.aspect > 2 ? .6 : 0) * reading
     const spread = Math.tan(fov * Math.PI / 360) * cam.aspect
     const miles = local(this.crew.runner.position)
     const room = (miles.depth + back) * spread * (.8 + .15 * reading)

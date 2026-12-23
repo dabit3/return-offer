@@ -12,6 +12,8 @@ import { offset } from '../src/math'
 import { ScooterSlalom } from '../src/scooter-slalom'
 import { outsideDriftRoad, TwinPeaksDrift, twinPeaksDriftGates, twinPeaksDriftId, twinPeaksDriftStart, twinPeaksDriftTitle } from '../src/twin-peaks-drift'
 import { ZeroDisengagement } from '../src/zero-disengagement'
+import { Rides } from '../src/rides'
+import { Wallet } from '../src/wallet'
 
 vi.mock('../src/scenery', async importOriginal => ({
   ...await importOriginal<typeof import('../src/scenery')>(),
@@ -119,6 +121,7 @@ describe('Twin Peaks Sunset Drift', () => {
     const car = { ...offset(ring, ring.yaw, -0.25), yaw: ring.yaw, radius: 1.2, speed: 16 }
     const play = vi.fn()
     const game = Object.assign(Object.create(Game.prototype), {
+    rides: new Rides({} as never, {} as never, {} as never, {} as never, {} as never, []), wallet: Object.assign(new Wallet(), { explore: () => undefined }),
       city: new City(new Int16Array(), new Int16Array()),
       world: { twinPeaksDrift: trial, zeroDisengagement: new ZeroDisengagement(), lombardTrial: new LombardTrial(), ferryDash: new FerryDash() },
       founderMode: new FounderMode(),

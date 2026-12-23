@@ -240,7 +240,7 @@ export class Assets {
   devinLogo = new Image()
   private readonly prefix: string
 
-  constructor(compact = false, readonly speech?: Pick<Sound, 'line' | 'mouthShape'>) {
+  constructor(compact = false, readonly speech?: Pick<Sound, 'line' | 'mouthShape' | 'remark'>) {
     this.prefix = compact ? 'mobile/' : ''
   }
 

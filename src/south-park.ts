@@ -35,7 +35,7 @@ const popups = [
     x: 17.8, z: 2.25, character: 'joy', pose: 'idle',
     title: 'Runway Coffee', goal: 'South Park · Coffee cart', prompt: 'Ask about the cold brew',
     speaker: 'Barista',
-    dialogue: ['Cold brew is nine dollars. The ice is an add-on.', 'It’s not a surcharge. It’s our cooling tier.'],
+    dialogue: ['Cold brew is nine dollars. The ice is an add-on.', 'Oh, you want it cold? That’s the cooling tier.'],
   },
 ] as const
 

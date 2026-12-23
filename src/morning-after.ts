@@ -13,8 +13,8 @@ export const morningAfterJob: Job = {
 }
 
 const lines = [
-  spoken('Priya', 'The dashboard says we’re fine. A customer got yesterday’s lunch, twice, and nobody replied. He’s either poisoned or a power user. Three problems. Show me what caused them, in three photos.'),
-  spoken('Priya', 'Two robots, and nobody in charge. So we’re a normal company. You’re in charge now, Miles. Meet Carmen in South Park.'),
+  spoken('Priya', 'The dashboard says we’re fine. A customer got yesterday’s lunch, twice, and nobody replied. He’s either poisoned or a power user. We got three things wrong. Get me a photo of what caused each one.'),
+  spoken('Priya', 'There were two robots, and nobody was in charge of either one. So we’re a normal company. You’re in charge now, Miles. Meet Carmen in South Park.'),
 ]
 
 const subjects: Subject[] = [...evidence, ...decoys]

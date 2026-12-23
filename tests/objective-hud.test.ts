@@ -224,12 +224,59 @@ it.each([[320, 568, 266, 104], [390, 660, 336, 104], [568, 320, 514, 104], [667,
         hud.draw({ title: '', sound: 'on', ...result } as Display)
         const [left, top, w] = box.mock.calls[0]
         expect(left).toBeGreaterThan(0)
-        expect((left + w) * scale < soundLeft || top * scale > soundBottom).toBe(true)
+        expect((left + w) * scale <= soundLeft - 7.99 || top * scale >= soundBottom + 7.99).toBe(true)
         expect(text.mock.calls.filter(([s]) => s.startsWith('MISSION'))).toHaveLength(1)
       }
     }
   },
 )
+
+it.each([[320, 568], [360, 800], [390, 844], [430, 932]])('centers result cards below the sound button at %i×%i', (width, height) => {
+  const scorecard = { heading: '+40,938 pts   /   +$11,867 bonus', detail: '33.28s active   ·   1 error   ·   695,478 pts total',
+    better: [{ label: 'No errors', gain: '+6,469 pts   /   +$841' }] }
+  const objective = { title: '', goal: '', prompt: 'Retry rollback' }
+  const line = { speaker: 'Kim', text: 'Service is back.' }
+  for (const touch of [true, false]) {
+    for (const result of [{ completion: 'Service restored', scorecard }, { completion: 'Service restored', scorecard, actComplete: 'Act II complete' },
+      { completion: 'Service restored', scorecard, line }, { failure: 'The outage spread.', objective }]) {
+      const { hud, controls, box, scale } = setup({ title: '', goal: '' }, width, height)
+      const action = vi.spyOn(hud as unknown as { actionButton: Hud['actionButton'] }, 'actionButton')
+      const subtitle = vi.spyOn(hud as unknown as { subtitle: Hud['subtitle'] }, 'subtitle').mockReturnValue(height / scale)
+      controls.touch = touch
+      hud.soundButton.getBoundingClientRect = () => ({ left: width - 54, bottom: 104 }) as DOMRect
+      hud.draw({ title: '', sound: 'on', ...result } as unknown as Display)
+      const [left, top, w] = box.mock.calls[0]
+      const actions = vi.mocked(hud.canvas.parentElement!.style.setProperty).mock.calls.find(([name]) => name === '--mission-actions-x')!
+      expect(parseFloat(actions[1]!)).toBeCloseTo((left + w / 2) * scale)
+      if (top * scale < 112) {
+        expect((left + w) * scale).toBeLessThanOrEqual(width - 61.99)
+        continue
+      }
+      expect((left + w / 2) * scale).toBeCloseTo(width / 2)
+      expect(subtitle).toHaveBeenCalledTimes('line' in result ? 1 : 0)
+      if ('failure' in result) {
+        const [, x, , span] = action.mock.calls[0]
+        expect((x + span / 2) * scale).toBeCloseTo(width / 2)
+      }
+    }
+  }
+})
+
+it.each([[320, 480], [360, 400], [390, 480], [390, 844]])('keeps failure cards clear of active touch targets at %i×%i', (width, height) => {
+  for (const objective of [undefined, { title: '', goal: '', prompt: 'Retry' },
+    { title: '', goal: '', prompt: 'Launch', monitor: true, actionOnly: true }]) {
+    const { hud, controls, box, scale } = setup({ title: '', goal: '', actionOnly: objective && 'actionOnly' in objective }, width, height)
+    controls.onFootMission = false
+    hud.draw({ title: '', sound: 'on', objective, failure: 'The car is gone.' } as unknown as Display)
+    const [left, top, w, h] = box.mock.calls[0]
+    const targets = controls.touchLayout()
+    expect(targets.has('KeyB')).toBe(!objective)
+    for (const [key, { x, y, radius }] of targets) {
+      if (key !== 'KeyM' && key !== 'KeyB') continue
+      expect((left + w) * scale <= x - radius || top * scale >= y + radius || (top + h) * scale <= y - radius).toBe(true)
+    }
+  }
+})
 
 it('leaves the walkout reason to the failure banner and keeps retry at 430×260', () => {
   const goal = '3 crews walked out. Run to the red countdown first, and use a cloud burst when two lines wait.'
@@ -455,6 +502,18 @@ it('changes the cart retry action with the device without hiding the live touch 
   }
 })
 
+it.each(['touch', 'gamepad'])('keeps the minimap off the pager boxes with %s at 667×375', input => {
+  const objective = { ...patchLead, cue: { text: 'DOWN + LEFT / TAKE OUTAGE', footer: true } }
+  const { hud, controls } = setup(objective, 667, 375)
+  Object.assign(controls, { touch: input === 'touch', gamepad: input === 'gamepad' })
+  hud['radar'] = vi.fn()
+  const display = { title: objective.title, sound: 'on' } as Display
+  hud.draw({ ...display, objective })
+  expect(hud['radar']).not.toHaveBeenCalled()
+  hud.draw(display)
+  expect(hud['radar']).toHaveBeenCalledOnce()
+})
+
 it('keeps the 235px square pager action below the deck when switching away from touch', () => {
   const { hud, controls, text, box, scale } = setup(patchLead, 235, 235)
   const objective = { ...patchLead, cue: { text: 'PATCH OUTAGE TO TONI', footer: true } }
@@ -536,8 +595,9 @@ it.each([[235, 95, 184], [320, 130, 250]])('keeps both pager rows clear on a %i 
   }
 })
 
-it.each([[480, 176], [667, 262], [320, 180], [320, 176], [240, 135]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
+it.each([[844, 390], [667, 375], [480, 176], [667, 262], [320, 180], [320, 176], [240, 135]])('keeps pager directions and actions below both rows at %i×%i', (width, height) => {
   const { hud, controls, text, box, scale } = setup(patchLead, width, height)
+  hud['radar'] = vi.fn()
   const line = { speaker: 'Priya', text: 'Follow the pulse.' }
   for (const [direction, prompt] of [
     ['DOWN + RIGHT / TAKE JOBS', undefined],
@@ -791,6 +851,129 @@ it.each([[320, 568], [390, 844]])('keeps the launcher instruction readable under
   }
 })
 
+it.each([[844, 390], [390, 844], [667, 375]])('shows alerts, but not key hints, clear of the touch buttons and speedometer at %i×%i', (width, height) => {
+  const { hud, controls, text, box, scale } = setup({ title: 'Pick up Kim', goal: '' }, width, height)
+  Object.assign(controls, { onFootMission: false, driving: true })
+  hud['radar'] = vi.fn()
+  const show = (alert: boolean) => {
+    text.mockClear()
+    box.mockClear()
+    hud.draw({ tip: 'Boxed in   ·   Traffic is making room. Hold stick down to back out', alert, sound: 'on',
+      drive: { speed: 3, gear: 1, name: 'Sedan' } } as Display)
+    return text.mock.calls.filter(([, , , , , align]) => align === 'center').map(([line]) => line).join(' ')
+  }
+  expect(show(false)).not.toContain('Boxed in')
+  expect(show(true)).toContain('Boxed in · Traffic is making room. Hold stick down to back out')
+  const [x, y, w, h] = box.mock.calls.map(call => call.slice(0, 4).map(n => Number(n) * scale)).at(-1)!
+  expect(x).toBeGreaterThanOrEqual(0)
+  expect(x + w).toBeLessThanOrEqual(width)
+  const speed = Object.values(hud['speedBounds']!).map(n => n * scale)
+  expect(x + w <= speed[0] || y + h <= speed[1] || y >= speed[1] + speed[3]).toBe(true)
+  for (const button of controls.touchLayout().values()) {
+    const dx = Math.max(x - button.x, 0, button.x - x - w), dy = Math.max(y - button.y, 0, button.y - y - h)
+    expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+  }
+})
+
+it.each([
+  [390, 844, true], [390, 844, false], [360, 640, true], [360, 640, false], [320, 440, true],
+  [667, 375, true], [667, 375, false], [844, 390, true], [844, 390, false],
+])('keeps a passenger’s caption, the speedometer and the phone button apart at %i×%i (touch %s)', (width, height, touch) => {
+  const { hud, controls, box, scale } = setup({ title: 'Series B Founder', goal: '' }, width, height)
+  Object.assign(controls, { onFootMission: false, driving: true, touch })
+  hud['radar'] = vi.fn()
+  const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
+  const text = 'This starter’s older than my company, and it’s the only one that’s growing. Take the corners gently.'
+  const show = (line?: { speaker: string, text: string }) => {
+    box.mockClear()
+    hud.draw({ tip: 'Passenger aboard · EXIT again to cancel the ride with no fare', alert: true, sound: 'on', line,
+      drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+    const lift = parseFloat(setProperty.mock.calls.findLast(([name]) => name === '--banner-lift')![1]!)
+    return { lift, boxes: box.mock.calls.filter(call => call[5] === 8).map(call => call.slice(0, 4).map(Number)) }
+  }
+  show()
+  expect(hud['speedBounds']).toBeDefined()
+  const { lift, boxes: [caption, alert] } = show({ speaker: 'Sourdough Founder', text })
+  const speed = hud['speedBounds']
+  const [x, y, w, h] = caption
+  expect(!speed || x + w <= speed.x || y + h <= speed.y || y >= speed.y + speed.h).toBe(true)
+  if (width < height) {
+    expect(speed).toBeUndefined()
+    if (height > 480) {
+      expect(alert[1] + alert[3]).toBeLessThanOrEqual(y)
+      expect(height - lift).toBeLessThan(alert[1] * scale)
+    }
+  } else expect(lift).toBe(0)
+})
+
+const passengerLine = 'This starter’s older than my company, and it’s the only one that’s growing. Take the corners gently.'
+
+function passengerHud(width: number, height: number) {
+  const { hud, controls, box, scale } = setup({ title: 'Sourdough Founder', goal: '' }, width, height)
+  Object.assign(controls, { onFootMission: false, driving: true })
+  const { marker } = Hud.prototype as unknown as { marker: Hud['marker'] }
+  const c = hud['c'] as unknown as Record<string, unknown>
+  const translate = vi.fn(), rotate = vi.fn()
+  Object.assign(c, { translate, rotate, moveTo: vi.fn(), lineTo: vi.fn() })
+  Object.assign(hud, { radar: vi.fn(), marker, city: { ground: () => 0 } })
+  const camera = new PerspectiveCamera(50, width / height)
+  camera.position.set(0, 2, 8)
+  camera.updateMatrixWorld()
+  const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
+  const show = (text?: string, alert = true, x = 0) => {
+    box.mockClear(); translate.mockClear(); rotate.mockClear()
+    hud.draw({ tip: 'Passenger aboard · EXIT again to cancel the ride with no fare', alert, sound: 'on', camera, yaw: 0, time: 0, missionLabel: 'Series A Founder',
+      person: { x: 0, z: 0 }, line: text ? { speaker: 'Sourdough Founder', text } : undefined,
+      objective: { title: 'Sourdough Founder', goal: 'The Castro · $115 + $170 tip', detail: 'The tip shrinks with time and every bump.',
+        destination: { x, z: -90 }, seconds: 77 },
+      drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+    const boxes = box.mock.calls.filter(call => call[5] === 8 && call[1] > hud['missionBottom'])
+      .map(call => call.slice(0, 4).map(n => Number(n) * scale))
+    return { boxes, controls: setProperty.mock.calls.findLast(([name]) => name === '--crowded-controls')![1],
+      pin: translate.mock.calls[0]?.map(n => Number(n) * scale), turn: rotate.mock.calls[0]?.[0] }
+  }
+  return { hud, controls, scale, show }
+}
+
+it.each([[320, 440], [500, 440]])('keeps the ride card, caption, exit warning and route marker apart on a %i×%i touch screen', (width, height) => {
+  const { hud, controls, scale, show } = passengerHud(width, height)
+  for (const alert of [true, false]) {
+    const shown = show(passengerLine, alert)
+    expect(shown.boxes).toHaveLength(alert ? 2 : 1)
+    expect(shown.controls).toBe('hidden')
+    const [caption, warning] = shown.boxes, [px, py] = shown.pin
+    expect(py - 52 * scale).toBeGreaterThanOrEqual(caption[1] + caption[3])
+    if (warning) expect(warning[1] >= py || warning[1] + warning[3] <= caption[1]).toBe(true)
+    for (const [x, y, w, h] of [...shown.boxes, [px - 20, py - 52 * scale, 40, 52 * scale]]) {
+      for (const button of controls.touchLayout().values()) {
+        const dx = button.x - Math.min(Math.max(button.x, x), x + w), dy = button.y - Math.min(Math.max(button.y, y), y + h)
+        expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+      }
+    }
+  }
+  expect(show(undefined).controls).toBe('')
+  expect(hud['speedBounds']).toBeDefined()
+})
+
+it('points a marker moved beside the buttons toward the drop-off', () => {
+  const { show } = passengerHud(320, 440)
+  // The chevron points down at 0, so its tip is at (-sin, cos). The caption covers the drop-off, up and to the right.
+  for (const x of [0, 24]) {
+    const { turn } = show(passengerLine, false, x)
+    expect(-Math.sin(turn)).toBeGreaterThan(0)
+    expect(Math.cos(turn)).toBeLessThan(0)
+  }
+})
+
+it.each([[480, 320], [568, 320], [667, 375], [844, 390]])(
+  'leaves the radio and phone buttons up and the exit warning off the caption on a %i×%i touch screen', (width, height) => {
+    const { boxes, controls } = passengerHud(width, height).show(passengerLine)
+    expect(controls).toBe('')
+    const [caption, warning] = boxes.length > 1 ? boxes : [boxes[0]]
+    if (warning) expect(warning[1] >= caption[1] + caption[3] || warning[1] + warning[3] <= caption[1]
+      || warning[0] >= caption[0] + caption[2] || warning[0] + warning[2] <= caption[0]).toBe(true)
+  })
+
 it.each([
   { name: 'an investor beside his board', target: { x: -5, z: 1 }, shown: 'on the grass' },
   { name: 'an investor out of view', target: { x: 40, z: 0 }, shown: 'low at the edge' },
@@ -808,4 +991,22 @@ it.each([
   if (shown === 'on the grass') expect(x).toBeLessThan(640)
   else expect(Math.abs(x - 640)).toBe(582)
   expect(y).toBeGreaterThan(400)
+})
+
+it.each([[844, 390], [667, 375], [390, 844], [1280, 720]])('keeps the camera frame and readout off the objective at %i×%i', (width, height) => {
+  const task: Objective = { title: 'Local Changes', goal: 'Get Casey and the Painted Ladies.', viewfinder: true, actionOnly: true, prompt: 'Take photo' }
+  const { hud, box, c } = setup(task, width, height)
+  const translate = vi.fn(), moveTo = vi.fn()
+  Object.assign(c, { translate, moveTo, lineTo: vi.fn() })
+  hud['mission']({ title: task.title, missionLabel: 'Engineering intern', person: { x: 0, z: 0 }, yaw: 0 } as Display, task)
+  const [px, py, pw, ph] = box.mock.calls[0]
+  box.mockClear()
+  hud['viewfinder'](true)
+  const [cx, cy] = translate.mock.calls[0]
+  const [x, y] = box.mock.calls[0]
+  const clear = (left: number, top: number) => left >= px + pw || top >= py + ph
+  expect(clear(cx + x, cy + y)).toBe(true)
+  expect(clear(cx + moveTo.mock.calls[0][0] - 32, cy + moveTo.mock.calls[0][1])).toBe(true)
+  const bottom = cy + Math.max(...moveTo.mock.calls.map(call => call[1]))
+  expect(bottom).toBeLessThan(hud['promptLayout']('Take photo', hud['promptY'](hud['height'])).top)
 })

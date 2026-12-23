@@ -128,7 +128,7 @@ it('verifies the winning input immediately but shows the win only on arrival, ev
     expect(say).not.toHaveBeenCalled()
   }
   pitch['play'](.02)
-  expect(pitch['task'].goal).toBe('Two billable seats. Zero people.')
+  expect(pitch['task'].goal).toBe('Seat both bots. You can bill for both.')
   expect(demo.parked).toEqual([true, true])
   expect(say).toHaveBeenCalledWith(17, 18)
   expect(raise.play).toHaveBeenCalledTimes(1)

@@ -222,7 +222,7 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
     move(1.7)
     expect(mission.status).toBe('done')
     const [outro] = vi.mocked(crew.sound.say).mock.calls[1]
-    expect(outro.text).toContain('Three carts loaded')
+    expect(outro.text).toContain('All three carts are loaded')
     expect(mouthTracks[outro.audio]).toBeTruthy()
     expect(stage.root.visible).toBe(false)
     mission.leave()

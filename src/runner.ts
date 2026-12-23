@@ -6,8 +6,9 @@ import type { Assets } from './assets'
 import type { Collision } from './collision'
 import type { Sound } from './sound'
 import type { Controls } from './controls'
+import { FollowCamera } from './follow-camera'
 import type { Footprints } from './footprints'
-import { angleDelta, bearing, clamp, damp, mix, offset, turn } from './math'
+import { angleDelta, bearing, clamp, damp, offset, turn } from './math'
 import type { Point } from './math'
 
 const shoulderPitch = -0.081
@@ -20,7 +21,7 @@ interface FixedView {
 export class Runner extends Actor {
   private velocity = new T.Vector2()
   private ascending = 0
-  cameraDistance = 10
+  private follow = new FollowCamera()
   private head: T.Object3D
   private eye = new T.Vector3()
   private sight = new T.Vector3()
@@ -124,7 +125,7 @@ export class Runner extends Actor {
     this.speed = this.lift = this.ascending = 0
     this.yawView = yaw
     this.lastLook = 2
-    this.cameraDistance = 10
+    this.follow.reset()
     this.bob = this.sway = this.breath = this.effort = 0
     this.jumpQueued = this.dip = this.rise = this.lead = this.landed = this.swing = 0
     this.zoom = 0
@@ -237,51 +238,34 @@ export class Runner extends Actor {
     this.rise = damp(this.rise, 0, 13, dt)
     const settle = this.rise - .13 * this.dip
     const running = clamp(this.speed / 7.92, 0, 1)
-    if (eyes) {
-      // Anchor the eyes to the collision capsule while the sprinter leans
-      // forward. Only the visual rig moves, independent of the follow camera.
-      const local = this.root.worldToLocal(this.head.getWorldPosition(this.eye))
-      local.y = 0
-      this.model.position.sub(local)
-      if (this.computer.visible) this.computer.position.sub(local)
-      const eye = offset(this.position, this.yawView, 0.109, this.sway)
-      cam.position.set(eye.x, this.position.y + 1.655 + this.bob * 0.66 + settle, eye.z)
-      cam.rotation.set(this.pitch + this.bob * .09, -this.yawView, -this.sway * .27, 'YXZ')
-      cam.fov = 66 + 4.2 * running + 7 * this.zoom + 13 * clamp(1.25 - cam.aspect, 0, 1)
-      cam.updateProjectionMatrix()
-      return true
-    }
-    const format = clamp(1.12 / cam.aspect, 1, 1.5)
-    const radius = (3.08 + this.zoom + 0.46 * running) * format
-    const behind = radius * Math.cos(this.pitch)
-    const yaw = this.yawView + this.lead + this.swing
-    const anchor = offset(offset(this.position, this.yaw, this.focusAhead), yaw, 0, .58 + this.sway * .43)
-    const y = this.position.y + 1.114 + this.bob * .53 - this.lift * .65 + settle
-    // Cast from inside the player capsule. Near a parked car the shoulder
-    // offset alone can put the start of a parallel camera ray inside the car.
-    const eye = offset(anchor, yaw, -behind)
-    const height = Math.max(y - radius * Math.sin(this.pitch), this.city.ground(eye, this.position.y - this.lift) + 0.36)
-    const head = this.position.y + 1.655 + settle
-    const length = Math.max(0.001, Math.hypot(eye.x - this.position.x, eye.z - this.position.z, height - head))
-    const steps = Math.max(1, Math.ceil(length / 0.24))
-    let end = length
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps
-      const p = { x: mix(this.position.x, eye.x, t), z: mix(this.position.z, eye.z, t) }
-      if (this.collision.cameraBlocked(p, mix(head, height, t) - this.city.ground(p))) {
-        end = length * (i - 1) / steps
-        break
-      }
-    }
-    // Pull in immediately at an obstacle, then settle back over the shoulder.
-    end = Math.min(end, damp(this.cameraDistance, end, 7.5, dt))
-    this.cameraDistance = end
-    const t = end / length
-    cam.position.set(mix(this.position.x, eye.x, t), mix(head, height, t), mix(this.position.z, eye.z, t))
-    const pitch = this.pitch > 0 ? this.pitch : Math.atan2(y - height, behind)
-    cam.rotation.set(pitch, -yaw, -this.sway * .09, 'YXZ')
-    cam.fov = damp(cam.fov, 51.5 + 4.7 * running, 4.7, dt)
+    if (eyes) return this.seeThroughEyes(cam, running, settle)
+    const radius = (3.08 + this.zoom + 0.46 * running) * clamp(1.12 / cam.aspect, 1, 1.5)
+    const outside = this.follow.update(cam, {
+      city: this.city, collision: this.collision, position: this.position, floor: this.position.y - this.lift,
+      chest: this.position.y + 1.114 + this.bob * .53 - this.lift * .65 + settle,
+      head: this.position.y + 1.655 + settle,
+      center: offset(this.position, this.yaw, this.focusAhead), shoulder: .58 + this.sway * .43,
+      radius, yaw: this.yawView + this.lead + this.swing, pitch: this.pitch, roll: -this.sway * .09,
+    }, dt)
+    // With no room for a camera, look through his eyes, not from inside his jacket.
+    if (!outside) return this.seeThroughEyes(cam, running, settle)
+    cam.fov = damp(cam.fov, 51.5 + 4.7 * running + this.follow.widen, 4.7, dt)
     cam.updateProjectionMatrix()
-    return end < 0.55
+    return false
+  }
+
+  private seeThroughEyes(cam: T.PerspectiveCamera, running: number, settle: number) {
+    // Anchor the eyes to the collision capsule while the sprinter leans
+    // forward. Only the visual rig moves, independent of the follow camera.
+    const local = this.root.worldToLocal(this.head.getWorldPosition(this.eye))
+    local.y = 0
+    this.model.position.sub(local)
+    if (this.computer.visible) this.computer.position.sub(local)
+    const eye = offset(this.position, this.yawView, 0.109, this.sway)
+    cam.position.set(eye.x, this.position.y + 1.655 + this.bob * 0.66 + settle, eye.z)
+    cam.rotation.set(this.pitch + this.bob * .09, -this.yawView, -this.sway * .27, 'YXZ')
+    cam.fov = 66 + 4.2 * running + 7 * this.zoom + 13 * clamp(1.25 - cam.aspect, 0, 1)
+    cam.updateProjectionMatrix()
+    return true
   }
 }

@@ -57,8 +57,8 @@ it('has separate dry, unblocked travel stops and cycles exactly three lines at e
   const wind = windTokenFounder(), beat = beatPoetFounder()
   expect([wind.place.id, beat.place.id]).toEqual(['ggp-dutch-windmill', 'north-beach-literary-corner'])
   for (const [founder, title, quote] of [
-    [wind, 'Wind-Tokenized DePIN Founder', 'We put a smart contract on a 1903 windmill — minting 0.002 kilowatt-tokens per gust at a $120M FDV'],
-    [beat, 'AI Beat-Poet Substack Founder', 'I fine-tuned a 70B model on Kerouac and Sequoia memos — 40,000 paid subscribers for lowercase angst'],
+    [wind, 'Wind-Tokenized DePIN Founder', 'We put a 1903 windmill on the blockchain. Every gust mints you a token. On paper it’s worth $120M. It can’t charge my phone.'],
+    [beat, 'AI Beat-Poet Substack Founder', 'I trained a model on Kerouac and Sequoia memos. 40,000 people pay me to be sad in lowercase.'],
   ] as const) {
     for (const p of [founder.spot, founder.place]) {
       expect(city.ground(p)).toBeGreaterThan(city.waterLevel(p) + .5)

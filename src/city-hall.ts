@@ -23,7 +23,7 @@ export function govTechFounder() {
     keywords: 'SF City Hall Civic Center golden dome plaza granite GovTech founder permits RFP',
     pitch: .15,
   }, 'GovTech Permit-Wrapper AI Founder', 'City Hall · Permit-Wrapper AI', [
-    'Our agentic RFP copilot cut SF permit wait times from 14 months to 13.8 months — $40M Series B.',
+    'Getting a permit in SF used to take 14 months. With our AI agents, it takes 13.8. We raised $40M on that.',
     'Our permit bot files Form 8 digitally. City Hall prints it for review, then we charge to scan it back in.',
     'We made public comment asynchronous. Your three minutes are now a six-month enterprise onboarding.',
   ])

@@ -40,11 +40,12 @@ import { Marina } from './marina'
 import { arrival, neighborhoods } from './locations'
 import type { Place } from './locations'
 import { LocalChanges } from './local-changes'
-import { bearing, distance } from './math'
+import { bearing, distance, type Point } from './math'
 import { FounderMode } from './matcha-carts'
 import { follow, nearFade } from './near-fade'
 import { splashKayak } from './mccovey-cove'
 import { Opening } from './opening'
+import { Flyover, flyoverWatched } from './flyover'
 import { Pedestrians } from './pedestrians'
 import { PhotoMode } from './photo-mode'
 import { playaArtCar } from './playa-art-car'
@@ -70,12 +71,14 @@ import { expose } from './viewfinder'
 import { TwinPeaks } from './twin-peaks'
 import { outsideDriftRoad, twinPeaksDriftId } from './twin-peaks-drift'
 import { ViralityHeat, type HeatTrigger } from './virality-heat'
-import { showInterruption } from './update-notice'
+import { showInterruption, unsavedFinish } from './update-notice'
 import { canSummonValet } from './valet'
 import { NeighborhoodBanner } from './neighborhood-banner'
 import { World } from './world'
 import { Finish } from './finish'
 import { moodNames } from './weather'
+import { Rides } from './rides'
+import { upgrades, Wallet } from './wallet'
 import { zeroDisengagementId } from './zero-disengagement'
 
 const presets: [string, number][] = [['Performance', 0.7], ['High', 1], ['Ultra', 1.26]]
@@ -95,6 +98,7 @@ export class Game {
   private marina: Marina
   private runner: Runner
   private opening: Opening
+  private flyover: Flyover
   private collision: Collision
   private course: Collision
   private storyCrew: Crew
@@ -136,6 +140,11 @@ export class Game {
   private slalom: ScooterSlalom
   private deckDrop = new DeckDrop()
   private founderMode = new FounderMode()
+  private wallet = new Wallet({
+    getItem: key => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+  })
+  private rides: Rides
   private active?: Assignment
   private get campaign() { return this.career.campaign }
   private award?: string
@@ -144,6 +153,7 @@ export class Game {
   private target?: Place
   private tip = ''
   private tipTime = 0
+  private alert = false
   private time = 0
   private last = 0
   private quality = 1
@@ -185,6 +195,7 @@ export class Game {
     scene.add(this.marina.root)
     this.runner = new Runner(assets, city, this.collision, sound, this.world.terrain.tracks)
     this.opening = new Opening(scene, city, assets, this.runner, sound, this.collision)
+    this.flyover = new Flyover(city)
     scene.add(this.runner.root)
     this.firstJob = {
       id: 'localhost', name: 'Localhost', type: 'story', area: 'Presidio',
@@ -200,6 +211,7 @@ export class Game {
     this.streetFights = new StreetFights(scene, assets, city, this.collision)
     this.streetRiders = new StreetRiders(scene, assets, city, this.collision)
     this.driving = new Driving(scene, assets, city, this.collision, this.runner, sound)
+    this.driving.paint(this.wallet.paint)
     this.drivingEffects = new DrivingEffects(scene)
     view.lamps.headlights = this.drivingEffects.beams
     const groundContacts = this.world.terrain.lawn.contacts
@@ -229,6 +241,8 @@ export class Game {
       ...cityPlaces, ...localEncounters,
       sutroOverlook, sutroBridgeOverlook, this.slalom.place,
     ])
+    this.rides = new Rides(scene, assets, city, directions, this.collision,
+      this.career.places.filter(place => place.type === 'place' && !place.platform && !place.id.startsWith('stunt-')))
     this.runner.wear(this.career.state.outfit)
     this.hud = new Hud(canvas, assets, city, controls)
     this.atlas = new Atlas(city, assets.map, directions, this.career.places, (action, place) => this.menuAction(action, place))
@@ -237,7 +251,7 @@ export class Game {
     this.phone = new FounderPhone(canvas, () => this.phoneContext, open => {
       controls.reset()
       controls.phoneOpen = open
-    }, action => this.phoneAction(action))
+    }, action => this.phoneAction(action), id => this.buy(id))
     this.finish = new Finish(() => this.nextMission(), () => this.pause('career'))
     this.fundraise.onclick = () => this.pause('career')
     this.hud.soundButton.addEventListener('click', () => {
@@ -258,7 +272,7 @@ export class Game {
       void this.travel(target)
     })
     controls.onBlur = () => { if (this.started && !this.busy && !this.atlas.visible && !this.photo.active && !this.finish.visible) this.pause('map') }
-    window.addEventListener('pagehide', event => this.interruptMission(!event.persisted))
+    this.interruptOnExit()
     const reloadIfErased = () => {
       if (!this.career.erased) return
       this.busy = true
@@ -283,6 +297,10 @@ export class Game {
     }
     await Promise.all([this.world.prepare(this.runner.position), this.campaign.connect(this.career, onWait)])
     if (this.inOpening && this.career.done(this.firstJob)) this.roam()
+    if (this.inOpening && !flyoverWatched()) {
+      this.flyover.begin()
+      this.notify(this.controls.touch ? 'Tap to skip' : 'Press any key to skip', this.flyover.duration)
+    }
     if (!this.inOpening) {
       this.target = this.career.available.find(job => job.id === this.career.state.assignment) ?? this.career.next
     }
@@ -299,9 +317,14 @@ export class Game {
     return this.inOpening && this.opening.locked
   }
 
-  private notify(message: string, seconds = 2.7) {
+  private dropping?: { key: string, booking?: object, until: number }
+  private pinned?: { x: number, z: number, ahead: number, back: number, tries: number }
+
+  // Small and touch screens leave out key hints and only show alerts.
+  private notify(message: string, seconds = 2.7, alert = false) {
     this.tipTime = seconds
     this.tip = message
+    this.alert = alert
   }
 
   private announce(text: string, seconds: number) {
@@ -310,7 +333,7 @@ export class Game {
   }
 
   private updatePassenger() {
-    const passenger = this.world.ferryDash.commentary ?? this.world.twinPeaksDrift.commentary ??
+    const passenger = this.rides.commentary ?? this.world.ferryDash.commentary ?? this.world.twinPeaksDrift.commentary ??
       this.world.zeroDisengagement.commentary
     if (passenger !== this.passenger) {
       this.passenger = passenger
@@ -331,6 +354,14 @@ export class Game {
     }
   }
 
+  private streetUser = (p: Point, radius: number) => {
+    const inLane = (at: Point) => {
+      const gap = distance(at, p)
+      return gap < radius ? gap : Infinity
+    }
+    return !!(this.pedestrians.nearbySpeaker(inLane) || this.streetRiders.nearest(inLane))
+  }
+
   private get valetAvailable() {
     return canSummonValet({
       onFoot: !this.driving.active && !this.railway.aboard,
@@ -345,20 +376,42 @@ export class Game {
     this.handheldRadio = handheld && this.radio.enabled
   }
 
+  private buy(id: string) {
+    const outcome = this.wallet.choose(id)
+    if (!outcome || outcome === 'short') return
+    this.driving.paint(this.wallet.paint)
+    this.sound.start()
+    this.sound.play(outcome === 'bought' ? 'ipoBell' : 'take', .45)
+  }
+
   private phoneAction(action: PhoneAction) {
     this.sound.start()
-    if (action === 'weather') this.view.weather.cycle()
+    if (action === 'rides') {
+      const { riding, engaged, booking } = this.rides
+      const ending = 'Timed run in progress. Tap Rides again to end it and go back to rides.'
+      // The run can time out between the warning and the second tap.
+      const expired = engaged && !this.hustling && this.dropping?.key === ending && this.time <= this.dropping.until
+      const resuming = expired || engaged && this.hustling
+      const loss = expired ? undefined : resuming ? ending
+        : riding ? 'Passenger aboard. Tap Rides again to cancel with no fare.'
+        : engaged && booking ? 'A rider is waiting. Tap Rides again to cancel the pickup.'
+        : !engaged && this.hustling ? 'Timed run in progress. Tap Rides again to end it.' : undefined
+      if (loss && !this.repeated(loss)) return this.phone.notify(loss)
+      const onDuty = resuming || this.rides.toggle()
+      if (onDuty) {
+        this.dropping = undefined
+        this.cancelHustles()
+      }
+      if (onDuty || riding) {
+        this.updatePhone()
+        this.phone.close()
+      }
+    } else if (action === 'weather') this.view.weather.cycle()
     else if (action === 'radio') this.toggleRadio(true)
     else if (action === 'photo') this.openPhoto()
     else if (action === 'tracker') this.pause('tracker')
     else if (this.valetAvailable) {
-      if (this.driving.summonValet(this.traffic.closedStreet, (p, radius) => {
-        const inLane = (at: { x: number, z: number }) => {
-          const gap = distance(at, p)
-          return gap < radius ? gap : Infinity
-        }
-        return !!(this.pedestrians.nearbySpeaker(inLane) || this.streetRiders.nearest(inLane))
-      })) {
+      if (this.driving.summonValet(this.traffic.closedStreet, this.streetUser)) {
         this.sound.play('unlock', 0.46)
         this.phone.close()
         this.phone.notify('Valet arrived · 4.9★ on BurnRate')
@@ -388,7 +441,10 @@ export class Game {
         { name: 'Twin Peaks Drift', best: this.world.twinPeaksDrift.best },
         { name: ferryDashTitle, best: this.world.ferryDash.best },
       ],
-    }, moodNames[this.view.weather.mood], this.radio.enabled, this.valetAvailable)
+    }, moodNames[this.view.weather.mood], this.radio.enabled, this.valetAvailable, {
+      cash: this.wallet.cash, rides: this.wallet.rides, stored: this.wallet.stored, onDuty: this.rides.engaged,
+      items: upgrades.map(item => ({ ...item, owned: this.wallet.owns(item.id), equipped: this.wallet.equipped(item.id) })),
+    })
   }
 
   private pause(page: Page) {
@@ -405,10 +461,11 @@ export class Game {
     sound.pause(true)
     this.atlas.open(page, {
       player: runner.position, yaw: runner.yawView, driving: !!this.driving.active,
-      activities: career.available, locked: this.locked,
+      activities: career.available, pay: place => this.placePay(place), locked: this.locked, stakes: this.stakes,
       target: this.inOpening ? this.firstJob : this.active?.job ?? this.target,
       quality: presets[this.quality][0], muted: sound.muted, mood: this.view.weather.mood,
       career: career.profile(place => this.atlas.locate(place), {
+        cash: this.wallet.cash,
         inMission: this.inOpening ? this.opening.stage !== 'ready' && this.opening.stage !== 'done' :
           this.active?.status === 'running',
       }),
@@ -437,7 +494,7 @@ export class Game {
             verticalFarming, coldPlunge, windToken, beatPoet, artProvenance, copperArchitecture, philanthropy, defenseTech,
             biotechLongevity, courtside].map(encounter => encounter.place.id)),
           this.world.stuntCrests.map(({ approach }) => ({ place: approach, best: this.stuntProgress.best(approach.id) })),
-          this.stuntProgress.total, this.controls.touch ? 'Tap CAR' : 'Press ' + this.controls.label('KeyF'))
+          this.stuntProgress.total, this.controls.touch ? 'Tap CAR' : 'Press ' + this.controls.label('KeyF'), this.stakes)
       },
     })
     this.atlas.setGamepadHint(this.controls.gamepad)
@@ -466,12 +523,12 @@ export class Game {
     this.started = true
     if (action === 'restart') return void this.restart()
     if (action === 'travel') return void this.travel(place)
-    this.roam(action !== 'route')
+    this.roam(action !== 'route' && !this.stakes)
     if (action === 'route') {
       this.target = place
       this.sound.play('turn')
       this.notify('GPS   /   ' + place.name)
-    } else this.notify('Free roam   ·   F  car    M  map    J  tracker', 5)
+    } else this.notify('Free roam   ·   F  car    M  map    J  tracker    Tab  paid rides', 5)
     this.career.checkpoint(this.runner.position, this.runner.yawView)
   }
 
@@ -507,12 +564,21 @@ export class Game {
   }
 
   private beginMission(job: Job) {
+    this.rides.clear()
     this.campaign.begin(job, this.career, this.sound)
     if (!this.campaign.recording) return
     // Random free-roam traffic and crowds must not push a player off the
     // path the verifier sees. Keep city geometry and the mission's own bodies.
     this.storyCrew.collision = this.runner.collision = this.driving.collision = this.course
     if (job === this.firstJob) this.course.objects.add(this.opening.taxi)
+  }
+
+  private interruptOnExit() {
+    // A page restored from the back/forward cache reloads, which hides it again. Count one exit.
+    window.addEventListener('pagehide', () => {
+      if (this.inOpening || this.active) this.interruptMission()
+      else if (!this.busy) this.career.checkpoint(this.runner.position, this.runner.yawView)
+    }, { once: true })
   }
 
   private interruptMission(abandoned = true) {
@@ -527,17 +593,36 @@ export class Game {
     }
   }
 
+  private cancelHustles() {
+    this.coffee.cancel()
+    this.deckDrop.cancel()
+    this.world.lombardTrial.cancel()
+    this.world.zeroDisengagement.cancel()
+    this.world.twinPeaksDrift.cancel()
+    this.world.ferryDash.cancel()
+    this.slalom.cancel()
+  }
+
+  private get hustling() {
+    return this.slalom.running || this.timedHustles.some(hustle => 'seconds' in hustle && hustle.seconds !== undefined)
+  }
+
+  // What traveling or starting a mission would cancel.
+  private get stakes() {
+    return [this.rides.engaged && 'ride', this.hustling && 'timed run'].filter(Boolean).join(' + ') || undefined
+  }
+
+  private get timedHustles() {
+    const { ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial } = this.world
+    return [ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial, this.slalom, this.deckDrop, this.coffee]
+  }
+
   private roam(cancelHustles = true) {
     this.interruptMission()
     if (this.viewer) this.leaveViewer()
     if (cancelHustles) {
-      this.coffee.cancel()
-      this.deckDrop.cancel()
-      this.world.lombardTrial.cancel()
-      this.world.zeroDisengagement.cancel()
-      this.world.twinPeaksDrift.cancel()
-      this.world.ferryDash.cancel()
-      this.slalom.cancel()
+      this.cancelHustles()
+      this.rides.clear()
     }
     this.fundraise.hidden = true
     if (this.finish.visible) {
@@ -572,20 +657,21 @@ export class Game {
     if (!notice || notice === this.shownNotice || this.busy || this.atlas.visible || this.photo.active || this.view.contextLost) return
     this.shownNotice = notice
     if (!('completed' in notice)) {
-      this.notify(this.campaign.message, 8)
+      this.notify(this.career.stored ? this.campaign.message : unsavedFinish, 8)
       return
     }
     this.busy = true
     this.controls.reset()
     this.sound.pause(true)
     const finished = this.inOpening ? this.opening.stage === 'done' : !!this.active?.settled
-    this.updateNotice = showInterruption(notice, finished, () => location.reload(), () => {
+    const reload = this.career.stored ? () => location.reload() : undefined
+    this.updateNotice = showInterruption(notice, finished, reload, () => {
       this.updateNotice = undefined
       this.busy = false
       this.last = 0
       this.controls.reset()
       this.sound.pause(false)
-      if (notice.kind !== 'replay') this.notify('Playing without verification. Reload any time to pick it back up.', 6)
+      if (reload && notice.kind !== 'replay' && !notice.finished) this.notify('Playing without verification. Reload any time to pick it back up.', 6)
     })
   }
 
@@ -606,7 +692,7 @@ export class Game {
     if (story) this.target = this.career.next
     if (finished) this.notify('Your score is on the Career page   ·   M  map    J  tracker', 8)
     else if (funded) this.notify('Map   /   Career results    ·    Replay to beat your best', 14)
-    else if (!this.target) this.notify('Free roam   ·   F  car    M  map    J  tracker', 8)
+    else if (!this.target) this.notify('Free roam   ·   F  car    M  map    J  tracker    Tab  paid rides', 8)
   }
 
   private get fastTravelTarget() {
@@ -616,7 +702,12 @@ export class Game {
       if (this.active.status === 'done' && this.active.job.type === 'story') return this.career.next
       return
     }
-    if (this.career.state.assignment) return
+    // During a ride or a timed run, a trip elsewhere would silently end it.
+    if (!this.rides.engaged && !this.hustling) return this.missionTarget
+  }
+
+  private get missionTarget() {
+    if (this.viewer || this.career.state.assignment) return
     if (this.target?.type === 'story' || this.target?.type === 'gig') return this.target
   }
 
@@ -653,6 +744,7 @@ export class Game {
     this.scooterHits.clear()
     this.driving.clear()
     this.drivingEffects.clear()
+    const dropped = this.rides.riding
     this.roam()
     this.founderMode.clear()
     sound.play('map', 0.54)
@@ -666,10 +758,12 @@ export class Game {
       this.inOpening = true
       this.opening.restart()
     } else {
+      if (dropped && !mission) this.rides.canceled()
       this.neighborhoodBanner.travel(runner.position)
       const p = mission?.spawn ?? arrival(place, this.city)
       const spot = collision.safePoint(p)
       runner.travel(spot, p.yaw ?? runner.yawView)
+      this.wallet.arrive(place.id, spot)
       if (place.pitch !== undefined) runner.pitch = place.pitch
       runner.pose('idle')
     }
@@ -764,7 +858,7 @@ export class Game {
       const bonus = career.performance.bonus
       const first = career.complete(job, runner.position, runner.yawView, assignment.alternate, assignment.venture)
       this.scorecard = career.scorecard(job, assignment.attempt, first, bonus)
-      const reward = first && job.payout && job.id !== 'exit' ? '   +$' + job.payout.toLocaleString('en-US') : ''
+      const reward = first && job.payout && job.id !== 'exit' ? (job.type === 'gig' ? '   ·   Career earnings +$' : '   +$') + job.payout.toLocaleString('en-US') : ''
       this.award = (job.promotion ? career.role(job) : assignment.result) + reward
       const { raised, receipt } = assignment.venture
       if (job.id === 'returnoffer') {
@@ -775,13 +869,25 @@ export class Game {
         this.award = dollars(raised) + ' raised   ·   ' + (raised > best ? 'New personal best' : 'Best ' + dollars(best))
         this.fundraise.querySelector('span')!.textContent = receipt ? 'Share fundraise' : 'Fundraise results'
       }
+      if (job.type === 'gig') {
+        const cash = this.wallet.completeJob(job.id)
+        this.award += '   ·   ' + (cash ? 'Garage cash +$' + cash : 'Already paid')
+      }
     })
     if (assignment.status === 'done' && assignment.clock > 4.4 && !this.finish.visible) this.nextMission()
   }
 
+  private placePay(place: Place) {
+    if (place.type !== 'gig') return ''
+    // Timed routes share the side job marker, but the finish time sets their pay.
+    if (!this.career.jobs.some(job => job.id === place.id)) return 'Faster pays more'
+    const cash = this.wallet.owed(place.id)
+    return cash ? '$' + cash + ' Garage cash' : 'Already paid'
+  }
+
   private nearJob() {
-    if (this.inOpening || this.driving.active || this.railway.aboard || this.active) return
-    const target = this.fastTravelTarget
+    if (this.inOpening || this.driving.active || this.railway.aboard || this.active || this.hustling) return
+    const target = this.missionTarget
     return this.career.available.find(place => distance(place, this.runner.position) < 5 &&
       (!target || place === target || !this.career.done(place)))
   }
@@ -956,12 +1062,17 @@ export class Game {
         this.world.lombardTrial.seconds === undefined && this.deckDrop.seconds === undefined &&
         this.coffee.seconds === undefined && !this.slalom.running
       driving.update(dt, controls, stuntAvailable ? this.world.stuntCrests : undefined)
+      this.hintStuck(dt)
       if (driving.active) {
         if (this.deckDrop.deliver(driving.active)) {
           this.sound.play('bell', 0.58)
           this.triggerHeat('side-hustle-gate')
         }
-        if ((controls.pressed('KeyE') || (controls.touch && driving.honked)) && demo.start(driving.active)) {
+        const accept = controls.pressed('KeyE') || (controls.touch && driving.honked)
+        const ride = this.updateRides(dt, accept)
+        if (ride || this.rides.engaged || this.hustling) {
+          // A rider or a running hustle has the clock. Don't start another under it.
+        } else if (accept && demo.start(driving.active)) {
           this.coffee.cancel()
           this.deckDrop.cancel()
           this.slalom.cancel()
@@ -1044,8 +1155,9 @@ export class Game {
         return void this.travel(job)
       }
       const interact = !punched && controls.pressed('KeyE')
-      const lombard = interact && !this.railway.aboard ? this.world.lombardTrial.interact(runner.position) : undefined
-      const deck = !lombard && interact && !this.railway.aboard ? this.deckDrop.interact(runner.position) : undefined
+      const busy = this.hustling
+      const lombard = interact && !busy && !this.railway.aboard ? this.world.lombardTrial.interact(runner.position) : undefined
+      const deck = !lombard && interact && !this.railway.aboard && (!busy || this.deckDrop.seconds !== undefined) ? this.deckDrop.interact(runner.position) : undefined
       if (lombard === 'start') {
         this.coffee.cancel()
         this.deckDrop.cancel()
@@ -1061,13 +1173,13 @@ export class Game {
       } else if (deck) {
         this.sound.play('bell', 0.58)
         this.triggerHeat('side-hustle-gate')
-      } else if (interact && (this.railway.aboard || this.railway.nearby)) {
+      } else if (interact && (this.railway.aboard || !busy && this.railway.nearby)) {
         this.started = true
         this.railway.interact()
         this.tipTime = 0
         this.lastSave = this.time
         career.checkpoint(runner.position, runner.yawView)
-      } else if (interact && this.railway.stop) {
+      } else if (interact && !busy && this.railway.stop) {
         this.started = true
         return void this.travel(this.railway.stop, true)
       } else if (controls.pressed('Space') && this.railway.aboard) this.railway.ring()
@@ -1076,14 +1188,16 @@ export class Game {
       }
       else if (controls.pressed('KeyF') && this.railway.aboard) this.railway.changeSeat()
       else if (interact && !this.railway.aboard && !this.sound.speaking) {
-        const coffee = this.coffee.interact(runner.position)
+        const coffee = !busy || this.coffee.seconds !== undefined ? this.coffee.interact(runner.position) : undefined
         if (coffee === 'pickup') {
           this.world.lombardTrial.cancel()
           this.notify('Shift  /  Sprint to Ferry Plaza', 4)
           this.sound.play('take', 0.54)
         } else if (coffee) {
           this.sound.play('bell', 0.58)
-        } else if (this.coffee.seconds === undefined && this.deckDrop.seconds === undefined && this.world.lombardTrial.seconds === undefined && this.slalom.start(runner.position)) {
+        } else if (busy) {
+          // The running hustle owns the prompt.
+        } else if (this.slalom.start(runner.position)) {
           this.sound.play('take', 0.54)
         } else if (this.founderMode.order(runner.position)) {
           this.sound.playMatchaChime()
@@ -1114,6 +1228,8 @@ export class Game {
         }
       }
     }
+    if (!driving.active) this.updateRides(dt, false)
+    this.payHustle()
     if (!driving.active && demo.exitCar()) this.sound.play('fail', 0.42)
     if (!driving.active && ferry.exitCar()) this.sound.play('fail', 0.42)
     if (!driving.active && drift.exitCar()) this.sound.play('fail', 0.42)
@@ -1130,10 +1246,105 @@ export class Game {
       this.target = undefined
     }
     const place = career.discover(runner.position, runner.yawView)
-    if (place && this.tipTime <= 0) this.notify(place.name)
+    const find = this.wallet.explore(career.places, runner.position)
+    if (find) {
+      this.notify('Exploring pays   ·   You found ' + find.place.name + '   ·   +$' + find.pay + ' Garage cash', 4, true)
+      this.sound.play('bell', .4, 1.2)
+    } else if (place && this.tipTime <= 0) this.notify(place.name)
     if (this.started && this.time - this.lastSave > 12) {
       career.checkpoint(runner.position, runner.yawView)
       this.lastSave = this.time
+    }
+  }
+
+  // The second press only counts for the ride the first one warned about.
+  private repeated(key: string) {
+    const { booking } = this.rides, last = this.dropping
+    if (last?.key === key && last.booking === booking && this.time <= last.until) return true
+    this.dropping = { key, booking, until: this.time + 5 }
+    return false
+  }
+
+  private confirmDrop(key: string, state: string, result: string) {
+    if (this.repeated(key + state)) return true
+    this.notify(state + '   ·   ' + this.controls.label(key) + '  again to ' + result, 5, true)
+    return false
+  }
+
+  private leaveOrEnterCar() {
+    const { riding, engaged, booking } = this.rides
+    if (riding && !this.confirmDrop('KeyF', 'Passenger aboard', 'cancel the ride with no fare')) return
+    if (!riding && engaged && booking && this.driving.active
+      && !this.confirmDrop('KeyF', 'A rider is waiting', 'cancel the pickup')) return
+    if (this.inOpening) this.roam()
+    this.started = true
+    const tip = this.driving.toggle(this.traffic.parked)
+    if (tip) this.notify(tip, 3.8)
+  }
+
+  // Holding the pedal against a curb, wall or car goes nowhere. Say how to get
+  // out. If neither way works, traffic makes room, then the car is towed.
+  private hintStuck(dt: number) {
+    const car = this.driving.active
+    if (!car) return void (this.pinned = undefined)
+    if (!this.pinned || distance(car, this.pinned) > 6) this.pinned = { x: car.x, z: car.z, ahead: 0, back: 0, tries: 0 }
+    const { forward, gamepad } = this.controls
+    // A wedged car can still creep a few meters, so only time it standing still.
+    if (!forward || Math.abs(car.speed) > .7) return
+    const { pinned } = this
+    const way = forward > 0 ? 'ahead' : 'back'
+    const before = pinned[way]
+    pinned[way] += dt
+    const held = pinned.ahead + pinned.back
+    if (held >= (pinned.tries ? 3 : 6) || !pinned.tries && pinned.ahead >= 1 && pinned.back >= 1) {
+      pinned.ahead = pinned.back = 0
+      const room = pinned.tries < 2 && this.traffic.makeWay(car, pinned.tries > 0)
+      if (!room && pinned.tries++) return this.tow()
+      if (room) pinned.tries++
+      const back = gamepad ? 'LT' : this.controls.label('KeyS', 'stick down')
+      return this.notify('Boxed in   ·   ' + (room ? 'Traffic is making room. Hold ' + back + ' to back out'
+        : 'Keep holding and help will clear the way or tow you'), 5, true)
+    }
+    if (pinned.tries || before >= 1.6 || pinned[way] < 1.6) return
+    const back = forward > 0
+    const key = gamepad ? back ? 'LT' : 'RT' : this.controls.label(back ? 'KeyS' : 'KeyW', back ? 'stick down' : 'stick up')
+    this.notify('Stuck?   ·   Hold ' + key + (back ? '  to back up, then steer around' : '  to pull forward'), 4, true)
+  }
+
+  private tow() {
+    this.pinned = undefined
+    if (!this.driving.recover(this.traffic.closedStreet, this.streetUser)) return
+    // The tow can carry the car past a gate, so a timed run can't continue.
+    const timed = this.hustling
+    if (timed) this.cancelHustles()
+    this.sound.play('unlock', 0.46)
+    this.notify('Towed back to the road' + (timed ? '   ·   Timed run ended' : ''), 4, true)
+  }
+
+  private updateRides(dt: number, accept: boolean) {
+    const { driving, rides, wallet } = this
+    const ride = rides.update(dt, driving.active, accept, driving.impactSpeed, this.hustling,
+      { tips: wallet.owns('water'), black: wallet.owns('black') })
+    if (ride?.kind === 'pickup') {
+      this.sound.play('door', .5)
+    } else if (ride?.kind === 'bump') {
+      this.notify(ride.tip ? 'Bump   ·   Tip down to $' + ride.tip : 'Bump   ·   No tip left', 2.2, true)
+    } else if (ride?.kind === 'lost') {
+      this.notify(ride.name + ' found another ride   ·   Looking for a new rider', 4, true)
+    } else if (ride?.kind === 'finish') {
+      wallet.completeRide(ride.pay)
+      this.sound.play('door', .5)
+      this.sound.play('ipoBell', .5)
+    }
+    return ride
+  }
+
+  private payHustle() {
+    for (const { result } of this.timedHustles) {
+      if (!result?.pay) continue
+      this.wallet.earn(result.pay)
+      result.text += '  ·  +$' + result.pay
+      result.pay = undefined
     }
   }
 
@@ -1151,6 +1362,7 @@ export class Game {
     if (!this.driving.active && !this.active?.ride && !this.railway.aboard) {
       this.pedestrians.reserveCrosswalk(runner, this.time)
     }
+    this.traffic.light = this.rides.engaged
     this.traffic.update(runner.position, runner.yawView, dt, this.time, inOpening, this.driving.active,
       this.pedestrians.inRoad, !!this.driving.active && this.driving.honked, this.indoors)
     this.pedestrians.update(runner.position, dt, this.time, inOpening && this.opening.stage === 'dance',
@@ -1158,16 +1370,10 @@ export class Game {
     if (!inOpening && !this.active && !this.viewer) this.streetRiders.update(runner.position, runner.yawView, dt)
   }
 
-  private get hustling() {
-    const { ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial } = this.world
-    const timedHustles = [ferryDash, twinPeaksDrift, zeroDisengagement, lombardTrial, this.slalom, this.deckDrop, this.coffee]
-    return this.slalom.running || timedHustles.some(h => 'seconds' in h && h.seconds !== undefined)
-  }
-
   private brawl(dt: number) {
     const { runner, controls, sound, streetFights } = this
     const roaming = !this.inOpening && !this.active && !this.driving.active && !this.railway.aboard && !this.viewer &&
-      !this.hustling
+      !this.hustling && !this.rides.engaged
     for (const event of streetFights.update(dt, runner, roaming, this.time)) {
       if (event === 'start') this.notify(`${controls.actionLabel}  Fight back   ·   Sprint to get away`, 4)
       else if (event === 'swing') sound.play('whoosh', 0.22, 1.7)
@@ -1239,6 +1445,14 @@ export class Game {
     }
     this.time += dt
     this.tipTime -= dt
+    if (this.flyover.active) {
+      // The first key, tap, stick or step only skips the shot; held movement carries on.
+      if (!this.inOpening || opening.stage !== 'ready' || controls.anyInput) {
+        controls.consume()
+        this.flyover.end()
+        this.tipTime = 0
+      } else this.flyover.update(dt)
+    }
     if (controls.pressed('KeyV')) this.view.weather.cycle()
     else if (controls.pressed('KeyL')) this.view.setDusk(!this.view.duskEnabled)
     this.view.updateDusk(dt)
@@ -1252,7 +1466,11 @@ export class Game {
       (controls.forward || controls.side || controls.pressed('KeyF'))) {
       this.career.state.assignment = undefined
     }
-    if (controls.pressed('KeyR')) return void this.restart()
+    if (controls.pressed('KeyR')) {
+      const { stakes } = this
+      if (!stakes || this.confirmDrop('KeyR', this.rides.engaged ? 'On ride duty' : 'Timed run in progress',
+        'drop the ' + stakes + ' and start a mission')) return void this.restart()
+    }
     if (controls.pressed('KeyB') && !this.viewer) {
       if (!this.locked && (driving.active || this.active?.ride)) this.view.switchCamera()
       runner.firstPerson = !runner.firstPerson
@@ -1267,12 +1485,7 @@ export class Game {
     if (controls.pressed('KeyF') && !this.locked && !this.active && !this.railway.aboard && !this.viewer && !this.streetFights.downed) {
       if (this.inOpening && opening.stage !== 'ready' && opening.stage !== 'done') {
         this.notify('Chase on foot   ·   M  for free roam')
-      } else {
-        if (this.inOpening) this.roam()
-        this.started = true
-        const tip = driving.toggle(this.traffic.parked)
-        if (tip) this.notify(tip, 3.8)
-      }
+      } else this.leaveOrEnterCar()
     }
     controls.driving = !!driving.active
     if (this.inOpening || this.active) {
@@ -1364,7 +1577,11 @@ export class Game {
     const car = driving.active ?? this.active?.ride
     driving.rider.update(car, dt, !!this.active?.ride && !driving.active)
     if (!car && !this.railway.aboard) runner.animate(dt)
-    const cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
+    let cutaway = this.inOpening ? this.opening.camera(this.view.camera) : this.active?.camera(this.view.camera)
+    if (this.flyover.active) {
+      runner.camera(this.view.camera, dt, false)
+      cutaway = this.flyover.camera(this.view.camera, runner.position)
+    }
     const previousBubble = this.streetBanter.line
     this.updateStreetBanter(!!(cutaway || this.inOpening || this.active || this.viewer || this.sound.speaking || this.passenger ||
       this.railway.aboard || this.career.state.assignment || this.streetFights.line))
@@ -1407,22 +1624,30 @@ export class Game {
 
   private displayRadio(available: boolean, interrupted: boolean) {
     if (this.radioPanel.hidden === available) this.radioPanel.hidden = !available
-    if (!available) return
+    if (!available) {
+      this.hud.radioBounds = undefined
+      return
+    }
     const enabled = String(this.radio.enabled)
     if (this.radioButton.getAttribute('aria-pressed') !== enabled) this.radioButton.setAttribute('aria-pressed', enabled)
     const { kind, text } = this.radio.bulletin
     const short = innerHeight <= 320
+    // A full bulletin under the star card would reach the speedometer on small portrait phones.
+    const brief = !short && innerWidth <= 492 && innerHeight < 760 && !!this.virality.display(this.heatSuppressed)
+    this.radioPanel.toggleAttribute('data-brief', brief)
     const show = this.radio.enabled && !(short && (interrupted || this.passengerLine))
     const label = !show ? '' : interrupted ? 'Standby' : kind
     const bulletin = !show ? '' : interrupted ? 'Story audio has priority.' :
-      short ? this.radio.caption(Math.max(30, Math.floor((innerWidth - 248) / 4))) : text
+      short ? this.radio.caption(Math.max(30, Math.floor((innerWidth - 248) / 4))) :
+        brief ? this.radio.caption(Math.floor((innerWidth - 174) / 7)) : text
     if (this.radioKind.textContent !== label) this.radioKind.textContent = label
     if (this.radioText.textContent !== bulletin) this.radioText.textContent = bulletin
+    this.hud.radioBounds = bulletin ? this.radioText.parentElement!.getBoundingClientRect() : undefined
   }
 
   private get nearViewer() {
     const p = this.runner.position
-    if (this.driving.active || this.railway.aboard || this.career.state.assignment) return
+    if (this.driving.active || this.railway.aboard || this.career.state.assignment || this.hustling) return
     if (this.twinPeaks.near(p)) return this.twinPeaks
     if (this.obscura.near(p)) return this.obscura
     const { alcatraz, detox } = this.world.optionalEncounters
@@ -1441,9 +1666,31 @@ export class Game {
     if (this.career.state.assignment && this.target) {
       return { title: this.target.name, goal: 'Move to explore instead.', prompt: 'Resume from mission start' }
     }
+    const onFoot = !this.driving.active && !this.railway.aboard
+    const driveLabel = this.controls.label('KeyF', 'Tap CAR')
+    const ferry = !this.railway.aboard
+      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch, driveLabel)
+      : undefined
+    const drift = !this.railway.aboard
+      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
+      : undefined
+    const demo = !this.railway.aboard
+      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
+      : undefined
+    const canStartLombard = !this.driving.active || !this.controls.touch
+    const lombard = !this.railway.aboard
+      ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard, driveLabel)
+      : undefined
+    const deck = this.deckDrop.objective(this.runner.position, onFoot)
+    const coffee = this.coffee.objective(this.runner.position, onFoot)
+    const slalom = this.slalom.objective(this.runner.position, onFoot, this.sound.speaking)
+    if (this.hustling) {
+      const running = [ferry, drift, demo, lombard, deck, coffee, slalom].find(task => task?.seconds !== undefined)
+      if (running) return running
+    }
     const job = this.nearJob()
     if (job) return {
-      title: job.name, goal: job.area, prompt: (this.career.done(job) ? 'Replay ' : 'Start ') + job.name,
+      title: job.name, goal: [job.area, this.placePay(job)].filter(Boolean).join('   ·   '), prompt: (this.career.done(job) ? 'Replay ' : 'Start ') + job.name,
     }
     const viewer = this.nearViewer
     if (viewer === this.obscura) {
@@ -1459,26 +1706,12 @@ export class Game {
     if (viewer === this.world.optionalEncounters.alcatraz) {
       return { title: viewer.place.name, goal: viewer.place.area, prompt: 'Peer at Alcatraz Island' }
     }
-    const onFoot = !this.driving.active && !this.railway.aboard
-    const driveLabel = this.controls.label('KeyF', 'Tap CAR')
-    const ferry = !this.railway.aboard
-      ? this.world.ferryDash.objective(this.driving.active ?? this.runner.position, !onFoot, this.controls.touch, driveLabel)
-      : undefined
+    const ride = !this.railway.aboard && this.rides.objective(this.driving.active, this.controls.touch)
+    if (ride && this.rides.engaged && this.driving.active && !this.hustling) return ride
     if (ferry) return ferry
-    const drift = !this.railway.aboard
-      ? this.world.twinPeaksDrift.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
-      : undefined
     if (drift) return drift
-    const demo = !this.railway.aboard
-      ? this.world.zeroDisengagement.objective(this.driving.active ?? this.runner.position, !!this.driving.active, this.controls.touch, driveLabel)
-      : undefined
     if (demo) return demo
-    const canStartLombard = !this.driving.active || !this.controls.touch
-    const lombard = !this.railway.aboard
-      ? this.world.lombardTrial.objective(this.driving.active ?? this.runner.position, !!this.driving.active, canStartLombard, driveLabel)
-      : undefined
     if (lombard && (lombard.prompt || lombard.seconds !== undefined)) return lombard
-    const deck = this.deckDrop.objective(this.runner.position, onFoot)
     if (deck?.prompt) return deck
     const train = this.railway.aboard ?? this.railway.nearby
     if (train && !this.driving.active) {
@@ -1492,11 +1725,10 @@ export class Game {
     }
     const stop = this.railway.stop
     if (stop && !this.driving.active) return { title: stop.name, goal: stop.area, prompt: 'Wait for next car' }
-    const coffee = this.coffee.objective(this.runner.position, onFoot)
     if (coffee) return coffee
     if (deck) return deck
-    const slalom = this.slalom.objective(this.runner.position, onFoot, this.sound.speaking)
     if (slalom) return slalom
+    if (ride) return ride
     const place = this.target
     if (!this.driving.active && !this.railway.aboard) {
       const cart = !this.sound.speaking && this.founderMode.objective(this.runner.position, place)
@@ -1584,7 +1816,7 @@ export class Game {
     }, 155)
     const car = driving.active
     this.district = road?.street.area || 'San Francisco'
-    const sideHustle = this.world.ferryDash.result ?? this.world.twinPeaksDrift.result ?? this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
+    const sideHustle = this.rides.result ?? this.world.ferryDash.result ?? this.world.twinPeaksDrift.result ?? this.world.zeroDisengagement.result ?? this.world.lombardTrial.result ??
       this.slalom.result ?? this.deckDrop.result ?? this.coffee.result
     const train = !car && !this.active && !this.inOpening && !this.viewer
       ? this.railway.aboard ?? this.railway.nearby : undefined
@@ -1601,7 +1833,7 @@ export class Game {
       remaining: route.remaining, turn: route.turn,
       drive: car ? { speed: car.speed, name: modelNames[car.kind], gear: driving.gear, yaw: car.yaw, cockpit: eyes } : undefined,
       time: this.time, line: this.sound.line ?? this.passengerLine,
-      streetLine: this.streetFights.line ?? this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready',
+      streetLine: this.streetFights.line ?? this.streetBanter.line, ready: this.inOpening && opening.stage === 'ready' && !this.flyover.active, flyover: this.flyover.active,
       title: this.career.rank, street: road?.street.name || '', district: this.district,
       missionLabel, actComplete, scorecard: this.scorecard,
       mood: this.view.weather.mood,
@@ -1612,13 +1844,14 @@ export class Game {
         : this.active?.status === 'done' ? this.award
         : sideHustle && !sideHustle.failed ? sideHustle.text : undefined,
       failure: this.active?.status === 'failed' ? this.active.failure : sideHustle?.failed ? sideHustle.text : undefined,
+      headline: !this.inOpening && !this.active ? this.rides.result?.headline : undefined,
       heat: this.virality?.display(this.heatSuppressed || !!objective?.dialogue),
       founderMode: !this.heatSuppressed && !car && !this.railway.aboard && this.founderMode.seconds > 0
         ? { seconds: this.founderMode.seconds, toast: this.founderMode.showToast } : undefined,
       neighborhoodBanner,
       stunt: flight ?? this.stuntBanner?.jump,
       stuntCompleted: !flight && !!this.stuntBanner,
-      tip: this.hint, reconnecting: this.hint === reconnectMessage, sound: this.sound.state,
+      tip: this.hint, alert: this.tipTime > 0 && this.alert, reconnecting: this.hint === reconnectMessage, sound: this.sound.state,
     })
   }
 
@@ -1656,12 +1889,13 @@ export class Game {
       } else if (this.controls.gamepadAtlasInput) this.atlas.gamepadInput(this.controls.gamepadAtlasInput)
     }
     else if (!this.busy && !this.atlas.visible && !this.view.contextLost) {
-      if (this.controls.pressed('KeyP')) this.openPhoto()
+      // P skips the flyover like any other key instead of opening the camera.
+      if (!this.flyover.active && this.controls.pressed('KeyP')) this.openPhoto()
       else if (this.finish.visible) {
         this.finish.frame(this.controls, dt)
         this.controls.endFrame()
         if (!this.atlas.visible) this.simulate(dt)
-      } else if (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ')) {
+      } else if (!this.flyover.active && (this.controls.gamepadMenu || this.controls.pressed('Escape', 'KeyM', 'KeyJ'))) {
         const shortcut = this.fundraise.hidden ? 'tracker' : 'career'
         this.pause(this.controls.pressed('KeyJ') ? shortcut : 'map')
       } else this.simulate(dt)

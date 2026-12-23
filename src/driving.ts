@@ -57,6 +57,7 @@ export class Driving {
   private horn = 0
   honked = false
   bumped = false
+  impactSpeed = 0
   slip = 0
   tireSlip = 0
   tireSpeed = 0
@@ -88,6 +89,8 @@ export class Driving {
     scene.add(this.personal.root)
   }
 
+  paint(color?: number) { this.personal.paint(color, 0.94) }
+
   private summon() {
     const runner = this.runner
     const nearest = this.city.closestStreet(runner.position, localStreet, 130)
@@ -113,6 +116,24 @@ export class Driving {
     const spot = valetSpot(this.city, this.runner.position, car,
       p => this.collision.fits(car, p, p.yaw) && !hasStreetUser(p, car.halfLength + 0.6), closedStreet)
     if (spot) return this.placePersonal(spot, spot.yaw)
+  }
+
+  // Puts a wedged car back in the nearest clear lane, or failing that the
+  // nearest spot it fits.
+  recover(closedStreet: string | undefined, hasStreetUser: (p: Point, radius: number) => boolean) {
+    const car = this.active
+    if (!car) return false
+    const lane = valetSpot(this.city, car, car,
+      p => this.collision.fits(car, p, p.yaw) && !hasStreetUser(p, car.halfLength + 0.6), closedStreet)
+    const spot = lane ?? this.collision.freeVehiclePosition(car)
+    if (!spot) return false
+    const yaw = lane?.yaw ?? car.yaw
+    if (this.stuntFlight) this.finishStunt(car)
+    car.place(this.city, spot, yaw)
+    car.speed = this.steer = this.acceleration = 0
+    this.motion = yaw
+    this.runner.travel(car, yaw)
+    return true
   }
 
   private placePersonal(p: Point, yaw: number) {
@@ -169,12 +190,25 @@ export class Driving {
   }
 
   disembark(car: Vehicle) {
-    const p = offset(car, car.yaw, 0, -car.radius - 0.64)
-    const q = offset(car, car.yaw, 0, car.radius + 0.64)
-    const out = this.collision.blocked(p) && !this.collision.blocked(q) ? q : this.collision.safePoint(p)
+    const { radius, halfLength } = car
+    const out = this.stepOut(car, 0, -radius) ?? this.stepOut(car, 0, radius)
+      ?? this.stepOut(car, -halfLength, 0) ?? this.stepOut(car, halfLength, 0)
+      ?? this.collision.safePoint(offset(car, car.yaw, 0, -radius - 0.64))
     this.stop()
     this.runner.travel(out, car.yaw)
     this.sound.play('door', 0.6)
+  }
+
+  // A spot beside this edge of the car, unless a railing or wall runs between them.
+  private stepOut(car: Vehicle, forward: number, side: number) {
+    const reach = 1 + .64 / Math.hypot(forward, side)
+    const out = offset(car, car.yaw, forward * reach, side * reach)
+    if (this.collision.blocked(out)) return
+    for (let t = 0; t < 1; t += .125) {
+      const scale = mix(1, reach, t)
+      if (this.collision.blocked(offset(car, car.yaw, forward * scale, side * scale), .1, car)) return
+    }
+    return out
   }
 
   private stop() {
@@ -229,7 +263,20 @@ export class Driving {
       return
     }
 
-    if (step) this.bumped = true
+    if (step) {
+      this.bumped = true
+      this.impactSpeed = Math.max(this.impactSpeed, Math.abs(car.speed))
+    }
+    // Traffic can still end up overlapping the car and block every direction.
+    if (step && !this.collision.fits(car, car, car.yaw)) {
+      const free = this.collision.freeVehiclePosition(car)
+      if (free && distance(free, car) < 2) {
+        car.place(this.city, free, car.yaw)
+        car.speed = 0
+        this.motion = car.yaw
+        return
+      }
+    }
     const speed = car.speed
     // Slide along a wall when the nose only just clips it.
     for (const sign of [-1, 1]) {
@@ -287,6 +334,7 @@ export class Driving {
   update(dt: number, controls: Controls, crests?: readonly StuntCrest[]) {
     this.honked = false
     this.bumped = false
+    this.impactSpeed = 0
     this.stuntLanding = undefined
     this.touchedDown = false
     this.impact = undefined

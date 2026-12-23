@@ -41,7 +41,7 @@ describe('Palace of Fine Arts longevity protocol', () => {
       expect(lines.map(line => line.speaker)).toEqual(['Longevity Founder', 'Protocol Coach'])
       const slide = protocol.slide(15)
       expect(lines[0].text).toContain(['vesting', 'mitochondria', 'LinkedIn'][slide])
-      expect(lines[1].text).toContain(['thermometer', 'standing in the sun', 'sleep score'][slide])
+      expect(lines[1].text).toContain(['water temperature', 'standing in the sun', 'sleep score'][slide])
       return slide
     })
     expect(new Set(exchanges.slice(0, 3)).size).toBe(3)

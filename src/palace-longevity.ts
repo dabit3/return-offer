@@ -25,7 +25,7 @@ const protocols = [
   {
     name: '01 / THERMAL SHOCK', metrics: ['BIOLOGICAL AGE: 19.4 YRS', 'COLD PLUNGE: 39°F'],
     pitch: 'My biological age is nineteen point four. My knees are forty-six, but they’re vesting on a separate schedule.',
-    reply: 'That’s the tub thermometer, not your cap table. Please stop asking the ice for a second opinion.',
+    reply: 'That’s the water temperature. It’s not a high score. Please get out of the tub.',
   },
   {
     name: '02 / PHOTON ROUND', metrics: ['HRV: 142 ms', 'VO2 MAX: 68'],

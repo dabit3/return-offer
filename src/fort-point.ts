@@ -18,6 +18,8 @@ export interface FortPlan {
 // Local X follows the south wall. The parade is below the parking apron.
 const c = Math.cos(angle), s = Math.sin(angle)
 const base = fortOrigin.y, tier = 4.03
+// Carries the apron back over a gap in the terrain under Marine Drive.
+const approach: Ring = [[-2318.25, -5558.75], [-2329.55, -5554.5], [-2327.7, -5548.7], [-2316.4, -5553]]
 export const fortPointAt = (x: number, z: number) => offset(fortOrigin, -angle, -z, x)
 
 export function defenseTechFounder() {
@@ -29,7 +31,7 @@ export function defenseTechFounder() {
   }, title, pitch, [
     pitch + ' — our latency is classified, and our moat is the actual bay.',
     'The data never leaves the premises. Neither does the intern carrying it up three flights of stairs.',
-    'We pivoted to brick as a service. Each additional nine of uptime is another foot of wall.',
+    'We pivoted to brick as a service. If you want better uptime, we build you a thicker wall.',
   ])
 }
 
@@ -60,8 +62,9 @@ function level(u: number, v: number, floor: number) {
 }
 
 export function fortWalk(site: Point, plan: FortPlan, city: City, collision: Collision) {
-  city.addSurface(-2452, -5670, -2317, -5554, {
+  city.addSurface(-2452, -5670, -2316, -5548, {
     height(x, z, terrain, floor = base) {
+      if (inside(x, z, approach)) return 3.2 - terrain
       if (!inside(x, z, plan.apron)) return 0
       const u = (x - site.x) * c - (z - site.z) * s
       const v = (x - site.x) * s + (z - site.z) * c
