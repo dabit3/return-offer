@@ -1,4 +1,4 @@
-import { generateKeyPairSync, verify } from 'node:crypto'
+import { generateKeyPairSync, sign, verify } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { Campaigns } from '../server/campaigns'
@@ -87,6 +87,15 @@ const finished = (side?: Progress['side']): ReplayState =>
   ({ phase: 'ready', progress: { completed: [...story], discovered: [], runs: storyRuns, side } })
 const sideRuns = (jobs: string[]) => ({ runs: Object.fromEntries(jobs.map(id => [id, { activeMs: 30_000, errors: 0 }])), attempts: {} })
 
+function oldLink(extraMs = 0) {
+  // 25 × 30,000 story points, 15 × 50,000 side points and the old sweep bonus.
+  const record = { v: 1, id: 'a'.repeat(32), score: 5_400_000, bonus: 600_000,
+    activeMs: 1_950_000 + extraMs, errors: 25, missions: 25, finishedAt: now }
+  const payload = Buffer.from(JSON.stringify(record)).toString('base64url')
+  const signature = sign(null, Buffer.from('return-offer:finish:v1:' + payload), privateKey).toString('base64url')
+  return 'https://scores.example/score/' + record.id + '?proof=' + payload + '.' + signature
+}
+
 describe('side jobs in the verified score', () => {
   it('has 15, and finishing them all beats a perfect run that skipped one', () => {
     expect(ids).toHaveLength(sideJobCount)
@@ -95,8 +104,33 @@ describe('side jobs in the verified score', () => {
     const flawless = story.map(() => ({ activeMs: 1, errors: 0 }))
     const poor = story.map(() => ({ activeMs: 9e9, errors: 99 }))
     expect(totalScore(poor, { runs: slow, attempts: {} }).score)
-      .toBeGreaterThanOrEqual(totalScore(flawless, { runs: perfect(14), attempts: {} }).score)
+      .toBeGreaterThan(totalScore(flawless, { runs: perfect(14), attempts: {} }).score)
     expect(totalScore(flawless)).toEqual(campaignScore(flawless))
+  })
+
+  it('rescores a signed save from recorded times without changing its public identity, proof or cash', async () => {
+    const { save, scores, id } = setup()
+    const original = oldLink(1)
+    const state = finished(sideRuns(ids))
+    state.progress.runs = { ...storyRuns, localhost: { activeMs: 60_001, errors: 1 } }
+    save(state, original)
+    const { link } = await scores.resume('owner', id)
+    expect(proof(link!)).toEqual({ ...proof(original), score: 53_999_997_000 })
+    expect(scores.read('owner', id).link).toBe(link)
+    expect(scores['find']('owner', id).link).toBe(original)
+    expect(proof(original).score).toBe(5_400_000)
+  })
+
+  it('never issues a new proof from an invalid or mismatched old finish', async () => {
+    const { save, scores, id } = setup()
+    for (const invalid of ['missing', oldLink().split('?')[0], oldLink().replace(/\..{86}$/, '.' + 'A'.repeat(86))]) {
+      const state = finished(sideRuns(ids))
+      save(state, invalid)
+      expect((await scores.resume('owner', id)).link).toBeNull()
+      expect(() => scores['finish'](state, now, invalid)).toThrow()
+    }
+    save(finished(), oldLink())
+    expect((await scores.resume('owner', id)).link).toBeNull()
   })
 
   it.each(ids)('replays %s from its inputs alone', async job => {

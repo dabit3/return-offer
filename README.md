@@ -95,7 +95,11 @@ People sharing a browser profile share one player. Erasing requires a connection
 
 Already have story progress? Open **Map → Career → Start verified run** while between missions. The game checks that verification is available, then starts Mission 1 in a separate save. Reloading keeps the selected save. Use **Career → Return to original career** to switch back, or **Resume run** there to reopen a saved run. On a controller, press Menu, use D-pad left/right for Career, then up/down to choose a save and A to confirm. Switching during a score run interrupts the current mission just like reloading. Previous clears and receipts stay with their original career and never count toward the new score.
 
-The score also counts 15 side jobs: eight with characters and seven timed runs. The server replays the first finish of each one. Finishing all 15 adds 3,900,000 points, enough that a run which skipped one can't score higher. You can play them before or after the last mission. Finishing more after it creates a new link with a higher score and the same run ID, and the earlier link keeps working. Restarting or leaving a side job partway keeps its time and adds an error.
+Each first clear earns points based on active time, with 10 seconds added per error. The game divides 30 billion by 30 plus the adjusted seconds, then rounds to the nearest point (minimum one). A clean 60.000s earns 333,333,333 points; 60.001s earns 333,329,630. Scores depend only on the recorded clears, so ties are possible. The cash bonus still uses the previous rounding and payout rate.
+
+The score also counts 15 side jobs: eight with characters and seven timed runs. The server replays the first finish of each one. Finishing all 15 adds 39,000,000,000 points, enough to beat any run that skipped one. You can play them before or after the last mission. Finishing more after it creates a new link with a higher score and the same run ID, and the earlier link keeps working. Restarting or leaving a side job partway keeps its time and adds an error.
+
+Older saves use the recorded times and errors automatically. Previously shared links still show the original score. To share an older verified finish on the new scale, reopen **Career** and copy its link again. The run ID and finish date stay the same.
 
 After a verified finish, choose **Share score** or open **Career** to view or copy the public link. Anyone with the full link can see the points, performance bonus, active time, errors, mission count, finish time and random run ID. It proves the game accepted that playthrough, not who played it or whether the inputs were automated. Local scores, incomplete saves and campaigns that lost verification cannot mint links.
 
@@ -107,7 +111,7 @@ The worker keeps up to 64 live simulations. At capacity it asks new starts to re
 
 ### Updating the game under open tabs
 
-`npm run build` stamps the page with a hash of the replay worker and city data. Each upload names that build. If a gameplay update replaces the worker while a tab is open, the server commits nothing from the old page and the game offers a reload. Verified missions stay, and the current mission starts again with its time kept. A server restart within ten minutes of the last upload doesn’t count as an error. Changes to art, sound or menus alone keep the same build.
+`npm run build` stamps the page with a hash of the replay worker, scoring rules and city data. Each upload names that build. If a gameplay update changes that build while a tab is open, the server commits nothing from the old page and the game offers a reload. Verified missions stay, and the current mission starts again with its time kept. A server restart within ten minutes of the last upload doesn’t count as an error. Changes to art, sound or menus alone keep the same build.
 
 Players can choose **Keep playing** instead. The browser saves those clears, and after a reload the run replays them in order from the first one the server is missing. Later missions stay unlocked. Always build the page and worker together and restart the server afterwards; a page and worker from different builds can’t verify.
 

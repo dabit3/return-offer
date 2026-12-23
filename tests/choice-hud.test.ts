@@ -96,9 +96,9 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [568, 215], [640, 320],
     controls.dialogue = true
     hud.draw({
       completion: 'Series A term sheet signed', sound: 'on', actComplete: 'Act IV complete',
-      scorecard: { better: [{ label: 'No errors, 10s faster', gain: '+412,000 pts   /   +$103,000' }],
-        heading: '+61,195 pts   /   +$44,349 bonus',
-        detail: '47.00s active   ·   18 errors   ·   1,416,195 pts total' },
+      scorecard: { better: [{ label: 'No errors, 10s faster', gain: '+4,120,000,123 pts   /   +$103,000' }],
+        heading: '+611,950,819 pts   /   +$44,349 bonus',
+        detail: '47.000s active   ·   18 errors   ·   14,161,950,819 pts total' },
     } as Display)
     const style = Object.fromEntries(canvas.parentElement.style.setProperty.mock.calls)
     const top = parseFloat(style['--mission-actions-top'])
@@ -106,7 +106,7 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [568, 215], [640, 320],
     const [, y, , h] = vi.mocked(hud['box']).mock.calls[0]
     expect((y + h) * hud['scale']).toBeLessThan(top)
     expect(fillText.mock.calls.map(([text]) => text).join(' ').replace(/ +[·/] +| +/g, ' '))
-      .toContain('+61,195 PTS +$44,349 BONUS 47.00s active 18 errors 1,416,195 pts total')
+      .toContain('+611,950,819 PTS +$44,349 BONUS 47.000s active 18 errors 14,161,950,819 pts total')
   },
 )
 

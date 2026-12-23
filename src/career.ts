@@ -9,7 +9,7 @@ import { Campaign, replayPrompt } from './campaign'
 import type { Choices } from './campaign'
 import { unsavedFinish } from './update-notice'
 import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName, unsavedNotice } from './player-history'
-import { allSideJobsPoints, betterRuns, campaignScore, errorPenaltyMs, missionPoints, sideJobCount, totalScore, type MissionRun, type SideScore } from './scoring'
+import { allSideJobsPoints, betterRuns, campaignScore, errorPenaltyMs, missionCents, missionPoints, pointsPerCent, sideJobCount, totalScore, type MissionRun, type SideScore } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
 export { companies, offers } from './fundraising'
@@ -74,9 +74,8 @@ function validRun(run: MissionRun | undefined) {
 }
 
 function activeTime(activeMs: number) {
-  const seconds = Math.round(activeMs / 10) / 100
-  const minutes = Math.floor(seconds / 60)
-  return (minutes ? minutes + 'm ' : '') + (seconds % 60).toFixed(2) + 's'
+  const minutes = Math.floor(activeMs / 60_000)
+  return (minutes ? minutes + 'm ' : '') + (activeMs % 60_000 / 1000).toFixed(3) + 's'
 }
 
 function runStats({ activeMs, errors }: MissionRun) {
@@ -421,10 +420,11 @@ export class Career {
     }))
     const best = options.at(-1)
     const ahead = this.story.filter(other => !this.done(other)).length
-    // Every clear still to come raises the value of these points by another cent.
-    const outlook = first && best && ahead
-      ? 'Worth +' + dollars(Math.round(best.score * (rest.length + 1 + ahead) / 100)) + ' by mission ' + this.story.length
-      : undefined
+    let outlook
+    if (first && best && ahead) {
+      const gain = missionCents({ activeMs: run.activeMs - best.savedMs, errors: 0 }) - missionCents(run)
+      outlook = 'Worth +' + dollars(Math.round(gain * (rest.length + 1 + ahead) / 100)) + ' by mission ' + this.story.length
+    }
     return { better, outlook }
   }
 
@@ -932,8 +932,8 @@ export class Career {
     const stats = document.createElement('div')
     stats.textContent = this.scored.length + '/' + this.story.length + ' missions   ·   ' + (sideJobCount - this.sideJobsLeft) + '/' + sideJobCount + ' side jobs   ·   ' + runStats(performance)
     const rules = document.createElement('p')
-    rules.textContent = 'Faster clears earn more points. Each error adds ' + errorPenaltyMs / 1000 +
-      's. Each first clear adds 1¢ to the value of every point. Retries count; replays don’t.'
+    rules.textContent = 'Faster clears earn more points, down to the millisecond. Each error adds ' + errorPenaltyMs / 1000 +
+      's. Each first clear adds 1¢ per ' + pointsPerCent.toLocaleString('en-US') + ' points. Retries count; replays don’t.'
     const goal = document.createElement('p')
     goal.textContent = this.sideGoal
     scorecard.append(score, stats, goal, rules)

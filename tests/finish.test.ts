@@ -53,9 +53,9 @@ it('credits this run and the choices made in it', () => {
     returnoffer: { activeMs: 25_000, errors: 0 },
   }
   const { summary } = load({ completed, runs, outcome: 'independent', terms: 'team', alternative: 'alignment' })
-  expect(summary).toMatchObject({ scored: 5, missions: 5, errors: 4, time: '3m 25.00s', clean: 3 })
+  expect(summary).toMatchObject({ scored: 5, missions: 5, errors: 4, time: '3m 25.000s', clean: 3 })
   const [[, run], [, cast]] = creditRows(summary)
-  expect(run).toEqual([['Fastest clear', 'Series A Room  ·  20.00s'], ['Clean clears', '3 of 5'],
+  expect(run).toEqual([['Fastest clear', 'Series A Room  ·  20.000s'], ['Clean clears', '3 of 5'],
     ['Hardest lesson', 'The Lead Investor  ·  3 errors']])
   expect(cast).toContainEqual(['Miles Chen', 'Engineering intern to Series B founder'])
   expect(cast).toContainEqual(['Blake', 'Last known good CEO'])
@@ -100,7 +100,7 @@ it('includes side jobs in the Career page total', () => {
   career.profile(vi.fn())
   const text = nodes.map(node => node.textContent)
   expect(text.some(line => line.startsWith((2 * missionPoints(run)).toLocaleString('en-US') + ' pts   /'))).toBe(true)
-  expect(text.some(line => line.includes('1/15 side jobs') && line.includes('1m 0.00s'))).toBe(true)
+  expect(text.some(line => line.includes('1/15 side jobs') && line.includes('1m 0.000s'))).toBe(true)
 })
 
 it('offers the credits from Career only once every mission is done', () => {

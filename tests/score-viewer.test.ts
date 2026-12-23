@@ -86,6 +86,15 @@ describe('public score receipts', () => {
     expect(html).toContain('Performance bonus</dt><dd>$5,163')
   })
 
+  it('shows every digit of a high-precision score in the same signed format', async () => {
+    const data = { ...run, score: 54_000_003_703 }
+    const response = await fetch(origin + path + '?proof=' + proof(JSON.stringify(data)))
+    expect(response.status).toBe(200)
+    const html = await response.text()
+    expect(html).toContain('>54,000,003,703</strong>')
+    expect(html).toContain('54,000,003,703 points · Return Offer')
+  })
+
   async function rejected(url: string, status = 404) {
     const response = await fetch(origin + url)
     expect(response.status).toBe(status)
