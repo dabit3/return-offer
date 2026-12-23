@@ -90,6 +90,7 @@ function missionClock(seconds: number) {
 
 export class Hud {
   readonly soundButton = document.querySelector<HTMLButtonElement>('#sound')!
+  private readonly travelButton = document.querySelector<HTMLButtonElement>('#fast-travel')
   readonly canvas: HTMLCanvasElement
   readonly c: CanvasRenderingContext2D
   private map: HTMLImageElement
@@ -101,6 +102,7 @@ export class Hud {
   private scale = 1
   private layout!: ReturnType<typeof hudLayout>
   private missionBounds?: Bounds
+  private markerBounds?: Bounds
   private speedBounds?: Bounds
   private crowded?: Bounds
   private heatBounds?: Bounds
@@ -321,6 +323,11 @@ export class Hud {
         const below = radio.bottom / k + 58
         if (below < this.height - 60) y = below
       }
+    }
+    if (data.streetLine) {
+      // Include the bobbing chevron, which can turn sideways at the screen edge.
+      const radius = Math.max(w / 2, 26)
+      this.markerBounds = { x: x - radius, y: y - 52, w: 2 * radius, h: turn ? 78 : 53 }
     }
     c.save()
     c.translate(x, y)
@@ -1588,27 +1595,70 @@ export class Hud {
     if (this.controls.touch && this.controls.compactTouchLayout) {
       return this.streetCaption(heading, line.text, accent, visible ? anchorX : this.width / 2)
     }
-    const c = this.c
-    const max = Math.min(352, this.width - 42)
+    const { c, scale } = this
+    const buttons = this.controls.touch ? this.controls.touchLayout() : undefined
+    const view = buttons?.get('KeyB')
+    // On portrait phones VIEW and the phone launcher share the right column.
+    const edge = view && view.y + view.radius > 107 * scale ? (view.x - view.radius - 8) / scale : this.width - 12
+    const max = Math.min(352, edge - 12 - 34)
     const font = '650 24px ' + sans
     const lines = this.lines(line.text, font, max)
     const width = Math.max(134, ...lines.map(s => c.measureText(s).width)) + 34
     const height = 33 + lines.length * 28
-    const x = visible ? clamp(anchorX, width / 2 + 12, this.width - width / 2 - 12) : this.width / 2
-    const y = visible ? Math.max(107, (0.5 - screen.y * 0.5) * this.height - height - 12) : this.height * 0.19
+    const marker = this.markerBounds
+    let start = 12, end = edge
+    if (visible && marker) {
+      // Give a marker approaching either edge a side lane before it docks at mid-height.
+      const lane = Math.min(width / 2 + marker.w, this.width - 2 * width)
+      const inset = (speaker: number, cue: number) => Math.min(speaker, lane, width - cue)
+      start = Math.max(start, inset(anchorX, marker.x + marker.w))
+      end = Math.min(end, this.width - inset(this.width - anchorX, this.width - marker.x))
+    }
+    const left = clamp((visible ? anchorX : this.width / 2) - width / 2, start, end - width)
+    const x = left + width / 2
+    const headY = (0.5 - screen.y * 0.5) * this.height
+    const preferred = visible ? headY - height - 12 : this.height * .19
+    const gap = 8 / scale
+    // Relax vertical clearance gradually as the speaker passes each edge.
+    const outside = (start: number, end: number) => Math.max(0, left - end - gap, start - left - width - gap)
+    let top = visible ? 107 : 0, bottom = this.height
+    const panel = this.missionBounds
+    if (panel) top = Math.max(top, panel.y + panel.h + gap - outside(panel.x, panel.x + panel.w))
+    if (this.travelButton && !this.travelButton.hidden) {
+      const button = this.travelButton.getBoundingClientRect()
+      top = Math.max(top, button.bottom / scale + gap - outside(button.left / scale, button.right / scale))
+    }
+    if (buttons) {
+      for (const [key, { x, y, radius }] of buttons) {
+        if (key === 'KeyM' || key === 'KeyB') continue
+        bottom = Math.min(bottom, (y - radius) / scale - gap + outside((x - radius) / scale, (x + radius) / scale))
+      }
+    }
+    const h = height + 10
+    if (marker) {
+      const room = outside(marker.x, marker.x + marker.w)
+      const above = marker.y - gap + room, below = marker.y + marker.h + gap - room
+      if (above >= top + h && (preferred + h <= marker.y + marker.h / 2 || below + h > bottom)) {
+        bottom = Math.min(bottom, above)
+      } else if (below + h <= bottom) top = Math.max(top, below)
+    }
+    const y = clamp(preferred, top, bottom - h)
+    const up = visible && y > headY
+    const boxY = up ? y + Math.min(10, y - headY) : y
     if (visible) {
       c.fillStyle = black
-      const tail = clamp(anchorX, x - width / 2 + 14, x + width / 2 - 14)
+      const tail = clamp(anchorX, left + 14, left + width - 14)
+      const base = up ? boxY + 1 : boxY + height - 1
       c.beginPath()
-      c.moveTo(tail - 8, y + height - 1)
-      c.lineTo(tail + 8, y + height - 1)
-      c.lineTo(anchorX, y + height + 10)
+      c.moveTo(tail - 8, base)
+      c.lineTo(tail + 8, base)
+      c.lineTo(clamp(anchorX, left, left + width), up ? y : y + h)
       c.fill()
     }
-    this.box(x - width / 2, y, width, height, black, 7)
-    this.text(heading, x, y + 17, '700 15px ' + mono, accent, 'center')
-    lines.forEach((text, i) => this.text(text, x, y + 42 + i * 28, font, white, 'center'))
-    return { x: x - width / 2, y, w: width, h: height + 10 }
+    this.box(left, boxY, width, height, black, 7)
+    this.text(heading, x, boxY + 17, '700 15px ' + mono, accent, 'center')
+    lines.forEach((text, i) => this.text(text, x, boxY + 42 + i * 28, font, white, 'center'))
+    return { x: left, y, w: width, h }
   }
 
   private star(cx: number, cy: number, outer: number, inner: number, filled: boolean, fill: string, stroke: string) {
@@ -2045,7 +2095,7 @@ export class Hud {
     this.bannerTop = this.bannerBounds?.y
     this.bannerBounds = undefined
     this.stuntBounds = undefined
-    this.missionBounds = this.cueBounds = undefined
+    this.missionBounds = this.markerBounds = this.cueBounds = undefined
     this.speedBounds = undefined
     this.crowded = undefined
     this.controls.panel = undefined
