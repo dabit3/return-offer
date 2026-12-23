@@ -8,7 +8,8 @@ it.each([
   { layout: 'beside', width: 154, height: 129, cardLeft: 154 },
   { layout: 'over', width: 308, height: 278, cardLeft: 9 },
   { layout: 'below', width: 308, height: 184, cardLeft: 0 },
-])('frames the transit line and stop label with the boarding card $layout the map', ({ width, height, cardLeft }) => {
+  { layout: 'below', width: 390, height: 387, cardLeft: 0, buttonsTop: 333 },
+])('frames the transit line and stop label with the boarding card $layout the map', ({ width, height, cardLeft, buttonsTop }) => {
   const top = cardLeft === width ? 0 : cardLeft ? height - 105 : height
   const card = { getBoundingClientRect: () => ({ left: cardLeft, top }) }
   vi.stubGlobal('document', { querySelector: () => card })
@@ -21,14 +22,14 @@ it.each([
   }
   const atlas = Object.assign(Object.create(Atlas.prototype), {
     canvas: { clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ right: width, top: 0, width, height }) },
-    ctx, selected, paint: vi.fn(),
+    ctx, selected, paint: vi.fn(), magnify: { offsetTop: buttonsTop },
   })
   atlas.frameService(line)
   const start = atlas.project(points[0]), end = atlas.project(points[1])
   expect(start.x).toBeGreaterThanOrEqual(20)
   expect(start.y).toBeGreaterThanOrEqual(46)
   expect(end.x).toBeLessThanOrEqual(width - 20)
-  expect(end.y + 20).toBeLessThanOrEqual(cardLeft >= width ? height : top)
+  expect(end.y + 20).toBeLessThanOrEqual(buttonsTop ?? (cardLeft >= width ? height : top))
   expect(end.x - start.x).toBeGreaterThan(width / 2)
   const label = atlas.pin(selected)
   expect(ctx.fillText).toHaveBeenCalledExactlyOnceWith('Polk St', expect.any(Number), expect.any(Number))
@@ -49,7 +50,7 @@ it.each([
     moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(),
   }
   const atlas = Object.assign(Object.create(Atlas.prototype), {
-    ctx, canvas: { clientWidth: 204, clientHeight: 203 }, menu: { hidden: false }, page: 'map',
+    ctx, canvas: { clientWidth: 204, clientHeight: 203 }, magnify: {}, menu: { hidden: false }, page: 'map',
     scale: 0.07, center: { x: 0, z: 0 }, options: { player: { x: 0, z: 0 }, yaw: 0 },
     list: [], transitLine: vi.fn(),
   })
@@ -218,7 +219,7 @@ it('keeps the selected pin on the map when rotation leaves a short strip above t
   const selected = { x: -2900, z: -6600 }
   const atlas: Atlas = Object.assign(Object.create(Atlas.prototype), {
     menu: { hidden: false }, page: 'map', canvas, selected, overview: true,
-    search: { clientWidth: 100 }, ctx: { setTransform: vi.fn() }, paint: vi.fn(),
+    search: { clientWidth: 100 }, ctx: { setTransform: vi.fn() }, paint: vi.fn(), magnify: {},
   })
   for (const [clientWidth, clientHeight] of [[1080, 828], [298, 94], [390, 416]]) {
     Object.assign(canvas, { clientWidth, clientHeight })
@@ -230,6 +231,20 @@ it('keeps the selected pin on the map when rotation leaves a short strip above t
     expect(y).toBeLessThan(clientHeight - 20)
   }
 })
+
+it.each([[372, 299], [397, 339], [415, 344], [310, 320], [700, 420]])(
+  'opens a %i×%i map with the whole city beside a column of zoom buttons', (clientWidth, clientHeight) => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 })
+    const offsetLeft = clientWidth - 50
+    const atlas: Atlas = Object.assign(Object.create(Atlas.prototype), {
+      menu: { hidden: false }, page: 'map', canvas: { clientWidth, clientHeight }, overview: true,
+      magnify: { offsetLeft, offsetTop: 4, offsetWidth: 46, offsetHeight: 134 },
+      selected: { x: 0, z: -2900 }, search: { clientWidth: 100 }, ctx: { setTransform: vi.fn() }, paint: vi.fn(),
+    })
+    atlas['resize']()
+    expect(atlas['project']({ x: 5580, z: -2000 }).x).toBeLessThan(offsetLeft - 8)
+    expect(atlas['project']({ x: -5670, z: 0 }).x).toBeGreaterThan(8)
+  })
 
 it('distinguishes the direct distance from the drawn route including the walk to the road', () => {
   const trip = { textContent: '' }
@@ -254,6 +269,28 @@ it('distinguishes the direct distance from the drawn route including the walk to
   expect(trip.textContent).toBe('Route 140 m')
   atlas['select'](place, false)
   expect(trip.textContent).toBe('100 m direct')
+})
+
+it.each([
+  { layout: 'a row', canvas: [243, 153], buttons: [107, 4, 132, 44], at: [121, 66] },
+  { layout: 'a column', canvas: [396, 298], buttons: [348, 8, 44, 132], at: [336, 60] },
+  { layout: 'a column with no room beside it', canvas: [397, 299], buttons: [347, 4, 46, 134], at: [327, 61], text: 361 },
+])('moves the selected name out from under $layout of zoom buttons', ({ canvas, buttons, at, text = 74 }) => {
+  const [clientWidth, clientHeight] = canvas
+  const [offsetLeft, offsetTop, offsetWidth, offsetHeight] = buttons
+  const ctx: Record<string, any> = {
+    save: vi.fn(), translate: vi.fn(), rotate: vi.fn(), beginPath: vi.fn(), roundRect: vi.fn(), arc: vi.fn(), stroke: vi.fn(),
+    fill: vi.fn(), restore: vi.fn(), font: '', measureText: () => ({ width: text * (ctx.font.includes('13px') ? 13 / 15 : 1) }), fillRect: vi.fn(), fillText: vi.fn(),
+  }
+  const atlas = Object.assign(Object.create(Atlas.prototype), {
+    ctx, canvas: { clientWidth, clientHeight }, magnify: { offsetLeft, offsetTop, offsetWidth, offsetHeight },
+    scale: 0.12, center: { x: 0, z: 0 },
+  })
+  atlas.selected = { ...atlas.unproject(at[0], at[1]), type: 'story', name: 'Localhost' }
+  const label = atlas.pin(atlas.selected)
+  expect(label.right <= offsetLeft || label.top >= offsetTop + offsetHeight).toBe(true)
+  expect(label.left).toBeGreaterThanOrEqual(0)
+  expect(label.bottom).toBeLessThanOrEqual(clientHeight)
 })
 
 it('moves the 2 km scale away from the selected mission and leaves room for the zoom buttons', () => {
