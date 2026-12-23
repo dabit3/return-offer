@@ -1696,6 +1696,7 @@ export class Game {
       && (small && !!this.driving.active || !!this.virality.display(this.heatSuppressed))
     this.radioPanel.toggleAttribute('data-brief', brief)
     const show = this.radio.enabled && !(short && (interrupted || this.passengerLine))
+      && !(small && brief && this.hud.bannerMeetsRadio)
     const label = !show ? '' : interrupted ? 'Standby' : kind
     const bulletin = !show ? '' : interrupted ? 'Story audio has priority.' :
       short ? this.radio.caption(Math.max(30, Math.floor((innerWidth - 248) / 4))) :

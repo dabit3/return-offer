@@ -275,6 +275,12 @@ it.each([
     game.displayRadio(true, false)
     expect(game.radioText.textContent).toBe(expected)
     expect(toggleAttribute).toHaveBeenCalledWith('data-brief', expected === 'Short caption')
+    game.hud.bannerMeetsRadio = true
+    game.displayRadio(true, false)
+    expect(game.radioText.textContent).toBe(expected === 'Short caption' ? '' : expected)
+    game.hud.bannerMeetsRadio = false
+    game.displayRadio(true, false)
+    expect(game.radioText.textContent).toBe(expected)
   } finally {
     vi.unstubAllGlobals()
   }

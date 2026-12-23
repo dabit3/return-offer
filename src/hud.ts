@@ -293,12 +293,20 @@ export class Hud {
     const left = Math.sin(delta) < 0
     let turn = off ? left ? Math.PI / 2 : -Math.PI / 2 : 0
     let x = off ? left ? 58 : this.width - 58 : (0.5 + screen.x / 2) * this.width
-    const panel = this.missionBounds
-    const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
-    let y = Math.max(safe, off ? this.height * (staged ? .76 : .5) : (0.5 - screen.y / 2) * this.height)
-    if (this.layout.short && y > this.height - 90) return
+    const aim = x
+    let y = off ? this.height * (staged ? .76 : .5) : (0.5 - screen.y / 2) * this.height
     const text = metric(data.objective?.beeline ? d : data.remaining || d)
     const w = text.length * 9.5 + 19
+    // MENU, sound, VIEW and the phone button stack down the right side.
+    const inside = this.width - 58 / this.scale - w / 2
+    if (this.tightTouch && x > inside && y - 52 < (innerWidth <= 492 ? 206 : 156) / this.scale) {
+      x = inside
+      if (!off) turn = -Math.atan2(aim - x, 58)
+    }
+    const panel = this.missionBounds
+    const safe = panel && x - 58 < panel.x + panel.w ? panel.y + panel.h + 64 : 81
+    y = Math.max(safe, y)
+    if (this.layout.short && y > this.height - 90) return
     // The star card is drawn later, so this is its place in the last frame.
     const heat = this.heatBounds
     if (heat && x + w / 2 > heat.x && x - w / 2 < heat.x + heat.w && y > heat.y && y - 52 < heat.y + heat.h) {
@@ -313,7 +321,7 @@ export class Hud {
       if (y > top && y - 52 < bottom) {
         const from = 160 / k + w / 2, to = gauge.x - 4 - w / 2
         const shown = from < to ? clamp(x, from, to) : (from + to) / 2
-        if (!off) turn = -Math.atan2(x - shown, 58)
+        if (!off) turn = -Math.atan2(aim - shown, 58)
         x = shown
       }
     }
@@ -325,7 +333,7 @@ export class Hud {
     if (caption && y > caption.y && y - 52 < caption.y + caption.h) {
       const { x: start, w: free } = this.besideButtons
       const shown = { x: clamp(x, start + w / 2, start + free - w / 2), y: caption.y + caption.h + 58 }
-      if (!off) turn = -Math.atan2(x - shown.x, y - shown.y)
+      if (!off) turn = -Math.atan2(aim - shown.x, y - shown.y)
       x = shown.x
       y = shown.y
     }
@@ -1652,6 +1660,12 @@ export class Hud {
     })
     c.restore()
     return { w: Math.max(w, toastW), h: toastY + toastH }
+  }
+
+  // Short radio captions start 108px under the mission card and run to three lines.
+  get bannerMeetsRadio() {
+    const banner = this.bannerBounds, k = this.scale, top = this.missionBottom * k + 108
+    return !!banner && banner.x * k < 157 && banner.y * k < top + 70 && (banner.y + banner.h) * k > top
   }
 
   clearNeighborhoodBanner() {

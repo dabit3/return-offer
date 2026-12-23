@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
 import type { Objective } from '../src/assignment'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
@@ -1036,6 +1036,27 @@ it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 
     expect(pin[0] - half >= 157 || pin[1] <= radioTop || pin[1] - 52 * scale >= radioTop + 44).toBe(true)
   })
 
+it.each([[320, 440], [320, 430], [390, 844], [500, 440]])('keeps the route distance out from under the right-hand buttons on a %i×%i touch screen', (width, height) => {
+  const { hud, controls, scale } = passengerHud(width, height)
+  const camera = new PerspectiveCamera(50, width / height)
+  const c = hud['c'] as unknown as { translate: ReturnType<typeof vi.fn>, rotate: ReturnType<typeof vi.fn> }
+  for (const up of [.2, .35, .5, .65]) {
+    const target = new Vector3(.88, 1 - 2 * up, .9)
+    vi.spyOn(Vector3.prototype, 'project').mockReturnValueOnce(target)
+    c.translate.mockClear(); c.rotate.mockClear()
+    hud.draw({ sound: 'on', camera, yaw: 0, time: 0, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
+      objective: { title: 'Sourdough Founder', goal: 'The Castro', destination: { x: 0, z: -90 } },
+      drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+    const [x, y] = c.translate.mock.calls[0].map(n => Number(n) * scale), half = ('90 m'.length * 9.5 + 19) / 2 * scale
+    const view = controls.touchLayout().get('KeyB')!
+    if (y - 52 * scale < view.y + view.radius) {
+      expect(x + half).toBeLessThanOrEqual(view.x - view.radius)
+      expect(c.rotate.mock.calls[0][0]).toBeLessThan(0)
+    }
+  }
+  vi.restoreAllMocks()
+})
+
 it.each([[320, 440], [320, 430], [360, 480], [480, 440]])('keeps the exit warning off the speed, route distance and buttons after the caption on a %i×%i touch screen', (width, height) => {
   const { hud, controls, scale, show } = passengerHud(width, height)
   const { boxes: [[x, y, w, h]], pin } = show(undefined)
@@ -1061,6 +1082,7 @@ it.each([[320, 440], [360, 480]])('shows the neighborhood name clear of the spee
     neighborhoodBanner: { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 },
     drive: { speed: 46, gear: 6, name: 'Sport Coupe' } } as unknown as Display)
   const speed = hud['speedBounds']!, banner = hud['bannerBounds']!
+  expect(hud.bannerMeetsRadio).toBe(banner.x * scale < 157 && banner.y * scale < hud['missionBottom'] * scale + 178)
   expect(banner.x + banner.w <= speed.x || banner.y >= speed.y + speed.h || banner.y + banner.h <= speed.y).toBe(true)
   const [left, top, right, bottom] = [banner.x, banner.y, banner.x + banner.w, banner.y + banner.h].map(n => n * scale)
   expect(left).toBeGreaterThanOrEqual(0)
