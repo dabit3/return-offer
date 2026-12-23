@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { Assets } from './assets'
 import { crossingLanes, crossingSeconds, roadPose, sharedLanes, signalColor } from './city'
 import type { City, Corner } from './city'
+import type { Collision } from './collision'
 import { clockCorner } from './haight-ashbury'
 import type { Point } from './math'
 import { angleDelta, bearing, clamp, offset } from './math'
@@ -77,9 +78,10 @@ function pedestrianLights() {
 
 const walkLight = pedestrianLights()
 
-function walkMount(p: Corner, city: City) {
+function walkMount(p: Corner, city: City, collision: Collision) {
   if (p.farSideReach === undefined) return p
-  const anchor = offset(p, p.yaw, 0, -.82 * Math.sign(p.farSideReach))
+  const inward = -Math.sign(p.farSideReach)
+  const anchor = offset(p, p.yaw, 0, .82 * inward)
   const yaw = bearing(p.center, anchor) - Math.PI / 2
   const road = city.closestStreet(p.center, r => r.controls.some((c, i) =>
     c === p.control && i !== r.mergedEnd))?.street
@@ -100,16 +102,24 @@ function walkMount(p: Corner, city: City) {
       const wide = right - left > 110 * Math.PI / 180
       return { ...offset(anchor, aim, 0, .335 + (wide ? .67 : 0)), yaw: aim, wide }
     }
+    // A facade can hide the digits even when the stripe midpoint sees
+    // the pole. Extend only the bracket by one panel width.
+    if (starts.some(a => !city.clearSight(a, face, collision))) {
+      const extended = offset(anchor, p.yaw, 0, .67 * inward)
+      const target = offset(extended, yaw, 0, -.335)
+      if (starts.every(a => Math.cos(bearing(a, target) - yaw - Math.PI / 2) >= .4 &&
+        city.clearSight(a, target, collision))) return { ...extended, yaw }
+    }
   }
   return { ...anchor, yaw }
 }
 
-function walkPanels(corners: Corner[], city: City, hardware: Scenery) {
+function walkPanels(corners: Corner[], city: City, hardware: Scenery, collision: Collision) {
   const positions: number[] = []
   const indices: number[] = []
   for (const p of corners) {
     const y = city.ground(p) + 2.27
-    const mount = walkMount(p, city)
+    const mount = walkMount(p, city, collision)
     const yaw = mount.yaw
     const box = offset(mount, yaw, 0, -0.22)
     if (mount !== p) {
@@ -240,7 +250,7 @@ export class Crossings extends T.Group {
   private transform = new T.Matrix4()
   private lastTick = -1
 
-  constructor(city: City, corners: Corner[], assets: Assets) {
+  constructor(city: City, corners: Corner[], assets: Assets, collision: Collision) {
     super()
     const hardware = new Scenery()
     const signals = new ModelBatch()
@@ -267,7 +277,7 @@ export class Crossings extends T.Group {
     }
     const controlled = corners.filter(p => p.control.phase >= 0)
     if (controlled.length) {
-      this.panels = walkPanels(controlled, city, hardware)
+      this.panels = walkPanels(controlled, city, hardware, collision)
       this.add(this.panels.mesh)
     }
     this.bulbs = new T.InstancedMesh(lens, light, this.heads.length)

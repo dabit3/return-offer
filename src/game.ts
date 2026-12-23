@@ -1692,19 +1692,24 @@ export class Game {
     if (this.radioButton.getAttribute('aria-pressed') !== enabled) this.radioButton.setAttribute('aria-pressed', enabled)
     const { kind, text } = this.radio.bulletin
     const short = innerHeight <= 320
-    // A full bulletin under the star card would reach the speedometer on small portrait phones.
+    // A full bulletin would reach the speedometer on small portrait phones, and on taller ones under the star card.
     const small = innerWidth <= 492 && innerHeight >= 430 && innerHeight <= 490
     const brief = !short && innerWidth <= 492 && innerHeight < 760
-      && (small && !!this.driving.active || !!this.virality.display(this.heatSuppressed))
+      && (innerHeight < 660 && !!this.driving.active || !!this.virality.display(this.heatSuppressed))
     this.radioPanel.toggleAttribute('data-brief', brief)
     const show = this.radio.enabled && !(short && (interrupted || this.passengerLine))
     const label = !show ? '' : interrupted ? 'Standby' : kind
     const bulletin = !show ? '' : interrupted ? 'Story audio has priority.' :
       short ? this.radio.caption(Math.max(30, Math.floor((innerWidth - 248) / 4))) :
-        brief ? this.radio.caption(small ? 26 : Math.floor((innerWidth - 174) / 7)) : text
+        brief ? this.radio.caption(small ? 26 : Math.max(26, Math.floor((innerWidth - 174) / 7))) : text
     if (this.radioKind.textContent !== label) this.radioKind.textContent = label
     if (this.radioText.textContent !== bulletin) this.radioText.textContent = bulletin
-    this.hud.radioBounds = bulletin ? this.radioText.parentElement!.getBoundingClientRect() : undefined
+    // The bulletin waits while it would cover a caption, notice or neighborhood name. Hidden, it keeps its place to measure.
+    const panel = this.radioText.parentElement!
+    const bounds = bulletin ? panel.getBoundingClientRect() : undefined
+    const covers = !!bounds && this.hud.coversText(bounds)
+    if (panel.style.visibility !== (covers ? 'hidden' : '')) panel.style.visibility = covers ? 'hidden' : ''
+    this.hud.radioBounds = covers ? undefined : bounds
   }
 
   private get nearViewer() {
@@ -1915,6 +1920,10 @@ export class Game {
       stuntCompleted: !flight && !!this.stuntBanner,
       tip: this.hint, alert: this.tipTime > 0 && this.alert, reconnecting: this.hint === reconnectMessage, sound: this.sound.state,
     })
+    // A name, caption or notice can arrive on this frame, and a taller mission card moves the bulletin down.
+    if (this.hud.radioBounds && this.hud.showsText) {
+      this.displayRadio(!!driving.active && !this.active, !!this.active || this.sound.speaking || this.sound.commenting)
+    }
   }
 
   frame = (now: number) => {

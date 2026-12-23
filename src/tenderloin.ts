@@ -33,7 +33,7 @@ export const drifterLines = {
   ],
   robbed: [
     'Thanks for the AirPods. Five stars.',
-    'I’ll take the phone. Consider it a seed round.',
+    'I’ll take the AirPods. Consider it a seed round.',
   ],
   mumble: [
     'Five more minutes. The board can wait.',

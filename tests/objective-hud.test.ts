@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { PerspectiveCamera } from 'three'
+import { PerspectiveCamera, Vector3 } from 'three'
 import type { Objective } from '../src/assignment'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
@@ -186,12 +186,12 @@ it.each([[240, 135], [320, 176], [384, 140], [480, 176], [235, 235], [390, 844],
       better: [{ label: 'No errors', gain: '+18,182 pts   /   +$4,545' }, { label: 'No errors, 10s faster', gain: '+30,682 pts   /   +$7,670' }],
       outlook: 'Worth +$7,670 by mission 25' }
     hud.draw({ title: '', sound: 'on', completion, scorecard, actComplete: 'Act I complete' } as Display)
-    const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +/g, ' ')
+    const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +[·/] +| +/g, ' ')
     const summary = ['MISSION COMPLETE', completion, scorecard.heading.toUpperCase(), scorecard.detail, 'ACT I COMPLETE']
-      .join(' ').replace(/ +/g, ' ')
+      .join(' ').replace(/ +[·/] +| +/g, ' ')
     expect(labels.startsWith(summary)).toBe(true)
     expect(labels).toContain('No errors, 10s faster')
-    expect(labels).toContain('+30,682 pts / +$7,670')
+    expect(labels).toContain('+30,682 pts +$7,670')
     const [left, top, w, h] = box.mock.calls[0]
     const map = controls.touchLayout().get('KeyM')!
     expect((left + w) * scale < map.x - map.radius || top * scale > map.y + map.radius).toBe(true)
@@ -209,12 +209,36 @@ it.each([[320, 568], [390, 844], [568, 320], [844, 390], [1280, 720]])('explains
   const scorecard = { heading: '+52,113 pts', detail: '27.57s active   ·   0 errors   ·   5,686,672 pts total', better: [],
     outlook: '+3,900,000 pts for finishing all 15 side jobs' }
   hud.draw({ title: '', sound: 'on', completion: 'Ferry Dash cleared · Course result 25.57 s (−2 s for a clean run) · Best 25.57 s · #4/4', scorecard } as unknown as Display)
-  const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/ +/g, ' ')
+  const labels = text.mock.calls.map(([s]) => s).join(' ').replace(/\s+/g, ' ')
   expect(labels).toContain(scorecard.outlook)
   expect(labels).not.toContain('A BETTER RUN')
   const [, top, , h] = box.mock.calls[0]
   expect(text.mock.calls.at(-1)![2]).toBeLessThan(top + h)
   expect((top + h) * scale).toBeLessThanOrEqual(height)
+})
+
+it.each([[240, 135], [320, 568], [390, 844], [844, 390], [1024, 649], [1280, 720]])('keeps result times and side job counts whole, with no separator at a row end, at %i×%i', (width, height) => {
+  const { hud, text } = setup({ title: '', goal: '' }, width, height)
+  const scorecard = { heading: '+63,739 pts', detail: '17.07s active   ·   0 errors   ·   6,963,736 pts total', better: [] }
+  const words = (value: string) => value.replace(/[\s·]+/g, ' ')
+  // Different lengths put the line break at every point in the result.
+  for (let i = 0; i < 40; i++) {
+    for (const completion of ['Course result 17.07 s · Best 17.07 s · #1/4   ·   Garage cash +$145',
+      'Course result 25.57 s (−2 s for a clean run)  ·  Best 25.57 s  ·  #4/4']) {
+      text.mockClear()
+      const outlook = 'x'.repeat(i) + ' +3,900,000 pts for finishing all 15 side jobs'
+      hud.draw({ title: '', sound: 'on', completion: 'x'.repeat(i) + ' ' + completion, scorecard: { ...scorecard, outlook } } as unknown as Display)
+      const lines = text.mock.calls.map(([s]) => s)
+      expect(lines.some(line => line.replace(/\s/g, ' ').includes('15 side jobs'))).toBe(true)
+      expect(words(lines.join(' '))).toContain(words(completion))
+      expect(words(lines.join(' '))).toContain(words(scorecard.detail))
+      for (const line of lines) {
+        expect(line).not.toMatch(/^s\b/)
+        expect(line).not.toMatch(/\bBest$/)
+        expect(line).not.toMatch(/^·|·$/)
+      }
+    }
+  }
 })
 
 it.each(['completion', 'failure'] as const)('hides scene text behind the %s card', key => {
@@ -970,7 +994,7 @@ function passengerHud(width: number, height: number) {
     return { boxes, controls: setProperty.mock.calls.findLast(([name]) => name === '--crowded-controls')![1],
       pin: translate.mock.calls[0]?.map(n => Number(n) * scale), turn: rotate.mock.calls[0]?.[0] }
   }
-  return { hud, controls, scale, show }
+  return { hud, controls, camera, scale, show }
 }
 
 it.each([[320, 440], [420, 440], [480, 440], [500, 440]])('keeps the ride card, caption, exit warning and route marker apart on a %i×%i touch screen', (width, height) => {
@@ -1012,6 +1036,66 @@ it.each([[320, 440, 0], [320, 440, 12], [320, 440, 200], [320, 430, 200], [360, 
     expect(pin[0] - half >= 157 || pin[1] <= radioTop || pin[1] - 52 * scale >= radioTop + 44).toBe(true)
   })
 
+it.each([
+  [320, 440, false], [320, 440, true], [320, 430, true], [360, 480, true], [360, 640, true], [390, 844, false], [390, 844, true], [480, 440, true], [500, 440, false], [500, 440, true],
+])('slides the route marker around the buttons, speed and neighborhood name on a %i×%i touch screen (name showing %s)', (width, height, named) => {
+  const { hud, controls, scale } = passengerHud(width, height)
+  const camera = new PerspectiveCamera(50, width / height)
+  const { translate } = hud['c'] as unknown as { translate: ReturnType<typeof vi.fn> }
+  const project = vi.spyOn(Vector3.prototype, 'project')
+  let last: number[] | undefined, time = 0, opening = false
+  let line: { speaker: string, text: string } | undefined, heat: object | undefined
+  const frame = (across: number, down: number) => {
+    project.mockReturnValueOnce(new Vector3(2 * across - 1, 1 - 2 * down, .9))
+    translate.mockClear()
+    hud.draw({ sound: 'on', camera, yaw: 0, time: time += 1 / 60, line, heat, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
+      neighborhoodBanner: named ? { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 } : undefined,
+      objective: { title: 'Sourdough Founder', goal: 'The Castro', destination: { x: 0, z: -90 } },
+      drive: { speed: 3, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+    const [x, y] = translate.mock.calls[0].map(n => Number(n) * scale), half = ('90 m'.length * 9.5 + 19) / 2 * scale
+    const left = x - half, right = x + half, top = y - 52 * scale, bottom = y + 18 * scale
+    const clear = (b: { x: number, y: number, w: number, h: number }) => right <= b.x || left >= b.x + b.w || bottom <= b.y || top >= b.y + b.h
+    const bounds = [hud['speedBounds'], hud['bannerBounds'], hud['missionBounds'], hud['heatBounds'], hud['crowded']].filter(b => !!b)
+      .map(b => ({ x: b.x * scale, y: b.y * scale, w: b.w * scale, h: b.h * scale }))
+    const buttons = [...controls.touchLayout().values()].map(({ x, y, radius }) => ({ x: x - radius, y: y - radius, w: 2 * radius, h: 2 * radius }))
+    const radio = { x: width <= 492 ? 12 : 148, y: hud['missionBottom'] * scale + (width <= 492 ? 60 : 8), w: width <= 492 ? 146 : 44, h: 44 }
+    const bulletin = hud.radioBounds
+    const panel = bulletin ? [{ x: bulletin.left, y: bulletin.top, w: bulletin.right - bulletin.left, h: bulletin.bottom - bulletin.top }] : []
+    for (const box of time > .1 && !opening ? [...bounds, ...buttons, ...panel, ...line ? [] : [radio]] : []) {
+      expect(clear(box), JSON.stringify({ across, down, marker: { left, right, top, bottom }, box })).toBe(true)
+    }
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect(right).toBeLessThanOrEqual(width)
+    if (last) expect(Math.hypot(x - last[0], y - last[1]), JSON.stringify({ across, down, last, x, y })).toBeLessThan(width / 18)
+    last = [x, y]
+  }
+  for (const across of [.05, .3, .5, .7, .95]) for (let down = .08; down < .92; down += .004) frame(across, down)
+  for (const down of [.2, .4, .6, .8]) for (let across = .05; across < .95; across += .01) frame(across, down)
+  // Cards that open over the marker move it aside at the same speed.
+  const settle = (across: number, down: number) => { for (let i = 0; i < 40; i++) frame(across, down) }
+  const sweep = () => { for (const across of [.3, .95]) for (let down = .08; down < .92; down += .01) frame(across, down) }
+  const open = (change: () => void) => { opening = true; change(); settle(.95, .6); opening = false }
+  settle(.95, .6)
+  if (width <= 492) {
+    // The star card's own drawing needs a full canvas, so keep only its place.
+    Object.assign(hud, { virality: () => {
+      const { right, top } = hud['viralityPlace'](true), w = 184 / scale, h = 44 / scale
+      hud['heatBounds'] = { x: right - w, y: top, w, h }
+      return top + h
+    } })
+    open(() => { heat = { stars: 1, maxStars: 5, heat: 10, label: 'Subtweeted', pulse: 0, cooling: false } })
+    sweep()
+    open(() => { heat = undefined })
+  }
+  const top = hud['missionBottom'] * scale + (width <= 492 ? 108 : 56)
+  open(() => { hud.radioBounds = { left: 12, right: width <= 492 ? width - 84 : width - 140, top, bottom: top + 90 } })
+  sweep()
+  open(() => { line = { speaker: 'Sourdough Founder', text: passengerLine }; hud.radioBounds = undefined })
+  sweep()
+  open(() => { line = undefined })
+  project.mockRestore()
+})
+
 it.each([[320, 440], [320, 430], [360, 480], [480, 440]])('keeps the exit warning off the speed, route distance and buttons after the caption on a %i×%i touch screen', (width, height) => {
   const { hud, controls, scale, show } = passengerHud(width, height)
   const { boxes: [[x, y, w, h]], pin } = show(undefined)
@@ -1037,6 +1121,9 @@ it.each([[320, 440], [360, 480]])('shows the neighborhood name clear of the spee
     neighborhoodBanner: { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 },
     drive: { speed: 46, gear: 6, name: 'Sport Coupe' } } as unknown as Display)
   const speed = hud['speedBounds']!, banner = hud['bannerBounds']!
+  const bulletin = { left: 0, right: banner.x * scale + 20, top: banner.y * scale - 20, bottom: banner.y * scale + 10 }
+  expect(hud.coversText(bulletin)).toBe(true)
+  expect(hud.coversText({ ...bulletin, right: banner.x * scale })).toBe(false)
   expect(banner.x + banner.w <= speed.x || banner.y >= speed.y + speed.h || banner.y + banner.h <= speed.y).toBe(true)
   const [left, top, right, bottom] = [banner.x, banner.y, banner.x + banner.w, banner.y + banner.h].map(n => n * scale)
   expect(left).toBeGreaterThanOrEqual(0)
@@ -1044,6 +1131,43 @@ it.each([[320, 440], [360, 480]])('shows the neighborhood name clear of the spee
     const dx = button.x - Math.min(Math.max(button.x, left), right), dy = button.y - Math.min(Math.max(button.y, top), bottom)
     expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
   }
+})
+
+it.each([
+  [320, 568, true], [360, 640, true], [390, 844, true], [430, 932, true], [500, 440, true],
+  [320, 568, false], [360, 640, false], [390, 844, false], [430, 932, false], [500, 440, false],
+])('shows the neighborhood name with the whole speedometer on a %i×%i phone (touch %s)', (width, height, touch) => {
+  const { hud, controls, scale } = passengerHud(width, height)
+  Object.assign(controls, { touch })
+  hud['radar'] = vi.fn()
+  const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
+  hud.draw({ sound: 'on', camera: new PerspectiveCamera(50, width / height), yaw: 0, time: 0, missionLabel: 'Series A Founder', person: { x: 0, z: 0 },
+    objective: { title: 'Pick up Sourdough Founder', goal: 'To The Castro · $115 + tip', destination: { x: 0, z: -90 } },
+    neighborhoodBanner: { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 },
+    drive: { speed: 9, gear: 1, name: 'Sport Coupe' } } as unknown as Display)
+  const speed = hud['speedBounds']!, banner = hud['bannerBounds']!
+  expect(banner.x + banner.w <= speed.x || banner.y >= speed.y + speed.h || banner.y + banner.h <= speed.y).toBe(true)
+  expect(banner.y).toBeGreaterThan(hud['missionBottom'])
+  if (touch) expect(banner.y * scale >= 206 || (banner.x + banner.w) * scale <= width - 54).toBe(true)
+  else expect(height - parseFloat(setProperty.mock.calls.findLast(([name]) => name === '--banner-lift')![1]!)).toBeLessThan(banner.y * scale)
+})
+
+it.each([
+  [320, 568, true], [390, 844, true], [430, 932, true], [320, 568, false], [390, 844, false], [430, 932, false],
+])('keeps the street-fight loss notice clear of the phone button and controls on a %i×%i phone (touch %s)', (width, height, touch) => {
+  const { hud, controls, box, scale } = setup({ title: '', goal: '' }, width, height)
+  Object.assign(controls, { onFootMission: false, touch })
+  hud['radar'] = vi.fn()
+  const setProperty = vi.mocked(hud['canvas'].parentElement!.style.setProperty)
+  hud.draw({ tip: 'You got jumped. Your AirPods are gone.', alert: true, sound: 'on' } as Display)
+  const [x, y, w, h] = box.mock.calls.findLast(call => call[5] === 8)!.slice(0, 4).map(n => Number(n) * scale)
+  const lift = parseFloat(setProperty.mock.calls.findLast(([name]) => name === '--banner-lift')![1]!)
+  if (touch) {
+    for (const button of controls.touchLayout().values()) {
+      const dx = button.x - Math.min(Math.max(button.x, x), x + w), dy = button.y - Math.min(Math.max(button.y, y), y + h)
+      expect(Math.hypot(dx, dy)).toBeGreaterThanOrEqual(button.radius)
+    }
+  } else expect(height - lift).toBeLessThan(y)
 })
 
 it('points a marker moved beside the buttons toward the drop-off', () => {
@@ -1054,6 +1178,27 @@ it('points a marker moved beside the buttons toward the drop-off', () => {
     expect(-Math.sin(turn)).toBeGreaterThan(0)
     expect(Math.cos(turn)).toBeLessThan(0)
   }
+})
+
+it('points the arrow up at a drop-off just above a marker that a caption pushed down', () => {
+  const { camera, show } = passengerHud(320, 440)
+  camera.rotation.x = 0.06983241274151204
+  camera.updateMatrixWorld()
+  const { turn } = show(passengerLine, false, -12)
+  expect(Math.cos(turn)).toBeLessThan(0)
+})
+
+it('reports a radio bulletin that would cover a passenger’s caption at 320×568, until the caption closes', () => {
+  const { hud, show } = passengerHud(320, 568)
+  const { boxes: [[x, y]] } = show(passengerLine, false)
+  const bulletin = { left: 12, right: 236, top: y - 26, bottom: y + 26 }
+  expect(hud.showsText).toBe(true)
+  expect(hud.coversText(bulletin)).toBe(true)
+  expect(hud.coversText({ ...bulletin, top: y - 52, bottom: y })).toBe(false)
+  expect(hud.coversText({ ...bulletin, left: 0, right: x })).toBe(false)
+  show(undefined, false)
+  expect(hud.showsText).toBe(false)
+  expect(hud.coversText(bulletin)).toBe(false)
 })
 
 it.each([[480, 320], [568, 320], [667, 375], [844, 390]])(
@@ -1101,3 +1246,79 @@ it.each([[844, 390], [667, 375], [390, 844], [1280, 720]])('keeps the camera fra
   const bottom = cy + Math.max(...moveTo.mock.calls.map(call => call[1]))
   expect(bottom).toBeLessThan(hud['promptLayout']('Take photo', hud['promptY'](hud['height'])).top)
 })
+
+it.each([[240, 135], [256, 144], [280, 140], [320, 150], [320, 176], [380, 176], [384, 140], [480, 176], [568, 320], [667, 375]])(
+  'keeps the rows of an in-car result apart and clear of the buttons at %i×%i', (width, height) => {
+    for (const [key, value, words, headline] of [
+      ['completion', 'Ferry Dash cleared · Course result 22.97 s (−2 s for a clean run) · Best 22.30 s · #3/4  ·  +$95',
+        ['Ferry Dash cleared', '22.97 s', 'Best 22.30 s', '#3/4', '+$95']],
+      ['failure', 'Ferry Dash clock expired · Try again at Pier 14', ['Ferry Dash clock expired', 'Try again at Pier 14']],
+      ['completion', 'Fort Point Historic Brick Archway · $140 fare + $210 tip', ['$140 fare', '$210 tip'], '+$350'],
+    ] as const) {
+      const { hud, controls, text, c, scale } = setup({ title: '', goal: '' }, width, height)
+      Object.assign(controls, { onFootMission: false, driving: true })
+      // Close to the widths of Inter 600.
+      const wide = (letter: string) => /[ .·()’]/.test(letter) ? .3 : /\d/.test(letter) ? .64 : .58
+      c.measureText = s => ({ width: [...s].reduce((sum, letter) => sum + wide(letter), 0) * parseFloat(c.font.match(/([\d.]+)px/)![1]) })
+      const { thumb } = hud['layout']
+      hud.soundButton.getBoundingClientRect = () => (thumb ? { left: width - 2 * thumb - 15, bottom: thumb + 5 } : { left: width - 104, bottom: 54 }) as DOMRect
+      hud.draw({ title: '', sound: 'on', drive: { speed: 12, name: 'Sport coupe', gear: 2, yaw: 0 }, headline, [key]: value } as unknown as Display)
+      const gauge = hud['speedBounds']!
+      expect(gauge).toBeDefined()
+      expect(text.mock.calls.map(([s]) => s)).toEqual(expect.arrayContaining(['D2', '27', 'MPH']))
+      const { x, y, w, h } = hud['resultBounds']!
+      const rows = text.mock.calls.filter(([, , , font]) => font.startsWith('600 '))
+      expect(x < gauge.x + gauge.w && x + w > gauge.x && y < gauge.y + gauge.h && y + h > gauge.y).toBe(false)
+      const size = parseFloat(rows[0][3].split(' ')[1])
+      rows.forEach(([, , row], i) => { if (i) expect(row - rows[i - 1][2]).toBeGreaterThanOrEqual(size) })
+      expect(rows[0][2] - size / 2).toBeGreaterThan(y + 4)
+      expect(rows.at(-1)![2] + size / 2).toBeLessThanOrEqual(y + h)
+      const shown = rows.map(([s]) => s).join(' ').replace(/[\s·]+/g, ' ')
+      for (const word of words) expect(shown).toContain(word)
+      if (headline) expect(text.mock.calls.map(([s]) => s).join(' ')).toContain(headline)
+      for (const button of [...controls.touchLayout().values(), ...thumb ? [{ x: width - 3.5 * (thumb + 10), y: thumb / 2 + 5, radius: thumb / 2 }] : [{ x: width - 182, y: 32, radius: 22 }]]) {
+        const nx = Math.max(x * scale, Math.min(button.x, (x + w) * scale)), ny = Math.max(y * scale, Math.min(button.y, (y + h) * scale))
+        expect(Math.max(Math.abs(nx - button.x), Math.abs(ny - button.y))).toBeGreaterThanOrEqual(button.radius)
+      }
+    }
+  },
+)
+
+it.each([[320, 440], [320, 568], [360, 640], [390, 844], [430, 932], [480, 176], [568, 320], [667, 375], [844, 390]])(
+  'keeps an in-car result clear of the speed, stars, caption and buttons at %i×%i', (width, height) => {
+    const scorecard = { heading: '+55,247 pts', detail: '24.30s active   ·   0 errors   ·   55,247 pts total', better: [],
+      outlook: 'Finish 14 more side jobs for +3,900,000 pts' }
+    const line = { speaker: 'VC passenger', text: 'You beat the ferry. I’m calling it a liquidity event, and so will my limited partners on Monday.' }
+    for (const result of [
+      { completion: 'Ferry Dash cleared · Course result 22.97 s (−2 s for a clean run) · Best 22.30 s · #3/4  ·  +$95' },
+      { failure: 'Ferry Dash clock expired · Try again at Pier 14' },
+      { completion: 'Ferry Dash cleared', scorecard },
+    ]) {
+      for (const spoken of [undefined, line]) {
+        const { hud, controls, box, scale } = setup({ title: '', goal: '' }, width, height)
+        Object.assign(controls, { onFootMission: false, driving: true })
+        const speed = vi.spyOn(hud as unknown as { speedometer: Hud['speedometer'] }, 'speedometer')
+        const virality = vi.spyOn(hud as unknown as { virality: Hud['virality'] }, 'virality').mockReturnValue(0)
+        const wide = width > 492 || controls.compactTouchLayout, { thumb } = hud['layout']
+        hud.soundButton.getBoundingClientRect = () => (!wide ? { left: width - 54, bottom: 104 }
+          : thumb ? { left: width - 2 * thumb - 15, bottom: thumb + 5 } : { left: width - 104, bottom: 54 }) as DOMRect
+        hud.draw({ title: '', sound: 'on', drive: { speed: 12, name: 'Sport coupe', gear: 2, yaw: 0 }, heat: { stars: 5 },
+          line: spoken, ...result } as unknown as Display)
+        const { x, y, w, h } = hud['resultBounds']!
+        const later = box.mock.calls.slice(box.mock.calls.findIndex(([left, top]) => left === x && top === y) + 2)
+        for (const [left, top, wide, high] of later) {
+          expect(left < x + w && left + wide > x && top < y + h && top + high > y).toBe(false)
+        }
+        expect(speed).toHaveBeenCalledOnce()
+        expect(virality).not.toHaveBeenCalled()
+        // The phone button is fourth from the right along the top.
+        if (wide && !('scorecard' in result)) expect((x + w) * scale).toBeLessThanOrEqual(width - (thumb ? 4 * thumb + 35 : 204))
+        for (const button of controls.touchLayout().values()) {
+          const nx = Math.max(x * scale, Math.min(button.x, (x + w) * scale)), ny = Math.max(y * scale, Math.min(button.y, (y + h) * scale))
+          expect(Math.max(Math.abs(nx - button.x), Math.abs(ny - button.y))).toBeGreaterThanOrEqual(button.radius)
+        }
+        if (!('scorecard' in result) && !spoken) expect(hud['speedBounds']).toBeDefined()
+      }
+    }
+  },
+)
