@@ -1776,18 +1776,12 @@ export class Hud {
     return { w: Math.max(w, toastW), h: toastY + toastH }
   }
 
-  get showsText() { return !!(this.captionBounds || this.noticeBounds) }
+  get showsText() { return !!(this.captionBounds || this.noticeBounds || this.bannerBounds) }
 
   coversText({ left, right, top, bottom }: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>) {
     const k = this.scale
-    return [this.captionBounds, this.noticeBounds].some(b =>
+    return [this.captionBounds, this.noticeBounds, this.bannerBounds].some(b =>
       !!b && left < (b.x + b.w) * k && right > b.x * k && top < (b.y + b.h) * k && bottom > b.y * k)
-  }
-
-  // Short radio captions start 108px under the mission card and run to three lines.
-  get bannerMeetsRadio() {
-    const banner = this.bannerBounds, k = this.scale, top = this.missionBottom * k + 108
-    return !!banner && banner.x * k < 157 && banner.y * k < top + 70 && (banner.y + banner.h) * k > top
   }
 
   clearNeighborhoodBanner() {

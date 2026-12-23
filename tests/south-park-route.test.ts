@@ -192,18 +192,12 @@ it.each([
   game.display(0.05, false, game.cutaway)
   expect(update).toHaveBeenCalledWith(player, 0.05, mode !== 'free roam')
 
-  // A name that appears over the radio caption hides it before the frame is shown.
+  // A name or caption that appears on this frame checks the bulletin again, in its new place.
   const displayRadio = vi.fn()
-  Object.assign(game, { displayRadio, radioText: { textContent: 'Caption' }, radioPanel: { hasAttribute: () => true } })
-  draw.mockImplementation(() => { game.hud.bannerMeetsRadio = true })
+  Object.assign(game, { displayRadio })
+  draw.mockImplementation(() => { Object.assign(game.hud, { radioBounds: {}, showsText: true }) })
   game.display(0.05, false, game.cutaway)
   expect(displayRadio).toHaveBeenCalledOnce()
-
-  // A passenger's caption that opens on this frame checks the bulletin again, in its new place.
-  draw.mockImplementation(() => { game.hud.bannerMeetsRadio = false })
-  Object.assign(game.hud, { radioBounds: {}, showsText: true })
-  game.display(0.05, false, game.cutaway)
-  expect(displayRadio).toHaveBeenCalledTimes(2)
 })
 
 it('holds the radio bulletin back while it would cover a passenger’s caption', async () => {
@@ -296,6 +290,7 @@ it('gives the short-screen radio caption lane to Ferry Dash until the passenger 
 })
 
 it.each([
+  [320, 568, true, 'Short caption'], [360, 640, true, 'Short caption'], [375, 667, true, 'Full bulletin'],
   [320, 440, true, 'Short caption'], [480, 440, true, 'Short caption'], [320, 440, false, 'Full bulletin'],
   [390, 844, true, 'Full bulletin'], [500, 440, true, 'Full bulletin'],
 ])('shows the right length of radio bulletin at %i×%i (driving %s)', async (width, height, active, expected) => {
@@ -312,12 +307,6 @@ it.each([
     game.displayRadio(true, false)
     expect(game.radioText.textContent).toBe(expected)
     expect(toggleAttribute).toHaveBeenCalledWith('data-brief', expected === 'Short caption')
-    game.hud.bannerMeetsRadio = true
-    game.displayRadio(true, false)
-    expect(game.radioText.textContent).toBe(expected === 'Short caption' ? '' : expected)
-    game.hud.bannerMeetsRadio = false
-    game.displayRadio(true, false)
-    expect(game.radioText.textContent).toBe(expected)
   } finally {
     vi.unstubAllGlobals()
   }

@@ -1121,7 +1121,9 @@ it.each([[320, 440], [360, 480]])('shows the neighborhood name clear of the spee
     neighborhoodBanner: { name: 'THE CASTRO', tagline: 'The street has better lighting than your deck', alpha: 1 },
     drive: { speed: 46, gear: 6, name: 'Sport Coupe' } } as unknown as Display)
   const speed = hud['speedBounds']!, banner = hud['bannerBounds']!
-  expect(hud.bannerMeetsRadio).toBe(banner.x * scale < 157 && banner.y * scale < hud['missionBottom'] * scale + 178)
+  const bulletin = { left: 0, right: banner.x * scale + 20, top: banner.y * scale - 20, bottom: banner.y * scale + 10 }
+  expect(hud.coversText(bulletin)).toBe(true)
+  expect(hud.coversText({ ...bulletin, right: banner.x * scale })).toBe(false)
   expect(banner.x + banner.w <= speed.x || banner.y >= speed.y + speed.h || banner.y + banner.h <= speed.y).toBe(true)
   const [left, top, right, bottom] = [banner.x, banner.y, banner.x + banner.w, banner.y + banner.h].map(n => n * scale)
   expect(left).toBeGreaterThanOrEqual(0)
