@@ -179,9 +179,18 @@ canvas {
   }
   #sound:not([hidden]) { top: 10px; right: 60px; }
 }
+#tech-radio { visibility: var(--crowded-controls, inherit); }
 #sound[data-layout=touch] { top: 10px; right: 60px; }
 @media (max-width: 492px) and (min-height: 321px) {
   #sound:not([hidden]) { top: 60px; right: 10px; }
+  /* The radio button above is 44px tall and starts 60px under the mission card. */
+  .radio-bulletin { margin-top: max(4px, calc(var(--stars-bottom, 0px) - var(--mission-bottom) - 104px)); }
+  [data-brief] .radio-bulletin { width: calc(100vw - 150px); }
+  [data-brief] .radio-bulletin strong { display: none; }
+}
+/* On short upright phones the bulletin stays under its button, clear of the route distance and speed. */
+@media (max-width: 492px) and (min-height: 430px) and (max-height: 490px) {
+  [data-brief] .radio-bulletin { width: 147px; }
 }
 @media (max-height: 480px) and (orientation: landscape) {
   #tech-radio:not([hidden]) {
@@ -193,7 +202,8 @@ canvas {
   }
   #tech-radio button { justify-content: center; width: 44px; min-height: 44px; }
   #tech-radio :is(button span, kbd) { display: none; }
-  .radio-bulletin { font-size: 12px; }
+  /* Drop below the star headline. The radio button starts 8px under the mission card. */
+  .radio-bulletin { margin-top: max(4px, calc(var(--stars-bottom, 0px) - var(--mission-bottom) - 52px)); font-size: 12px; }
 }
 @media (max-height: 320px) {
   .mission-actions:has(.next:not([hidden]), #fundraise:not([hidden])) {
@@ -215,6 +225,10 @@ canvas {
     line-height: 1.25;
   }
   .radio-bulletin strong { display: none; }
+}
+/* Fast travel is wider here because it shows its key. */
+@media (max-height: 480px) and (min-width: 701px) and (orientation: landscape) and (pointer: fine) {
+  #tech-radio:not([hidden]) { left: calc(var(--hud-edge) + 176px); }
 }
 @media (width < 380px) and (max-height: 320px) {
   .radio-bulletin { width: calc(100vw - 2 * var(--hud-edge)); bottom: 88px; }

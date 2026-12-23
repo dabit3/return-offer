@@ -8,6 +8,7 @@ import loopPoints from './loop-points.json'
 import { mouthTracks, shortestCue, spoken, type Take, VoiceDirector } from './voice'
 
 const voiceGain = 1.05
+const voiceStallLimit = 3
 const tracks = ['chase', 'cruise', 'mission', 'incident', 'valley', 'launch', 'supper', 'equity', 'steiner',
   'cruise2', 'cruise3'] as const
 export type Music = Exclude<typeof tracks[number], 'cruise2' | 'cruise3'>
@@ -76,6 +77,10 @@ export function seaLionMix(point: Point, indoors: boolean) {
   return indoors ? 0 : 0.14 * (1 - smoothstep(13, 37, distance(point, seaLionRaft)))
 }
 
+function mouthAt(sample: string, time: number) {
+  return mouthTracks[sample]?.[Math.floor((time + 0.036) * 50)] ?? 'X'
+}
+
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
@@ -101,13 +106,16 @@ export class Sound {
   private queue: Take[] = []
   private sample = ''
   private waiting = 0
-  private aside?: { sample: string, channel?: Channel, until: number, played?: (finished: boolean) => void }
+  private aside?: { line: Line, sample: string, channel?: Channel, start: number, until: number, played?: (finished: boolean) => void }
   private clock = 0
   private lineDuration = 0
   storyClock = false
   endedCues = 0
   private lineStart = 0
+  private captionStart = 0
   private voiceStart = 0
+  private voiceTime = 0
+  private stalledFor = 0
   private playing = false
   private activated = false
   private pauses = new Set<'menu' | 'webgl'>()
@@ -499,6 +507,7 @@ export class Sound {
     const paused = this.pauses.size > 0
     if (paused === wasPaused || !this.playing || !this.context) return
     if (paused) {
+      this.stalledFor = 0
       this.activated ||= this.context.state === 'running'
       void this.context.suspend().catch(() => {})
     } else this.resume()
@@ -728,20 +737,21 @@ export class Sound {
   comment(speaker: string, text: string, gain = .8, played?: (finished: boolean) => void) {
     const [{ line, sample }] = this.director.cast([spoken(speaker, text)])
     if (!this.speaking && this.context && !this.muted && this.playing && mouthTracks[sample]) {
-      void this.playAside(sample, gain, played)
+      void this.playAside(line, sample, gain, played)
     }
     return line
   }
 
-  private async playAside(sample: string, gain: number, played?: (finished: boolean) => void) {
+  private async playAside(line: Line, sample: string, gain: number, played?: (finished: boolean) => void) {
     this.stopAside()
-    const aside = { sample, until: this.clock + 2, played }
+    const aside: NonNullable<Sound['aside']> = { line, sample, start: 0, until: this.clock + 2, played }
     this.aside = aside
     await this.loadSamples([sample])
     if (this.aside !== aside) return
     this.aside.channel = this.play(sample, gain)
+    this.aside.start = this.context?.currentTime ?? 0
     // Loading times out on game time. Measure heard reactions on the audio clock.
-    const now = played && this.aside.channel ? this.context!.currentTime : this.clock
+    const now = played && this.aside.channel ? this.aside.start : this.clock
     this.aside.until = now + (this.buffers.get(sample)?.duration ?? 0)
     this.discard(sample)
   }
@@ -780,7 +790,7 @@ export class Sound {
     // Prefer the playback clock when rendering can't keep up with the audio.
     // Muted and subtitles-only play can advance on simulation time.
     return this.context && this.voice && this.context.state === 'running'
-      ? this.context.currentTime - this.voiceStart : this.clock - this.lineStart
+      ? this.context.currentTime - this.voiceStart : this.clock - this.captionStart
   }
 
   setVoicePickup(level: number, muteAt?: number) {
@@ -794,11 +804,28 @@ export class Sound {
   }
 
   get mouthShape() {
-    if (!this.line) return 'X'
-    return mouthTracks[this.sample]?.[Math.floor((this.lineTime + 0.036) * 50)] ?? 'X'
+    return this.line ? mouthAt(this.sample, this.lineTime) : 'X'
+  }
+
+  // Lip sync for whoever is speaking the current comment().
+  get remark() {
+    const { aside, context } = this
+    if (!aside?.channel || !context) return
+    return { line: aside.line, mouthShape: mouthAt(aside.sample, context.currentTime - aside.start) }
   }
 
   private advanceVoice(dt: number) {
+    const now = this.context?.currentTime ?? 0
+    if (now !== this.voiceTime || this.context?.state !== 'running' || this.pauses.size) {
+      this.stalledFor = 0
+    } else if (this.voice && (this.stalledFor += dt) >= voiceStallLimit) {
+      // A running output can freeze. Continue from the last audible word
+      // without replaying it on recovery or moving the replay cue's start.
+      this.captionStart = this.clock - (now - this.voiceStart)
+      this.voice.source.stop()
+      this.voice = undefined
+    }
+    this.voiceTime = now
     if (this.line && this.lineTime < this.lineDuration) return
     if (this.line && this.storyClock && this.clock - this.lineStart < shortestCue(this.line)) return
     if (this.line) this.endedCues++
@@ -812,9 +839,12 @@ export class Sound {
     this.queue.shift()
     this.line = take.line
     this.sample = take.sample
-    this.lineStart = this.clock
-    this.voiceStart = this.context?.currentTime ?? 0
-    this.voice = this.play(take.sample, voiceGain)
+    this.lineStart = this.captionStart = this.clock
+    this.voiceStart = now
+    if (this.stalledFor < voiceStallLimit) {
+      this.stalledFor = 0
+      this.voice = this.play(take.sample, voiceGain)
+    }
     this.lineDuration = Math.max(take.line.duration, this.buffers.get(take.sample)?.duration ?? 0) + 0.14
     this.discard(take.sample)
   }

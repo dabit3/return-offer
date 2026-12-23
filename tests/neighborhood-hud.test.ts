@@ -52,6 +52,21 @@ it('omits the banner if neither touch placement can fit', () => {
   expect(hud['bannerBounds']).toBeUndefined()
 })
 
+it.each([[844, 390], [667, 340], [667, 375], [740, 360]].flatMap(([w, h]) =>
+  ['PUSH STICK FULLY TO SPRINT', 'CATCH KIM NEXT', 'TURN RIGHT TO KIM: USE RIGHT THUMB'].map(text => [w, h, text] as const)))(
+  'keeps the banner clear of a touch cue at %i×%i: %s', (width, height, text) => {
+  const { controls, hud, data } = transitHud(width, height)
+  Object.assign(controls, { riding: false, passenger: false })
+  Object.assign(hud, { mission: vi.fn() })
+  Object.assign(hud['c'], { measureText: () => ({ width: text.length * 12 }) })
+  const cue = { text }
+  hud.draw({ ...data, transit: undefined, objective: { title: 'Acqui-Hire Rumor', goal: 'Run', cue } })
+  const [x, y, w, h] = vi.mocked(hud['box']).mock.calls.find(([, , , , color]) => color === '#89f5c7')!
+  const banner = hud['bannerBounds']
+  expect(!banner || banner.x > x + w || banner.x + banner.w < x || banner.y + banner.h < y || banner.y > y + h).toBe(true)
+},
+)
+
 it('moves the sound button with the active input even when playback has not changed', () => {
   const { controls, hud, data } = transitHud(1016, 645)
   controls.touch = false
@@ -64,4 +79,16 @@ it('moves the sound button with the active input even when playback has not chan
   hud.draw(data)
   expect(hud.soundButton.dataset.layout).toBe('desktop')
   expect(hud.soundButton.dataset.state).toBe('on')
+})
+
+it.each([
+  ['keyboard', 'W', 'Run after the car. Hold I / O or drag mouse to turn'],
+  ['gamepad', 'LS', 'Run after the car. Use right stick to turn'],
+  ['touch', 'GO', 'Drag left to run and right to look'],
+])('teaches turning in the start prompt on %s', (device, key, message) => {
+  const { controls, hud, data } = transitHud(1016, 645)
+  Object.assign(controls, { touch: device === 'touch', gamepad: device === 'gamepad' })
+  const prompt = hud['prompt'] = vi.fn()
+  hud.draw({ ...data, ready: true, neighborhoodBanner: undefined })
+  expect(prompt).toHaveBeenCalledWith(key, message, expect.any(Number))
 })

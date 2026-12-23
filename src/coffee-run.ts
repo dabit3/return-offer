@@ -1,5 +1,6 @@
 import type { Objective } from './assignment'
 import { bearing, distance, type Point } from './math'
+import { hustlePay } from './wallet'
 
 export const coffeeRunId = 'coffeerun'
 export const coffeePickup = { x: 4978.3, z: -3893.3 }
@@ -11,7 +12,7 @@ export const coffeeYaw = bearing(coffeePickup, handoff)
 export class CoffeeRun {
   seconds?: number
   best?: number
-  result?: { text: string, failed: boolean, remaining: number }
+  result?: { text: string, failed: boolean, remaining: number, pay?: number }
 
   cancel() {
     this.seconds = undefined
@@ -42,7 +43,7 @@ export class CoffeeRun {
     this.cancel()
     this.result = {
       text: 'Coffee delivered  ·  ' + elapsed.toFixed(1) + ' s' + (record ? '  ·  New best' : ''),
-      failed: false, remaining: 8,
+      pay: hustlePay(elapsed, limit), failed: false, remaining: 8,
     }
     return { elapsed, record }
   }

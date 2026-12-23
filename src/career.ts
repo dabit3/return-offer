@@ -8,8 +8,8 @@ import { fundingPanel } from './fundraiser'
 import { Campaign, replayPrompt } from './campaign'
 import type { Choices } from './campaign'
 import { unsavedFinish } from './update-notice'
-import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName } from './player-history'
-import { betterRuns, campaignScore, errorPenaltyMs, missionPoints, type MissionRun } from './scoring'
+import { activeRun, confirmErase, currentVersion, eraseHistory, runPrefix, saveName, unsavedNotice } from './player-history'
+import { allSideJobsPoints, betterRuns, campaignScore, errorPenaltyMs, missionPoints, sideJobCount, totalScore, type MissionRun, type SideScore } from './scoring'
 import { readSprint, sprintResult, type RenewalDeal, type Sprint } from './sprint'
 
 export { companies, offers } from './fundraising'
@@ -43,6 +43,7 @@ export interface Progress extends Venture {
   best?: number
   runs?: Record<string, MissionRun>
   attempt?: MissionRun & { id: string }
+  side?: SideScore
   angel?: 500 | 2000
   completed: string[]
   discovered: string[]
@@ -98,6 +99,26 @@ export interface Scorecard {
   outlook?: string
 }
 
+function readSide(data: Partial<SideScore> | undefined): SideScore | undefined {
+  const read = (runs: Record<string, MissionRun> | undefined, finished: boolean) =>
+    Object.fromEntries(Object.entries(runs ?? {}).filter(([, run]) => validRun(run) && (!finished || run.activeMs))
+      .map(([id, { activeMs, errors }]) => [id, { activeMs, errors }]))
+  const side = { runs: read(data?.runs, true), attempts: read(data?.attempts, false) }
+  return Object.keys(side.runs).length || Object.keys(side.attempts).length ? side : undefined
+}
+
+// Another tab may have finished different side jobs. Keep the first score for each.
+function mergeSide(ours?: SideScore, theirs?: SideScore): SideScore | undefined {
+  if (!ours || !theirs) return ours ?? theirs
+  const runs = { ...ours.runs, ...theirs.runs }
+  const attempts = { ...theirs.attempts }
+  for (const [id, attempt] of Object.entries(ours.attempts)) {
+    if (!attempts[id] || attempts[id].activeMs <= attempt.activeMs) attempts[id] = attempt
+  }
+  for (const id of Object.keys(runs)) delete attempts[id]
+  return { runs, attempts }
+}
+
 export function readProgress(raw: string | null): Progress {
   try {
     const data = JSON.parse(raw || '{}')
@@ -108,6 +129,8 @@ export function readProgress(raw: string | null): Progress {
     const failed = strings(data.failed)
     if (typeof data.campaign === 'string' && /^[a-f0-9]{32}$/.test(data.campaign)) result.campaign = data.campaign
     if (failed.length) result.failed = failed
+    const side = readSide(data.side)
+    if (side) result.side = side
     const attempt = data.attempt
     if (typeof attempt?.id === 'string' && !result.completed.includes(attempt.id) && validRun(attempt)) {
       result.attempt = { id: attempt.id, activeMs: attempt.activeMs, errors: attempt.errors }
@@ -273,7 +296,7 @@ export class Career {
   }
 
   get performance() {
-    return campaignScore(this.scored)
+    return totalScore(this.scored, this.state.side)
   }
 
   get summary() {
@@ -287,7 +310,7 @@ export class Career {
     const toughest = best((a, b) => a.errors > b.errors)
     return {
       ...this.performance, outcome, terms, rank: this.rank, earned: this.earnings,
-      time: activeTime(this.performance.activeMs), scored: clears.length, missions: this.story.length,
+      time: activeTime(this.performance.activeMs), scored: clears.length, missions: this.story.length, sideGoal: this.sideGoal,
       savedBlake: alternative === 'alignment', clean: clears.filter(run => !run.errors).length,
       fastest: best((a, b) => a.activeMs < b.activeMs), toughest: toughest?.errors ? toughest : undefined,
     }
@@ -301,6 +324,20 @@ export class Career {
     return runs.length === completed && score.activeMs === verified.activeMs &&
       score.errors === verified.errors && score.score === verified.score
   }
+
+  matchesSide(side: SideScore | undefined) {
+    const total = (score?: SideScore) => campaignScore(Object.values(score?.runs ?? {}))
+    return same(total(side), total(this.state.side))
+  }
+
+  // A side job only the browser has seen can't count in a verified run. Playing it again adds it.
+  adoptSide(side?: SideScore) {
+    const verified = readSide(side)
+    if (verified) this.state.side = verified
+    else delete this.state.side
+  }
+
+  sideRun(job: Job) { return this.state.side?.runs[job.id] }
 
   // localStorage has no compare-and-swap. A checkpoint already in flight can land after a clear.
   restoreClears(completed: number, verified: ReturnType<typeof campaignScore>, sequence: number) {
@@ -345,7 +382,7 @@ export class Career {
 
   // Skipping an intro is only allowed after a failure the server saw.
   matchFailures(completed: number, failed: string[]) {
-    const pending = new Set(this.story.slice(completed).map(job => job.id))
+    const pending = new Set([...this.story.slice(completed), ...this.jobs.filter(job => job.type === 'gig')].map(job => job.id))
     const known = [...(this.state.failed ?? []).filter(id => !pending.has(id)), ...failed.filter(id => pending.has(id))]
     this.state.failed = known.length ? known : undefined
   }
@@ -375,7 +412,8 @@ export class Career {
 
   private better(job: Job, run: MissionRun, first: boolean) {
     const final = first && job === this.story.at(-1)
-    const rest = first && !final ? this.story.flatMap(other => other === job ? [] : this.state.runs?.[other.id] ?? []) : []
+    const side = Object.entries(this.state.side?.runs ?? {}).flatMap(([id, other]) => id === job.id ? [] : other)
+    const rest = first && !final ? this.story.flatMap(other => other === job ? [] : this.state.runs?.[other.id] ?? []).concat(side) : final ? side : []
     const options = betterRuns(final ? this.scored : [run], rest)
     const better = options.map(({ clean, savedMs, score, bonus }) => ({
       label: [clean ? '' : 'No errors', savedMs ? savedMs / 1000 + 's faster' + (final ? ' each' : '') : ''].filter(Boolean).join(', '),
@@ -391,7 +429,7 @@ export class Career {
   }
 
   scorecard(job: Job, attempt: MissionRun, first: boolean, previousBonus: number): Scorecard | undefined {
-    if (job.type !== 'story') return
+    if (job.type !== 'story') return this.sideCard(job, attempt, first)
     const run = { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
     const detail = points(missionPoints(run)) + '   ·   ' + runStats(run)
     const comparison = this.better(job, run, first)
@@ -404,8 +442,28 @@ export class Career {
     }
   }
 
-  // Only the next story mission owns the saved attempt. Practice and gigs are detached.
+  get sideJobsLeft() { return sideJobCount - Object.keys(this.state.side?.runs ?? {}).length }
+
+  get sideGoal() {
+    const left = this.sideJobsLeft
+    return left ? 'Finish ' + (left === 1 ? 'the last side job' : left + ' more side jobs') + ' for +' + points(allSideJobsPoints)
+      : 'All ' + sideJobCount + ' side jobs done   ·   +' + points(allSideJobsPoints) + ' included'
+  }
+
+  private sideCard(job: Job, attempt: MissionRun, scored: boolean): Scorecard {
+    const run = scored && this.sideRun(job) || { activeMs: Math.round(attempt.activeMs), errors: attempt.errors }
+    const earned = points(missionPoints(run))
+    if (!scored) return { heading: 'Practice   /   ' + earned, detail: runStats(run) + '   ·   Score unchanged', better: [] }
+    const outlook = this.sideJobsLeft ? this.sideGoal : '+' + points(allSideJobsPoints) + ' for finishing all ' + sideJobCount + ' side jobs'
+    return { heading: '+' + earned, detail: runStats(run) + '   ·   ' + points(this.performance.score) + ' total', better: [], outlook }
+  }
+
+  // Only the next story mission owns the saved attempt. A side job keeps its own. Practice is detached.
   startAttempt(job: Job): MissionRun {
+    if (job.type === 'gig' && !this.sideRun(job)) {
+      this.state.side ??= { runs: {}, attempts: {} }
+      return this.state.side.attempts[job.id] ??= { activeMs: 0, errors: 0 }
+    }
     if (job !== this.next) {
       const run = { id: job.id, activeMs: 0, errors: 0 }
       this.detached = run
@@ -416,15 +474,19 @@ export class Career {
   }
 
   adoptAttempt(attempt: NonNullable<Progress['attempt']>) {
-    if (attempt.id !== this.state.attempt?.id) return false
-    this.state.attempt = { ...attempt }
+    if (this.isGig(attempt.id)) {
+      this.state.side ??= { runs: {}, attempts: {} }
+      this.state.side.attempts[attempt.id] = { activeMs: attempt.activeMs, errors: attempt.errors }
+    } else if (attempt.id !== this.state.attempt?.id) return false
+    else this.state.attempt = { ...attempt }
     this.save(true)
     return true
   }
 
   interrupt(job: Job, abandoned = true) {
-    const { attempt } = this.state
-    if (attempt?.id === job.id && attempt.activeMs > 0) {
+    const attempt = job.type === 'gig' ? this.state.side?.attempts[job.id] :
+      this.state.attempt?.id === job.id ? this.state.attempt : undefined
+    if (attempt?.activeMs) {
       if (abandoned) attempt.errors++
       this.save(true)
     }
@@ -471,7 +533,7 @@ export class Career {
   }
 
   recordFailure(job: Job) {
-    if (job.type !== 'story') return
+    if (job.type === 'gig' && this.sideRun(job)) return
     this.state.failed ??= []
     if (!this.state.failed.includes(job.id)) this.state.failed.push(job.id)
     this.save(true)
@@ -498,9 +560,11 @@ export class Career {
     const discovered = additions('discovered')
     const finished = base.assignment && base.assignment === completion?.job.id && base.assignment === current.assignment &&
       same(base.position, current.position) && (gigs.includes(base.assignment) || replay)
-    if (!finished && !gigs.length && !failed.length && !discovered.length && !Object.keys(changes).length) return
+    const side = !same(base.side, this.state.side)
+    if (!side && !finished && !gigs.length && !failed.length && !discovered.length && !Object.keys(changes).length) return
     return (target: Progress) => ({
       ...changes,
+      ...(side && { side: mergeSide(this.state.side, target.side) }),
       ...(gigs.length && { completed: [...target.completed, ...gigs] }),
       ...(failed.length && { failed: [...(target.failed ?? []), ...failed] }),
       ...(discovered.length && { discovered: [...target.discovered, ...discovered] }),
@@ -521,6 +585,8 @@ export class Career {
     // Another tab's replayed deal must not replace the one this ending was played with.
     if (completion?.job.id === 'returnoffer') Object.assign(this.state, completion.result)
     if (current.failed) this.state.failed = [...new Set([...current.failed, ...(this.state.failed ?? [])])]
+    const side = mergeSide(this.state.side, current.side)
+    if (side) this.state.side = side
     this.state.discovered = [...new Set([...current.discovered, ...this.state.discovered])]
     if (keepCheckpoint) return current
     // Save the verified clear without moving a different mission's resume point.
@@ -557,7 +623,8 @@ export class Career {
       }
       if (keepCheckpoint) {
         if (!progress.campaign && this.state.campaign) progress.campaign = this.state.campaign
-        const { failed, attempt } = this.state
+        const { failed, attempt, side } = this.state
+        if (side) progress.side = side
         if (failed) progress.failed = Array.from(new Set([...(progress.failed ?? []), ...failed]))
         if (attempt && !progress.completed.includes(attempt.id) &&
           (!progress.attempt || (progress.attempt.id === attempt.id && progress.attempt.activeMs <= attempt.activeMs))) {
@@ -579,7 +646,15 @@ export class Career {
 
   complete(job: Job, p: Point, yaw: number, alternate = false, venture: Venture = {}) {
     const recorded = this.done(job)
+    const side = job.type === 'gig' && !this.sideRun(job) ? this.state.side : undefined
     const first = !recorded || job === this.next
+    if (side?.attempts[job.id]) {
+      const { activeMs, errors } = side.attempts[job.id]
+      side.runs[job.id] = { activeMs: Math.round(activeMs), errors }
+      delete side.attempts[job.id]
+      if (this.campaign.verifying(job) && this.campaign.side) this.adoptSide(this.campaign.side)
+      this.state.failed = this.state.failed?.filter(id => id !== job.id)
+    }
     if (!recorded) this.state.completed.push(job.id)
     const { attempt } = this.state
     const scored = first && job.type === 'story' && attempt?.id === job.id
@@ -747,9 +822,14 @@ export class Career {
       return panel
     }
 
-    const hint = 'Start a separate run with online verification for a shareable score.'
+    const verified = this.campaign.online && !this.unverified
+    const unfinished = this.next || this.sideJobsLeft
+    const hint = !verified ? 'Start a separate run with online verification for a shareable score.'
+      : 'This career is already verified.' + (unfinished ? ' Keep playing it to raise your score.' : '') +
+        ' A separate run starts at Mission 1.'
     notice.textContent = hint
-    button.textContent = 'Start verified run'
+    button.className = verified ? '' : 'primary'
+    button.textContent = verified ? 'Start separate run' : 'Start verified run'
     button.onclick = async () => {
       panel.disabled = restart.disabled = true
       notice.textContent = 'Connecting to verification…'
@@ -776,7 +856,7 @@ export class Career {
     return panel
   }
 
-  profile(locate: (place: Place) => void, { inMission = false } = {}) {
+  profile(locate: (place: Place) => void, { inMission = false, cash = 0 } = {}) {
     const { outcome, terms, sprint } = this.state
     const signedDeal = outcome && (terms ? dealReceipt(outcome, terms)
       : outcome === 'acquired' ? 'Strategic exit signed' : 'Independent Series B')
@@ -790,7 +870,7 @@ export class Career {
     const details = document.createElement('div')
     details.className = 'stats'
     const count = this.places.filter(place => this.state.discovered.includes(place.id)).length
-    for (const [label, value] of [['Earned', dollars(this.earnings)], ['Places visited', count + ' / ' + this.places.length]]) {
+    for (const [label, value] of [['Career earnings', dollars(this.earnings)], ['Garage cash', dollars(cash)], ['Places visited', count + ' / ' + this.places.length]]) {
       const stat = document.createElement('dl')
       const name = document.createElement('dt')
       const total = document.createElement('dd')
@@ -801,7 +881,7 @@ export class Career {
     }
     const saved = document.createElement('small')
     saved.textContent = this.stale ? 'Another tab saved newer progress. This tab won’t overwrite it.' :
-      this.stored ? 'Saves on this device' : 'Storage unavailable. Progress lasts for this session.'
+      this.stored ? 'Saves on this device' : unsavedNotice
     details.append(saved)
     const history = document.createElement('div')
     history.className = 'history'
@@ -817,7 +897,7 @@ export class Career {
       const mission = this.mission(job)
       const prefix = mission ? mission.number + '  /  ' : ''
       summary.textContent = prefix + job.name + '  /  ' + job.area
-      const run = this.state.runs?.[job.id]
+      const run = this.state.runs?.[job.id] ?? this.sideRun(job)
       sub.textContent = run ? points(missionPoints(run)) + '   ·   ' + runStats(run) : job.brief
       summary.appendChild(sub)
       button.appendChild(summary)
@@ -827,7 +907,7 @@ export class Career {
         let result = job.result
         if (job.id === 'notafeature' && sprint) result = sprintResult(sprint)
         if (job.id === 'termsheetwar' && signedDeal) result = signedDeal
-        label.textContent = (job.promotion ? this.role(job) : result) + '   ·   Replay'
+        label.textContent = (job.promotion ? this.role(job) : result) + (job.type === 'gig' && !run ? '   ·   Replay to score' : '   ·   Replay')
       } else {
         if (job === next) button.className = 'next'
         const type = job.type === 'gig' ? 'Side job' : 'Next mission'
@@ -844,18 +924,19 @@ export class Career {
     const switcher = this.runPanel(inMission, restart)
     if (switcher) profile.append(switcher)
     profile.append(restart)
-    const runs = this.scored
-    const performance = campaignScore(runs)
+    const { performance } = this
     const scorecard = document.createElement('div')
     scorecard.className = 'scorecard'
     const score = document.createElement('strong')
     score.textContent = points(performance.score) + '   /   ' + dollars(performance.bonus) + ' bonus'
     const stats = document.createElement('div')
-    stats.textContent = runs.length + '/' + this.story.length + ' scored   ·   ' + runStats(performance)
+    stats.textContent = this.scored.length + '/' + this.story.length + ' missions   ·   ' + (sideJobCount - this.sideJobsLeft) + '/' + sideJobCount + ' side jobs   ·   ' + runStats(performance)
     const rules = document.createElement('p')
     rules.textContent = 'Faster clears earn more points. Each error adds ' + errorPenaltyMs / 1000 +
       's. Each first clear adds 1¢ to the value of every point. Retries count; replays don’t.'
-    scorecard.append(score, stats, rules)
+    const goal = document.createElement('p')
+    goal.textContent = this.sideGoal
+    scorecard.append(score, stats, goal, rules)
     profile.append(scorecard)
     const sharing = this.campaign.panel(this)
     if (sharing) profile.append(sharing)

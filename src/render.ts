@@ -10,8 +10,10 @@ import { Weather } from './weather'
 import { Skylight } from './skylight'
 import { Lamps } from './lamps'
 import { vaultLight } from './vault-light'
+import { separateShadowMaterials } from './shadow-materials'
 import { CameraBlend, lens, LensHistory, metering } from './lens'
 import { releaseHiddenImageTextures } from './texture-residency'
+import { Surroundings } from './surroundings'
 import { fringeName } from './assets'
 
 function updateDynamicMatrices(scene: T.Scene) {
@@ -175,10 +177,13 @@ export class View {
   private bodyMaterials = new Map<T.MeshStandardMaterial, T.MeshStandardMaterial>()
   private hidden = new Map<T.Mesh, T.Material | T.Material[]>()
   private contextRestored = false
+  private warmupStarted = false
+  private frames = 0
   readonly scene = new T.Scene()
   readonly camera = new T.PerspectiveCamera(55, 1, 0.12, 36000)
   readonly gl: T.WebGLRenderer
   windows?: WindowReflection
+  private surroundings = new Surroundings()
   readonly sun = new SunLight()
   readonly ambient = new T.HemisphereLight()
   readonly weather = new Weather()
@@ -259,7 +264,29 @@ export class View {
   releaseHiddenTextures() {
     // Re-uploaded textures can still have Three.js dispose listeners from the lost context.
     if (this.contextLost || this.contextRestored) return
-    releaseHiddenImageTextures(this.scene, texture => this.gl.properties.has(texture))
+    releaseHiddenImageTextures(this.scene, texture => this.gl.properties.has(texture), this.uniformsOf)
+  }
+
+  // Scenery the player has left behind can hold more texture memory than the
+  // rest of the city. Drop it during long drives as well as on fast travel.
+  releaseTextures(roots: Set<T.Object3D>) {
+    if (this.contextLost || this.contextRestored) return
+    releaseHiddenImageTextures(this.scene, texture => this.gl.properties.has(texture), this.uniformsOf, root => roots.has(root))
+  }
+
+  private uniformsOf = (material: T.Material) =>
+    (this.gl.properties.get(material) as { uniforms?: Record<string, { value: unknown }> }).uniforms
+
+  // The initial districts compile with the whole scene. Only precompile later arrivals.
+  compile(root: T.Object3D) {
+    if (!this.warmupStarted || this.contextLost) return
+    const previous = this.gl.getRenderTarget()
+    this.gl.setRenderTarget(this.target)
+    try {
+      return this.gl.compileAsync(root, this.camera, this.scene)
+    } finally {
+      this.gl.setRenderTarget(previous)
+    }
   }
 
   get duskEnabled() { return this.weather.mood === 'neon-dusk' }
@@ -366,6 +393,7 @@ export class View {
   }
 
   async warmup() {
+    this.warmupStarted = true
     if (this.contextLost) return
     updateDynamicMatrices(this.scene)
     this.gl.setRenderTarget(this.target)
@@ -374,6 +402,8 @@ export class View {
       if (!this.contextLost) {
         this.gl.setRenderTarget(this.clouds)
         this.marine.render(this.gl)
+        // Performance graphics has no window reflections, so nothing draws the whole street at once.
+        if (this.windows && this.scale >= 1) this.surroundings.start(this.gl, this.scene, this.windows, this.camera)
       }
     } finally {
       this.gl.setRenderTarget(null)
@@ -438,11 +468,13 @@ export class View {
     const sy = Math.tan(cam.fov * Math.PI / 360)
     this.uniforms.projectionScale.value.set(sy * cam.aspect, sy)
     this.gl.info.reset()
+    // People and scenery stream in throughout the game.
+    if (this.frames++ % 30 === 0) separateShadowMaterials(this.scene)
     if (this.uniforms.detailed.value) this.skylight.update(this.gl, this.scene, cam.position)
     this.gl.setRenderTarget(this.target)
     // The main view allocates the sun's comparison sampler on its first
     // render. Secondary views reuse that atlas with shadow updates disabled.
-    if (this.sun.shadow.map) this.windows?.draw(this.gl, this.scene, cam, this.scale)
+    if (this.sun.shadow.map && this.surroundings.ready) this.windows?.draw(this.gl, this.scene, cam, this.scale)
     // Swap only the local actor's materials. Accessories on his back would
     // block the view when he turns to look over his shoulder.
     body?.traverseVisible(node => {
@@ -497,5 +529,6 @@ export class View {
     }
     this.gl.setRenderTarget(output)
     this.post.render(this.gl)
+    if (this.windows && this.scale >= 1) this.surroundings.advance()
   }
 }

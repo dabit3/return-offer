@@ -100,7 +100,7 @@ export class SeriesARoom extends FounderStation {
     if (this.tables.every(table => table.raised)) {
       this.clock = 0
       this.succeed('$8M  /  TERM SHEET SIGNED',
-        'Eight million for twenty percent. They didn’t ask one question about the product. The roadmap’s still ours.')
+        'Eight million for twenty percent. They didn’t ask one question about the product. They did ask where you got your shoes.')
     }
   }
 

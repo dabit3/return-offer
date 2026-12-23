@@ -3,7 +3,7 @@ import { bearing, distance } from './math'
 import { Shuffle } from './shuffle'
 import { spoken } from './voice'
 
-export type StreetSpeaker = 'pedestrian' | 'scooter' | 'cyclist' | 'driver'
+export type StreetSpeaker = 'pedestrian' | 'scooter' | 'cyclist' | 'driver' | 'drifter'
 
 export interface StreetLine {
   kind: StreetSpeaker
@@ -26,7 +26,7 @@ export const overheard = [
   'I was a ten in L.A. Then I moved here and they found out I can’t code.',
 ]
 
-export const streetReplies: Record<StreetSpeaker, string[]> = {
+export const streetReplies: Record<Exclude<StreetSpeaker, 'drifter'>, string[]> = {
   pedestrian: [
     'Hey! I’m still in the street!',
     'Go ahead! I’d love a paid vacation!',
@@ -217,7 +217,7 @@ export class StreetBanter {
     return reaction ? clock >= this.nextReaction : !this.line && clock >= this.nextChat
   }
 
-  show(clock: number, kind: StreetSpeaker, at: StreetLine['at'], reaction: boolean, voiced = true) {
+  show(clock: number, kind: Exclude<StreetSpeaker, 'drifter'>, at: StreetLine['at'], reaction: boolean, voiced = true) {
     if (!this.ready(clock, reaction)) return false
     const lines = reaction ? streetReplies[kind] : overheard
     let deck = reaction ? this.replies.get(kind) : this.chats

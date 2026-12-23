@@ -110,6 +110,104 @@ it('keeps the caption and queued voice on the audio clock when frame time drifts
   }
 })
 
+it('finishes a frozen exchange as captions and resumes speech only on a fresh line', async () => {
+  const { clock } = mockAudio(2)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    const line = { speaker: 'Priya', text: 'Back by nine.', audio: 'briefing', duration: 2 }
+    const next = { ...line, audio: 'reply' }
+    await sound.loadMissionDialogue([line, next])
+    sound.start()
+    clock.time = .01161
+    sound.say(line, next, line)
+    sound.update(0, point)
+    const stop = vi.spyOn(sound['voice']!.source, 'stop')
+    sound.update(2.9, point)
+    expect(stop).not.toHaveBeenCalled()
+    sound.update(.11, point)
+    expect(stop).toHaveBeenCalledOnce()
+    expect(sound.lineTime).toBeCloseTo(0)
+    sound.update(2.15, point)
+    expect(sound.line).toEqual(next)
+    expect(sound['voice']).toBeUndefined()
+    clock.time += .5
+    sound.update(1, point)
+    expect(sound.lineTime).toBeCloseTo(1)
+    sound.update(1.15, point)
+    expect(sound['voice']).toBeDefined()
+    expect(sound.endedCues).toBe(2)
+    clock.time += 2.2
+    sound.update(.01, point)
+    expect(sound.speaking).toBe(false)
+    expect(sound.endedCues).toBe(3)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('resets the stall wait on slow playback and pause, then continues at the last audible word', async () => {
+  const { clock } = mockAudio(4)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    const line = { speaker: 'Priya', text: 'Back by nine.', audio: 'briefing', duration: 4 }
+    await sound.loadMissionDialogue([line])
+    sound.start()
+    sound.say(line)
+    sound.update(0, point)
+    const stop = vi.spyOn(sound['voice']!.source, 'stop')
+    for (let i = 0; i < 4; i++) {
+      sound.update(2.8, point)
+      clock.time += .25
+      sound.update(.01, point)
+    }
+    sound.update(2.8, point)
+    sound.pause(true)
+    sound.pause(false)
+    sound.update(2.8, point)
+    expect(stop).not.toHaveBeenCalled()
+    sound.update(.21, point)
+    expect(stop).toHaveBeenCalledOnce()
+    expect(sound.lineTime).toBeCloseTo(1)
+    clock.time += 20
+    sound.update(3, point)
+    expect(sound.lineTime).toBeCloseTo(4)
+    expect(sound.line).toEqual(line)
+    sound.update(.15, point)
+    expect(sound.speaking).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps the replay minimum when audio runs ahead before freezing', async () => {
+  const { clock } = mockAudio(5)
+  vi.stubGlobal('fetch', async () => new Response(new ArrayBuffer(1)))
+  try {
+    const sound = new Sound()
+    const point = { x: 0, z: 0 }
+    const line = { speaker: 'Priya', text: 'Back by nine.', audio: 'briefing', duration: 5 }
+    await sound.loadMissionDialogue([line])
+    sound.storyClock = true
+    sound.start()
+    sound.say(line)
+    sound.update(0, point)
+    clock.time = 4.9
+    sound.update(.1, point)
+    sound.update(3.01, point)
+    sound.update(.3, point)
+    expect(sound.lineTime).toBeCloseTo(5.2)
+    expect(sound.endedCues).toBe(0)
+    sound.update(1.6, point)
+    expect(sound.endedCues).toBe(1)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('still expires captions on simulation time when there is no audio device', () => {
   vi.stubGlobal('AudioContext', undefined)
   try {

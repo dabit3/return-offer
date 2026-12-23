@@ -10,6 +10,24 @@ export function missionPoints({ activeMs, errors }: MissionRun) {
   return Math.round(100_000 * 30_000 / (30_000 + activeMs + errors * errorPenaltyMs))
 }
 
+// Every side job and timed run that adds to a score.
+export const sideJobCount = 15
+// More than 25 missions and 14 side jobs can earn at their maximum, so a
+// score with every side job always beats one that skipped any.
+export const allSideJobsPoints = (25 + sideJobCount - 1) * 100_000
+
+export interface SideScore {
+  runs: Record<string, MissionRun>
+  // Unfinished side jobs keep their time and errors between tries.
+  attempts: Record<string, MissionRun>
+}
+
+export function totalScore(missions: readonly MissionRun[], side?: SideScore) {
+  const jobs = Object.values(side?.runs ?? {})
+  const total = campaignScore([...missions, ...jobs])
+  return jobs.length < sideJobCount ? total : { ...total, score: total.score + allSideJobsPoints }
+}
+
 // What a cleaner, slightly faster version of these runs would have added under
 // the same rules. The rest of the campaign counts because it sets the bonus rate.
 export function betterRuns(runs: readonly MissionRun[], rest: readonly MissionRun[] = []) {

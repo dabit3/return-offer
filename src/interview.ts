@@ -325,7 +325,7 @@ export class Interview extends Assignment {
       } else if (this.at >= boardEnd) {
         sound.loop('caster', 0)
         sound.play('bump', 0.52)
-        this.fail('The whiteboard declined to proceed. Sprint to keep up.', 9)
+        this.fail('The whiteboard got away. Sprint to keep up.', 9)
       }
       return
     }

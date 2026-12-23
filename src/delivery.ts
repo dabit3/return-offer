@@ -13,6 +13,10 @@ import { roadPose } from './streets'
 type Phase = 'brief' | 'chase' | 'locked' | 'call' | 'lunch'
 type Sensor = 'clear' | 'warning' | 'scanning' | 'escape'
 const limit = 155
+const failures = {
+  slow: 'The cart outran you. Sprint between scans.',
+  spotted: 'The scan caught you moving. Freeze on red.',
+}
 const durations = { clear: 3.05, warning: 0.91, scanning: 1.16, escape: 2.76 }
 
 export class Delivery extends Assignment {
@@ -22,6 +26,7 @@ export class Delivery extends Assignment {
   private phase: Phase = 'brief'
   private sensor: Sensor = 'clear'
   private countdown = 0
+  private slip: 'slow' | 'spotted' | 'missed' = 'slow'
   private at = 0
   private hand = this.contact.model.getObjectByName('RightHand')!
   private collect = reachArm(this.contact.model, 'Right')
@@ -52,6 +57,7 @@ export class Delivery extends Assignment {
     this.at = 28
     this.sensor = 'clear'
     this.countdown = 2.35
+    this.slip = 'slow'
     this.robot.root.add(this.robot.bag)
     this.robot.bag.position.set(-0.054, 0.883, 0)
     this.robot.bag.rotation.set(0, -Math.PI / 2, 0)
@@ -67,6 +73,10 @@ export class Delivery extends Assignment {
     return distance(this.crew.runner.position, this.robot.root.position) <= 3.1
   }
 
+  protected override get interactive() {
+    return this.phase === 'chase' || (this.phase === 'locked' && !this.crew.sound.speaking)
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     const { sound, controls } = this.crew
@@ -79,12 +89,13 @@ export class Delivery extends Assignment {
     const detected = this.sensor === 'escape'
     const scanning = this.sensor === 'warning' || this.sensor === 'scanning'
     const sprint = controls.touch ? 'Push the stick all the way to sprint.' : 'Sprint with Shift. Freeze on red.'
-    const goal = detected ? 'It saw you! Keep running.' : scanning ? 'Release movement until the scan ends.' : sprint
-    const cue = scanning ? { text: 'FREEZE', warning: true } : { text: detected ? 'SPOTTED   /   RUN' : 'SPRINT' }
+    const near = this.inReach
+    const goal = near ? 'You caught it. Stop the cart!' : detected ? 'It saw you! Keep running.' : scanning ? 'Release movement until the scan ends.' : sprint
+    const cue = near ? { text: 'STOP THE CART' } : scanning ? { text: 'FREEZE', warning: true } : { text: detected ? 'SPOTTED   /   RUN' : 'SPRINT' }
     return {
       title, goal, cue, destination: this.robot.root.position, direct: true, lift: 1.77,
       progress: clamp(1 - (this.at - 38) / (limit - 38), 0, 1),
-      prompt: this.inReach ? 'Intercept delivery' : undefined,
+      prompt: near ? 'Intercept delivery' : undefined,
     }
   }
 
@@ -110,6 +121,7 @@ export class Delivery extends Assignment {
     this.countdown -= dt
     if (this.sensor === 'scanning' && runner.speed > 0.65) {
       this.sensor = 'escape'
+      if (!this.inReach) this.slip = 'spotted'
       this.robot.signal('escape')
       sound.play('decline')
       sound.say(courier[1])
@@ -200,12 +212,14 @@ export class Delivery extends Assignment {
       const near = this.inReach
       this.walk(dt, bot)
       if ((near || this.inReach) && (this.use || controls.down('KeyE'))) return this.intercept()
+      if (near || this.inReach) this.slip = 'missed'
       this.scan(dt)
       const speed = this.sensor === 'escape' ? 15.6 : this.sensor === 'scanning' ? 1.7 : 3.6
       this.advance(dt, speed)
       if (this.at >= limit) {
         sound.loop('motor', 0)
-        this.fail('The burrito left for SFO. Freeze on red.', 7)
+        this.fail(this.slip === 'missed'
+          ? 'You reached the cart but didn’t stop it. Press ' + controls.actionLabel + ' beside it.' : failures[this.slip], 7)
       }
       return
     }

@@ -2,8 +2,9 @@ import { Vehicle } from './actors'
 import type { Crew } from './assignment'
 import { angleDelta, clamp, distance } from './math'
 import type { Point } from './math'
+import { Directions } from './directions'
 import { orbitCycleway, roadPose } from './streets'
-import { tripPose, type Traffic, type Trip } from './traffic'
+import { tripPose, Traffic, type Trip } from './traffic'
 
 // Two right turns onto Folsom. Both addresses are on the passenger side.
 const pickup = 76
@@ -14,12 +15,14 @@ export class Robotaxi {
   readonly door: Point
   readonly curb: Point
   private crew: Crew
-  private traffic: Traffic
+  private city?: Traffic
+  // An empty street for verified rides, so the server can replay the same trip.
+  private empty?: Traffic
   private trip: Trip
 
-  constructor(crew: Crew, traffic: Traffic) {
+  constructor(crew: Crew, traffic?: Traffic) {
     this.crew = crew
-    this.traffic = traffic
+    this.city = traffic
     const route = ['11833000', '645000', '5689000', '5690000', orbitCycleway.street].map((id, i) =>
       ({ street: crew.city.streets.get(id)!, sign: i < 2 ? -1 : 1 }))
     const first = route[0].street, last = route.at(-1)!.street
@@ -30,6 +33,14 @@ export class Robotaxi {
     }
     this.door = roadPose(first, pickup, -first.halfWidth - 0.77)
     this.curb = roadPose(last, dropoff, last.halfWidth + 0.87)
+  }
+
+  private get traffic() {
+    const { crew } = this
+    if (this.city && !crew.sound.storyClock) return this.city
+    this.empty ??= new Traffic(crew.scene, crew.assets, crew.city, new Directions(crew.city), crew.collision, crew.sound, false)
+    this.empty.collision = crew.collision
+    return this.empty
   }
 
   reserve() {
@@ -110,6 +121,8 @@ export class Robotaxi {
 
   clear() {
     if (!this.crew.runner.root.visible) this.exit(this.car.yaw)
-    this.traffic.release(this.car)
+    this.city?.release(this.car)
+    this.empty?.release(this.car)
+    this.crew.collision.objects.delete(this.car)
   }
 }

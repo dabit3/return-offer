@@ -1,28 +1,31 @@
-import { Mesh, Texture } from 'three'
-import type { Material, Scene } from 'three'
+import { Texture } from 'three'
+import type { Material, Object3D, Scene } from 'three'
 
-export function releaseHiddenImageTextures(scene: Scene, uploaded: (texture: Texture) => boolean) {
-  const visible = new Set<Material>(), hidden = new Set<Material>()
-  for (const root of scene.children) {
-    const materials = root.visible ? visible : hidden
-    root.traverse(node => {
-      if (!(node instanceof Mesh)) return
-      if (Array.isArray(node.material)) {
-        for (const material of node.material) materials.add(material)
-      } else materials.add(node.material)
-    })
+type Uniforms = Record<string, { value: unknown }>
+// Texture atlases reach the city's shaders through onBeforeCompile uniforms.
+export type UniformsOf = (material: Material) => Uniforms | undefined
+
+function collect(root: Object3D, uniformsOf: UniformsOf, textures: Set<Texture>) {
+  const materials = new Set<Material>()
+  root.traverse(node => {
+    if (!('material' in node)) return
+    for (const material of [node.material as Material | Material[]].flat()) materials.add(material)
+  })
+  const add = (value: unknown) => {
+    if (value instanceof Texture && value.image instanceof HTMLImageElement) textures.add(value)
   }
-  const images = (materials: Set<Material>) => {
-    const textures = new Set<Texture>()
-    for (const material of materials) {
-      for (const value of Object.values(material)) {
-        if (value instanceof Texture && value.image instanceof HTMLImageElement && uploaded(value)) textures.add(value)
-      }
-    }
-    return textures
+  for (const material of materials) {
+    for (const value of Object.values(material)) add(value)
+    for (const uniform of Object.values(uniformsOf(material) ?? {})) add(uniform?.value)
   }
-  const keep = images(visible)
-  for (const texture of images(hidden)) {
-    if (!keep.has(texture)) texture.dispose()
+}
+
+// Release the image textures used only by the given scene groups.
+export function releaseHiddenImageTextures(scene: Scene, uploaded: (texture: Texture) => boolean,
+  uniformsOf: UniformsOf = () => undefined, expired = (root: Object3D) => !root.visible) {
+  const keep = new Set<Texture>(), hidden = new Set<Texture>()
+  for (const root of scene.children) collect(root, uniformsOf, expired(root) ? hidden : keep)
+  for (const texture of hidden) {
+    if (!keep.has(texture) && uploaded(texture)) texture.dispose()
   }
 }

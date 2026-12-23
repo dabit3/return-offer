@@ -59,7 +59,7 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', tex
 
 export function trackerPanel(career: Career, current: Place | undefined, hustles: TimedHustle[],
   places: readonly Place[], locked: boolean, travel: (place: Place) => void, visitable: ReadonlySet<string>,
-  stunts: readonly { place: Place, best?: number }[], totalJumps: number, driveHint: string) {
+  stunts: readonly { place: Place, best?: number }[], totalJumps: number, driveHint: string, stakes?: string) {
   const acts = campaignProgress(career, current)
   const { entries, count } = encounterProgress(places, career.state.discovered)
   const missions = [...acts.values()].flatMap(act => act.missions)
@@ -71,6 +71,7 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
   pages.setAttribute('role', 'group')
   pages.setAttribute('aria-label', 'Tracker sections')
   root.append(intro, pages)
+  if (stakes) root.append(node('p', 'tracker-note', 'Traveling cancels your ' + stakes + ' with no payout.'))
 
   const panels: { button: HTMLButtonElement, panel: HTMLElement }[] = []
   const tab = (title: string, tally: string, id: string) => {
@@ -94,6 +95,7 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
   }
 
   const travelButton = (place: Place, label: string, available = true, title = place.name) => {
+    if (stakes && available) label = 'Cancel ' + stakes + ' & go'
     const button = node('button', 'tracker-travel', label)
     button.disabled = locked || !available
     button.setAttribute('aria-label', label + ' · ' + title)
@@ -132,7 +134,7 @@ export function trackerPanel(career: Career, current: Place | undefined, hustles
   }
 
   const runs = tab('Side Hustles', String(hustles.length), 'tracker-hustles')
-  runs.append(node('p', 'tracker-note', 'Timed routes · Travel to the starting line to begin a run.'))
+  runs.append(node('p', 'tracker-note', 'Timed routes pay cash, and faster finishes pay more. Travel to the starting line to begin a run.'))
   if (locked) runs.append(node('p', 'tracker-note', 'Fast travel unlocks after this story sequence.'))
   const hustleList = node('ul', 'tracker-list tracker-board')
   for (const hustle of hustles) {

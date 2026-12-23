@@ -58,6 +58,15 @@ export function touches(p: Point, obstacle: Obstacle, radius: number) {
   return clearance(p, obstacle, radius) < radius
 }
 
+export function overlaps(body: Obstacle, other: Obstacle) {
+  const length = body.halfLength - body.radius
+  const steps = Math.max(2, Math.ceil(length * 2 / body.radius))
+  for (let i = 0; i <= steps; i++) {
+    if (touches(offset(body, body.yaw, length * (2 * i / steps - 1)), other, body.radius)) return true
+  }
+  return false
+}
+
 function nearbyFreePoint(origin: Point, free: (p: Point) => boolean) {
   for (let r = 0.5; r < 42; r += 0.6) {
     for (let j = 0; j < 18; j++) {

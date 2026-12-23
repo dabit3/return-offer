@@ -4,7 +4,7 @@ import { Assets } from './assets'
 import { City } from './city'
 import { Controls } from './controls'
 import { Game } from './game'
-import { openingLines } from './dialogue'
+import { openingLines, recallLines } from './dialogue'
 import { View } from './render'
 import { Sound } from './sound'
 
@@ -36,7 +36,7 @@ async function launch() {
   const [city] = await Promise.all([
     City.load().then(city => { advance(17); return city }),
     assets.load(() => advance(59 / Assets.total)),
-    sound.prepare(openingLines).then(() => advance(9)),
+    sound.prepare([...openingLines, ...recallLines]).then(() => advance(9)),
     document.fonts.load('italic 800 46px "Barlow Condensed"'),
     document.fonts.load('700 21px "Barlow Condensed"'),
     document.fonts.load('600 22px Inter'),
@@ -44,7 +44,7 @@ async function launch() {
     document.fonts.load('500 16px "IBM Plex Mono"'),
   ])
   const game = new Game(city, assets, controls, view, sound, canvas)
-  if (new URLSearchParams(location.search).has('profile-campaign')) Object.assign(window, { profileGame: () => {
+  if (new URLSearchParams(location.search).has('profile-campaign')) Object.assign(window, { game, profileGame: () => {
     let objects = 0, visible = 0
     const geometries = new Set(), materials = new Set(), textures = new Set()
     view.scene.traverse(node => {

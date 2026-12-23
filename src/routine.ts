@@ -47,7 +47,7 @@ export class Routine extends Assignment {
   private joyAtGym: Point
   private poured = false
 
-  constructor(crew: Crew, house: Residence, gym: BoulderingGym, traffic: Traffic) {
+  constructor(crew: Crew, house: Residence, gym: BoulderingGym, traffic?: Traffic) {
     super(crew, {
       id: 'routine', name: title, type: 'gig', area: 'Meridian House',
       keywords: 'morning routine cold plunge Orbit Bouldering climbing gym robotaxi Shotwell St Joy Mission',
@@ -66,7 +66,7 @@ export class Routine extends Assignment {
       kitchen: { point: house.point(-3.02, -4.39), radius: 1.17, goal: 'Make breakfast.', prompt: 'Blend breakfast' },
       rack: { point: house.point(2.97, -1.64), radius: 1.19, goal: 'Get dressed.', prompt: 'Open wardrobe' },
       pickup: { point: this.taxi.door, radius: 1.76, goal: 'Bring Joy’s shoes to the robotaxi.', prompt: 'Get in' },
-      gym: { point: gym.point(0.36, -3.46), radius: 1.19, goal: 'Find Joy inside Orbit.', prompt: 'Give Joy her shoes' },
+      gym: { point: gym.point(0.36, -3.46), radius: 2.3, goal: 'Find Joy inside Orbit.', prompt: 'Give Joy her shoes' },
       desk: { point: gym.point(-3.875, -1.38), radius: 1.04, goal: 'Check in at the front desk.', prompt: 'Scan membership' },
       wall: { point: gym.point(0, faceZ + 1.29), radius: 1.45, goal: 'Find the yellow V1.', prompt: 'Start climbing' },
     }
@@ -112,6 +112,11 @@ export class Routine extends Assignment {
   private get nearby() {
     const stop = this.stops[this.phase]
     return stop && distance(this.crew.runner.position, stop.point) < stop.radius
+  }
+
+  protected override get interactive() {
+    return !!this.stops[this.phase] || this.phase === 'wardrobe' || this.phase === 'climb' ||
+      (this.phase === 'arrival' && !this.cyclist.passing && !this.crew.sound.speaking)
   }
 
   protected get task(): Objective {
@@ -347,7 +352,7 @@ export class Routine extends Assignment {
         if (!sound.speaking) this.waitForRide()
         break
       case 'ride':
-        if (this.taxi.advance(dt, cityTime, this.use && this.clock > 4.5)) {
+        if (this.taxi.advance(dt, this.crew.sound.storyClock ? this.elapsed : cityTime, this.use && this.clock > 4.5)) {
           this.cyclist.start(this.taxi.car)
           this.say(23)
           this.go('arrival')
@@ -390,8 +395,10 @@ export class Routine extends Assignment {
         const result = this.climb.update(dt, this.use)
         if (!result) break
         sound.loop('climb', 0)
-        if (result === 'retry') this.go('wall')
-        else {
+        if (result === 'retry') {
+          this.mistake()
+          this.go('wall')
+        } else {
           runner.yawView = this.gym.yaw
           this.finish()
         }

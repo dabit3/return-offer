@@ -26,6 +26,8 @@ export interface Objective {
   invoiceTotal?: string
   prompt?: string
   destination?: Point
+  // Measure to the marker itself, while the map still follows the road.
+  beeline?: boolean
   tracking?: Point & { yaw: number }
   locator?: { point: Point, pulse: number }
   lift?: number
@@ -74,6 +76,10 @@ export interface Objective {
   direct?: boolean
   // The camera faces the stage, not the way Miles is facing. Keep the marker on the ground, clear of signs.
   staged?: boolean
+  // Drawn on the minimap in place of street directions.
+  path?: Point[]
+  // Walking distance left, when the marker sits on a turn rather than the goal.
+  remaining?: number
 }
 
 export interface Crew {
@@ -94,7 +100,9 @@ export abstract class Assignment {
   readonly site = new T.Group()
   private cast: Actor[] = []
   protected readonly set = new T.Group()
-  protected contact: Actor
+  // Missing only on timed runs, which nobody hosts.
+  protected contact!: Actor
+  private hosted: boolean
   protected crew: Crew
   protected lines: Line[]
   protected music: Music
@@ -115,15 +123,19 @@ export abstract class Assignment {
   protected elapsed = 0
   protected selected = 0
 
-  constructor(crew: Crew, job: Job, host: Character, lines: Line[], music: Music, sounds: string[] = []) {
+  constructor(crew: Crew, job: Job, host: Character | undefined, lines: Line[], music: Music, sounds: string[] = []) {
     this.crew = crew
     this.job = job
     this.lines = lines
     this.music = music
     this.sounds = sounds
-    this.contact = this.character(host)
-    this.contact.place(crew.city, job, (job.yaw ?? 0) + Math.PI)
-    this.site.add(this.contact.root, this.set)
+    this.hosted = !!host
+    this.site.add(this.set)
+    if (host) {
+      this.contact = this.character(host)
+      this.contact.place(crew.city, job, (job.yaw ?? 0) + Math.PI)
+      this.site.add(this.contact.root)
+    }
     this.set.visible = this.site.visible = false
     crew.scene.add(this.site)
   }
@@ -160,7 +172,7 @@ export abstract class Assignment {
   }
 
   reserveCast(reserved: Set<Character>) {
-    if (!this.site.visible) return
+    if (!this.site.visible || !this.hosted) return
     if (this.status === 'ready') {
       if (this.contact.root.visible) reserved.add(this.contact.name)
       return
@@ -194,7 +206,7 @@ export abstract class Assignment {
     const player = this.crew.runner.position
     const near = available && distance(player, this.job) < 135
     this.site.visible = this.status !== 'ready' || near
-    if (!this.site.visible) return
+    if (!this.site.visible || !this.hosted) return
     if (this.status === 'ready') {
       const close = distance(player, this.job) < 10
       const yaw = close ? bearing(this.job, player) : (this.job.yaw ?? 0) + Math.PI
@@ -274,9 +286,11 @@ export abstract class Assignment {
     sound.score(this.music)
     runner.travel(this.spawn, this.spawn.yaw)
     runner.pose('idle')
-    this.contact.place(city, this.job, bearing(this.job, runner.position))
-    this.contact.root.visible = true
-    this.contact.pose('talk')
+    if (this.hosted) {
+      this.contact.place(city, this.job, bearing(this.job, runner.position))
+      this.contact.root.visible = true
+      this.contact.pose('talk')
+    }
     this.set.visible = this.site.visible = true
     this.status = 'running'
     this.failure = ''
@@ -329,9 +343,11 @@ export abstract class Assignment {
     const { runner, collision, sound, city } = this.crew
     this.set.visible = false
     this.status = 'ready'
-    this.contact.root.visible = true
-    this.contact.place(city, this.job, (this.job.yaw ?? 0) + Math.PI)
-    this.contact.pose('idle')
+    if (this.hosted) {
+      this.contact.root.visible = true
+      this.contact.place(city, this.job, (this.job.yaw ?? 0) + Math.PI)
+      this.contact.pose('idle')
+    }
     for (const body of this.obstacles) collision.objects.delete(body)
     this.obstacles.length = 0
     for (const name of this.sounds) sound.loop(name, 0)

@@ -25,7 +25,7 @@ describe('Founder Phone state', () => {
   })
 })
 
-it('leaves Tab alone on other HUD controls but opens from the game and closes from the phone', () => {
+it('leaves Tab alone on other HUD controls, opens from the game, closes from the phone and ignores a held Enter', () => {
   const canvas = { focus: vi.fn() }
   const body = {}
   const launcher = { setAttribute: vi.fn() }
@@ -37,7 +37,7 @@ it('leaves Tab alone on other HUD controls but opens from the game and closes fr
   const addEventListener = vi.fn()
   vi.stubGlobal('document', document)
   vi.stubGlobal('window', { addEventListener })
-  const phone = new FounderPhone(canvas as unknown as HTMLCanvasElement, () => roam, vi.fn(), vi.fn())
+  const phone = new FounderPhone(canvas as unknown as HTMLCanvasElement, () => roam, vi.fn(), vi.fn(), vi.fn())
   const onKeydown = addEventListener.mock.calls[0][1]
   const pressTab = () => {
     const event = { code: 'Tab', target: document.activeElement, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() }
@@ -50,8 +50,33 @@ it('leaves Tab alone on other HUD controls but opens from the game and closes fr
   expect(pressTab()).toHaveBeenCalledOnce()
   expect(phone.open).toBe(true)
   document.activeElement = close
+  for (const repeat of [false, true]) {
+    const enter = { code: 'Enter', key: 'Enter', repeat, target: close, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() }
+    onKeydown(enter)
+    expect(enter.preventDefault).toHaveBeenCalledTimes(repeat ? 1 : 0)
+  }
   expect(pressTab()).toHaveBeenCalledOnce()
   expect(phone.open).toBe(false)
+})
+
+it.each([[true, false], [false, true]])('warns in the Garage only while cash is not being saved (saved: %s)', (stored, warned) => {
+  class Element {
+    children: Element[] = []
+    dataset: Record<string, string> = {}
+    style = {}
+    className = ''
+    textContent = ''
+    append(...items: Element[]) { this.children.push(...items) }
+    prepend(...items: Element[]) { this.children.unshift(...items) }
+    replaceChildren(...items: Element[]) { this.children = items }
+    setAttribute() {}
+    get text(): string { return this.textContent + this.children.map(child => child.text).join(' ') }
+  }
+  vi.stubGlobal('document', { activeElement: null, createElement: () => new Element() })
+  const feed = new Element()
+  const phone = Object.assign(Object.create(FounderPhone.prototype), { feed, heading: new Element(), tag: new Element() })
+  phone.showGarage({ cash: 50, rides: 0, stored, onDuty: false, items: [] })
+  expect(feed.text.includes('Storage unavailable. Progress lasts for this session.')).toBe(warned)
 })
 
 describe('SF Wire', () => {
@@ -80,7 +105,7 @@ describe('SF Wire', () => {
     })
     const headlines = next.map(post => post.headline).join(' ')
     for (const value of ['Founder', 'North Beach', '12/25', '3 stars', '26.2 m']) expect(headlines).toContain(value)
-    expect(next.find(post => post.detail)?.detail).toBe('Deck Drop 19.63 s · Coffee Run 14.24 s')
+    expect(next.find(post => post.source === '@gigcapital')?.detail).toBe('Deck Drop 19.63 s · Coffee Run 14.24 s')
     expect(wirePosts({ ...fresh, heat: 1 })[2].headline).toContain('1 star of Virality Heat')
   })
 })

@@ -140,6 +140,15 @@ it('places the Fort Point gate uplight in fort-local coordinates despite the bri
   expect(shader.vertexShader).toContain('fortBrickToFort * vec4(position, 1.0)')
 })
 
+it('keeps both lanes of Marine Drive level where they meet Fort Point', () => {
+  const fort = city.sites.find(site => site.fort)!
+  fortWalk(fort, fort.fort!, city, new Collision(city))
+  const road = city.streets.get('19507000')!
+  for (let s = 485; s < 570; s += .5) for (const side of [-2, 0, 2, 4]) {
+    expect(city.ground(roadPose(road, s, side)), s + ',' + side).toBeCloseTo(3.2, 1)
+  }
+})
+
 it('keeps the landmark solids off the Nob Hill street and Fort Point walking routes', () => {
   const collision = new Collision(city)
   const fort = city.sites.find(site => site.fort)!
@@ -243,7 +252,7 @@ it('blocks the Salesforce plaza planters and posts without blocking its entrance
     artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
     philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
     biotechLongevity: biotechLongevityFounder(), courtside: courtsideFounder(),
-  } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
+  } as World['optionalEncounters'], null!, null!, null!, { value: 0 }, null!)
   expect.soft(collision.blocked({ x: 4732.59, z: -3323.52 }), 'west planter').toBe(true)
   expect.soft(collision.blocked({ x: 4733.79, z: -3322.32 }), 'west post').toBe(true)
   expect(collision.blocked({ x: 4734.7, z: -3324.5 })).toBe(false)
@@ -269,7 +278,7 @@ it('keeps a saved binoculars position valid before landmark geometry streams in'
       artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
       philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
       biotechLongevity: biotechLongevityFounder(), courtside: courtsideFounder(),
-    } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
+    } as World['optionalEncounters'], null!, null!, null!, { value: 0 }, null!)
   expect(collision.safePoint(position, 0.32, floor)).toEqual(position)
 })
 
@@ -287,7 +296,7 @@ it('keeps both founders grounded on dry approaches before the landmark geometry 
     artProvenance: artProvenanceFounder(), copperArchitecture: copperArchitectureFounder(),
     philanthropy: philanthropyFounder(), defenseTech: defenseTechFounder(),
     biotechLongevity: biotechLongevityFounder(), courtside: courtsideFounder(),
-  } as World['optionalEncounters'], null!, null!, null!, { value: 0 })
+  } as World['optionalEncounters'], null!, null!, null!, { value: 0 }, null!)
   const hall = city.sites.find(isCityHall)!
   expect(collision.building(hall, .32)?.code).toBe(4)
   expect(city.ground(govTech.spot)).toBeCloseTo(19.49)

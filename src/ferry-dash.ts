@@ -5,6 +5,7 @@ import type { City } from './city'
 import type { Site } from './landmarks'
 import { distance, type Point } from './math'
 import { label } from './scenery'
+import { hustlePay } from './wallet'
 
 export const ferryDashId = 'ferry-dash'
 export const ferryDashTitle = 'Embarcadero Ferry Dash'
@@ -50,7 +51,7 @@ export class FerryDash {
   clean = true
   best = loadBest()
   commentary?: { speaker: string, text: string, remaining: number }
-  result?: { text: string, failed: boolean, remaining: number }
+  result?: { text: string, failed: boolean, remaining: number, pay?: number }
 
   get rankLabel() {
     if (this.best === undefined) return
@@ -138,9 +139,9 @@ export class FerryDash {
     }
     this.cancel()
     this.result = {
-      text: 'Ferry Dash cleared · ' + elapsed.toFixed(2) + ' s' + (clean ? ' · Clean run: −' + cleanBonus + ' s' : '') +
+      text: 'Ferry Dash cleared · Course result ' + score.toFixed(2) + ' s' + (clean ? ' (−' + cleanBonus + ' s for a clean run)' : '') +
         ' · ' + this.standing,
-      failed: false, remaining: 8,
+      pay: hustlePay(score, ferryDashLimit), failed: false, remaining: 8,
     }
     this.speak('You beat the ferry. I’m calling it a liquidity event.')
     return { kind: 'finish', elapsed, clean, score, record } as const

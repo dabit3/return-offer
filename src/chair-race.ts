@@ -64,6 +64,10 @@ export class ChairRace extends Assignment {
     this.course.seat(this.contact, seats[1], 0, 1.74, -swivel)
   }
 
+  protected override get interactive() {
+    return this.phase === 'grid' || this.phase === 'race'
+  }
+
   protected get task(): Objective {
     const title = this.job.name
     const steer = this.crew.controls.touch ? 'Steer with the left stick.' : 'Steer with A/D or ← →.'

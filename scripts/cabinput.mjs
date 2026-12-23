@@ -125,6 +125,7 @@ async function check(touch) {
         ]),
       )
       assert(await p.evaluate(() => game.atlas.visible))
+      await p.locator('#stops button[data-id=' + id + ']').evaluate(button => { button.closest('details').open = true })
       await click('#stops button[data-id=' + id + ']')
       await click('button[data-action=travel]')
       await wait(() => !game.atlas.visible && !game.busy && game.objective?.prompt === 'Hop on')

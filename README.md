@@ -69,6 +69,8 @@ Press T or tap **SF Tech Radio** while driving to tune in or switch off. Leaving
 
 In free roam, search the map for **AI Indie Film Premiere** to meet the Prompt Auteur outside the Castro Theatre. At **E-Scooter Slalom** on Valencia Street, press E to start, then sprint through the green markers in order. You have 20 seconds; your three fastest finishes are saved in this browser.
 
+Free roam has its own cash, saved in this browser and separate from career earnings and verified scores. Reaching a new place on your own pays a finder’s fee, and timed routes pay more for faster finishes. Press Tab for the Founder Phone: **Rides** puts you on duty to drive passengers across the city, where time left and clean driving raise the tip, and **Garage** sells coupe paint and ride perks.
+
 Open **Stunt Jumps** in the Tracker to fast travel to five SF hill approaches. Press F for a car and accelerate through the amber chevrons. Clear the landing without a collision to log your distance and raise your Virality Heat.
 
 For development, run `npm run dev -- --port 5181 --strictPort`. Both Vite and the production build generate smaller mobile assets from the committed models and textures. The first run takes longer.
@@ -93,11 +95,15 @@ People sharing a browser profile share one player. Erasing requires a connection
 
 Already have story progress? Open **Map → Career → Start verified run** while between missions. The game checks that verification is available, then starts Mission 1 in a separate save. Reloading keeps the selected save. Use **Career → Return to original career** to switch back, or **Resume run** there to reopen a saved run. On a controller, press Menu, use D-pad left/right for Career, then up/down to choose a save and A to confirm. Switching during a score run interrupts the current mission just like reloading. Previous clears and receipts stay with their original career and never count toward the new score.
 
+The score also counts 15 side jobs: eight with characters and seven timed runs. The server replays the first finish of each one. Finishing all 15 adds 3,900,000 points, enough that a run which skipped one can't score higher. You can play them before or after the last mission. Finishing more after it creates a new link with a higher score and the same run ID, and the earlier link keeps working. Restarting or leaving a side job partway keeps its time and adds an error.
+
 After a verified finish, choose **Share score** or open **Career** to view or copy the public link. Anyone with the full link can see the points, performance bonus, active time, errors, mission count, finish time and random run ID. It proves the game accepted that playthrough, not who played it or whether the inputs were automated. Local scores, incomplete saves and campaigns that lost verification cannot mint links.
 
 The game server needs `SCORE_PRIVATE_KEY` (Ed25519 PKCS#8 DER, base64) and `SCORE_VIEWER_ORIGIN` (the public HTTPS origin, without a path). Configure the [separate read-only viewer](score-viewer/README.md) with the matching public key only. Keep the signing key in server secrets, never in Vite client variables or the viewer. Without both server settings, scoring still works locally. Keep the signing pair stable: changing the viewer's verification key invalidates old links.
 
 Run `npm run build` before starting the Node server. Keep the resulting `.replay/` worker beside `dist/` and the game’s `public/city/` data. Use a single long-running server with persistent SQLite storage for `SCORE_DB` (default `~/.local/share/return-offer/scores.sqlite`) and `FUNDRAISE_DB`. An interrupted server or evicted live simulation may require restarting the current mission. Committed counters and first clears survive restarts; unfinished campaigns expire after 90 days of inactivity.
+
+The worker keeps up to 64 live simulations. At capacity it asks new starts to retry (HTTP 429) rather than displacing active players. It can reclaim a slot after ten minutes without an upload. The displaced player keeps their time and errors, and that forced restart adds no error. Voluntarily restarting during play still costs an error.
 
 ### Updating the game under open tabs
 
@@ -265,6 +271,13 @@ npm run test:campaign -- --branches
 ```
 
 The branch check captures both sides of the renewal decision, defers shift coverage on each route and reloads the sprint before playing Runway Weather. It also tests the dispatch outage after a shift escort, then signs both deals and reloads each before ringing the bell. The screenshots go in `shots/branches`.
+
+`npm run perf` measures cold load, frame pacing along three fixed routes, and memory. Compare builds on the same machine with no other game tab open. The phone profile emulates a touch screen, loads the compact assets and slows the CPU by `CPU_RATE` (4 by default).
+
+```sh
+npm run perf -- 3000 desktop
+CPU_RATE=2 npm run perf -- 3000 phone
+```
 
 For walking routes, collision tests and screenshots, run the development server on port 5181. Run these commands in another terminal.
 

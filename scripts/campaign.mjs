@@ -443,7 +443,7 @@ async function playCampaign() {
       assert.match(await press('e'), /Sprint to Carmen/)
     }
     if (site === 'renewal') {
-      assert.match(await run(site, 'miss'), /Customer lost/)
+      assert.match(await run(site, 'miss'), /ran out of time/)
       assert.equal((await get()).renewal, undefined)
       assert.deepEqual((await get()).completed, list.slice(0, i))
       assert.match(await press('e'), /BANK 30 DAYS/)

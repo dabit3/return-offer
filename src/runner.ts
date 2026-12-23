@@ -48,6 +48,8 @@ export class Runner extends Actor {
   private dip = 0
   private rise = 0
   private lead = 0
+  // Picture-only turn on top of the view; folded into yawView once the player lets go.
+  swing = 0
   landed = 0
   focusAhead = 0
   readonly wear: ReturnType<Assets['wardrobe']>
@@ -125,7 +127,7 @@ export class Runner extends Actor {
     this.lastLook = 2
     this.follow.reset()
     this.bob = this.sway = this.breath = this.effort = 0
-    this.jumpQueued = this.dip = this.rise = this.lead = this.landed = 0
+    this.jumpQueued = this.dip = this.rise = this.lead = this.landed = this.swing = 0
     this.zoom = 0
     this.pitch = shoulderPitch
     this.place(this.city, p, yaw)
@@ -143,7 +145,7 @@ export class Runner extends Actor {
     this.zoom = clamp(this.zoom + controls.zoom * 0.36, riding ? -3.56 : -1.76, 3.2)
     if (controls.pressed('KeyC')) {
       this.yawView = this.yaw
-      this.lead = this.lastLook = 0
+      this.lead = this.lastLook = this.swing = 0
       this.pitch = shoulderPitch
       this.zoom = 0
     }
@@ -155,11 +157,16 @@ export class Runner extends Actor {
     const { forward, side } = controls
     if (view && 'fixedYaw' in view) {
       this.yawView = view.fixedYaw
+      this.swing = 0
     } else if (view && this.lastLook > 1.2 && forward > 0 && Math.abs(side) < 0.08) {
       const heading = bearing(this.position, view)
       if (Math.abs(angleDelta(this.yawView, heading)) < 0.72) this.yawView = turn(this.yawView, heading, 2.7, dt)
     }
     const input = Math.min(1, Math.hypot(forward, side))
+    if (!input && this.swing) {
+      this.yawView += this.swing
+      this.swing = 0
+    }
     // Swing the camera toward a diagonal run with no hand on the camera. Only
     // the picture turns, so held keys still run in a straight line.
     const leading = !(view && 'fixedYaw' in view) && matchPace === undefined && this.lastLook > .9 && forward > 0
@@ -238,7 +245,7 @@ export class Runner extends Actor {
       chest: this.position.y + 1.114 + this.bob * .53 - this.lift * .65 + settle,
       head: this.position.y + 1.655 + settle,
       center: offset(this.position, this.yaw, this.focusAhead), shoulder: .58 + this.sway * .43,
-      radius, yaw: this.yawView + this.lead, pitch: this.pitch, roll: -this.sway * .09,
+      radius, yaw: this.yawView + this.lead + this.swing, pitch: this.pitch, roll: -this.sway * .09,
     }, dt)
     // With no room for a camera, look through his eyes, not from inside his jacket.
     if (!outside) return this.seeThroughEyes(cam, running, settle)
@@ -254,9 +261,10 @@ export class Runner extends Actor {
     local.y = 0
     this.model.position.sub(local)
     if (this.computer.visible) this.computer.position.sub(local)
-    const eye = offset(this.position, this.yawView, 0.109, this.sway)
+    const yaw = this.yawView + this.swing
+    const eye = offset(this.position, yaw, 0.109, this.sway)
     cam.position.set(eye.x, this.position.y + 1.655 + this.bob * 0.66 + settle, eye.z)
-    cam.rotation.set(this.pitch + this.bob * .09, -this.yawView, -this.sway * .27, 'YXZ')
+    cam.rotation.set(this.pitch + this.bob * .09, -yaw, -this.sway * .27, 'YXZ')
     cam.fov = 66 + 4.2 * running + 7 * this.zoom + 13 * clamp(1.25 - cam.aspect, 0, 1)
     cam.updateProjectionMatrix()
     return true

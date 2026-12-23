@@ -22,6 +22,7 @@ vi.mock('../src/actors', () => ({
     pose() {}
     locomotion() {}
     animate() {}
+    detail() {}
 
     place(city: City, p: Point, yaw: number) {
       this.position.set(p.x, city.ground(p), p.z)

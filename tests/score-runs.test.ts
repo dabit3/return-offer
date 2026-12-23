@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Career, type Job } from '../src/career'
 import { campaignScore } from '../src/scoring'
-import { activeRun, currentVersion, historyVersion, recordKeys, runPrefix } from '../src/player-history'
+import { activeRun, currentVersion, historyVersion, recordKeys, runPrefix, walletKey } from '../src/player-history'
 import type { Sound } from '../src/sound'
 
 const original = 'return-offer.progress.v1'
@@ -146,7 +146,7 @@ it('erases only gameplay records and prevents old tabs, pagehide and recovery wr
   await controls(old).action.onclick!()
   const run = load()
   const key = runPrefix + localStorage.getItem(activeRun)
-  const other = [original + '.clear', key + '.clear', runPrefix + '5', runPrefix + '14.clear', ...Object.values(recordKeys)]
+  const other = [original + '.clear', key + '.clear', runPrefix + '5', runPrefix + '14.clear', walletKey, ...Object.values(recordKeys)]
   const keep = ['return-offer-weather', 'another-game', original + '.other', runPrefix + '5.notes']
   for (const name of [...other, ...keep]) localStorage.setItem(name, 'value')
   run.startAttempt(jobs[0]).activeMs = 12000
@@ -675,4 +675,15 @@ it.each(['accepted', 'restart'])('recovers consecutive clears after a late check
   }
   expect(saved.state.attempt).toBeUndefined()
   expect(localStorage.getItem(original)).toBe(legacy)
+})
+
+it('tells a career that is already verified to keep playing, not to start again for a score', async () => {
+  localStorage.removeItem(original)
+  const career = load()
+  await career.campaign.connect(career)
+  expect(career.isScoreRun).toBe(false)
+  career.state.completed = ['localhost', 'found', 'pitch', 'firsthire']
+  const { notice, action } = controls(career)
+  expect(notice.textContent).toBe('This career is already verified. Keep playing it to raise your score. A separate run starts at Mission 1.')
+  expect(action.textContent).toBe('Start separate run')
 })
