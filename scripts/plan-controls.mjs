@@ -13,7 +13,8 @@ try {
   const file = 'src/control-plan.json'
   const data = JSON.stringify(plan, null, 2) + '\n'
   if (process.argv.includes('--check')) {
-    if (await readFile(file, 'utf8') !== data) throw new Error('Stale street controls: run npm run plan:controls')
+    const checkedIn = await readFile(file, 'utf8')
+    if (checkedIn.replaceAll('\r\n', '\n') !== data) throw new Error('Stale street controls: run npm run plan:controls')
   } else await writeFile(file, data)
 } finally {
   await server.close()
