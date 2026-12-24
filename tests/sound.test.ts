@@ -267,6 +267,25 @@ it.each(['running', 'suspended'] as const)('requests media playback on first inp
   }
 })
 
+it('releases the playback session on mute and only reclaims it on unmute', () => {
+  mockAudio()
+  const audioSession = { type: 'auto' }
+  vi.stubGlobal('navigator', { audioSession })
+  try {
+    const sound = new Sound()
+    sound.start()
+    expect(audioSession.type).toBe('playback')
+    sound.switchPlayback()
+    expect(audioSession.type).toBe('auto')
+    sound.start()
+    expect(audioSession.type).toBe('auto')
+    sound.switchPlayback()
+    expect(audioSession.type).toBe('playback')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('still starts Web Audio when media routing is unavailable', () => {
   const { resume } = mockAudio()
   vi.stubGlobal('navigator', { audioSession: Object.freeze({ type: 'auto' }) })
@@ -316,11 +335,14 @@ it('does not claim playback while muted or hidden, or resume over a menu pause',
     expect(audioSession.type).toBe('playback')
     expect(resume).toHaveBeenCalledOnce()
     sound.pause(true, 'hidden')
+    expect(audioSession.type).toBe('auto')
     sound.pause(true)
     sound.pause(false, 'hidden')
+    expect(audioSession.type).toBe('auto')
     expect(suspend).toHaveBeenCalledTimes(2)
     expect(resume).toHaveBeenCalledOnce()
     sound.pause(false)
+    expect(audioSession.type).toBe('playback')
     expect(resume).toHaveBeenCalledTimes(2)
   } finally {
     vi.unstubAllGlobals()

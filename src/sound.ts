@@ -82,11 +82,11 @@ function mouthAt(sample: string, time: number) {
   return mouthTracks[sample]?.[Math.floor((time + 0.036) * 50)] ?? 'X'
 }
 
-function requestPlaybackSession() {
-  // On iOS the default Web Audio session follows the ringer, not media volume.
+function setAudioSession(type: 'playback' | 'auto') {
+  // iOS playback uses media volume but can block other apps until we release it.
   try {
     const { audioSession } = navigator as Navigator & { audioSession?: { type: string } }
-    if (audioSession && audioSession.type !== 'playback') audioSession.type = 'playback'
+    if (audioSession && audioSession.type !== type) audioSession.type = type
   } catch {
     // A browser can expose the session but disallow changing its type.
   }
@@ -496,7 +496,7 @@ export class Sound {
   private resume() {
     const context = this.context
     if (!context || context.state === 'closed' || !this.playing || this.muted || this.pauses.size) return
-    requestPlaybackSession()
+    setAudioSession('playback')
     // Queue resume even if a quick menu close beat the pending suspend().
     if (this.runningBeforePause || context.state !== 'running') {
       this.runningBeforePause = false
@@ -525,6 +525,7 @@ export class Sound {
       this.stalledFor = 0
       this.runningBeforePause = this.context.state === 'running'
       void this.context.suspend().catch(() => {})
+      setAudioSession('auto')
     } else this.resume()
   }
 
@@ -532,7 +533,8 @@ export class Sound {
     this.muted = !this.muted
     if (this.muted && this.aside?.played) this.stopAside()
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.74
-    if (!this.muted) this.resume()
+    if (this.muted) setAudioSession('auto')
+    else this.resume()
     return this.muted
   }
 
