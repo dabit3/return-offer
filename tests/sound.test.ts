@@ -24,7 +24,7 @@ function mockAudio(duration = 1) {
     createBuffer(_: number, length: number) { return { getChannelData: () => new Float32Array(length) } }
     decodeAudioData = decode
   })
-  return { resume, suspend, decode, clock, automation }
+  return { resume, suspend, decode, clock, automation, setState: (value: AudioContextState) => { state = value } }
 }
 
 it('reports only started reactions, distinguishing audio completion from mute and travel', async () => {
@@ -246,6 +246,82 @@ it('releases mission-only dialogue after leaving and reloads it for a replay', a
     sound.releaseMissionDialogue()
     await late
     expect(sound.waveform('late', 1)[0]).toBe(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['running', 'suspended'] as const)('requests media playback on first input with a %s context', initial => {
+  const { setState } = mockAudio()
+  setState(initial)
+  const audioSession = { type: 'auto' }
+  vi.stubGlobal('navigator', { audioSession })
+  try {
+    const sound = new Sound()
+    expect(audioSession.type).toBe('auto')
+    sound.start()
+    expect(audioSession.type).toBe('playback')
+    expect(sound.state).toBe('on')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('still starts Web Audio when media routing is unavailable', () => {
+  const { resume } = mockAudio()
+  vi.stubGlobal('navigator', { audioSession: Object.freeze({ type: 'auto' }) })
+  try {
+    const sound = new Sound()
+    sound.start()
+    expect(resume).toHaveBeenCalledOnce()
+    expect(sound.state).toBe('on')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it.each(['interrupted', 'suspended'] as const)('retries instead of muting when the phone left audio %s', async state => {
+  const { resume, setState } = mockAudio()
+  try {
+    const sound = new Sound()
+    sound.start()
+    await Promise.resolve()
+    expect(sound.state).toBe('on')
+    setState(state)
+    expect(sound.state).toBe('ready')
+    sound.switchPlayback()
+    expect(resume).toHaveBeenCalledTimes(2)
+    expect(sound.state).toBe('on')
+    sound.switchPlayback()
+    expect(sound.state).toBe('muted')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('does not claim playback while muted or hidden, or resume over a menu pause', () => {
+  const { resume, suspend } = mockAudio()
+  const audioSession = { type: 'auto' }
+  vi.stubGlobal('navigator', { audioSession })
+  try {
+    const sound = new Sound()
+    sound.toggle()
+    sound.start()
+    expect(audioSession.type).toBe('auto')
+    sound.pause(true, 'hidden')
+    sound.toggle()
+    expect(audioSession.type).toBe('auto')
+    expect(resume).not.toHaveBeenCalled()
+    sound.pause(false, 'hidden')
+    expect(audioSession.type).toBe('playback')
+    expect(resume).toHaveBeenCalledOnce()
+    sound.pause(true, 'hidden')
+    sound.pause(true)
+    sound.pause(false, 'hidden')
+    expect(suspend).toHaveBeenCalledTimes(2)
+    expect(resume).toHaveBeenCalledOnce()
+    sound.pause(false)
+    expect(resume).toHaveBeenCalledTimes(2)
   } finally {
     vi.unstubAllGlobals()
   }

@@ -118,6 +118,8 @@ export class Controls {
     // MENU can open between touchstart and the browser's synthetic click.
     // Keep a tap on the HUD from also pressing Resume underneath it.
     canvas.addEventListener('touchend', e => {
+      // Some mobile browsers only allow audio during the native touch gesture.
+      if (!this.phoneOpen) this.onAction?.()
       if (e.cancelable) e.preventDefault()
     }, { passive: false })
     canvas.addEventListener('wheel', e => {

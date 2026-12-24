@@ -41,6 +41,7 @@ const loopSamples: Record<string, string> = {
   trafficTire0: 'tire', trafficTire1: 'tire', trafficTire2: 'tire',
 }
 type Bus = 'voice' | 'music' | 'world' | 'effects'
+type PauseReason = 'menu' | 'webgl' | 'hidden'
 const worldSounds = new Set<string>([...beds, 'surf', 'coastalWind', 'foghorn', 'passby', 'cafe', 'siren', 'dogs', 'trolley', 'cablebell',
   'redwoodBirds', 'songbird', 'seaLionBark', 'playaThump', 'bayLap', 'bonfire',
   ...Object.keys(loopSamples).filter(name => name.startsWith('traffic'))])
@@ -81,6 +82,16 @@ function mouthAt(sample: string, time: number) {
   return mouthTracks[sample]?.[Math.floor((time + 0.036) * 50)] ?? 'X'
 }
 
+function requestPlaybackSession() {
+  // On iOS the default Web Audio session follows the ringer, not media volume.
+  try {
+    const { audioSession } = navigator as Navigator & { audioSession?: { type: string } }
+    if (audioSession && audioSession.type !== 'playback') audioSession.type = 'playback'
+  } catch {
+    // A browser can expose the session but disallow changing its type.
+  }
+}
+
 export class Sound {
   private context?: AudioContext
   private master?: GainNode
@@ -117,8 +128,8 @@ export class Sound {
   private voiceTime = 0
   private stalledFor = 0
   private playing = false
-  private activated = false
-  private pauses = new Set<'menu' | 'webgl'>()
+  private runningBeforePause = false
+  private pauses = new Set<PauseReason>()
   private foghornIn = 6.5
   private birdsIn = 0.4
   private playaSilentSince?: number
@@ -471,21 +482,25 @@ export class Sound {
   }
 
   get state() {
-    if (!this.context || !this.master || !this.buffers.size) return 'unavailable'
+    if (!this.context || this.context.state === 'closed' || !this.master || !this.buffers.size) return 'unavailable'
     if (this.muted) return 'muted'
-    return this.playing && (this.activated || this.context.state === 'running') ? 'on' : 'ready'
+    return this.playing && (this.runningBeforePause || this.context.state === 'running') ? 'on' : 'ready'
   }
 
   start() {
     if (!this.context) return
     this.playing = true
-    if (this.context.state === 'running') this.activated = true
-    else this.resume()
+    this.resume()
   }
 
   private resume() {
-    if (this.playing && !this.muted && !this.pauses.size) {
-      void this.context?.resume().then(() => { this.activated = true }).catch(() => {})
+    const context = this.context
+    if (!context || context.state === 'closed' || !this.playing || this.muted || this.pauses.size) return
+    requestPlaybackSession()
+    // Queue resume even if a quick menu close beat the pending suspend().
+    if (this.runningBeforePause || context.state !== 'running') {
+      this.runningBeforePause = false
+      void context.resume().catch(() => {})
     }
   }
 
@@ -500,7 +515,7 @@ export class Sound {
     this.play('bell', 0.5)
   }
 
-  pause(value: boolean, reason: 'menu' | 'webgl' = 'menu') {
+  pause(value: boolean, reason: PauseReason = 'menu') {
     const wasPaused = this.pauses.size > 0
     if (value) this.pauses.add(reason)
     else this.pauses.delete(reason)
@@ -508,7 +523,7 @@ export class Sound {
     if (paused === wasPaused || !this.playing || !this.context) return
     if (paused) {
       this.stalledFor = 0
-      this.activated ||= this.context.state === 'running'
+      this.runningBeforePause = this.context.state === 'running'
       void this.context.suspend().catch(() => {})
     } else this.resume()
   }

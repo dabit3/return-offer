@@ -51,6 +51,17 @@ it('follows the last deliberate input and labels the corresponding bindings', ()
   expect(controls.label('KeyF')).toBe('EXIT')
 })
 
+it('retries audio in the native touchend gesture without clicking through to the menu', () => {
+  const handlers = new Map<string, (event: object) => void>()
+  const controls = input(handlers, true)
+  const onAction = controls.onAction = vi.fn()
+  const preventDefault = vi.fn()
+  handlers.get('touchend')!({ cancelable: true, preventDefault })
+  expect(onAction).toHaveBeenCalledExactlyOnceWith()
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(controls.anyInput).toBe(false)
+})
+
 it.each([false, true])('opens the pause map from MENU on touch (compact flight: %s)', compactFlight => {
   const handlers = new Map<string, (event: object) => void>()
   const controls = input(handlers, true)
