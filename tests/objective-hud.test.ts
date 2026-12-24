@@ -3,6 +3,7 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import type { Objective } from '../src/assignment'
 import { Controls } from '../src/controls'
 import { Hud, type Display } from '../src/hud'
+import { clamp } from '../src/math'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -1318,6 +1319,26 @@ it.each([[320, 440], [320, 568], [360, 640], [390, 844], [430, 932], [480, 176],
           expect(Math.max(Math.abs(nx - button.x), Math.abs(ny - button.y))).toBeGreaterThanOrEqual(button.radius)
         }
         if (!('scorecard' in result) && !spoken) expect(hud['speedBounds']).toBeDefined()
+      }
+    }
+  },
+)
+
+it.each([[384, 140], [402, 135], [412, 160], [420, 172], [568, 150]])(
+  'keeps the driving buttons clear of the speedometer and mission card at %i×%i', (width, height) => {
+    const task = { title: 'Free roam', goal: 'The city is yours.' }
+    const { hud, controls, scale } = setup(task, width, height)
+    Object.assign(controls, { onFootMission: false, driving: true })
+    hud.draw({ title: '', sound: 'on', objective: task, drive: { speed: 12, name: 'Sport coupe', gear: 2 } } as unknown as Display)
+    const buttons = controls.touchLayout(), horn = buttons.get('KeyH')!, gauge = hud['speedBounds']!
+    expect(horn.radius).toBeGreaterThanOrEqual(18)
+    expect(horn.y - horn.radius).toBeGreaterThan((gauge.y + gauge.h) * scale)
+    for (const code of ['KeyH', 'Space', 'KeyF']) {
+      const { x, y, radius } = buttons.get(code)!
+      expect(y + radius).toBeLessThanOrEqual(height)
+      for (const card of [gauge, hud['missionBounds']!]) {
+        const nx = clamp(x, card.x * scale, (card.x + card.w) * scale), ny = clamp(y, card.y * scale, (card.y + card.h) * scale)
+        expect(Math.hypot(nx - x, ny - y)).toBeGreaterThan(radius)
       }
     }
   },

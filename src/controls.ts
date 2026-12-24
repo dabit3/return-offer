@@ -365,10 +365,14 @@ export class Controls {
     const thumb = thumbSize(x, y)
     const short = this.compactTouchLayout || (x <= 492 && y < 430 && !this.actionOnly && !this.choosing)
     const stackedView = !this.compactTouchLayout && x <= 492
+    // On very short landscape screens, HORN fits under the speedometer and EXIT under the mission card.
+    const low = this.driving && this.compactTouchLayout && y < 174
+    const horn = low ? clamp((y - 98) / 2, 18, 32) : short ? 32 : 37
+    const row = !short ? 117 : low ? clamp(y - 100, 33, 52) : 52
     const buttons = new Map([
-      [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (short ? Math.min(52, y * .28) : 73), radius: short ? 32 : 37, text: this.driving ? 'HORN' : 'ACT' }],
-      ['Space', { x: x - (short ? 128 : 139), y: y - (short ? 52 : 117), radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP' }],
-      ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? 52 : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
+      [this.driving ? 'KeyH' : 'KeyE', { x: x - (short ? 48 : 61), y: y - (low ? horn + 4 : short ? Math.min(52, y * .28) : 73), radius: horn, text: this.driving ? 'HORN' : 'ACT' }],
+      ['Space', { x: x - (short ? 128 : 139), y: y - row, radius: 28, text: this.choosing ? 'NEXT' : this.driving ? 'BRAKE' : this.riding ? 'STOP' : 'JUMP' }],
+      ['KeyF', { x: x - (short ? 202 : 59), y: y - (short ? row : 164), radius: 27, text: this.seat ?? (this.driving ? 'EXIT' : 'CAR') }],
       ['KeyM', { x: x - 32, y: 32, radius: 22, text: 'MENU' }],
       ['KeyB', { x: x - (stackedView ? 32 : 132), y: stackedView ? 132 : 32, radius: 22, text: 'VIEW' }],
     ])

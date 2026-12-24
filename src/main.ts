@@ -8,6 +8,7 @@ import { Game } from './game'
 import { openingLines, recallLines } from './dialogue'
 import { View } from './render'
 import { Sound } from './sound'
+import { tailor } from './tailoring'
 
 const intro = document.querySelector<HTMLElement>('#intro')!
 const bar = document.querySelector<HTMLElement>('#bar')!
@@ -45,6 +46,7 @@ async function launch() {
     document.fonts.load('700 16px Inter'),
     document.fonts.load('500 16px "IBM Plex Mono"'),
   ])
+  tailor(assets.models)
   const game = new Game(city, assets, controls, view, sound, canvas)
   if (new URLSearchParams(location.search).has('profile-campaign')) Object.assign(window, { game, profileGame: () => {
     let objects = 0, visible = 0
