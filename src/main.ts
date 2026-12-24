@@ -22,6 +22,7 @@ async function launch() {
   const view = new View(world)
   const sound = new Sound()
   const assets = new Assets(controls.touch, sound)
+  document.addEventListener('visibilitychange', () => sound.pause(document.hidden, 'hidden'))
   world.addEventListener('webglcontextlost', () => sound.pause(true, 'webgl'))
   world.addEventListener('webglcontextrestored', () => sound.pause(false, 'webgl'))
   // The back/forward cache would keep this whole page, over 2 GB with its GPU memory, beside
