@@ -238,7 +238,7 @@ export class ReturnOffer extends Assignment {
       }
       case 'stop': return { title, goal: 'Robotaxi stopped.', dialogue: true }
       case 'dance': return {
-        title, goal: 'Dance for Asha. Tap on green.', detail: 'Human check  ·  ' + this.hits + ' / 3 moves',
+        title, goal: 'Dance to prove you’re human. Tap on green.', detail: 'Human check  ·  ' + this.hits + ' / 3 moves',
         timing: this.timing(this.clock), progress: this.hits / 3, actionOnly: true,
         feedback: this.missed > 0 ? (this.late ? 'Too late!' : 'Too early!') + ' Tap inside the green.' : undefined,
         prompt: this.onBeat(this.clock) ? 'Dance now' : 'Wait for green',

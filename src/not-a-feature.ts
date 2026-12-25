@@ -12,7 +12,7 @@ export class NotAFeature extends FounderStation {
   private fleet?: SprintFleet
 
   protected get intro() {
-    return 'We’ve got two slots this sprint. Fix dispatch and the night shift for the people who already pay us. Or sell one slot to a man with a hundred and twenty grand and no idea what we do.'
+    return 'We’ve got time to ship two things. Fix dispatch and the night shift for the people who already pay us. Or skip one, and sell that spot to a man with a hundred and twenty grand and no idea what we do.'
   }
 
   override get result() {

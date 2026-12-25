@@ -267,7 +267,7 @@ export class BoardBudget extends FounderStation {
     }
     banner.face.visible = stage === 'report'
     if (stage === 'report') {
-      banner.show(this.lost ? '100% of staffed windows staffed.' : 'No notes.')
+      banner.show(this.lost ? '100% of remaining customers served.' : 'No notes.')
       for (const lane of lanes) lane.reset(0)
       const group = [-1.15, 1.15, 2.1]
       for (const [i, person] of staff.entries()) {
@@ -367,7 +367,7 @@ export class BoardBudget extends FounderStation {
     if (this.stage === 'report') {
       if (this.clock < reportSeconds) return
       if (this.lost) this.succeed('BUDGET APPROVED', 'A few walked out. The board calls that churn. The customers called it something else.')
-      else this.succeed('NO NOTES', 'Everyone got served. I’ll tell the board it was the strategy, and not the running.')
+      else this.succeed('NO NOTES', 'Everyone got served. I’ll tell the board it was strategy. Catch your breath before they see you.')
       return
     }
     if (this.stage === 'clear') {

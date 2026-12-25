@@ -178,7 +178,9 @@ it('teaches aim and range in every voiced briefing, even on the first visit', ()
   expect(new Set(takes.map(take => take.sample)).size).toBe(3)
   for (const { line, sample } of takes) {
     expect(line.speaker).toBe('Toni')
-    expect(line.text).toMatch(/parked|isn’t going anywhere/)
+    expect(line.text).toContain('parked')
+    expect(line.text).toContain('beta')
+    expect(line.text).toContain('invites')
     expect(line.text).toMatch(/pull back/i)
     expect(mouthTracks[sample]).toBeTruthy()
   }
@@ -222,7 +224,7 @@ it.each([['keyboard', 15], ['pad', 30], ['touch', 60]] as const)(
     move(1.7)
     expect(mission.status).toBe('done')
     const [outro] = vi.mocked(crew.sound.say).mock.calls[1]
-    expect(outro.text).toContain('All three carts are loaded')
+    expect(outro.text).toContain('The beta’s live')
     expect(mouthTracks[outro.audio]).toBeTruthy()
     expect(stage.root.visible).toBe(false)
     mission.leave()
@@ -256,7 +258,7 @@ it.each(['keyboard', 'pad', 'touch'])('cannot clear by waiting and tapping; retr
   expect(mission.status).toBe('failed')
   expect(mission.objective?.prompt).toBe('Retry cart 02')
   expect(mission.objective?.cue?.footer).toBe(true)
-  expect(mission.failure).toBe('Three misses. The queue fell over.')
+  expect(mission.failure).toBe('Three misses. The invites are all over the park.')
   expect(mission.objective?.goal).toBe(input === 'touch' ? 'Three misses. Tap ACT to retry cart 02.' : mission.failure)
   const failed = { ...mission.attempt }
   expect(failed.errors).toBe(3)

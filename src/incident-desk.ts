@@ -12,7 +12,7 @@ const red = '#ff755a'
 interface Meter { label: string, value: string, fill: number, mark?: number }
 
 export function incidentSign(r: Rollback, briefing = false): { message: string, detail: string, color: string, meter?: Meter } {
-  if (r.recovered) return { message: 'RECOVERED', detail: '50 OPEN TICKETS   /   OWNERS: 0', color: mint }
+  if (r.recovered) return { message: 'RECOVERED', detail: 'SITE’S BACK   /   50 APOLOGIES TO SEND', color: mint }
   if (briefing) return { message: 'OUTAGE', detail: '50 TICKETS   /   1 BUG', color: red }
   if (r.stopped) return r.gripping ? { message: 'MOVE LEFT', detail: 'KEEP HOLDING', color: mint }
     : r.atSwitch ? { message: 'HOLD + MOVE LEFT', detail: 'NO MORE BURSTS', color: mint }

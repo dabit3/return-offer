@@ -15,7 +15,7 @@ export class PublicBeta extends FounderStation {
   private run!: InviteLaunch
   private stage?: InviteStage
 
-  protected get intro() { return 'First cart’s parked. Pull back until the ring’s on it, then launch. The next two move.' }
+  protected get intro() { return 'Anyone can join the beta, but we’re calling it invite-only so people will want it. Pull back until the ring’s on a cart, then launch the invites. The first cart’s parked. The next two move.' }
 
   constructor(crew: Crew) {
     super(crew, {
@@ -124,9 +124,9 @@ export class PublicBeta extends FounderStation {
     const age = run.time - run.dent.time
     if (age > 1.6) this.contact.pose('idle')
     if (age < (run.complete ? 1.6 : .75)) return
-    if (run.failed) return this.showFailure('Three misses. The queue fell over.')
+    if (run.failed) return this.showFailure('Three misses. The invites are all over the park.')
     if (!run.complete) return
     this.stage!.root.visible = false
-    this.succeed('BETA LIVE', 'All three carts are loaded, and the server’s still up. I had twenty bucks on it crashing.')
+    this.succeed('BETA LIVE', 'The beta’s live, and the server’s still up. I had twenty bucks on it crashing. Dev had fifty, and he built it.')
   }
 }

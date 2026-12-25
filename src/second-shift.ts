@@ -36,16 +36,16 @@ function direction(from: Point, to: Point) {
 
 const windowSeconds = 45
 const lines = [
-  spoken('Priya', 'Dev’s been on call since March. He’s started naming the alerts. Unplug a pager, follow the red pulse to its box, and run a lead to another post. You’ve got forty-five seconds for all three.'),
-  spoken('Priya', 'Now somebody always picks up when the server calls. My own mother gets voicemail. Next, the buyer wants proof we’re compliant.'),
+  spoken('Priya', 'Dev’s been on call since March. He’s started naming the alerts. Unplug a pager, follow the red pulse to its box, and run that cable to someone else’s post. You’ve got forty-five seconds for all three.'),
+  spoken('Priya', 'Now somebody always picks up when the server calls. My own mother gets voicemail. Next, a customer wants proof that we delete their data.'),
 ]
 
 // Sentence breaks in the three recordings, in playback seconds. Retakes share the same cue ID.
 const [second, third] = retakes[lines[0].audio] ?? []
 const briefingPauses = new Map([
-  [lines[0].text, [2.1, 4.1, 9.3]],
-  [second, [2.3, 6.1, 9.3]],
-  [third, [3.7, 7.8]],
+  [lines[0].text, [2.12, 4.2, 10.14]],
+  [second, [2.16, 7.1, 10.16]],
+  [third, [3.56, 5.2, 11.36]],
 ])
 
 function briefingCaption(line: Line, time: number, heading: string) {
@@ -138,10 +138,10 @@ export class SecondShift extends Assignment {
     let prompt: string | undefined
     if (this.phase === 'trace') {
       const column = source.box < 0 ? 'left' : source.box > 0 ? 'right' : 'center'
-      goal = 'Take the ' + source.alert + ' lead · bottom ' + column
+      goal = 'Take the ' + source.alert + ' cable · bottom ' + column
       if (near === this.lost) {
-        prompt = 'Take ' + source.alert + ' lead'
-        cue = source.owner + ' lost ' + source.alert + ' · take lead'
+        prompt = 'Take ' + source.alert + ' cable'
+        cue = source.owner + ' lost ' + source.alert + ' · take cable'
       } else {
         const move = direction(runner.position, boxes[this.lost])
         cue = target ? 'Not ' + target.alert + ' / ' + move + ' to ' + source.alert : move + ' / take ' + source.alert
@@ -228,7 +228,7 @@ export class SecondShift extends Assignment {
       sound.play('click')
     } else {
       // A reciprocal pair can leave only the failed post free. Give Miles the
-      // displaced lead so even that wiring can be repaired without a restart.
+      // displaced cable so even that wiring can be repaired without a restart.
       const displaced = this.backups.indexOf(at)
       this.backups[this.lost] = at
       this.lost = displaced
