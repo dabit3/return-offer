@@ -23,10 +23,10 @@ const yardView = {
 }
 
 const lines = [
-  spoken('Mei', 'Stand at a counter to serve its line. Three walkouts and we miss the quarter, and I have to say “headwinds” to grown adults.'),
+  spoken('Mei', 'Stand at a counter to serve its line. Three walkouts and we miss the quarter, and I have to tell the board it was the fog.'),
   spoken('Mei', 'Stand at a counter to serve its line. Three walkouts and we’re done. The buyer paid, but the customers we skipped are still in line. We’re rich and hated.'),
-  spoken('Mei', 'We served everyone, and we made payroll. In this town, that makes you a legacy business. Now decide who carries the pager.'),
-  spoken('Mei', 'We got through it without hiring anyone. I’m telling people we’re AI-native. Now go decide who carries the pager.'),
+  spoken('Mei', 'We served everyone, and we made payroll with money from customers. In this town, that’s considered retro. Now decide who carries the pager.'),
+  spoken('Mei', 'We got through it by renting computers instead of hiring people. So I’m telling investors we’re an AI company. Now go decide who carries the pager.'),
 ]
 
 function direction(from: number, to: number) {

@@ -22,17 +22,17 @@ export const recallLines: Line[] = [
 ]
 
 export const finale: Line[] = [
-  spoken('Asha', 'Hey! My demo’s in that cab!', 'finale01'),
+  spoken('Asha', 'Hey! My laptop’s in that cab!', 'finale01'),
   openingLines[3],
   spoken('Asha', 'So… do I get a second interview?', 'finale02'),
   spoken('Miles', 'No. A return offer. With equity.', 'finale03'),
   spoken('Priya', 'You sold the company, Miles. Now you get to be insufferable about Japan.', 'finale04'),
   spoken('Priya', 'You kept the company, Miles. Nobody can fire you now. I checked.', 'finale05'),
-  spoken('Dev', 'It hit my account. Everyone’s phone just buzzed at once!', 'finale06'),
+  spoken('Dev', 'It hit my account! My bank called to ask if I’m okay.', 'finale06'),
   spoken('Kim', 'Congrats, Miles. I told my landlord I get paid in ninety days. He told me I’m moving out in thirty.', 'finale07'),
-  spoken('Toni', 'We’re paid, we’re vested, and we’re going to the beach.', 'finale08'),
+  spoken('Toni', 'We all got paid, and we’re going to Ocean Beach. Bring a coat.', 'finale08'),
   spoken('Miles', 'Where is everybody?', 'finale09'),
-  spoken('Priya', 'They said they’d celebrate when they get paid. Day ninety.', 'finale10'),
+  spoken('Priya', 'They said they’d celebrate when they get paid. So, in ninety days.', 'finale10'),
 ]
 
 export const invert: Line[] = [
@@ -241,8 +241,8 @@ export const pitch: Line[] = [
 ]
 
 export const firstHireLines: Line[] = [
-  spoken('Kim', 'We started this company so nobody would have to sit in meetings. Now our own bots won’t stop holding them. Herd them into the conference room so I can finish this rollback.'),
-  spoken('Kim', 'The rollback worked, and June signed. She’s our first engineer. She asked about work-life balance. I told her she’d have to pick one.'),
+  spoken('Kim', 'We built a bot so nobody would have to sit in meetings. Now the bots are holding their own. Herd them into the conference room so I can fix the site.'),
+  spoken('Kim', 'The site’s back, and June’s our first engineer. Her one condition was no meetings. I told her they’ve been contained.'),
 ]
 
 export const sidecar: Line[] = [

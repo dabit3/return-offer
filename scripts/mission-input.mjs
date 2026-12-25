@@ -719,10 +719,10 @@ export function installMissionInput() {
       }
     } else if (site === 'secondshift') {
       const route = [
-        ['Unplug Kim', 'ArrowUp'], ['Take Jobs lead', 'ArrowDown', 1],
+        ['Unplug Kim', 'ArrowUp'], ['Take Jobs cable', 'ArrowDown', 1],
         ['Patch Jobs to Toni', 'ArrowUp'], ['Unplug Toni'],
-        ['Take Audit lead', 'ArrowDown', 1], ['Patch Audit to Dev', 'ArrowUp'], ['Unplug Dev'],
-        ['Take Outage lead', 'ArrowDown', -2], ['Patch Outage to Kim', 'ArrowUp'],
+        ['Take Audit cable', 'ArrowDown', 1], ['Patch Audit to Dev', 'ArrowUp'], ['Unplug Dev'],
+        ['Take Outage cable', 'ArrowDown', -2], ['Patch Outage to Kim', 'ArrowUp'],
       ]
       const move = route[action]
       if (move && (action || labels.includes('Unplug an amber post.'))) {

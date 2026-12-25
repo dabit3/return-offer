@@ -1,6 +1,7 @@
 """Plan one ElevenLabs take and import a local MP3. Never calls a speech service."""
 
 import argparse
+import hashlib
 import json
 import math
 import re
@@ -118,7 +119,7 @@ def main():
     parser.add_argument("--take", type=int, choices=(1, 2, 3), default=1)
     parser.add_argument("--source", type=Path, help="Local dry MP3; without this, only print the request plan")
     parser.add_argument("--install", action="store_true", help="Install in game instead of staging in shots/voices")
-    parser.add_argument("--replace", action="store_true", help="Allow overwriting an existing voice during install")
+    parser.add_argument("--replace", action="store_true", help="Install a new take without overwriting the published MP3")
     args = parser.parse_args()
     if args.role not in CAST["cast"]:
         parser.error("Unknown role. Check scripts/voice-cast.json.")
@@ -144,11 +145,22 @@ def main():
         if target.exists() and key not in tracks:
             parser.error("Refusing to replace non-dialogue audio.")
         if (target.exists() or key in tracks) and not args.replace:
-            parser.error("Review the preview, then add --replace to overwrite this take.")
+            parser.error("Review the preview, then add --replace to replace this take.")
     with tempfile.TemporaryDirectory() as tmp:
         audio, track = render(master(args.source), Path(tmp), key)
     folder.mkdir(parents=True, exist_ok=True)
+    if args.replace:
+        files_path = ROOT / "src/voice-files.json"
+        files = json.loads(files_path.read_text(encoding="utf-8"))
+        if target.exists():
+            files[key] = key + "." + hashlib.sha256(audio).hexdigest()[:12]
+            target = folder / (files[key] + ".mp3")
+        else:
+            # A retake aliased to a previous cue hasn't used its own URL yet.
+            files.pop(key, None)
     target.write_bytes(audio)
+    if args.replace:
+        files_path.write_text(json.dumps(files, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     if args.install:
         tracks[key] = track
         tracks_file.write_text(json.dumps(tracks, indent=2, sort_keys=True) + "\n", encoding="utf-8")

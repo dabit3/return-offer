@@ -138,7 +138,7 @@ it('bounces the first two charges off the door, then rolls the third into the ro
   }
   dodge(mission, move)
   move(0.2)
-  expect(mission.objective).toMatchObject({ progress: 1, goal: 'All quiet. Kim is rolling back.' })
+  expect(mission.objective).toMatchObject({ progress: 1, goal: 'All quiet. Kim is fixing the site.' })
   expect(mission['attempt'].errors).toBe(0)
 })
 

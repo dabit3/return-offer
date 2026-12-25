@@ -120,7 +120,7 @@ function local(p: Point) {
 export class Renewal extends FounderStation {
   private board = new SupportLine()
   private phones?: ReturnType<Renewal['buildPhones']>
-  protected get intro() { return 'You’re our dedicated support team. Both crews want to cancel. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.' }
+  protected get intro() { return 'Both crews want to cancel. We promised them a whole support team, so do different voices. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.' }
   override get result() {
     if (!this.venture.renewal) return super.result
     return this.venture.renewal.days === 90 ? 'Quarterly renewal agreed' : '30-day bridge agreed'

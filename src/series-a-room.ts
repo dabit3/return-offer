@@ -20,7 +20,7 @@ export class SeriesARoom extends FounderStation {
   ]
 
   protected get intro() {
-    return 'Both funds are in there, and they’re already bored. Hold the beam on a table to get a bid. We need both paddles up before somebody finds their phone.'
+    return 'Both investors are in there, and they’re already bored. Hold the projector on a table until its paddle goes up. We need both up at once, before somebody brings up Tahoe.'
   }
 
   constructor(crew: Crew) {
@@ -100,7 +100,7 @@ export class SeriesARoom extends FounderStation {
     if (this.tables.every(table => table.raised)) {
       this.clock = 0
       this.succeed('$8M  /  TERM SHEET SIGNED',
-        'Eight million for twenty percent. They didn’t ask one question about the product. They did ask where you got your shoes.')
+        'We got eight million dollars for twenty percent of the company. They didn’t ask one question about the product. They did ask where you got your shoes.')
     }
   }
 

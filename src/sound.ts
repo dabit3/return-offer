@@ -5,7 +5,14 @@ import { seaLionRaft } from './pier-sea-lions'
 import type { Point } from './math'
 import { ambienceMix, beds, streetEvent } from './soundscape'
 import loopPoints from './loop-points.json'
+import voiceFiles from './voice-files.json'
 import { mouthTracks, shortestCue, spoken, type Take, VoiceDirector } from './voice'
+
+// Keep cue IDs stable for cameras and replay, but never reuse a published URL for a new take.
+const samples: Record<string, string> = voiceFiles
+export function audioFile(name: string) {
+  return (samples[name] ?? name) + '.mp3'
+}
 
 const voiceGain = 1.05
 const voiceStallLimit = 3
@@ -452,7 +459,7 @@ export class Sound {
       if (this.buffers.has(name)) return
       const prior = this.loading.get(name)
       if (prior) return prior
-      const request = fetchAsset('audio/' + name + '.mp3')
+      const request = fetchAsset('audio/' + audioFile(name))
         .then(response => response.arrayBuffer())
         .then(data => this.context?.decodeAudioData(data))
         .then(buffer => {

@@ -49,7 +49,7 @@ const stroll = .1
 
 const intro = spoken('Mei', 'Redwood and Harbor want to invest. Apex wants the whole company. You can add one thing to the deal, Miles. Take a bigger cut, or get the team paid today. Founders skip this part on podcasts.')
 const outros = {
-  independent: spoken('Mei', 'Clean Series B. You still own the company, so you still have to go to the meetings. Priya’s by the Golden Gate.'),
+  independent: spoken('Mei', 'You took the investment and kept the company, so you still have to go to the meetings. Priya’s by the Golden Gate.'),
   founder: spoken('Mei', 'Apex signed. You got the bigger cut. The team gets paid in ninety days. We sent them a calendar invite. Priya’s by the Golden Gate.'),
   team: spoken('Mei', 'Sold, and the team gets paid today. Nobody knew what to do with that. One of the lawyers asked if it was legal. Priya’s by the Golden Gate.'),
 }

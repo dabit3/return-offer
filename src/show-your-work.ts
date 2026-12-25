@@ -7,10 +7,10 @@ import { Railcar } from './railcar'
 import { backup, deadline, ReceiptReview } from './receipt-review'
 
 const goals = {
-  mask: 'Prove access without sharing personal details.',
+  mask: 'Cover the private details. Leave the proof showing.',
   trace: 'Check every copy at day 30.',
   rewind: 'Trace the surviving copy to its source.',
-  verify: 'Watch the corrected purge run.',
+  verify: 'Watch every copy get deleted.',
 }
 
 export class ShowYourWork extends FounderStation {
@@ -23,14 +23,14 @@ export class ShowYourWork extends FounderStation {
   private railStops: Obstacle[]
 
   protected get intro() {
-    return 'The buyer’s compliance guy wants to inspect order H-204. He has no hobbies. Hide the private details, then prove we delete it on time.'
+    return 'A customer’s compliance guy wants to inspect order H-204. He has no hobbies. Cover the private details, then prove every copy is gone after thirty days.'
   }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'showyourwork', name: 'Show Your Work', area: 'Ferry Plaza', type: 'story',
       x: 4944, z: -3897, yaw: Math.PI / 4, payout: 0, result: 'Enterprise readiness verified',
-      brief: 'Mask the private fields on H-204 and test its 30-day expiry.',
+      brief: 'Cover the private details on order H-204. Prove every copy is gone after 30 days.',
     }, 'toni', 'incident', '#96dbed', 'ENTERPRISE REVIEW')
     this.streets = crew.collision
     this.railStops = [[-0.72, -19.5], [-2.36, 19.9]].map(([forward, side]) =>
@@ -119,7 +119,7 @@ export class ShowYourWork extends FounderStation {
     if (review.stage === 'verify') {
       review.verify(this.clock)
       if (this.clock >= 2.6) this.succeed('DAY 30  /  0 COPIES LEFT',
-        'They signed off. I’ve never seen a man that aroused by an audit log. Bring it to the Series A room.')
+        'They signed off. The compliance guy asked to keep a copy. I said that’s the one thing he can’t have, and he teared up. Go meet the Series A investors.')
       return
     }
     const { stage, day } = review

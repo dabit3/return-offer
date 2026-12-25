@@ -408,7 +408,7 @@ const patchLead = { title: 'The Second Shift', goal: 'Run Outage to another post
   progress: 1 / 3, prompt: 'Patch Outage to Toni', cue: { text: 'ONE SPARE SOCKET PER POST' } }
 
 it.each([[480, 176], [320, 180]])('pages Priya’s briefing above the posts without squeezing text at %i×%i', (width, height) => {
-  const line = { speaker: 'Priya', text: 'Nobody sleeps through another outage. Pull a plug, trace the red pulse, and patch in a different post. Forty-five seconds for all three.' }
+  const line = { speaker: 'Priya', text: 'The last time the server crashed, Dev was at Burning Man. He says he felt it. Unplug a pager, follow the red pulse to its box, and run that cable to someone else’s post. You’ve got forty-five seconds for all three.' }
   const task = { ...patchLead, goal: 'Trace the red pulse to its box.', prompt: undefined, seconds: 45,
     cue: { text: 'JOBS LOST  /  BOTTOM CENTER', footer: true,
       caption: { heading: 'TRACE', text: 'Priya: ' + line.text, progress: 0 } } }
@@ -478,7 +478,7 @@ it.each([[320, 180, 66], [320, 180, 143], [480, 176, 165]])(
   'keeps pager cues and prompts clear of the held stick at %i×%i from x=%i', (width, height, x) => {
     const { hud, controls, box, scale } = setup(patchLead, width, height)
     controls.stick = { id: 1, x, y: height - 48, dx: 1, dy: 1 }
-    for (const prompt of [undefined, 'Take Jobs lead', 'Patch Jobs to Toni', 'Swap Outage for Audit']) {
+    for (const prompt of [undefined, 'Take Jobs cable', 'Patch Jobs to Toni', 'Swap Outage for Audit']) {
       box.mockClear()
       hud['challenge']({ ...patchLead, prompt, cue: { text: 'JOBS LOST  /  BOTTOM CENTER', footer: true } }, 0)
       const [left, top, w, h] = box.mock.calls[0]
@@ -539,7 +539,7 @@ it('shows the active retry label for a monitor footer, including on compact touc
 })
 
 it('changes the cart retry action with the device without hiding the live touch control', () => {
-  const failure = 'Three misses. The queue fell over.'
+  const failure = 'Three misses. The invites are all over the park.'
   const prompt = 'Retry cart 02'
   const guide = 'Three misses. Tap ACT to retry cart 02.'
   const task = { title: 'Controlled Launch', goal: failure, prompt,
@@ -595,8 +595,8 @@ it.each([
   [180, 54, 124, 'Audit', 'right'],
 ] as const)('keeps the stick high and the direction above the deck at 320×%i, grip (%i,%i), %s', (height, x, y, alert, side) => {
   const { hud, controls, box, text, scale } = setup(patchLead, 320, height)
-  const goal = 'Take the ' + alert + ' lead · bottom ' + side
-  const objective = { ...patchLead, goal, prompt: 'Take ' + alert + ' lead', cue: { text: 'TAKE ' + alert, footer: true } }
+  const goal = 'Take the ' + alert + ' cable · bottom ' + side
+  const objective = { ...patchLead, goal, prompt: 'Take ' + alert + ' cable', cue: { text: 'TAKE ' + alert, footer: true } }
   controls.stick = { id: 1, x, y, dx: 1, dy: 1 }
   hud.draw({ title: objective.title, objective, sound: 'on' } as Display)
   const header = text.mock.calls.filter(([, , top]) => top < hud['missionBottom'])
@@ -621,8 +621,8 @@ it.each([[235, 95, 184], [320, 130, 250]])('keeps both pager rows clear on a %i 
   const { hud, controls, box, text, scale } = setup(patchLead, size, size)
   controls.stick = { id: 1, x, y, dx: 0, dy: -1 }
   for (const [goal, direction, prompt] of [
-    ['Take the Audit lead · bottom right', 'DOWN + RIGHT / TAKE AUDIT', undefined],
-    ['Take the Audit lead · bottom right', 'TONI LOST AUDIT · TAKE LEAD', 'Take Audit lead'],
+    ['Take the Audit cable · bottom right', 'DOWN + RIGHT / TAKE AUDIT', undefined],
+    ['Take the Audit cable · bottom right', 'TONI LOST AUDIT · TAKE CABLE', 'Take Audit cable'],
     ['Run Jobs to Toni or Dev', 'PATCH JOBS TO TONI', 'Patch Jobs to Toni'],
     ['Run Outage to Kim', 'PATCH OUTAGE TO KIM', 'Patch Outage to Kim'],
   ] as const) {
@@ -663,10 +663,10 @@ it.each([[844, 390], [667, 375], [480, 176], [667, 262], [320, 180], [320, 176],
   for (const [direction, prompt] of [
     ['DOWN + RIGHT / TAKE JOBS', undefined],
     ['NOT OUTAGE / RIGHT TO JOBS', undefined],
-    ['KIM LOST JOBS · TAKE LEAD', 'Take Jobs lead'],
+    ['KIM LOST JOBS · TAKE CABLE', 'Take Jobs cable'],
     ['PATCH / UP TO TONI', undefined],
     ['PATCH JOBS TO TONI', 'Patch Jobs to Toni'],
-    ['FULL  /  TAKE THE OLD LEAD', 'Swap Jobs for Outage'],
+    ['FULL  /  TAKE THE OLD CABLE', 'Swap Jobs for Outage'],
   ] as const) {
     box.mockClear()
     text.mockClear()
@@ -713,7 +713,7 @@ it('keeps the portrait pager direction below the clock and the radar off the sti
   hud['radar'] = vi.fn()
   controls.stick = { id: 1, x: 74, y: 794, dx: 0, dy: -1 }
   const display = { title: objective.title, sound: 'on' } as Display
-  for (const prompt of [undefined, 'Take Jobs lead']) {
+  for (const prompt of [undefined, 'Take Jobs cable']) {
     text.mockClear()
     hud.draw({ ...display, objective: { ...objective, prompt } })
     expect(hud['radar']).not.toHaveBeenCalled()

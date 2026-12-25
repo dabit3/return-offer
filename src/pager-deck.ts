@@ -184,7 +184,7 @@ export function buildPagerDeck() {
       const status = failed ? 'OFFLINE' : spare < 0 ? '+ SPARE' : '+ ' + circuits[spare].alert
       const action = swap ? 'SWAP HERE' : 'PATCH HERE'
       upper.paint(patch ? mint : color, unplug ? 'UNPLUG' : patch ? action : status, unplug || patch)
-      lower.paint(color, failed ? carrying ? 'IN HAND' : 'TAKE LEAD' :
+      lower.paint(color, failed ? carrying ? 'IN HAND' : 'TAKE CABLE' :
         circuits[i].owner + (backup ? ' + ' + backup.owner : ''), pickup)
       for (const [j, wire] of wires[i].entries()) wire.set(i === j || backups[i] === j, failed && !carrying)
     }

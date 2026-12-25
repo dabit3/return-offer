@@ -1,4 +1,5 @@
-import { readdirSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import production from '../scripts/voice-cast.json'
 import { DeckDrop, deckPickup } from '../src/deck-drop'
@@ -7,10 +8,11 @@ import { LombardTrial, lombardCheckpoints, lombardStart } from '../src/lombard-t
 import { retakes } from '../src/retakes'
 import { riders } from '../src/riders'
 import { Shuffle } from '../src/shuffle'
-import { Sound } from '../src/sound'
+import { audioFile, Sound } from '../src/sound'
 import { overheard, streetReplies } from '../src/street-banter'
 import { bulletins } from '../src/tech-radio'
 import { mouthTracks, voiceId, VoiceDirector } from '../src/voice'
+import voiceFiles from '../src/voice-files.json'
 
 describe('the voice bank', () => {
   it('retains the production cast for scripts, radio, street voices and scene aliases', () => {
@@ -32,10 +34,27 @@ describe('the voice bank', () => {
       for (const key of [cue, cue + '-2', cue + '-3']) expect(mouthTracks[key], key).toBeTruthy()
     }
     for (const [key, shapes] of Object.entries(mouthTracks)) {
-      expect(files.has(key + '.mp3'), key).toBe(true)
-      expect(statSync('public/audio/' + key + '.mp3').size, key).toBeGreaterThan(1000)
+      const file = audioFile(key)
+      expect(files.has(file), key).toBe(true)
+      expect(statSync('public/audio/' + file).size, key).toBeGreaterThan(1000)
       expect(shapes, key).toMatch(/^[A-HX]+$/)
       expect(shapes, key).toMatch(/[A-H]/)
+    }
+  })
+
+  it('keeps cached clips for old tabs and loads replacements from content-specific URLs', () => {
+    const read = (file: string) => readFileSync('public/audio/' + file)
+    expect(audioFile('finale07-2')).not.toBe('finale07-2.mp3')
+    expect(audioFile('chase')).toBe('chase.mp3')
+    for (const [key, stem] of Object.entries(voiceFiles)) {
+      expect(mouthTracks[key], key).toBeTruthy()
+      const file = audioFile(key)
+      expect(file).toBe(stem + '.mp3')
+      if (!stem.includes('.')) continue
+      const clip = read(file)
+      const hash = createHash('sha256').update(clip).digest('hex').slice(0, 12)
+      expect(file).toBe(key + '.' + hash + '.mp3')
+      expect(clip.equals(read(key + '.mp3'))).toBe(false)
     }
   })
 

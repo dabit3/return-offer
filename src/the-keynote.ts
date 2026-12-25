@@ -26,14 +26,14 @@ export class TheKeynote extends FounderStation {
   private bodies?: Record<'gold' | 'copy', Obstacle>
 
   protected get intro() {
-    return 'Keep the camera on the gold robot, and keep its copy off the air. Legal says it isn’t lying if nobody asks. If it all goes wrong, we’ve got one backup tape.'
+    return 'We told everyone we built one robot. We built two. Keep the camera on the gold one, and keep its copy out of the shot. Legal says it isn’t lying if nobody asks. If it all goes wrong, we’ve got one backup tape.'
   }
 
   constructor(crew: Crew) {
     super(crew, {
       id: 'thekeynote', name: 'The Keynote', area: 'Civic Center', type: 'story',
       x: 2848, z: -2131, yaw, payout: 0, result: 'Flagship keynote shipped',
-      brief: 'Direct four live shots of the gold H-204. Keep its copy off the air.',
+      brief: 'Film four live shots of the gold robot. Keep its copy out of the shot.',
     }, 'dev', 'launch', '#7ce0ff', 'FLAGSHIP KEYNOTE', ['relay'])
   }
 
@@ -298,7 +298,7 @@ export class TheKeynote extends FounderStation {
     if (next === shots.length) {
       this.contact.pose('talk')
       return this.succeed('STANDING OVATION',
-        'Forty thousand people watched, and only half were bots. We got two offers. Redwood and Harbor want in together. Apex wants the whole company.')
+        'Forty thousand people watched, and only half were bots. We got two offers. Redwood and Harbor want to invest. Apex wants to buy the whole company.')
     }
     this.take(next)
     this.crew.sound.play('ding', .6)

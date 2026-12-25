@@ -74,10 +74,10 @@ export function conferenceRoom(city: City) {
   })
 
   const board = new T.Mesh(new T.BoxGeometry(1.24, 0.78, 0.09), new T.MeshStandardMaterial({ color: navy }))
-  const intro = sign(1.2, 0.74, 'ROLLBACK', '3 MICS LIVE', amber)
+  const intro = sign(1.2, 0.74, 'SITE DOWN', '3 MICS LIVE', amber)
   const screens = ['3 LIVE', '2 LIVE', '1 LIVE', 'MUTED'].map((status, i) =>
     sign(1.2, 0.74, status, '', i === 3 ? mint : amber))
-  const complete = sign(1.2, 0.74, 'RESTORED', 'JUNE SIGNED', mint)
+  const complete = sign(1.2, 0.74, 'SITE’S BACK', 'JUNE SIGNED', mint)
   for (const panel of [intro, ...screens, complete]) panel.position.z = 0.05
   const post = new T.Mesh(new T.BoxGeometry(0.16, 1.18, 0.14), new T.MeshStandardMaterial({ color: navy }))
   board.add(intro, ...screens, complete)

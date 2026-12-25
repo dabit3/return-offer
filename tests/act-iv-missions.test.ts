@@ -234,7 +234,7 @@ function handoff() {
     expect(mission.objective?.prompt).toBe('Unplug ' + circuits[i].owner)
     input()
     box(i)
-    expect(mission.objective?.prompt).toBe('Take ' + circuits[i].alert + ' lead')
+    expect(mission.objective?.prompt).toBe('Take ' + circuits[i].alert + ' cable')
     input()
   }
   const patch = (i: number) => { post(i); input() }
@@ -305,7 +305,7 @@ it.each([
     use('Unplug ' + owner)
     hold(0.6, down)
     hold(i === 2 ? 1.67 : 0.83, i === 2 ? left : right)
-    use('Take ' + alert + ' lead')
+    use('Take ' + alert + ' cable')
     hold(0.6, up)
     use('Patch ' + alert + ' to ' + circuits[(i + 1) % 3].owner)
   }
@@ -316,17 +316,17 @@ it.each([15, 30, 60])('slides diagonally along both rows and reverses at the gat
   const { mission, hold, use, finish, position } = walkDeck(fps)
   hold(1, 'KeyW')
   use('Unplug Kim')
-  expect(mission.objective?.goal).toBe('Take the Jobs lead · bottom center')
+  expect(mission.objective?.goal).toBe('Take the Jobs cable · bottom center')
   expect(mission.objective?.cue?.text).toBe('DOWN + RIGHT / TAKE JOBS')
   hold(1.33, 'KeyS', 'KeyD')
-  expect(mission.objective?.prompt).toBe('Take Jobs lead')
+  expect(mission.objective?.prompt).toBe('Take Jobs cable')
   const atJobs = position.clone()
   hold(0.83, 'KeyS', 'KeyA')
   expect(distance(position, atJobs)).toBeGreaterThan(1.8)
   hold(1.2, 'KeyS', 'KeyA')
   expect(mission.objective?.prompt).toBeUndefined()
   hold(1.67, 'KeyS', 'KeyD')
-  use('Take Jobs lead')
+  use('Take Jobs cable')
   expect(mission.objective?.goal).toContain('Toni or Dev')
   expect(mission.objective?.cue?.text).toContain('TO TONI')
   hold(2, 'KeyW', 'KeyD')
@@ -334,15 +334,15 @@ it.each([15, 30, 60])('slides diagonally along both rows and reverses at the gat
   hold(1.67, 'KeyW', 'KeyA')
   use('Patch Jobs to Toni')
   use('Unplug Toni')
-  expect(mission.objective?.goal).toContain('Audit lead · bottom right')
+  expect(mission.objective?.goal).toContain('Audit cable · bottom right')
   hold(2.2, 'KeyS', 'KeyD')
-  use('Take Audit lead')
+  use('Take Audit cable')
   hold(1, 'KeyW')
   use('Patch Audit to Dev')
   use('Unplug Dev')
-  expect(mission.objective?.goal).toContain('Outage lead · bottom left')
+  expect(mission.objective?.goal).toContain('Outage cable · bottom left')
   hold(3.7, 'KeyS', 'KeyA')
-  use('Take Outage lead')
+  use('Take Outage cable')
   hold(1, 'KeyW')
   use('Patch Outage to Kim')
   finish()
@@ -362,7 +362,7 @@ it('can press into the gaps beside Jobs and Toni then move sideways without back
     const gap = position.clone()
     hold(0.43, 'KeyD')
     expect(distance(position, gap)).toBeGreaterThan(1.4)
-    use(toward === 'KeyS' ? 'Take Jobs lead' : 'Patch Jobs to Toni')
+    use(toward === 'KeyS' ? 'Take Jobs cable' : 'Patch Jobs to Toni')
     hold(1, 'KeyW')
   }
   expect(mission.objective?.progress).toBeCloseTo(1 / 3)
@@ -436,7 +436,7 @@ it('requires the lost box and a different backup, and lets a player untangle a r
   box(1)
   input()
   expect(mission.objective?.cue?.text).toBe('NOT AUDIT / LEFT TO JOBS')
-  expect(mission.objective?.goal).toBe('Take the Jobs lead · bottom center')
+  expect(mission.objective?.goal).toBe('Take the Jobs cable · bottom center')
   box(0)
   input()
   patch(0)
@@ -476,12 +476,17 @@ it('follows each recorded sentence through the last word of all three compact pa
     const [{ line, sample }] = director.cast([briefing])
     crew.sound.line = line
     const sentences = line.text.split(/(?<=\.) /)
-    const first = sentences[0], middle = sentences.at(-2), last = sentences.at(-1)
-    const finalStart = sample.endsWith('-3') ? 8.06 : sample.endsWith('-2') ? 9.56 : 9.5
-    expect(captionAt(1)).toMatchObject({ heading: 'UNPLUG', text: 'Priya: ' + first })
-    expect(captionAt(finalStart - .3)?.text).toBe(middle)
-    expect(captionAt(finalStart)?.text).toBe(last)
-    expect(captionAt(line.duration + .1)).toMatchObject({ text: last, progress: 1 })
+    // End of the last word and start of the next in the recorded alignment.
+    const gaps = sample.endsWith('-3') ? [[3.28, 3.76], [4.88, 5.52], [11.04, 11.48]]
+      : sample.endsWith('-2') ? [[1.92, 2.4], [6.72, 7.2], [9.92, 10.4]]
+        : [[1.92, 2.24], [3.84, 4.4], [9.76, 10.24]]
+    sentences[0] = 'Priya: ' + sentences[0]
+    expect(captionAt(1)).toMatchObject({ heading: 'UNPLUG', text: sentences[0] })
+    for (const [index, [end, start]] of gaps.entries()) {
+      expect(captionAt(end)?.text).toBe(sentences[index])
+      expect(captionAt(start)?.text).toBe(sentences[index + 1])
+    }
+    expect(captionAt(line.duration + .1)).toMatchObject({ text: sentences.at(-1), progress: 1 })
   }
   post(0)
   input()
@@ -493,7 +498,7 @@ it('follows each recorded sentence through the last word of all three compact pa
   expect(captionAt(10)).toBeUndefined()
 })
 
-it('can unplug with gamepad A and pick up the lead with touch ACT', () => {
+it('can unplug with gamepad A and pick up the cable with touch ACT', () => {
   const { mission, crew, clearDialogue, post, box } = handoff()
   const target = Object.assign(new EventTarget(), { setPointerCapture: vi.fn() })
   vi.stubGlobal('window', target)

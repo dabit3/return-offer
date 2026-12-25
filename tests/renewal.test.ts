@@ -471,7 +471,7 @@ it.each([[30, false], [90, false], [90, true]] as const)('verifies a saved %i-da
     }
   }
   const voice = (text: string) => shortestCue(spoken('Toni', text)) + .1
-  const intro = voice('You’re our dedicated support team. Both crews want to cancel. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.')
+  const intro = voice('Both crews want to cancel. We promised them a whole support team, so do different voices. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.')
   hold(.88, 0, 1)
   hold(intro)
   hold(.1, 0, 0, false, 1)
@@ -529,7 +529,7 @@ it('verifies the same score for a longer briefing, however Miles spends it', asy
     }
     const voice = (text: string) => shortestCue(spoken('Toni', text)) + .1
     hold(.88, 0, 1)
-    hold(voice('You’re our dedicated support team. Both crews want to cancel. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.') + extra, side)
+    hold(voice('Both crews want to cancel. We promised them a whole support team, so do different voices. Stay on one crew’s phone until they calm down, and they’ll renew for a month. The invoice phone buys you time.') + extra, side)
     hold(.1, 0, 0, false, 1)
     hold(1.3, -1)
     hold(4)

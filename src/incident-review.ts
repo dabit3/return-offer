@@ -11,7 +11,7 @@ const hut = { x: -1806, z: -5362, yaw: -1.66 }
 const rig = offset(hut, hut.yaw, 0, -3.58)
 const lane = (x: number) => offset(rig, hut.yaw, -1.04, x - 0.35)
 const briefing = spoken('Priya', 'Support has fifty tickets. Forty-nine say we’re down. One says he likes it better this way. Get them back online.')
-const restored = spoken('Priya', 'We’re back. The review is blameless, so nobody say Dev’s name.')
+const restored = spoken('Priya', 'We’re back. We don’t blame people for outages here. So nobody say Dev’s name.')
 
 export class IncidentReview extends Assignment {
   private rollback = new Rollback()

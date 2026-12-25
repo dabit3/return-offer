@@ -9,7 +9,7 @@ import { conferenceRoom, decoy, meetingBot, doorway, plaza, plazaYaw, type Spot 
 export const firstHire: Job = {
   id: 'firsthire', name: 'Headcount of One', area: 'Ferry Plaza', type: 'story',
   ...plaza(-3, 2.55), yaw: plazaYaw, payout: 0, result: 'First engineer hired',
-  brief: 'Herd the meeting bots into the conference room so Kim can finish her rollback.',
+  brief: 'Herd the meeting bots into the conference room so Kim can fix the site.',
 }
 
 const limit = 45
@@ -122,16 +122,16 @@ export class FirstHire extends Assignment {
   protected get task(): Objective {
     const title = this.job.name
     if (this.phase === 'intro') return { title, goal: this.job.brief, dialogue: true, prompt: this.introPrompt }
-    if (this.phase === 'offer') return { title, goal: 'Rollback complete · June signed', dialogue: true }
+    if (this.phase === 'offer') return { title, goal: 'Site’s back · First engineer hired', dialogue: true }
     const finale = this.phase === 'herd' && this.muted === 2
     return {
-      title, goal: this.phase === 'quiet' ? 'All quiet. Kim is rolling back.'
+      title, goal: this.phase === 'quiet' ? 'All quiet. Kim is fixing the site.'
         : finale ? 'Last bot charges 3 times. Dodge every charge.' : 'Walk behind the bots to herd them in.',
       feedback: finale && this.bumped ? 'It caught you. Move left or right when the lane turns red.' : undefined,
       cue: finale ? this.warning : this.phase === 'herd' ? this.lead
         : this.phase === 'quiet' && this.closest < 1.5 ? { text: 'CLOSE ONE' } : undefined,
       detail: this.muted + ' / 3 muted' + (finale ? '  ·  ' + this.dodges + ' / ' + charges + ' dodged'
-        : this.phase === 'quiet' ? '' : '  ·  Rollback paused'),
+        : this.phase === 'quiet' ? '' : '  ·  Site still down'),
       seconds: this.phase === 'herd' ? limit - this.clock : undefined, progress: this.muted / this.bots.length,
     }
   }
@@ -333,7 +333,7 @@ export class FirstHire extends Assignment {
       if (this.muted === this.bots.length) {
         this.phase = 'quiet'
         this.clock = 0
-      } else if (this.clock >= limit) this.fail('The stand-up ran over. Kim missed the rollback.')
+      } else if (this.clock >= limit) this.fail('The meeting ran over. The site’s still down.')
     } else if (this.phase === 'quiet') {
       runner.freeze(plazaYaw, dt)
       runner.pose('idle')
